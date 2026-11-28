@@ -4,9 +4,13 @@
 args=("$@"); url="${args[-1]}"
 if [[ "$url" == https://*execute-api* ]]; then
   tok=""; for ((i=0;i<${#args[@]};i++)); do [[ "${args[$i]}" == -K ]] && tok=$(sed -n 's/.*Bearer \(.*\)".*/\1/p' "${args[$((i+1))]}"); done
-  host=$(sed -E 's#https://([a-z0-9]+)\..*#\1#' <<<"$url")
-  code=$(jq -r --arg h "$host" --arg t "${tok:-none}" '.[$h][$t] // .[$h]["*"] // 401' "$MOCK_DIR/state/api-rules.json")
-  for ((i=0;i<${#args[@]};i++)); do [[ "${args[$i]}" == -w ]] && printf '%s' "$code"; done
+  host=$(sed -E 's#https://([a-z0-9]+)\..*#\1#' <<<"$url"); path=$(sed -E 's#https://[^/]+(/[^?]*).*#\1#' <<<"$url")
+  # a rule is a status code, or {"code": n, "body": {...}}; "<token>@<path>" takes precedence over "<token>" and "*"
+  rule=$(jq -c --arg h "$host" --arg t "${tok:-none}" --arg p "$path" '.[$h][$t + "@" + $p] // .[$h][$t] // .[$h]["*"] // 401' "$MOCK_DIR/state/api-rules.json")
+  code=$(jq -r 'if type == "object" then .code else . end' <<<"$rule"); body=$(jq -c 'if type == "object" then (.body // {}) else empty end' <<<"$rule")
+  fmt=""; for ((i=0;i<${#args[@]};i++)); do [[ "${args[$i]}" == -w ]] && fmt="${args[$((i+1))]}"; done
+  [[ -n "$body" && "$fmt" == $'\n'* || -n "$body" && "$fmt" == '\n'* ]] && printf '%s' "$body"
+  [[ -n "$fmt" ]] && printf '%b' "${fmt//%\{http_code\}/$code}"
   exit 0
 fi
 # response headers of the served site (-D -): the Content-Security-Policy the test wants the "CDN" to serve; none when MOCK_CSP is empty

@@ -619,3 +619,164 @@ describe("G web headers: the follow-up fix for the browser blocking the sign-in 
     r = await run("c-web-prd.sh", ["verify"], { OGEVIA_PRD_WEB_OUT: join(work, "web-out"), MOCK_CSP: "" }); expect(r.code).toBe(1); expect(r.out).toContain("no Content-Security-Policy header");
   });
 });
+
+describe("H TEST agency onboarding (operator script, TEST slice only; temporary window on the local copy of ogevia_sv_test)", () => {
+  const HSCRIPT = "../../2026-10-22-test-agency-onboarding/scripts/h-test-agency.sh";
+  const PILOT_HANDLER_FN = "Ogevia-prod-ServiceVerificationApi-Handler-MOCK", TEST_ID_FN = "Ogevia-prod-IdentityAdmin";
+  const OWNER2_EMAIL = "owner2@example.org", OWNER2_SUB = "dddddddd-4444-4444-8444-dddddddddddd", TEST_MGR_SUB = "eeeeeeee-5555-4555-8555-eeeeeeeeeeee", TEST_CG_SUB = "ffffffff-6666-4666-8666-ffffffffffff";
+  const SQL17 = join(REPO, "infra/aws/db/deploy/17_onboard_agency.sql");
+  const base = (extra: Record<string, string> = {}) => ({ OGEVIA_DEPLOY_APPROVAL: "owner-go-test-agency-1", OGEVIA_TEST_OWNER_EMAIL: OWNER2_EMAIL, OGEVIA_TEST_AGENCY_SLUG: "synthetic-two", OGEVIA_TEST_AGENCY_NAME: "Synthetic Agency Two", OGEVIA_EXPECT_HOST_IP: HOSTIP, OGEVIA_ONBOARD_SQL: SQL17, ...extra });
+  const phrase = "OPEN-5432-WINDOW-TEST-ONBOARD-AGENCY\n";
+  const tdb = async <T>(fn: (c: pg.Client) => Promise<T>, name = "ogevia_sv_test") => { const c = new pg.Client({ connectionString: dbUrl(name) }); await c.connect(); try { return await fn(c); } finally { await c.end(); } };
+  const rows = (sql: string, p: unknown[] = [], name = "ogevia_sv_test") => tdb(async (c) => (await c.query(sql, p)).rows as any[], name);
+  const prdCounts = async () => JSON.stringify((await rows("select (select count(*) from ogevia.organizations)::int o, (select count(*) from ogevia.app_users)::int u, (select count(*) from ogevia.organization_memberships)::int m, (select count(*) from ogevia.audit_events)::int a", [], "ogevia_prd"))[0]);
+  const noSecrets = (out: string) => { for (const s of [OWNER2_SUB, TEST_MGR_SUB, OWNER2_EMAIL, "localtest"]) expect(out, `output must not contain ${s.slice(0, 8)}...`).not.toContain(s); };
+
+  beforeAll(async () => {
+    const root = new pg.Client({ connectionString: ADMIN_URL }); await root.connect();
+    await root.query("drop database if exists ogevia_sv_test with (force)"); await root.query("create database ogevia_sv_test"); await root.end();
+    const c = new pg.Client({ connectionString: dbUrl("ogevia_sv_test") }); await c.connect();
+    try { await migrate(c as never); } finally { await c.end(); }
+    const r = spawnSync("psql", [dbUrl("ogevia_sv_test"), "-X", "-q", "-v", "ON_ERROR_STOP=1", "-v", `caregiver_sub=${TEST_CG_SUB}`, "-v", `manager_sub=${TEST_MGR_SUB}`, "-f", join(REPO, "infra/aws/db/deploy/02_seed_synthetic_test_slice.sql")], { encoding: "utf8" });
+    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+  });
+  afterAll(async () => { const root = new pg.Client({ connectionString: ADMIN_URL }); await root.connect(); await root.query("drop database if exists ogevia_sv_test with (force)"); await root.end(); });
+  beforeEach(() => {
+    setAccount(true);
+    j(S("resources/Ogevia-prod-ServiceVerificationApi.json"), { StackResourceSummaries: [{ ResourceType: "AWS::Lambda::Function", LogicalResourceId: "Handler0A1B2C3D", PhysicalResourceId: PILOT_HANDLER_FN }] });
+    j(S(`lambda/${PILOT_HANDLER_FN}.json`), { Environment: { Variables: { OGEVIA_ENV: "prod", DB_NAME: "ogevia_sv_test", COGNITO_USER_POOL_ID: SHARED } } });
+    j(S(`lambda/${TEST_ID_FN}.json`), { Environment: { Variables: { COGNITO_USER_POOL_ID: SHARED } } });
+    const pool = JSON.parse(readFileSync(S(`cognito/${SHARED}.json`), "utf8")); pool.users[OWNER2_EMAIL] = { sub: OWNER2_SUB, status: "FORCE_CHANGE_PASSWORD", enabled: true }; j(S(`cognito/${SHARED}.json`), pool);
+    j(S("invoke-response.json"), { ok: true, sub: OWNER2_SUB, existingAccount: false });
+  });
+
+  it("invite: refuses the production administrator's email, an existing TEST sign-in, a wrong pool and a wrong phrase; with the phrase it invokes the TEST identity function exactly once", async () => {
+    expect((await run(HSCRIPT, ["invite"], base({ OGEVIA_DEPLOY_APPROVAL: "x" }), "INVITE-TEST-OWNER\n")).out).toContain("approval reference");
+    let r = await run(HSCRIPT, ["invite"], base({ OGEVIA_PRD_ADMIN_EMAIL: OWNER2_EMAIL.toUpperCase() }), "INVITE-TEST-OWNER\n"); expect(r.code).toBe(1); expect(r.out).toContain("production administrator's email");
+    j(S(`lambda/${TEST_ID_FN}.json`), { Environment: { Variables: { COGNITO_USER_POOL_ID: NEWPOOL } } });
+    r = await run(HSCRIPT, ["invite"], base(), "INVITE-TEST-OWNER\n"); expect(r.code).toBe(1); expect(r.out).toContain("not the TEST pool");
+    j(S(`lambda/${TEST_ID_FN}.json`), { Environment: { Variables: { COGNITO_USER_POOL_ID: SHARED } } });
+    r = await run(HSCRIPT, ["invite"], base(), "yes\n"); expect(r.code).toBe(0); expect(r.out).toContain("Declined"); expect(writes()).toBe("");
+    j(S("invoke-response.json"), { ok: true, sub: OWNER2_SUB, existingAccount: true });
+    r = await run(HSCRIPT, ["invite"], base(), "INVITE-TEST-OWNER\n"); expect(r.code).toBe(1); expect(r.out).toContain("ALREADY has a TEST sign-in");
+    clearLogs(); j(S("invoke-response.json"), { ok: true, sub: OWNER2_SUB, existingAccount: false });
+    r = await run(HSCRIPT, ["invite"], base(), "INVITE-TEST-OWNER\n"); expect(r.code, r.out).toBe(0); expect(r.out).toContain("INVITED");
+    expect(writes().split("\n").filter((l) => l.startsWith("lambda invoke"))).toEqual([`lambda invoke ${TEST_ID_FN}`]); noSecrets(r.out);
+  });
+
+  it("onboard: refuses without approval, slug, name or a dedicated owner sign-in; a wrong phrase opens no window; nothing changes", async () => {
+    const before = JSON.stringify(await rows("select count(*)::int o from ogevia.organizations")), sg0 = sgFile();
+    expect((await run(HSCRIPT, ["onboard"], base({ OGEVIA_DEPLOY_APPROVAL: "x" }), phrase)).out).toContain("approval reference");
+    expect((await run(HSCRIPT, ["onboard"], base({ OGEVIA_TEST_AGENCY_SLUG: "" }), phrase)).out).toContain("OGEVIA_TEST_AGENCY_SLUG");
+    expect((await run(HSCRIPT, ["onboard"], base({ OGEVIA_TEST_AGENCY_NAME: "" }), phrase)).out).toContain("OGEVIA_TEST_AGENCY_NAME");
+    expect((await run(HSCRIPT, ["onboard"], base({ OGEVIA_TEST_OWNER_EMAIL: "nobody@example.org" }), phrase)).out).toContain("cannot read the new owner's sign-in");
+    const declined = await run(HSCRIPT, ["onboard"], base(), "yes\n"); expect(declined.code).toBe(0); expect(declined.out).toContain("Declined");
+    expect(sgFile()).toBe(sg0); expect(JSON.stringify(await rows("select count(*)::int o from ogevia.organizations"))).toBe(before);
+    expect(writes()).not.toContain("authorize-security-group-ingress");
+  });
+
+  it("onboard: the window opens on TEST, the agency is created EMPTY with its dedicated owner, the existing agencies are byte-identical, the rule is removed, and PRODUCTION is untouched", async () => {
+    const prdBefore = await prdCounts(), sg0 = sgFile();
+    const existing = await rows("select count(*)::int c from ogevia.clients");
+    const r = await run(HSCRIPT, ["onboard"], base(), phrase);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("TEST ogevia_sv_test"); expect(r.out).toContain("changes TEST"); expect(r.out).toContain("ONBOARDED agency \"synthetic-two\"");
+    expect(r.out).toContain("PASS the existing agencies' records are exactly as before");
+    expect(r.out).toContain("zero-state: clients=0 caregivers=0 shifts=0 visits=0 authorizations=0 reservations=0 | onboarding_requirements=5 owner_memberships=1");
+    expect(r.out).toContain("RESTORED (verified)"); expect(r.out).toContain("ONBOARDING DONE"); expect(sgFile()).toBe(sg0);
+    noSecrets(r.out);
+    const [org] = await rows("select id, display_name from ogevia.organizations where slug = 'synthetic-two'"); expect(org.display_name).toBe("Synthetic Agency Two");
+    const m = await rows("select m.role, m.status from ogevia.organization_memberships m join ogevia.app_users u on u.id = m.user_id where u.cognito_sub = $1 and m.organization_id = $2", [OWNER2_SUB, org.id]);
+    expect(m).toEqual([{ role: "organization_owner", status: "active" }]);
+    expect((await rows("select count(*)::int c from ogevia.clients"))[0].c).toBe(existing[0].c);
+    expect(await prdCounts()).toBe(prdBefore);
+    expect(writes()).not.toMatch(/ogevia_prd/);
+    expect(r.out).not.toMatch(/database ogevia_prd|-d ogevia_prd/);
+  });
+
+  it("onboard again: a no-op (ALREADY ONBOARDED), the window is still restored; a different agency name for the same slug is refused and rolled back", async () => {
+    const sg0 = sgFile(), count = JSON.stringify(await rows("select (select count(*) from ogevia.organizations)::int o, (select count(*) from ogevia.audit_events)::int a"));
+    let r = await run(HSCRIPT, ["onboard"], base(), phrase); expect(r.code, r.out).toBe(0); expect(r.out).toContain("ALREADY ONBOARDED"); expect(sgFile()).toBe(sg0);
+    r = await run(HSCRIPT, ["onboard"], base({ OGEVIA_TEST_AGENCY_NAME: "A Different Name" }), phrase); expect(r.code).toBe(1); expect(r.out).toContain("already taken"); expect(r.out).toContain("RESTORED (verified)"); expect(sgFile()).toBe(sg0);
+    expect(JSON.stringify(await rows("select (select count(*) from ogevia.organizations)::int o, (select count(*) from ogevia.audit_events)::int a"))).toBe(count);
+  });
+
+  it("onboard: an owner identity that already belongs to another agency is refused (no reuse), nothing is created, and the rule is restored", async () => {
+    const pool = JSON.parse(readFileSync(S(`cognito/${SHARED}.json`), "utf8")); pool.users["manager-existing@example.org"] = { sub: TEST_MGR_SUB, status: "CONFIRMED", enabled: true }; j(S(`cognito/${SHARED}.json`), pool);
+    const orgs = JSON.stringify(await rows("select count(*)::int o from ogevia.organizations")), sg0 = sgFile();
+    const r = await run(HSCRIPT, ["onboard"], base({ OGEVIA_TEST_OWNER_EMAIL: "manager-existing@example.org", OGEVIA_TEST_AGENCY_SLUG: "synthetic-three" }), phrase);
+    expect(r.code).toBe(1); expect(r.out).toMatch(/already belongs to \d+ agency/); expect(r.out).toContain("RESTORED (verified)"); expect(sgFile()).toBe(sg0);
+    expect(JSON.stringify(await rows("select count(*)::int o from ogevia.organizations"))).toBe(orgs); noSecrets(r.out);
+  });
+
+  it("onboard refuses to run against anything that is not the TEST slice (the pilot Lambda must serve ogevia_sv_test / prod)", async () => {
+    j(S(`lambda/${PILOT_HANDLER_FN}.json`), { Environment: { Variables: { OGEVIA_ENV: "prd", DB_NAME: "ogevia_prd" } } });
+    const sg0 = sgFile(); const r = await run(HSCRIPT, ["onboard"], base(), phrase);
+    expect(r.code).toBe(1); expect(r.out).toContain("the TEST handler serves database 'ogevia_prd'"); expect(sgFile()).toBe(sg0); expect(writes()).not.toContain("authorize-security-group-ingress");
+  });
+
+  const jwtFor = (pool: string, marker: string) => `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify({ iss: `https://cognito-idp.us-west-2.amazonaws.com/${pool}`, marker })).toString("base64url")}.sig`;
+
+  it("verify (API): passes when the new owner sees only the new agency, it is empty, and the existing agencies and their users are walled off both ways; fails on any leak", async () => {
+    const NEW = "99999999-aaaa-4aaa-8aaa-999999999999", EX1 = "7e570000-0000-4000-8000-000000000001";
+    const OWNER_T = jwtFor(SHARED, "owner"), EXIST_T = jwtFor(SHARED, "existing");
+    const list = (key: string, items: unknown[]) => ({ code: 200, body: { [key]: items } });
+    const rules = (leak: boolean) => ({
+      [PILOT_API]: {
+        [`${OWNER_T}@/v1/me`]: { code: 200, body: { memberships: [{ organizationId: NEW, role: "organization_owner" }] } },
+        [`${OWNER_T}@/v1/clients`]: list("clients", []), [`${OWNER_T}@/v1/caregivers`]: list("caregivers", []), [`${OWNER_T}@/v1/visits`]: list("visits", []),
+        [`${EXIST_T}@/v1/clients`]: leak ? list("clients", [{ clientId: "x" }]) : list("clients", []), [`${EXIST_T}@/v1/caregivers`]: list("caregivers", []), [`${EXIST_T}@/v1/visits`]: { code: 403, body: {} },
+      },
+    });
+    j(S("api-rules.json"), rules(false));
+    const env = { OGEVIA_NEW_OWNER_TOKEN: OWNER_T, OGEVIA_EXISTING_TEST_TOKEN: EXIST_T };
+    let r = await run(HSCRIPT, ["verify"], env); expect(r.code, r.out).toBe(0); expect(r.out).toContain("API ISOLATION CHECKS PASSED");
+    expect(r.out).toContain("exactly ONE agency, as its owner"); expect(r.out).toContain("the TEST API handler serves ogevia_sv_test"); expect(r.out).not.toContain(OWNER_T); expect(r.out).not.toContain(EXIST_T);
+    j(S("api-rules.json"), rules(true));
+    r = await run(HSCRIPT, ["verify"], env); expect(r.code).toBe(1); expect(r.out).toContain("existing user -> new agency /v1/clients"); expect(r.out).toContain("API ISOLATION CHECKS FAILED");
+    const owner2 = rules(false); (owner2[PILOT_API] as any)[`${OWNER_T}@/v1/me`] = { code: 200, body: { memberships: [{ organizationId: NEW, role: "organization_owner" }, { organizationId: EX1, role: "manager" }] } };
+    j(S("api-rules.json"), owner2); r = await run(HSCRIPT, ["verify"], env); expect(r.code).toBe(1); expect(r.out).toContain("not exactly one owner membership");
+  });
+
+  it("FAIL CLOSED: verify never sends a production or foreign token anywhere; the TEST API must not be the production API or serve anything but TEST", async () => {
+    const PRD_T = jwtFor(NEWPOOL, "prd"), OWNER_T = jwtFor(SHARED, "owner");
+    j(S("api-rules.json"), { [PILOT_API]: { "*": 200 }, [PRD_API]: { "*": 200 } });
+    let r = await run(HSCRIPT, ["verify"], { OGEVIA_NEW_OWNER_TOKEN: PRD_T }); expect(r.code).toBe(1); expect(r.out).toContain("not issued by the TEST pool"); expect(r.out).not.toContain(PRD_T);
+    r = await run(HSCRIPT, ["verify"], { OGEVIA_NEW_OWNER_TOKEN: "not-a-jwt" }); expect(r.code).toBe(1); expect(r.out).toContain("not issued by the TEST pool");
+    r = await run(HSCRIPT, ["verify"], { OGEVIA_NEW_OWNER_TOKEN: OWNER_T, OGEVIA_EXISTING_TEST_TOKEN: PRD_T }); expect(r.code).toBe(1); expect(r.out).toContain("existing user's token was not issued by the TEST pool");
+    j(S("api-rules.json"), { [PILOT_API]: { "*": 200 } });
+    j(S("lambda/" + PILOT_HANDLER_FN + ".json"), { Environment: { Variables: { OGEVIA_ENV: "prd", DB_NAME: "ogevia_prd", COGNITO_USER_POOL_ID: NEWPOOL } } });
+    r = await run(HSCRIPT, ["verify"], { OGEVIA_NEW_OWNER_TOKEN: OWNER_T }); expect(r.code).toBe(1); expect(r.out).toContain("the TEST handler serves database 'ogevia_prd'");
+    j(S("lambda/" + PILOT_HANDLER_FN + ".json"), { Environment: { Variables: { OGEVIA_ENV: "prod", DB_NAME: "ogevia_sv_test", COGNITO_USER_POOL_ID: SHARED } } });
+    j(S("stacks/Ogevia-prod-ServiceVerificationApi.json"), { Stacks: [{ StackName: "x", StackStatus: "UPDATE_COMPLETE", Outputs: outputs({ ApiUrl: `https://${PRD_API}.execute-api.us-west-2.amazonaws.com` }) }] });
+    r = await run(HSCRIPT, ["verify"], { OGEVIA_NEW_OWNER_TOKEN: OWNER_T }); expect(r.code).toBe(1); expect(r.out).toContain("equals the production API address");
+  });
+
+  it("FAIL CLOSED: if the production boundary cannot be established, or the owner is a production identity, nothing is invited, opened or changed", async () => {
+    rmSync(S("stacks/Ogevia-prd-Auth.json"));                                                   // the production pool cannot be read
+    for (const mode of ["invite", "onboard", "verify"]) {
+      const r = await run(HSCRIPT, [mode], base({ OGEVIA_NEW_OWNER_TOKEN: jwtFor(SHARED, "o") }), mode === "invite" ? "INVITE-TEST-OWNER\n" : phrase);
+      expect(r.code, mode).toBe(1); expect(r.out, mode).toContain("cannot establish the production boundary");
+    }
+    expect(writes()).toBe("");
+    setAccount(true);
+    j(S(`lambda/${ID_FN}.json`), { Environment: { Variables: { COGNITO_USER_POOL_ID: SHARED } } });   // the production identity function acts on the shared pool: the separation is not in place
+    let r = await run(HSCRIPT, ["invite"], base(), "INVITE-TEST-OWNER\n"); expect(r.code).toBe(1); expect(r.out).toContain("production identity function does not act on the production pool"); expect(writes()).toBe("");
+    setAccount(true);
+    r = await run(HSCRIPT, ["invite"], base({ OGEVIA_TEST_OWNER_EMAIL: EMAIL }), "INVITE-TEST-OWNER\n"); expect(r.code).toBe(1); expect(r.out).toContain("has a PRODUCTION sign-in"); expect(writes()).toBe("");
+    const sg0 = sgFile();
+    r = await run(HSCRIPT, ["onboard"], base({ OGEVIA_TEST_OWNER_EMAIL: EMAIL }), phrase); expect(r.code).toBe(1); expect(r.out).toContain("has a PRODUCTION sign-in"); expect(sgFile()).toBe(sg0); expect(writes()).not.toContain("authorize-security-group-ingress");
+  });
+
+  it("the database guard accepts exactly ogevia_sv_test and refuses production, connection strings, a missing database and environment overrides", () => {
+    const guard = (args: string, env = "") => spawnSync("bash", ["-c", `${env} source "${join(REPO, "docs/releases/2026-10-22-test-agency-onboarding/scripts/test-guard.sh")}"; assert_test_db_args ${args}`], { encoding: "utf8" }).status;
+    expect(guard("-d ogevia_sv_test -c 'select 1'")).toBe(0);
+    for (const bad of ["-d ogevia_prd -c 'select 1'", "-c 'select 1'", "-d ogevia_sv_test2 -c 'select 1'", "-d postgres://u@h/ogevia_sv_test", "-d ogevia_sv_test -c 'select * from ogevia_prd.x'", "-d ogevia_sv_test -d ogevia_prd", "-d ogevia_sv_test --dbname=ogevia_prd", "-d 'dbname=ogevia_prd'"]) expect(guard(bad), bad).toBe(1);
+    expect(guard("-d ogevia_sv_test -c 'select 1'", "export PGDATABASE=ogevia_prd;")).toBe(1);
+    const jwt = (claims: object) => `${Buffer.from("{}").toString("base64url")}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
+    const issuerOk = (tok: string, pool: string) => spawnSync("bash", ["-c", `source "${join(REPO, "docs/releases/2026-10-22-test-agency-onboarding/scripts/test-guard.sh")}"; token_from_pool '${tok}' '${pool}'`], { encoding: "utf8" }).status;
+    expect(issuerOk(jwt({ iss: `https://cognito-idp.us-west-2.amazonaws.com/${SHARED}` }), SHARED)).toBe(0);
+    expect(issuerOk(jwt({ iss: `https://cognito-idp.us-west-2.amazonaws.com/${NEWPOOL}` }), SHARED)).toBe(1);
+    expect(issuerOk(jwt({}), SHARED)).toBe(1); expect(issuerOk("garbage", SHARED)).toBe(1);
+  });
+});

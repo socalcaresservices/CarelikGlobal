@@ -6,6 +6,14 @@
 # AWS verbs used: sts get-caller-identity; cloudformation describe-stacks/list-stack-resources; lambda get-function-configuration; rds describe-db-instances; ec2 describe-instances,
 # describe-network-interfaces, describe-security-groups, authorize-security-group-ingress, revoke-security-group-ingress; ssm start-session; secretsmanager get-secret-value.
 EXPECT_RDS_SG=sg-00530a1f4f7648e65; ADMIN_SG=sg-00e01e2ca80442c1f; ADMIN_TAG=ogevia-db-admin-temp; RDS_ID=ogevia-prod-postgres; API_STACK=Ogevia-prd-ServiceVerificationApi; DB_EXPECT=ogevia_prd
+# The window serves ONE target per run. Default: PRODUCTION (unchanged). OGEVIA_WINDOW_TARGET=test (set by the TEST agency onboarding script BEFORE sourcing this file) points it at the
+# TEST slice instead: its API stack, database and OGEVIA_ENV. Any other value is refused.
+EXPECT_ENV=prd; TARGET_LABEL=PRODUCTION; TARGET_NOUN=production; OTHER_DB=ogevia_sv_test; OTHER_LABEL=TEST
+case "${OGEVIA_WINDOW_TARGET:-prd}" in
+  prd) ;;
+  test) API_STACK=Ogevia-prod-ServiceVerificationApi; DB_EXPECT=ogevia_sv_test; EXPECT_ENV=prod; TARGET_LABEL=TEST; TARGET_NOUN=TEST; OTHER_DB=ogevia_prd; OTHER_LABEL=PRODUCTION ;;
+  *) echo "STOP: OGEVIA_WINDOW_TARGET must be prd or test" >&2; exit 1 ;;
+esac
 WIN_DIR="${OGEVIA_WINDOW_STATE_DIR:-$B/window}"; WIN_OPEN="$WIN_DIR/OPEN"; mkdir -p "$WIN_DIR"; chmod 700 "$WIN_DIR"
 MAX_SECONDS="${OGEVIA_WINDOW_MAX_SECONDS:-1800}"; KILL_AFTER=5; PSQL_TMO="${OGEVIA_PSQL_TIMEOUT:-60}"; CLEAN_TMO="${OGEVIA_CLEANUP_AWS_TIMEOUT:-20}"; LOCAL_PORT="${OGEVIA_MIGRATE_PORT:-15441}"
 TUN=""; IID=""; CLOSED=0; OWNS=0; RC=0; HOST_CIDR=""; WIN_START_EPOCH=$(date +%s); AWS_T="${OGEVIA_AWS_TIMEOUT:-30}"; WIN_STAMP=$(date -u +%Y%m%dT%H%M%SZ)
@@ -71,7 +79,7 @@ win_close() {
     say "  aws ec2 describe-security-group-rules --region us-west-2 --filters Name=group-id,Values=$rds_sg --query 'SecurityGroupRules[?IsEgress==\`false\`].{rule:SecurityGroupRuleId,proto:IpProtocol,from:FromPort,to:ToPort,cidr:CidrIpv4,sourceSg:ReferencedGroupInfo.GroupId,desc:Description}' --output table"
     say "Then remove ONLY that rule by id (never a row whose source is an application security group):"
     say "  aws ec2 revoke-security-group-ingress --region us-west-2 --group-id $rds_sg --security-group-rule-ids sgr-<id of that one row>"
-    say "Then re-run: bash d1-migrate-prd.sh --restore-only   (verifies against the recorded original). The marker $WIN_OPEN stays until restoration is verified."
+    say "Then re-run: ${WIN_RESTORE_CMD:-bash d1-migrate-prd.sh --restore-only}   (verifies against the recorded original). The marker $WIN_OPEN stays until restoration is verified."
   fi
 }
 win_restore_only() {
@@ -80,13 +88,13 @@ win_restore_only() {
 # READ-ONLY identification of the environment, the RDS instance, the admin host and the security group. Sets CFG-derived variables. Every failure stops with nothing changed.
 win_preflight() {
   local STATUS FN CFG L_DB L_ENV RDS HOST HOST_SGS ENIS HD VPC_ID HOST_ENI IPMAP rc
-  say ""; say "== Environment (read-only): PRODUCTION; expected database $DB_EXPECT"
+  say ""; say "== Environment (read-only): $TARGET_LABEL; expected database $DB_EXPECT"
   STATUS=$(aws cloudformation describe-stacks --stack-name "$API_STACK" --output json 2>/dev/null | jq -r '.Stacks[0].StackStatus // empty'); [[ -n "$STATUS" ]] || stop "stack $API_STACK not found"
   FN=$(cat "$B/handler-function-name.txt" 2>/dev/null); [[ -n "$FN" ]] || stop "no captured handler function name: run p0-baseline-capture.sh"
   CFG=$(aws lambda get-function-configuration --function-name "$FN" --output json 2>/dev/null) || stop "cannot read Lambda $FN"
   L_DB=$(jq -r '.Environment.Variables.DB_NAME // empty' <<<"$CFG"); L_ENV=$(jq -r '.Environment.Variables.OGEVIA_ENV // empty' <<<"$CFG")
   say "stack $API_STACK: $STATUS; Lambda $FN: DB_NAME=${L_DB:-unset} OGEVIA_ENV=${L_ENV:-unset}"
-  [[ "$L_DB" == "$DB_EXPECT" && "$L_ENV" == prd ]] || stop "the Lambda serves '${L_DB:-unset}' / '${L_ENV:-unset}', not $DB_EXPECT / prd. Not the production environment."
+  [[ "$L_DB" == "$DB_EXPECT" && "$L_ENV" == "$EXPECT_ENV" ]] || stop "the Lambda serves '${L_DB:-unset}' / '${L_ENV:-unset}', not $DB_EXPECT / $EXPECT_ENV. Not the $TARGET_NOUN environment."
   RDS=$(aws rds describe-db-instances --db-instance-identifier "$RDS_ID" --output json 2>/dev/null | jq -c '.DBInstances[0]') && [[ -n "$RDS" && "$RDS" != null ]] || stop "cannot describe RDS $RDS_ID"
   [[ "$(jq -r .DBInstanceStatus <<<"$RDS")" == available && "$(jq -r .PubliclyAccessible <<<"$RDS")" == false ]] || stop "RDS is not available and private"
   RDS_HOST=$(jq -r .Endpoint.Address <<<"$RDS"); MASTER_ARN=$(jq -r .MasterUserSecret.SecretArn <<<"$RDS")
@@ -125,11 +133,11 @@ win_preflight() {
 # prints the proposal and requires the typed phrase (WIN_PHRASE); `$1` is the sentence naming what will be done inside the window
 win_propose() {
   local ans
-  say ""; say "== PROPOSED CHANGES (YELLOW: changes PRODUCTION)"
+  say ""; say "== PROPOSED CHANGES (YELLOW: changes $TARGET_LABEL)"
   say "  1. ADD to the SHARED RDS security group $EXPECT_RDS_SG :  inbound tcp 5432 from $HOST_CIDR  (the admin host's own IP only; description 'TEMP-prdmigrate-$WIN_STAMP')"
   say "  2. Through that window, against $DB_EXPECT ONLY: $1"
   say "  3. REMOVE the rule again, then verify the complete rule set equals the original hash above."
-  say "  Reaches: RDS instance $RDS_ID on 5432 from the admin host only. That instance ALSO holds ogevia_sv_test (TEST): this script never names, connects to or queries it."
+  say "  Reaches: RDS instance $RDS_ID on 5432 from the admin host only. That instance ALSO holds $OTHER_DB ($OTHER_LABEL): this script never names, connects to or queries it."
   read -r -p "Type $WIN_PHRASE to open the window (anything else stops, nothing changed). Keep a SEPARATE recovery session ready: if this session is lost the rule is NOT removed automatically: " ans || ans=""
   [[ "$ans" == "$WIN_PHRASE" ]] || { say "Declined. Nothing was changed."; exit 0; }
 }

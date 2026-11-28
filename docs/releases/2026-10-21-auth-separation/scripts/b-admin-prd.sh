@@ -52,6 +52,7 @@ fi
 
 # --- database modes: the same temporary window as the release's f1 script ---
 ARG_PHRASE=""; case "$ARG" in inspect) ARG_PHRASE=OPEN-5432-WINDOW-AUTH-INSPECT ;; relink) ARG_PHRASE=OPEN-5432-WINDOW-AUTH-RELINK ;; undo) ARG_PHRASE=OPEN-5432-WINDOW-AUTH-UNDO ;; esac
+WIN_RESTORE_CMD="bash b-admin-prd.sh --restore-only"
 source "$VENDOR/window.sh"
 WIN_PHRASE="$ARG_PHRASE"
 on_exit() { local rc=$?; win_close; [[ $RC != 0 ]] && exit "$RC"; exit "$rc"; }
