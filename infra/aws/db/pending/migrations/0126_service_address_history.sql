@@ -291,14 +291,16 @@ declare
   v_code text;
   v_loc ogevia.client_service_locations%rowtype;
   v_assigned boolean;
+  v_up timestamptz;
+  v_end timestamptz;
 begin
   select * into v_label from ogevia.home_labels h where h.token_hash = p_label_hash;
   if v_label.id is not null and v_label.status = 'active' and not ogevia.is_active_caregiver(v_label.organization_id) then
     perform ogevia.vv_log_denial(v_label.organization_id, v_label.id, null, 'not_authorized', 'arrival');   -- signed in, but not an active caregiver of this agency
   end if;
   if v_label.id is null or v_label.status <> 'active' or not ogevia.is_active_caregiver(v_label.organization_id) then
-    -- A signed-in person whose account is not an active caregiver of this agency is told so (it reveals nothing about any client); an unknown, replaced or turned-off sticker is just "cannot be used".
-    return jsonb_build_object('state', 'unavailable', 'reason', case when v_label.id is not null and v_label.status = 'active' then 'not_authorized' else 'label_unavailable' end);
+    -- ONE public answer for every refusal (unknown, replaced or turned-off sticker; an account that is not an active caregiver of the agency): the specific reason is recorded in Visit Exceptions only.
+    return jsonb_build_object('state', 'unavailable');
   end if;
   v_record := ogevia.my_caregiver_record(v_label.organization_id);
   select coalesce(nullif(btrim(c.caregiver_display_code), ''), c.client_code) into v_code from ogevia.clients c where c.id = v_label.client_id;
@@ -312,15 +314,22 @@ begin
   if not v_assigned then v_code := null; end if;        -- no client code (or place) is shown to a caregiver who is not assigned to this client
   if v_open.id is not null then
     if v_open.client_id = v_label.client_id and v_open.status = 'draft' then
-      return jsonb_build_object('state', 'ready', 'action', 'departure', 'organizationId', v_label.organization_id, 'clientCode', v_code, 'city', v_loc.city,
-        'visit', jsonb_build_object('id', v_open.id, 'timeIn', v_open.time_in));
+      select s.ends_at into v_end from ogevia.shifts s where s.id = v_open.scheduled_shift_id;
+      return jsonb_strip_nulls(jsonb_build_object('state', 'ready', 'action', 'departure', 'organizationId', v_label.organization_id, 'clientCode', v_code, 'city', v_loc.city,
+        'visit', jsonb_build_object('id', v_open.id, 'timeIn', v_open.time_in),
+        'warning', case when v_end is not null and now() > v_end then 'after_scheduled_end' end,
+        'message', case when v_end is not null and now() > v_end then 'You''re clocking out after the scheduled end.' end));
+    end if;
+    if not v_assigned then
+      perform ogevia.vv_log_denial(v_label.organization_id, v_label.id, v_label.client_id, 'not_assigned', 'arrival');
+      return jsonb_build_object('state', 'unavailable');
     end if;
     return jsonb_build_object('state', 'blocked', 'reason', case when v_open.client_id = v_label.client_id then 'previous_visit_not_finished' else 'open_visit_elsewhere' end,
       'organizationId', v_label.organization_id, 'clientCode', v_code);
   end if;
   if not v_loc.is_active then
     if v_assigned then perform ogevia.vv_log_denial(v_label.organization_id, v_label.id, v_label.client_id, 'address_not_current', 'arrival'); end if;
-    return jsonb_build_object('state', 'blocked', 'reason', 'address_not_current', 'organizationId', v_label.organization_id, 'clientCode', v_code);
+    return jsonb_build_object('state', 'unavailable');       -- the same public answer as any other refusal
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'startsAt', s.starts_at, 'endsAt', s.ends_at) order by s.starts_at), '[]'::jsonb), count(*) into v_shifts, v_n
     from ogevia.shifts s
@@ -331,11 +340,29 @@ begin
      and not exists (select 1 from ogevia.service_visits v where v.scheduled_shift_id = s.id and v.status not in ('voided', 'corrected'))
      and (select expected_start from ogevia.vv_expected_kinds(s.organization_id, s.id, s.service_id)) = 'home';
   if v_n = 0 then
-    if not v_assigned then perform ogevia.vv_log_denial(v_label.organization_id, v_label.id, v_label.client_id, 'not_assigned', 'arrival'); end if;
-    return jsonb_build_object('state', 'ready', 'action', 'none', 'reason',
-      case when exists (select 1 from ogevia.shifts s where s.organization_id = v_label.organization_id and s.client_id = v_label.client_id and s.status = 'scheduled' and (s.caregiver_user_id = v_actor or s.caregiver_record_id = v_record) and s.ends_at > now() - interval '12 hours')
-           then 'no_visit_in_window' else 'not_assigned' end,
-      'organizationId', v_label.organization_id, 'clientCode', v_code);
+    -- Only a caregiver with a visit of their own at this client is told anything about timing (schedule details are never shown to anyone else).
+    select min(s.starts_at) into v_up from ogevia.shifts s
+     where s.organization_id = v_label.organization_id and s.client_id = v_label.client_id and s.status = 'scheduled' and s.service_id is not null
+       and (s.caregiver_user_id = v_actor or s.caregiver_record_id = v_record) and not ogevia.shift_is_called_out(s.id)
+       and not exists (select 1 from ogevia.service_visits v where v.scheduled_shift_id = s.id and v.status not in ('voided', 'corrected'))
+       and s.starts_at - ogevia.visit_shift_early_arrival() > now();
+    if v_up is not null then
+      return jsonb_build_object('state', 'ready', 'action', 'none', 'reason', 'too_early', 'organizationId', v_label.organization_id, 'clientCode', v_code, 'startsAt', v_up,
+        'message', 'You''re early. Your shift starts at ' || to_char(v_up at time zone coalesce((select o.timezone from ogevia.organizations o where o.id = v_label.organization_id), 'America/Los_Angeles'), 'FMHH12:MI AM') || '.');
+    end if;
+    if exists (select 1 from ogevia.shifts s where s.organization_id = v_label.organization_id and s.client_id = v_label.client_id and s.status = 'scheduled'
+                and (s.caregiver_user_id = v_actor or s.caregiver_record_id = v_record) and s.ends_at <= now() and s.ends_at > now() - interval '12 hours'
+                and not exists (select 1 from ogevia.service_visits v where v.scheduled_shift_id = s.id and v.status not in ('voided', 'corrected'))) then
+      return jsonb_build_object('state', 'ready', 'action', 'none', 'reason', 'window_closed', 'organizationId', v_label.organization_id, 'clientCode', v_code,
+        'message', 'Your clock-in window has closed. Contact your office.');
+    end if;
+    if exists (select 1 from ogevia.shifts s where s.organization_id = v_label.organization_id and s.client_id = v_label.client_id and s.status = 'scheduled'
+                and (s.caregiver_user_id = v_actor or s.caregiver_record_id = v_record) and s.ends_at > now() - interval '12 hours') then
+      return jsonb_build_object('state', 'ready', 'action', 'none', 'reason', 'no_visit_in_window', 'organizationId', v_label.organization_id, 'clientCode', v_code);
+    end if;
+    -- not scheduled for this client: the same public refusal as every other access problem; the reason is kept for the office
+    perform ogevia.vv_log_denial(v_label.organization_id, v_label.id, v_label.client_id, 'not_assigned', 'arrival');
+    return jsonb_build_object('state', 'unavailable');
   end if;
   return jsonb_build_object('state', 'ready', 'action', case when v_n = 1 then 'arrival' else 'choose' end, 'organizationId', v_label.organization_id, 'clientCode', v_code, 'city', v_loc.city, 'shifts', v_shifts);
 end;
@@ -363,6 +390,9 @@ declare
   v_outcome text := 'not_saved';
   v_reason text;
   v_message text;
+  v_pub text;
+  v_warn text;
+  v_up timestamptz;
   v_resp jsonb;
   v_punch uuid := gen_random_uuid();
   v_time_out timestamptz;
@@ -386,12 +416,12 @@ begin
   if v_source = 'label' then
     select * into v_label from ogevia.home_labels h where h.token_hash = p_label_hash for update;
     if v_label.id is null then
-      return jsonb_build_object('outcome', 'not_saved', 'reason', 'label_unavailable', 'message', 'This label cannot be used. Ask the office.');   -- an unknown link: there is no agency to attach the attempt to
+      return jsonb_build_object('outcome', 'not_saved', 'reason', 'unverified', 'message', 'We couldn''t verify this visit. If you''re scheduled for it, contact your office.', 'intent', p_intent, 'visitId', null, 'savedAt', null, 'locationResult', null, 'distanceM', null, 'signing', null, 'choices', '[]'::jsonb, 'organizationId', null, 'warning', null);   -- an unknown link: there is no agency to attach the attempt to
     end if;
     if not ogevia.is_active_caregiver(v_label.organization_id) or (p_organization_id is not null and p_organization_id <> v_label.organization_id) then
       -- Signed in, but not an active caregiver of this agency (another agency, a disabled or removed account, an office role): nothing is created, no client information is returned, and the attempt is logged.
       perform ogevia.vv_log_denial(v_label.organization_id, v_label.id, null, 'not_authorized', p_intent);
-      return jsonb_build_object('outcome', 'not_saved', 'reason', 'not_authorized', 'message', 'Your Ogevia account is not set up to use this sticker. Nothing was clocked. Ask the office.');
+      return jsonb_build_object('outcome', 'not_saved', 'reason', 'unverified', 'message', 'We couldn''t verify this visit. If you''re scheduled for it, contact your office.', 'intent', p_intent, 'visitId', null, 'savedAt', null, 'locationResult', null, 'distanceM', null, 'signing', null, 'choices', '[]'::jsonb, 'organizationId', null, 'warning', null);
     end if;
     v_org := v_label.organization_id;
     v_client := v_label.client_id;
@@ -408,6 +438,14 @@ begin
   elsif v_source = 'label' and p_intent = 'arrival' and not exists (select 1 from ogevia.client_service_locations l where l.id = v_loc_id and l.is_active) then
     v_reason := 'address_not_current'; v_message := 'This sticker is for an address that is not the current service address. Nothing was clocked. Ask the office.';
     perform ogevia.vv_open_exception(v_org, 'failed_punch', 'failed:' || v_actor::text || ':' || coalesce(v_client::text, '-') || ':notcurrent:' || to_char(now(), 'YYYYMMDDHH24'), null, null, v_actor, v_client, null, jsonb_build_object('reason', 'address_not_current', 'intent', 'arrival'));
+  elsif v_source = 'label' and p_intent = 'arrival' and not (
+          exists (select 1 from ogevia.caregiver_assignments a where a.organization_id = v_org and a.client_id = v_client and a.caregiver_user_id = v_actor
+                   and a.effective_start <= current_date and (a.effective_end is null or a.effective_end >= current_date))
+          or exists (select 1 from ogevia.shifts s where s.organization_id = v_org and s.client_id = v_client and s.status = 'scheduled'
+                      and (s.caregiver_user_id = v_actor or s.caregiver_record_id = v_record) and s.ends_at > now() - interval '12 hours')
+          or exists (select 1 from ogevia.service_visits v where v.caregiver_user_id = v_actor and v.client_id = v_client and v.status in ('draft', 'awaiting_signature'))) then
+    -- not assigned to this client: refused BEFORE anything about the caregiver's own open visits is considered, so the public answer is the same as for every other refusal
+    v_reason := 'not_assigned'; v_message := 'You are not assigned to this client. Nothing was clocked.';
   elsif p_intent = 'arrival' then
     select * into v_open from ogevia.service_visits v where v.caregiver_user_id = v_actor and v.status in ('draft', 'awaiting_signature') limit 1;
     if v_open.id is not null then
@@ -415,7 +453,7 @@ begin
       v_reason := case when v_open.client_id = v_client and v_open.status = 'draft' then 'already_clocked_in'
                        when v_open.status = 'awaiting_signature' then 'previous_visit_not_finished' else 'open_visit_elsewhere' end;
       v_visit := v_open.id;
-      v_message := case v_reason when 'already_clocked_in' then 'You are already clocked in here.' when 'previous_visit_not_finished' then 'Finish the signature on your last visit first.' else 'You have another visit open. Finish it first.' end;
+      v_message := case v_reason when 'already_clocked_in' then 'You''re already clocked in.' when 'previous_visit_not_finished' then 'Finish the signature on your last visit first.' else 'You have another visit open. Finish it first.' end;
       if v_reason = 'open_visit_elsewhere' then
         perform ogevia.vv_open_exception(v_org, 'overlap', 'overlap:' || v_open.id::text, v_open.id, null, v_actor, v_client, null, jsonb_build_object('attempt', 'arrival'));
       end if;
@@ -438,14 +476,29 @@ begin
                           and now() >= s.starts_at - ogevia.visit_shift_early_arrival() and now() < s.ends_at
                           and (select expected_start from ogevia.vv_expected_kinds(s.organization_id, s.id, s.service_id)) <> case when v_source = 'label' then 'home' else 'community' end)
             then 'wrong_clock_in_method'
+          when exists (select 1 from ogevia.shifts s where s.organization_id = v_org and (v_client is null or s.client_id = v_client) and (s.caregiver_user_id = v_actor or s.caregiver_record_id = v_record) and s.status = 'scheduled'
+                          and not ogevia.shift_is_called_out(s.id) and s.starts_at - ogevia.visit_shift_early_arrival() > now()
+                          and not exists (select 1 from ogevia.service_visits v where v.scheduled_shift_id = s.id and v.status not in ('voided', 'corrected')))
+            then 'too_early'
+          when exists (select 1 from ogevia.shifts s where s.organization_id = v_org and (v_client is null or s.client_id = v_client) and (s.caregiver_user_id = v_actor or s.caregiver_record_id = v_record) and s.status = 'scheduled'
+                          and s.ends_at <= now() and s.ends_at > now() - interval '12 hours'
+                          and not exists (select 1 from ogevia.service_visits v where v.scheduled_shift_id = s.id and v.status not in ('voided', 'corrected')))
+            then 'window_closed'
           when exists (select 1 from ogevia.shifts s where s.organization_id = v_org and (v_client is null or s.client_id = v_client) and (s.caregiver_user_id = v_actor or s.caregiver_record_id = v_record) and s.status = 'scheduled' and s.ends_at > now() - interval '12 hours')
             then 'no_visit_in_window'
           when exists (select 1 from ogevia.shifts s where s.organization_id = v_org and (v_client is null or s.client_id = v_client) and (s.caregiver_user_id = v_actor or s.caregiver_record_id = v_record) and s.status <> 'scheduled' and s.ends_at > now() - interval '12 hours')
             then 'visit_cancelled'
           else 'not_assigned' end;
-        v_message := case v_reason when 'wrong_clock_in_method' then 'This visit starts another way. Use the method shown on your schedule.' when 'no_visit_in_window' then 'No visit is scheduled for you at this time. Nothing was clocked.'
+        if v_reason = 'too_early' then
+          select min(s.starts_at) into v_up from ogevia.shifts s where s.organization_id = v_org and (v_client is null or s.client_id = v_client) and (s.caregiver_user_id = v_actor or s.caregiver_record_id = v_record)
+             and s.status = 'scheduled' and not ogevia.shift_is_called_out(s.id) and s.starts_at - ogevia.visit_shift_early_arrival() > now()
+             and not exists (select 1 from ogevia.service_visits v where v.scheduled_shift_id = s.id and v.status not in ('voided', 'corrected'));
+        end if;
+        v_message := case v_reason when 'too_early' then 'You''re early. Your shift starts at ' || to_char(v_up at time zone coalesce((select o.timezone from ogevia.organizations o where o.id = v_org), 'America/Los_Angeles'), 'FMHH12:MI AM') || '.'
+                      when 'window_closed' then 'Your clock-in window has closed. Contact your office.'
+                      when 'wrong_clock_in_method' then 'This visit starts another way. Use the method shown on your schedule.' when 'no_visit_in_window' then 'No visit is scheduled for you at this time. Nothing was clocked.'
                       when 'visit_cancelled' then 'This visit was cancelled or reassigned. Nothing was clocked.' else 'You are not assigned to this client. Nothing was clocked.' end;
-        if v_reason in ('no_visit_in_window', 'visit_cancelled') then
+        if v_reason in ('no_visit_in_window', 'visit_cancelled', 'window_closed') then
           perform ogevia.vv_open_exception(v_org, 'failed_punch', 'failed:' || v_actor::text || ':' || coalesce(v_client::text, '-') || ':' || to_char(now(), 'YYYYMMDDHH24'), null, null, v_actor, v_client, null, jsonb_build_object('reason', v_reason, 'intent', 'arrival'));
         end if;
       elsif array_length(v_cands, 1) > 1 and p_shift_id is null then
@@ -469,7 +522,7 @@ begin
     select * into v_open from ogevia.service_visits v
      where v.caregiver_user_id = v_actor and v.organization_id = v_org and v.status = 'draft' and (p_visit_id is null or v.id = p_visit_id) limit 1 for update;
     if v_open.id is null then
-      v_reason := 'no_active_visit'; v_message := 'You have no running visit to end.';
+      v_reason := 'no_active_visit'; v_message := 'There''s no active visit to clock out of.';
       perform ogevia.vv_open_exception(v_org, 'failed_punch', 'failed:' || v_actor::text || ':nodep:' || to_char(now(), 'YYYYMMDDHH24'), null, null, v_actor, v_client, null, jsonb_build_object('reason', v_reason, 'intent', 'departure'));
     elsif v_source = 'label' and v_open.client_id <> v_client then
       v_reason := 'wrong_home'; v_message := 'This is not the home of your running visit. Nothing was saved.'; v_visit := v_open.id;
@@ -534,15 +587,22 @@ begin
   end if;
 
   if v_outcome = 'not_saved' and v_reason is not null then
-    if v_reason not in ('no_visit_in_window', 'visit_cancelled', 'start_refused', 'open_visit_elsewhere', 'no_active_visit', 'wrong_home', 'end_refused', 'address_not_current', 'already_clocked_in', 'previous_visit_not_finished', 'too_soon') then
+    if v_reason not in ('no_visit_in_window', 'visit_cancelled', 'window_closed', 'too_early', 'start_refused', 'open_visit_elsewhere', 'no_active_visit', 'wrong_home', 'end_refused', 'address_not_current', 'already_clocked_in', 'previous_visit_not_finished', 'too_soon') then
       perform ogevia.vv_open_exception(v_org, 'failed_punch', 'failed:' || v_actor::text || ':' || coalesce(v_client::text, '-') || ':' || v_reason || ':' || to_char(now(), 'YYYYMMDDHH24'), null, null, v_actor, v_client, null,
         jsonb_build_object('reason', v_reason, 'intent', p_intent, 'source', v_source));
     end if;
     perform ogevia.write_audit(v_org, 'visit_punch.denied', 'visit_punches', v_punch, null, jsonb_build_object('reason', v_reason, 'intent', p_intent, 'source', v_source), null);
   end if;
+  -- ONE public answer for every access refusal: no reason, no visit, no agency, no place. The specific reason stays in the punch record, Visit Exceptions and Audit History.
+  v_pub := v_reason;
+  if v_outcome = 'not_saved' and v_reason in ('label_unavailable', 'label_revoked', 'not_authorized', 'not_assigned', 'address_not_current') then
+    v_pub := 'unverified'; v_message := 'We couldn''t verify this visit. If you''re scheduled for it, contact your office.'; v_visit := null;
+  end if;
+  if v_outcome = 'saved' and p_intent = 'departure' and v_shift.id is not null and now() > v_shift.ends_at then v_warn := 'You''re clocking out after the scheduled end.'; end if;
   select s.id into v_row_shift from ogevia.shifts s where s.organization_id = v_org and s.id = coalesce(v_open.scheduled_shift_id, v_shift.id, p_shift_id);
-  v_resp := jsonb_build_object('outcome', v_outcome, 'reason', v_reason, 'message', v_message, 'intent', p_intent, 'visitId', v_visit, 'savedAt', case when v_outcome = 'saved' then now() end,
-    'locationResult', v_loc.result, 'distanceM', v_loc.distance_m, 'signing', v_signing, 'choices', v_choices, 'organizationId', v_org);
+  v_resp := jsonb_build_object('outcome', v_outcome, 'reason', v_pub, 'message', v_message, 'intent', p_intent, 'visitId', v_visit, 'savedAt', case when v_outcome = 'saved' then now() end,
+    'locationResult', case when v_pub = 'unverified' then null else v_loc.result end, 'distanceM', case when v_pub = 'unverified' then null else v_loc.distance_m end, 'signing', v_signing, 'choices', case when v_pub = 'unverified' then '[]'::jsonb else v_choices end,
+    'organizationId', case when v_pub = 'unverified' then null else v_org end, 'warning', v_warn);
   insert into ogevia.visit_punches (id, organization_id, caregiver_user_id, source, intent, outcome, reason, label_id, client_id, shift_id, visit_id, expected_kind, location_result, distance_m,
     device_latitude, device_longitude, accuracy_m, idempotency_key, response)
   values (v_punch, v_org, v_actor, v_source, p_intent, v_outcome, v_reason, v_label.id, v_client, v_row_shift, v_visit, v_expected, v_loc.result, v_loc.distance_m,

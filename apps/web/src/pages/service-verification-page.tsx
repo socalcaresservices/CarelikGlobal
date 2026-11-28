@@ -1,3 +1,4 @@
+import { endTimingMessage, startTimingMessage } from "@/lib/visit-timing";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -149,6 +150,8 @@ function ClientChoiceList({
                         : "Not scheduled today"}
                       {client.active_service_count === 1 ? null : ` · ${serviceCountLabel(client.active_service_count)}`}
                     </span>
+                    {startTimingMessage(client.next_scheduled_starts_at, client.next_scheduled_ends_at, Date.now())
+                      ? <span className="mt-1 block text-sm text-amber-800" aria-live="polite" data-testid="timing-warning">{startTimingMessage(client.next_scheduled_starts_at, client.next_scheduled_ends_at, Date.now())}</span> : null}
                   </span>
                   {selected ? (
                     <Check
@@ -1176,6 +1179,7 @@ export function ServiceVerificationPage() {
                 </div>
               )}
 
+              {endTimingMessage(active.scheduled_ends_at, nowTick) ? <p className="rounded-xl bg-amber-50 p-3 text-center text-sm text-amber-900" aria-live="polite" data-testid="timing-warning">{endTimingMessage(active.scheduled_ends_at, nowTick)}</p> : null}
               <Button
                 type="button"
                 className="min-h-14 w-full bg-rose-600 text-base font-bold text-white shadow-lg shadow-rose-100 hover:bg-rose-700"

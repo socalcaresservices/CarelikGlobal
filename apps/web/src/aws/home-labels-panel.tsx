@@ -7,7 +7,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Button, Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
-import { classifyLabelInput, LABEL_ID_EXAMPLE, labelUrl, nfcSupported, qrScanSupported, readNfcLink, scanQrLink, useHomeLabelsAvailable, type AddressEvent, type LabelRow, type ServiceLocation } from "./home-labels-data";
+import { classifyLabelInput, LABEL_ID_EXAMPLE, labelUrl, qrSignInUrl, nfcSupported, qrScanSupported, readNfcLink, scanQrLink, useHomeLabelsAvailable, type AddressEvent, type LabelRow, type ServiceLocation } from "./home-labels-data";
 
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
 const fail = (cause: unknown) => (cause instanceof Error && cause.message ? cause.message : "Could not save. Check your connection and try again.");
@@ -16,15 +16,16 @@ const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], 
 type Layout = "discreet" | "agency" | "large";
 const LAYOUTS: Array<[Layout, string]> = [["discreet", "Discreet (Ogevia)"], ["agency", "Agency name and color"], ["large", "Large, high contrast"]];
 
-/** What is printed: the QR code, the sticker ID and a plain instruction. Never a name or an address. */
+/** What is printed: the QR code (it only opens Ogevia to sign in: it carries NO sticker link), the sticker ID and plain instructions. Never a name or an address. */
 export function LabelSheet({ token, code, layout, agencyName, accent }: { token: string; code: string; layout: Layout; agencyName?: string | undefined; accent?: string | null }) {
   const big = layout === "large";
   const color = layout === "agency" && accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#000000";
   return (
     <div data-testid="label-sheet" className="label-print inline-block bg-white p-4 text-black" style={{ border: `${big ? 6 : 3}px solid ${color}`, borderRadius: 12 }}>
       <p style={{ fontWeight: 700, fontSize: big ? 28 : 16, color }}>{layout === "agency" && agencyName ? agencyName : "Ogevia"}</p>
-      <QRCodeSVG value={labelUrl(token)} size={big ? 300 : 180} marginSize={4} level="M" fgColor="#000000" bgColor="#ffffff" />
-      <p style={{ fontSize: big ? 24 : 14, fontWeight: 600 }}>Tap your phone here, or scan, to clock in or out</p>
+      <QRCodeSVG value={qrSignInUrl()} size={big ? 300 : 180} marginSize={4} level="M" fgColor="#000000" bgColor="#ffffff" />
+      <p style={{ fontSize: big ? 24 : 14, fontWeight: 600 }}>Tap NFC to clock in or out</p>
+      <p style={{ fontSize: big ? 20 : 12 }}>Scan QR to sign in to Ogevia</p>
       <p style={{ fontSize: big ? 22 : 13, letterSpacing: 1 }}>{code}</p>
     </div>
   );

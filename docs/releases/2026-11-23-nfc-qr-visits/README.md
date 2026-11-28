@@ -169,3 +169,5 @@ A client address needs a city and ZIP to be saved. A **map position** (latitude 
 - **Not affected:** the sticker, clock-in and clock-out (they save), authorization, readiness, billing, and **signing on the phone** (signing now is still offered).
 - **Affected:** the phone's location cannot be compared with the address, so every punch there records the location result **Unavailable** and opens a **Location issue** in Visit Exceptions (one per punch). The **off-site checkout** rule cannot fire (it needs a mapped address and a phone location outside the range), so an unmapped address never sends a visit to "direct client confirmation".
 - **So an unmapped address does not by itself put a visit under Checked out without signature.** A visit lands there when the caregiver chooses **The client cannot sign right now** after clock-out, or when a **mapped** address is checked out from outside its range.
+
+**Update 2026-11-28 (owner decision B):** the table above is superseded for what a refused person SEES. A refusal now shows one identical message with no reason; the reason is kept for the office only. Full message table and the QR rule: `MESSAGES_2026-11-28.md`.

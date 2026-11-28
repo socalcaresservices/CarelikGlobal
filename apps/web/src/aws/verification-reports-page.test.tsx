@@ -197,7 +197,8 @@ describe("home label inventory and the printed label", () => {
       const { unmount, container } = render(<LabelSheet token={"cd".repeat(32)} code="OGL-AAAAAAAA" layout={layout} agencyName="Synthetic Care Co" accent="#0a7c86" />);
       const sheet = screen.getByTestId("label-sheet");
       expect(sheet).toHaveTextContent("OGL-AAAAAAAA");
-      expect(sheet).toHaveTextContent(/Tap your phone here, or scan, to clock in or out/);
+      expect(sheet).toHaveTextContent("Tap NFC to clock in or out");
+      expect(sheet).toHaveTextContent("Scan QR to sign in to Ogevia");
       expect(sheet).toHaveTextContent(layout === "agency" ? "Synthetic Care Co" : "Ogevia");
       expect(sheet.textContent).not.toMatch(/Way|Street|CL-|Client/);
       expect(container.querySelector("svg")).not.toBeNull();

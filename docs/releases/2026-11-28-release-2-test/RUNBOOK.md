@@ -74,9 +74,15 @@ Confirmation text: `DEPLOY-TEST-serviceAddresses`. Expected: 4 routes added (all
 | 17 | Mark inactive / historical, with a reason | reason required; historical turns that sticker off; the address stays in the history; "Use this address again" works |
 | 18 | Delete an address entered by mistake | allowed only if it never had a sticker; refused otherwise with the reason; the history shows "Address deleted" and no street text |
 | 19 | Address history | opens on request, newest first, who and why; an edit shows the previous address |
-| 20 | Sticker needs an eligible sign-in | signed out: the page asks you to sign in; another agency's person, a manager, a suspended account, an inactive Care Team profile: "not set up to use this sticker", no client shown, **no visit**; each appears once under Visit exceptions (Failed punch) and in Audit History |
-| 21 | Unassigned caregiver | "You are not assigned to this client", no client code, no Clock in; logged |
-| 22 | Expired authorization | clock-in refused with the authorization reason; no visit; logged |
+| 20 | Refused sticker (another agency's person, a manager, a suspended account, not scheduled for this client, a revoked or unknown sticker, an address that is not current) | **the same words every time:** "We couldn't verify this visit. If you're scheduled for it, contact your office."; no client, place or visit shown; **no visit**; the real reason appears once under Visit exceptions (Failed punch) and in Audit History |
+| 21 | Timing (NFC): tap more than 60 minutes before the shift | "You're early. Your shift starts at {time}.", no Clock in, nothing saved |
+| 22 | Timing (NFC): tap after the shift ended, no visit started | "Your clock-in window has closed. Contact your office.", nothing saved, one Visit exception |
+| 23 | Running visit, past the scheduled end | Clock out is offered with "You're clocking out after the scheduled end."; it saves and goes on to the signature |
+| 24 | Tap again while clocked in | "You're already clocked in."; one visit only; the running visit opens with Clock out |
+| 25 | Clock out with no running visit | "There's no active visit to clock out of." and a button "Return to My Shifts" |
+| 26 | Signature deferred after clock-out | "Clock-out saved. Signature pending." |
+| 27 | **QR scan** (phone camera, label QR) | opens Ogevia and asks you to sign in, then your Verify Visit screen; **no clock-in is recorded by the scan** (check Visit exceptions and the visit list); timing messages show on that screen |
+| 28 | Expired authorization | clock-in refused with the authorization reason; no visit; logged |
 
 Record device models, browsers, prompts shown, and screenshots under this folder.
 

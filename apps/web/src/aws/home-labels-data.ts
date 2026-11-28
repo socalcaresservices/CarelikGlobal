@@ -31,6 +31,8 @@ export function useHomeLabelsAvailable(enabled = true) {
 
 /** The link a sticker opens. Built in the browser from the token; the token never reaches a URL path or a query string. */
 export const labelUrl = (token: string) => `${window.location.origin}/l#${token}`;
+/** The QR on a printed label: it only opens Ogevia to sign in. It carries no sticker link, so a photograph of it can never clock anyone in. */
+export const qrSignInUrl = () => `${window.location.origin}/l?src=qr`;
 
 /** What the "Sticker ID or link" field accepts, checked as the person types. Two things work: the printed sticker ID (OGL- and 8 characters) or the sticker's link (what the NFC tag and QR code hold). The phone's NFC chip serial number does not work. */
 export const LABEL_ID_EXAMPLE = "OGL-7K3M9XQ2";

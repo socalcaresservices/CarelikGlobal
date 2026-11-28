@@ -30,6 +30,8 @@ const assign = (code: string, loc: string) => call(w.ownerA, "select ogevia_api.
 const punch = (a: Actor, hash: string, intent: "arrival" | "departure") =>
   call(a, "select ogevia_api.record_punch($1,null,$2,null,null,$3,$4,10,$5,false) as r", [hash, intent, HOME.lat, HOME.lng, randomUUID()]).then((r) => r[0].r as any);
 const preview = (a: Actor, hash: string) => call(a, "select ogevia_api.preview_home_label($1) as r", [hash]).then((r) => r[0].r as any);
+async function closeAll(cg: Actor) { const c = await db.admin.connect(); try { await c.query("set session_replication_role = replica"); await c.query("update ogevia.service_visits set status = 'voided', voided_at = now(), voided_by = $1, void_reason = 'test cleanup' where caregiver_user_id = $1 and status in ('draft', 'awaiting_signature')", [cg.userId]); } finally { await c.query("reset session_replication_role"); c.release(); } }
+const UNI = "We couldn't verify this visit. If you're scheduled for it, contact your office.";
 const current = (rows: any[]) => rows.filter((r) => r.is_current && r.kind === "home");
 let dupClient = ""; let dupFirst = ""; let dupSecond = "";
 
@@ -132,15 +134,14 @@ describe("0126 stickers on addresses that are not current", () => {
 
   it("an arrival at the sticker of the alternate is refused with a plain reason and shows in Visit exceptions; the current address works; after a switch they swap", async () => {
     const s = await pair();
-    expect(await preview(w.caregiverA1, sha(s.lb.token))).toMatchObject({ state: "blocked", reason: "address_not_current" });
+    expect(await preview(w.caregiverA1, sha(s.lb.token))).toEqual({ state: "unavailable" });
     const refused = await punch(w.caregiverA1, sha(s.lb.token), "arrival");
-    expect(refused).toMatchObject({ outcome: "not_saved", reason: "address_not_current" });
-    expect(refused.message).toMatch(/not the current service address/);
+    expect(refused).toMatchObject({ outcome: "not_saved", reason: "unverified", message: UNI });
     expect((await db.admin.query("select count(*)::int n from ogevia.visit_exceptions where kind = 'failed_punch' and detail->>'reason' = 'address_not_current' and organization_id = $1 and client_id = $2", [w.orgA, s.client])).rows[0].n).toBeGreaterThan(0);
     expect((await db.admin.query("select count(*)::int n from ogevia.service_visits where client_id = $1", [s.client])).rows[0].n).toBe(0);
     // switch: parent two's home becomes current, parent one's sticker is now the refused one
     await setState(s.b, "active", "Switched");
-    expect(await punch(w.caregiverA1, sha(s.la.token), "arrival")).toMatchObject({ outcome: "not_saved", reason: "address_not_current" });
+    expect(await punch(w.caregiverA1, sha(s.la.token), "arrival")).toMatchObject({ outcome: "not_saved", reason: "unverified", message: UNI });
     expect(await punch(w.caregiverA1, sha(s.lb.token), "arrival")).toMatchObject({ outcome: "saved" });
   });
 
@@ -223,9 +224,9 @@ describe("0126 a sticker is never anonymous: only an active, assigned, ready car
     const s = await stickerFor(w.caregiverA1);
     for (const who of [w.caregiverB1, w.managerA]) {
       const pre = await preview(who, s.hash);
-      expect(pre).toMatchObject({ state: "unavailable", reason: "not_authorized" }); noClientInfo(pre);
+      expect(pre).toEqual({ state: "unavailable" }); noClientInfo(pre);
       const r = await punch(who, s.hash, "arrival");
-      expect(r).toMatchObject({ outcome: "not_saved", reason: "not_authorized" }); expect(r.message).toMatch(/Nothing was clocked/); noClientInfo(r);
+      expect(r).toMatchObject({ outcome: "not_saved", reason: "unverified", message: UNI }); noClientInfo(r);
       await punch(who, s.hash, "arrival"); await preview(who, s.hash);                        // a repeat tap or reload adds nothing
       expect(await exceptions(who.userId, "not_authorized")).toBe(1);
       expect(await audits(who.userId, "visit_label.denied")).toBe(1);
@@ -237,8 +238,8 @@ describe("0126 a sticker is never anonymous: only an active, assigned, ready car
   it("a suspended account and an inactive Care Team profile are refused; the reason is shown and the attempt is logged; no visit exists", async () => {
     const s = await stickerFor(w.caregiverA3);
     await db.admin.query("update ogevia.organization_memberships set status = 'suspended' where user_id = $1 and organization_id = $2", [w.caregiverA3.userId, w.orgA]);
-    expect(await punch(w.caregiverA3, s.hash, "arrival")).toMatchObject({ outcome: "not_saved", reason: "not_authorized" });
-    expect(await preview(w.caregiverA3, s.hash)).toMatchObject({ state: "unavailable", reason: "not_authorized" });
+    expect(await punch(w.caregiverA3, s.hash, "arrival")).toMatchObject({ outcome: "not_saved", reason: "unverified", message: UNI });
+    expect(await preview(w.caregiverA3, s.hash)).toEqual({ state: "unavailable" });
     expect(await exceptions(w.caregiverA3.userId, "not_authorized")).toBe(1);
     await db.admin.query("update ogevia.organization_memberships set status = 'active' where user_id = $1 and organization_id = $2", [w.caregiverA3.userId, w.orgA]);
     await db.admin.query("update ogevia.caregiver_records set status = 'inactive' where linked_user_id = $1", [w.caregiverA3.userId]);
@@ -254,9 +255,9 @@ describe("0126 a sticker is never anonymous: only an active, assigned, ready car
     const s = await stickerFor(w.caregiverA1);
     await closeOpen(w.caregiverA2);
     const pre = await preview(w.caregiverA2, s.hash);
-    expect(pre).toMatchObject({ state: "ready", action: "none", reason: "not_assigned" }); noClientInfo(pre);
+    expect(pre).toEqual({ state: "unavailable" }); noClientInfo(pre);
     const r = await punch(w.caregiverA2, s.hash, "arrival");
-    expect(r).toMatchObject({ outcome: "not_saved", reason: "not_assigned" }); expect(r.message).toMatch(/not assigned/); noClientInfo(r);
+    expect(r).toMatchObject({ outcome: "not_saved", reason: "unverified", message: UNI }); noClientInfo(r);
     expect(await exceptions(w.caregiverA2.userId, "not_assigned")).toBe(1);
     expect(await audits(w.caregiverA2.userId, "visit_punch.denied")).toBeGreaterThanOrEqual(1);
     expect(await visitsFor(s.client)).toBe(0);
@@ -278,8 +279,97 @@ describe("0126 a sticker is never anonymous: only an active, assigned, ready car
     const s = await stickerFor(w.caregiverA1);
     expect(await punch(w.caregiverA1, s.hash, "arrival")).toMatchObject({ outcome: "saved" });
     const unknown = await punch(w.caregiverA2, sha("not-a-real-token"), "arrival");
-    expect(unknown).toMatchObject({ outcome: "not_saved", reason: "label_unavailable" }); noClientInfo(unknown);
+    expect(unknown).toMatchObject({ outcome: "not_saved", reason: "unverified", message: UNI }); noClientInfo(unknown);
     expect(await preview(w.caregiverA2, sha("not-a-real-token"))).toMatchObject({ state: "unavailable" });
+  });
+});
+
+describe("0126 caregiver messages: timing warnings keep Clock out, one public answer for every refusal", () => {
+  async function shiftAt(cg: Actor, fromMin: number, toMin: number) {
+    await db.admin.query("update ogevia.shifts set status = 'cancelled' where caregiver_user_id = $1 and status = 'scheduled'", [cg.userId]);
+    const c0 = await db.admin.connect();
+    try { await c0.query("set session_replication_role = replica"); await c0.query("update ogevia.service_visits set status = 'voided', voided_at = now(), voided_by = $1, void_reason = 'test cleanup' where caregiver_user_id = $1 and status in ('draft', 'awaiting_signature')", [cg.userId]); }
+    finally { await c0.query("reset session_replication_role"); c0.release(); }
+    const f = await freshClient(db, w, cg, 600);
+    const loc = await addHome(f.client, "10 Synthetic Way");
+    const [lab] = await register(); await assign(lab!.code, loc);
+    await createHelperShift(db, w.orgA, cg.userId, f.client, f.service);
+    const shift = (await db.admin.query("select id from ogevia.shifts where client_id = $1 and status = 'scheduled'", [f.client])).rows[0].id as string;
+    const set = async (a: number, b: number) => { const c = await db.admin.connect(); try { await c.query("set session_replication_role = replica"); await c.query("update ogevia.shifts set starts_at = now() + make_interval(mins => $2), ends_at = now() + make_interval(mins => $3) where id = $1", [shift, a, b]); } finally { await c.query("reset session_replication_role"); c.release(); } };
+    await set(fromMin, toMin);
+    return { ...f, shift, hash: sha(lab!.token), set, cg };
+  }
+  const visitsOf = async (client: string) => (await db.admin.query("select count(*)::int n from ogevia.service_visits where client_id = $1", [client])).rows[0].n as number;
+  const localTime = async (shift: string) => (await db.admin.query("select to_char(starts_at at time zone (select timezone from ogevia.organizations where id = $2), 'FMHH12:MI AM') t from ogevia.shifts where id = $1", [shift, w.orgA])).rows[0].t as string;
+
+  it("before the clock-in window: the warning with the shift start time, no punch and no visit; the preview says the same", async () => {
+    const s = await shiftAt(w.caregiverA1, 180, 300);
+    const t = await localTime(s.shift);
+    const pre = await preview(w.caregiverA1, s.hash);
+    expect(pre).toMatchObject({ state: "ready", action: "none", reason: "too_early", message: `You're early. Your shift starts at ${t}.` });
+    const r = await punch(w.caregiverA1, s.hash, "arrival");
+    expect(r).toMatchObject({ outcome: "not_saved", reason: "too_early", message: `You're early. Your shift starts at ${t}.` });
+    expect(await visitsOf(s.client)).toBe(0);
+    expect((await db.admin.query("select count(*)::int n from ogevia.visit_punches where client_id = $1 and outcome = 'saved'", [s.client])).rows[0].n).toBe(0);
+  });
+
+  it("after the clock-in window: the closed message, no visit, and the office sees it in Visit Exceptions", async () => {
+    const s = await shiftAt(w.caregiverA2, -180, -60);
+    const pre = await preview(w.caregiverA2, s.hash);
+    expect(pre).toMatchObject({ state: "ready", action: "none", reason: "window_closed", message: "Your clock-in window has closed. Contact your office." });
+    const r = await punch(w.caregiverA2, s.hash, "arrival");
+    expect(r).toMatchObject({ outcome: "not_saved", reason: "window_closed", message: "Your clock-in window has closed. Contact your office." });
+    expect(await visitsOf(s.client)).toBe(0);
+    expect((await db.admin.query("select count(*)::int n from ogevia.visit_exceptions where organization_id = $1 and caregiver_user_id = $2 and detail->>'reason' = 'window_closed'", [w.orgA, w.caregiverA2.userId])).rows[0].n).toBe(1);
+  });
+
+  it("an active visit keeps Clock out when the window has passed: after the scheduled end it warns, never blocks, and saves through the normal signature flow", async () => {
+    const s = await shiftAt(w.caregiverA3, -5, 115);
+    const arr = await punch(w.caregiverA3, s.hash, "arrival");
+    expect(arr).toMatchObject({ outcome: "saved" });
+    await ageVisit(db, arr.visitId, 10);
+    await s.set(-130, -10);                                                                     // the scheduled end is now 10 minutes ago
+    const pre = await preview(w.caregiverA3, s.hash);
+    expect(pre).toMatchObject({ state: "ready", action: "departure", warning: "after_scheduled_end", message: "You're clocking out after the scheduled end." });
+    const dep = await punch(w.caregiverA3, s.hash, "departure");
+    expect(dep).toMatchObject({ outcome: "saved", warning: "You're clocking out after the scheduled end.", signing: "sign_now" });
+    expect((await db.admin.query("select status from ogevia.service_visits where id = $1", [arr.visitId])).rows[0].status).toBe("awaiting_signature");
+  });
+
+  it("already clocked in: an info message, the same single visit, no duplicate punch; clock-out with no active visit: the block message", async () => {
+    const s = await shiftAt(w.caregiverA1, -5, 115);
+    const first = await punch(w.caregiverA1, s.hash, "arrival");
+    expect(first).toMatchObject({ outcome: "saved" });
+    const again = await punch(w.caregiverA1, s.hash, "arrival");
+    expect(again).toMatchObject({ outcome: "not_saved", reason: "already_clocked_in", message: "You're already clocked in." });
+    expect(await visitsOf(s.client)).toBe(1);
+    expect(await preview(w.caregiverA1, s.hash)).toMatchObject({ state: "ready", action: "departure" });          // the active visit opens
+    const idle = await shiftAt(w.caregiverA2, -5, 115);
+    const none = await punch(w.caregiverA2, idle.hash, "departure");
+    expect(none).toMatchObject({ outcome: "not_saved", reason: "no_active_visit", message: "There's no active visit to clock out of." });
+  });
+
+  it("every access refusal gives the SAME public answer, whatever the cause; the cause is kept only for the office; no raw sticker link is stored in a log", async () => {
+    const s = await shiftAt(w.caregiverA1, -5, 115);
+    await closeAll(w.caregiverA1);
+    const alt = await addHome(s.client, "99 Alternate Rd"); const [l2] = await register(); await assign(l2!.code, alt);       // an alternate address: its sticker is not current
+    const { token: revokedToken, hash: revokedHash } = await (async () => { const [l3] = await register(); const rev = await addHome(s.client, "77 Revoked Rd"); const id = await assign(l3!.code, rev); await call(w.ownerA, "select ogevia_api.deactivate_home_label($1,$2,'Test revoke')", [w.orgA, id]); return { token: l3!.token, hash: sha(l3!.token) }; })();
+    const asked: Array<[string, any]> = [];
+    const norm = (r: any) => JSON.stringify({ ...r, savedAt: null });
+    asked.push(["unknown sticker", await punch(w.caregiverA1, sha("unknown-" + randomUUID()), "arrival")]);
+    asked.push(["revoked sticker", await punch(w.caregiverA1, revokedHash, "arrival")]);
+    asked.push(["other agency", await punch(w.caregiverB1, s.hash, "arrival")]);
+    asked.push(["office role", await punch(w.managerA, s.hash, "arrival")]);
+    asked.push(["not assigned", await punch(w.caregiverA3, s.hash, "arrival")]);
+    asked.push(["address not current", await punch(w.caregiverA1, sha(l2!.token), "arrival")]);
+    for (const [why, r] of asked) { expect(norm(r), why).toBe(norm(asked[0]![1])); expect(r, why).toMatchObject({ outcome: "not_saved", reason: "unverified", message: UNI }); }
+    for (const who of [w.caregiverB1, w.managerA, w.caregiverA3]) expect(await preview(who, s.hash), "preview").toEqual({ state: "unavailable" });
+    // the office still gets each real cause
+    const causes = (await db.admin.query("select distinct detail->>'reason' r from ogevia.visit_exceptions where organization_id = $1 and kind = 'failed_punch'", [w.orgA])).rows.map((r) => r.r);
+    expect(causes).toEqual(expect.arrayContaining(["not_authorized", "not_assigned", "address_not_current"]));
+    // no raw sticker link (token) or its hash in any exception, punch response or audit text
+    const blob = JSON.stringify([(await db.admin.query("select detail from ogevia.visit_exceptions")).rows, (await db.admin.query("select response from ogevia.visit_punches")).rows, (await db.admin.query("select after_state, before_state, reason from ogevia.audit_events where action like 'visit_%'")).rows]);
+    for (const t of [s.hash, revokedHash, revokedToken]) expect(blob.includes(t)).toBe(false);
   });
 });
 

@@ -9,6 +9,7 @@ import { AwsRoutes } from "./aws-root";
 
 const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
 const TOKEN = "ab".repeat(32);
+const UNI = "We couldn't verify this visit. If you're scheduled for it, contact your office.";
 const VISIT = "bbbbbbbb-0000-4000-8000-000000000002";
 const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
 // jsdom has no PointerEvent: without it fireEvent drops clientX/clientY and the pad would record NaN.
@@ -82,9 +83,9 @@ describe("home label page", () => {
     expect(keys).toHaveLength(2); expect(keys[0]).toBe(keys[1]);
   });
   it("a refused arrival shows the server's plain reason and nothing as saved", async () => {
-    renderPage({ preview: () => json(200, READY_ARRIVAL), punch: () => json(200, { outcome: "not_saved", reason: "already_clocked_in", message: "You are already clocked in here.", intent: "arrival" }) });
+    renderPage({ preview: () => json(200, READY_ARRIVAL), punch: () => json(200, { outcome: "not_saved", reason: "start_refused", message: "No active authorization covers this client and service", intent: "arrival" }) });
     fireEvent.click(await screen.findByRole("button", { name: "Clock in" }, { timeout: 15000 }));
-    expect(await screen.findByTestId("not-saved")).toHaveTextContent("Not saved. You are already clocked in here.");
+    expect(await screen.findByTestId("not-saved")).toHaveTextContent("Not saved. No active authorization covers this client and service");
     expect(screen.queryByTestId("saved-title")).toBeNull();
   });
   it("two valid visits: the person chooses one and the choice is sent", async () => {
@@ -117,32 +118,94 @@ describe("home label page", () => {
   });
   it("an unavailable, revoked or other-agency label says so and offers no action", async () => {
     renderPage({ preview: () => json(200, { state: "unavailable" }) });
-    await screen.findByText(/This label cannot be used/, undefined, { timeout: 15000 });
+    await screen.findByText(UNI, undefined, { timeout: 15000 });
     expect(screen.queryByRole("button", { name: "Clock in" })).toBeNull();
   });
-  it("a signed-in person whose account cannot use stickers is told so in plain words, sees no client information and has no clock-in button", async () => {
-    renderPage({ preview: () => json(200, { state: "unavailable", reason: "not_authorized" }) });
-    expect(await screen.findByTestId("denied", undefined, { timeout: 15000 })).toHaveTextContent(/Your Ogevia account is not set up to use this sticker\. Nothing was clocked\. Ask the office\./);
+  it("every refusal (not authorized, not scheduled, address not current, unknown or revoked) shows the SAME message, no client information, no Clock in; Sign out stays available", async () => {
+    renderPage({ preview: () => json(200, { state: "unavailable" }) });
+    expect(await screen.findByTestId("denied", undefined, { timeout: 15000 })).toHaveTextContent(UNI);
     expect(screen.queryByRole("button", { name: "Clock in" })).toBeNull();
     expect(screen.queryByText(/Client /)).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Sign out" }).length).toBeGreaterThan(0);          // the account Sign out of the app shell
   });
-  it("a sticker for an address that is not the current one is refused in plain words, with no clock-in button", async () => {
-    renderPage({ preview: () => json(200, { state: "blocked", reason: "address_not_current", organizationId: ORG, clientCode: "CL-TEST000001" }) });
-    expect(await screen.findByTestId("denied", undefined, { timeout: 15000 })).toHaveTextContent(/not the current service address\. Nothing was clocked/);
-    expect(screen.queryByRole("button", { name: "Clock in" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /open visit/i })).toBeNull();
+  it("a refusal at the Clock in button shows exactly the same words (no \"Not saved.\" prefix) and nothing is shown as saved", async () => {
+    renderPage({ preview: () => json(200, READY_ARRIVAL), punch: () => json(200, { outcome: "not_saved", reason: "unverified", message: UNI, intent: "arrival", organizationId: null }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Clock in" }, { timeout: 15000 }));
+    const note = await screen.findByTestId("not-saved");
+    expect(note.textContent).toBe(UNI);
+    expect(screen.queryByTestId("saved-title")).toBeNull();
   });
-  it("an assigned-to-nobody answer shows no client code and no action", async () => {
-    renderPage({ preview: () => json(200, { state: "ready", action: "none", reason: "not_assigned", organizationId: ORG }) });
-    await screen.findByText(/You are not assigned to this client\. Nothing was clocked\./, undefined, { timeout: 15000 });
-    expect(screen.queryByText(/Client /)).toBeNull();
+  it("before the clock-in window: a warning with the start time, no Clock in", async () => {
+    renderPage({ preview: () => json(200, { state: "ready", action: "none", reason: "too_early", organizationId: ORG, message: "You're early. Your shift starts at 9:00 AM." }) });
+    expect(await screen.findByTestId("timing-warning", undefined, { timeout: 15000 })).toHaveTextContent("You're early. Your shift starts at 9:00 AM.");
     expect(screen.queryByRole("button", { name: "Clock in" })).toBeNull();
+  });
+  it("after the clock-in window: the closed message, no Clock in", async () => {
+    renderPage({ preview: () => json(200, { state: "ready", action: "none", reason: "window_closed", organizationId: ORG, message: "Your clock-in window has closed. Contact your office." }) });
+    expect(await screen.findByTestId("timing-warning", undefined, { timeout: 15000 })).toHaveTextContent("Your clock-in window has closed. Contact your office.");
+    expect(screen.queryByRole("button", { name: "Clock in" })).toBeNull();
+  });
+  it("a running visit after its scheduled end: the warning shows and Clock out stays available; the saved screen repeats it and goes on to the signature", async () => {
+    const running = { state: "ready", action: "departure", organizationId: ORG, visit: { id: VISIT, timeIn: "2026-11-23T17:00:00Z" }, warning: "after_scheduled_end", message: "You're clocking out after the scheduled end." };
+    const saved = { outcome: "saved", intent: "departure", visitId: VISIT, organizationId: ORG, savedAt: "2026-11-23T19:30:00Z", signing: "direct_required", warning: "You're clocking out after the scheduled end." };
+    renderPage({ preview: () => json(200, running), punch: () => json(200, saved) });
+    expect(await screen.findByTestId("timing-warning", undefined, { timeout: 15000 })).toHaveTextContent("You're clocking out after the scheduled end.");
+    fireEvent.click(screen.getByRole("button", { name: "Clock out" }));
+    await screen.findByTestId("saved-title");
+    expect(screen.getByTestId("timing-warning")).toHaveTextContent("You're clocking out after the scheduled end.");
+    expect(screen.getByTestId("signature-pending")).toHaveTextContent("Clock-out saved. Signature pending.");
+  });
+  it("already clocked in: an info message, the active visit opens with Clock out, and no second punch is made", async () => {
+    let n = 0;
+    const { requests } = renderPage({ preview: () => json(200, n++ === 0 ? READY_ARRIVAL : { state: "ready", action: "departure", organizationId: ORG, visit: { id: VISIT, timeIn: "2026-11-23T17:00:00Z" } }),
+      punch: () => json(200, { outcome: "not_saved", reason: "already_clocked_in", message: "You're already clocked in.", intent: "arrival", visitId: VISIT }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Clock in" }, { timeout: 15000 }));
+    expect(await screen.findByTestId("info")).toHaveTextContent("You're already clocked in.");
+    await screen.findByRole("button", { name: "Clock out" });
+    expect(requests.filter((r) => r.path === "/v1/label-punch")).toHaveLength(1);
+    expect(screen.queryByTestId("not-saved")).toBeNull();
+  });
+  it("clock out with no active visit: the block message and a way back to My Shifts", async () => {
+    renderPage({ preview: () => json(200, { state: "ready", action: "departure", organizationId: ORG, visit: { id: VISIT, timeIn: "2026-11-23T17:00:00Z" } }),
+      punch: () => json(200, { outcome: "not_saved", reason: "no_active_visit", message: "There's no active visit to clock out of.", intent: "departure" }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Clock out" }, { timeout: 15000 }));
+    expect(await screen.findByTestId("not-saved")).toHaveTextContent("There's no active visit to clock out of.");
+    expect(screen.getByRole("button", { name: "Return to My Shifts" })).toBeInTheDocument();
+  });
+  it("Sign out is its own control, separate from Clock out", async () => {
+    renderPage({ preview: () => json(200, { state: "ready", action: "departure", organizationId: ORG, visit: { id: VISIT, timeIn: "2026-11-23T17:00:00Z" } }) });
+    await screen.findByRole("button", { name: "Clock out" }, { timeout: 15000 });
+    const outs = screen.getAllByRole("button", { name: "Sign out" });          // the account Sign out of the app shell
+    expect(outs.length).toBeGreaterThan(0);
+    expect(outs.every((b) => b !== screen.getByRole("button", { name: "Clock out" }))).toBe(true);
   });
   it("another open visit blocks a new clock-in and points to it", async () => {
     renderPage({ preview: () => json(200, { state: "blocked", reason: "open_visit_elsewhere", organizationId: ORG, clientCode: "CL-X" }) });
     await screen.findByText(/another visit open/i, undefined, { timeout: 15000 });
     expect(screen.queryByRole("button", { name: "Clock in" })).toBeNull();
     expect(screen.getByRole("button", { name: /Go to your open visit/ })).toBeInTheDocument();
+  });
+});
+
+describe("QR opens Ogevia for sign-in only", () => {
+  it("a QR scan (even one that carries a sticker link) makes no preview request and no punch, drops the link, and sends the signed-in person to their own visit screen", async () => {
+    window.history.pushState({}, "", "/l?src=qr#" + TOKEN);
+    sessionStorage.removeItem("ogevia.label.pending");
+    const { requests } = renderPage({ preview: () => json(200, READY_ARRIVAL) });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Visit check-in" })).toBeNull(), { timeout: 15000 });
+    await waitFor(() => expect(screen.queryByText(/Checking your schedule/)).toBeNull());
+    expect(requests.filter((r) => r.path.startsWith("/v1/label-punch"))).toEqual([]);
+    expect(sessionStorage.getItem("ogevia.label.pending")).toBeNull();                      // the link was never kept
+    expect(JSON.stringify(requests)).not.toContain(TOKEN);                                  // and never sent anywhere
+    expect(window.location.search).toBe("");
+    window.history.pushState({}, "", "/");
+  });
+  it("an NFC tap (a sticker link and no QR marker) still previews, and nothing is punched until the person presses a button", async () => {
+    window.history.pushState({}, "", "/l#" + TOKEN);
+    const { requests } = renderPage({ preview: () => json(200, READY_ARRIVAL) });
+    await screen.findByRole("button", { name: "Clock in" }, { timeout: 15000 });
+    expect(requests.filter((r) => r.path === "/v1/label-punch")).toEqual([]);
+    window.history.pushState({}, "", "/");
   });
 });
 
@@ -203,7 +266,7 @@ describe("sign now or later", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Clock out" }, { timeout: 15000 }));
     fireEvent.click(await screen.findByRole("button", { name: /client cannot sign right now/i }, { timeout: 15000 }));
     fireEvent.click(screen.getByRole("button", { name: /not available to sign/i }));
-    await screen.findByText(/signature is pending/i);
+    await screen.findByText("Clock-out saved. Signature pending.");
     expect(requests.find((r) => r.path.endsWith("/sign-later"))!.body).toEqual({ reasonCode: "client_unavailable" });
   });
 });
