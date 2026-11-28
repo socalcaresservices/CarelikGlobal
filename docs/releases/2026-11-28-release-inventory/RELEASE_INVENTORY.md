@@ -7,7 +7,7 @@
 |---|---|
 | `main` | `cb3c8723` (merge of PR #126). Contains the whole production lineage up to release commit `c7691b63` (VERIFIED: `merge-base --is-ancestor` = yes) plus the stabilization work merged by PR #123 (`698ae23b`). |
 | Remote branches | 124. **31** fully merged into `main`; **93** not fully merged, of which **81** are October-era lines (last commit before 2026-11-01: superseded pilot/test branches, no unique release value found) and **12** have commits since 2026-11-01 (section 5). |
-| Open PRs | 28, all draft or stacked. Releasable: **#124**, **#125**. Blocked: **#122** (CI failing; migration 0086 collides with production's 0086). Obsolete/stacked (recommend close after owner confirms): #43, #51–#73 (October pilot-era stacks), #98–#101, #103–#109, #120. Small and clean: #110 (save-to-phone help, `1bd7f28a`), #121 (copyable cover-shift text, `468eeefe`). |
+| Open PRs | 33 (draft or stacked, except a few stale October non-drafts). Releasable: **#124**, **#125**. Blocked: **#122** (CI failing; migration 0086 collides with production's 0086). Obsolete/stacked (recommend close after owner confirms): #43, #51–#73 (October pilot-era stacks), #98–#101, #103–#109, #120. Small and clean: #110 (save-to-phone help, `1bd7f28a`), #121 (copyable cover-shift text, `468eeefe`). |
 | Local-only commits | Only mine: `6b009586` (agency onboarding tooling). **Pushed today** to `claude/determined-franklin-on6umd` (no deployment). Other sessions' local commits cannot be seen from here. |
 | Merge conflicts | `6b009586` merges **clean** with `main`, with PR #124 and with PR #125 (`git merge-tree`). #125 contains #124 (its own PR text) and merges clean into `main` (GitHub `mergeable_state: clean`). |
 | CI (GitHub Actions: `validate`, `harness`, `postgres`) | #125 head `ef5b116e` **all success** (2026-11-28); #124 head `5d0eca70` **all success** (2026-11-27); #122 head `cbceb5f7` **validate and postgres FAILED**. |
@@ -71,7 +71,7 @@ Legend: Prod = production status per records; TEST = status in the TEST environm
 
 **Merge into `main`, in this order (human action; I did not merge):**
 1. PR #124 `5d0eca70` (95 commits) alone, as its own PR text asks.
-2. PR #125 `ef5b116e` (its 31 commits beyond #124: 0124, 0125, 0126, exports, compliance docs). Re-pin the release pins once after #124 (its README, decision 1).
+2. PR #125 `ef5b116e` (its 32 commits beyond #124: 0124, 0125, 0126, exports, compliance docs). Re-pin the release pins once after #124 (its README, decision 1).
 3. `6b009586` (the onboarding tooling; clean).
 4. Optional small: PR #110 `1bd7f28a`, `daecfc75`.
 
