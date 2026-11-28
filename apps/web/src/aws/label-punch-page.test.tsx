@@ -146,6 +146,59 @@ describe("home label page", () => {
   });
 });
 
+describe("NFC is the operational check-in and QR is login and fallback access (0127)", () => {
+  const NFC_READY = { ...READY_ARRIVAL, channel: "nfc", autoClockIn: true };
+  const QR_READY = { ...READY_ARRIVAL, channel: "qr", autoClockIn: false };
+  it("an NFC tap clocks in by itself, exactly once, with a retry key; the saved time and 'verified with the NFC tag' are shown; no button was pressed", async () => {
+    const { requests } = renderPage({ preview: () => json(200, NFC_READY), punch: () => json(200, { outcome: "saved", intent: "arrival", channel: "nfc", visitId: VISIT, savedAt: "2026-11-23T17:02:00Z", locationResult: "within_range", organizationId: ORG }) });
+    expect(await screen.findByTestId("saved-title", undefined, { timeout: 15000 })).toHaveTextContent("Clock-in saved");
+    expect(screen.getByTestId("channel-note")).toHaveTextContent(/Verified with the NFC tag/);
+    const punches = requests.filter((r) => r.path === "/v1/label-punch");
+    expect(punches).toHaveLength(1);
+    expect(punches[0]!.body).toMatchObject({ token: TOKEN, intent: "arrival" }); expect(punches[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(Object.keys(punches[0]!.body)).not.toContain("organizationId");
+  });
+  it("a QR scan opens the visit verification page and saves NOTHING until the person presses Clock in", async () => {
+    const { requests } = renderPage({ preview: () => json(200, QR_READY), punch: () => json(200, { outcome: "saved", intent: "arrival", channel: "qr", visitId: VISIT, savedAt: "2026-11-23T17:02:00Z", organizationId: ORG }) });
+    await screen.findByRole("button", { name: "Clock in" }, { timeout: 15000 });
+    expect(screen.getByTestId("qr-note")).toHaveTextContent(/Nothing is saved until you press Clock in/);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(requests.filter((r) => r.path === "/v1/label-punch")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Clock in" }));
+    expect(await screen.findByTestId("channel-note", undefined, { timeout: 15000 })).toHaveTextContent(/Clocked in from the QR code/);
+    expect(requests.filter((r) => r.path === "/v1/label-punch")).toHaveLength(1);
+  });
+  it("an NFC tap whose answer is lost does not claim success; the button reuses the SAME retry key", async () => {
+    let n = 0;
+    const { requests } = renderPage({ preview: () => json(200, NFC_READY), punch: () => { n += 1; return n === 1 ? json(500, { error: { code: "internal_error", message: "x" } }) : json(200, { outcome: "saved", intent: "arrival", channel: "nfc", visitId: VISIT, savedAt: "2026-11-23T17:02:00Z", organizationId: ORG }); } });
+    await screen.findByText(/could not confirm that this was saved/i, undefined, { timeout: 15000 });
+    expect(screen.queryByTestId("saved-title")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Clock in" }));
+    await screen.findByTestId("saved-title", undefined, { timeout: 15000 });
+    const keys = requests.filter((r) => r.path === "/v1/label-punch").map((r) => r.key);
+    expect(keys).toHaveLength(2); expect(keys[0]).toBe(keys[1]);
+  });
+  it("a person without access (either channel) sees exactly the access-denied message, no client information and no clock-in button", async () => {
+    for (const channel of ["nfc", "qr"]) {
+      renderPage({ preview: () => json(200, { state: "unavailable", reason: "not_authorized", channel, denied: true, autoClockIn: false, message: "Access denied. You are not authorized to use this visit verification label." }) });
+      expect(await screen.findByTestId("denied", undefined, { timeout: 15000 })).toHaveTextContent("Access denied. You are not authorized to use this visit verification label.");
+      expect(screen.queryByRole("button", { name: "Clock in" })).toBeNull(); expect(screen.queryByText(/Client /)).toBeNull();
+      cleanup();
+    }
+  });
+  it("an NFC tap that the server refuses (for example a compliance hold) shows the access-denied message, offers no clock-in, and shows nothing as saved", async () => {
+    renderPage({ preview: () => json(200, NFC_READY), punch: () => json(200, { outcome: "not_saved", reason: "start_refused", denied: true, intent: "arrival", channel: "nfc", message: "Access denied. You are not authorized to use this visit verification label.", organizationId: ORG }) });
+    expect(await screen.findByTestId("not-saved", undefined, { timeout: 15000 })).toHaveTextContent(/^Access denied\. You are not authorized/);
+    expect(screen.queryByRole("button", { name: "Clock in" })).toBeNull(); expect(screen.queryByTestId("saved-title")).toBeNull();
+  });
+  it("two matching visits are never guessed: even from an NFC tap the person chooses first", async () => {
+    const { requests } = renderPage({ preview: () => json(200, { ...READY_ARRIVAL, action: "choose", channel: "nfc", autoClockIn: false, shifts: [{ id: "s1", startsAt: "2026-11-23T17:00:00Z", endsAt: "2026-11-23T19:00:00Z" }, { id: "s2", startsAt: "2026-11-23T19:00:00Z", endsAt: "2026-11-23T21:00:00Z" }] }) });
+    await screen.findByRole("combobox", undefined, { timeout: 15000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(requests.filter((r) => r.path === "/v1/label-punch")).toHaveLength(0);
+  });
+});
+
 describe("sign now or later", () => {
   const running = { state: "ready", action: "departure", organizationId: ORG, clientCode: "CL-TEST000001", visit: { id: VISIT, timeIn: "2026-11-23T17:00:00Z" } };
   const saved = { outcome: "saved", intent: "departure", visitId: VISIT, savedAt: "2026-11-23T18:00:00Z", signing: "sign_now", locationResult: "within_range", organizationId: ORG };

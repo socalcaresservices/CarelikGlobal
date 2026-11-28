@@ -1,6 +1,7 @@
-// Home label landing page (0124): a tap on an NFC sticker or a scan of its QR code opens /l#<token>. Opening it only PREVIEWS: the page asks the server what the person can do here.
-// A time is saved only when the person presses "Clock in" or "Clock out" (an explicit authenticated action with a retry key). A repeated scan, a reload or a second phone can
-// never turn an arrival into a checkout: the server decides from the preview, and the checkout is a separate, deliberate button.
+// Home label landing page (0124, 0127): a tap on an NFC sticker or a scan of its QR code opens /l#<token>. The two are different links and the SERVER tells them apart (preview.channel).
+//   NFC  = the operational check-in: when the preview says autoClockIn (one matching visit), the page saves the arrival by itself, once, with a retry key. Clock-out stays one deliberate button.
+//   QR   = login and fallback access: it opens this page and shows the visit; nothing is saved until the person presses "Clock in".
+// A repeated tap, a reload or a second phone can never turn an arrival into a checkout: the server decides from the preview, and the checkout is a separate, deliberate button.
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -54,7 +55,9 @@ function currentFix(): Promise<Fix | null> {
   });
 }
 
+const ACCESS_DENIED = "Access denied. You are not authorized to use this visit verification label.";
 interface Preview {
+  channel?: "nfc" | "qr"; autoClockIn?: boolean; denied?: boolean; message?: string;
   state: "unavailable" | "blocked" | "ready";
   action?: "arrival" | "departure" | "choose" | "none";
   reason?: string;
@@ -66,6 +69,7 @@ interface Preview {
 }
 interface PunchResult {
   outcome: "saved" | "needs_choice" | "needs_confirmation" | "not_saved";
+  channel?: "nfc" | "qr"; denied?: boolean;
   reason?: string; message?: string; intent: "arrival" | "departure"; visitId?: string; savedAt?: string; locationResult?: string; signing?: "sign_now" | "direct_required" | null;
   choices?: Array<{ id: string; startsAt: string; endsAt: string }>; organizationId?: string; replayed?: boolean;
 }
@@ -98,6 +102,7 @@ export function LabelPunchPage() {
   });
   const p = preview.data;
   useEffect(() => { if (p?.organizationId) setActiveOrganizationId(p.organizationId); }, [p?.organizationId, setActiveOrganizationId]);
+  const autoStarted = useRef(false);
 
   async function punch(intent: "arrival" | "departure", extra: { shiftId?: string; confirm?: boolean } = {}) {
     if (inFlight.current || !token) return;
@@ -117,7 +122,13 @@ export function LabelPunchPage() {
     } finally { inFlight.current = false; setBusy(false); }
   }
 
-  if (!token || p?.state === "unavailable") return <Card><h1 className="text-xl font-semibold">Visit check-in</h1><p role="alert" data-testid="denied">{p?.reason === "not_authorized" ? "Your Ogevia account is not set up to use this sticker. Nothing was clocked. Ask the office." : "This label cannot be used. Ask the office for help."}</p></Card>;
+  // NFC: the tap IS the clock-in. Exactly one matching visit and every check passed on the server (autoClockIn); sent once, with the same retry key if the answer is lost.
+  useEffect(() => {
+    if (p?.autoClockIn === true && p.action === "arrival" && !autoStarted.current && !result) { autoStarted.current = true; void punch("arrival"); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p?.autoClockIn, p?.action]);
+
+  if (!token || p?.state === "unavailable") return <Card><h1 className="text-xl font-semibold">Visit check-in</h1><p role="alert" data-testid="denied">{p?.denied ? (p.message ?? ACCESS_DENIED) : p?.reason === "not_authorized" ? "Your Ogevia account is not set up to use this sticker. Nothing was clocked. Ask the office." : "This label cannot be used. Ask the office for help."}</p></Card>;
   if (preview.isPending) return <Card><h1 className="text-xl font-semibold">Visit check-in</h1><p>Checking your schedule…</p></Card>;
   if (preview.isError || !p) return <Card><h1 className="text-xl font-semibold">Visit check-in</h1><p role="alert">Could not check your schedule. <button type="button" className="underline" onClick={() => void preview.refetch()}>Try again</button></p><p className="text-sm">Nothing was clocked.</p></Card>;
 
@@ -126,6 +137,7 @@ export function LabelPunchPage() {
     return <Card>
       <h1 className="text-xl font-semibold" data-testid="saved-title">{out ? "Clock-out saved" : "Clock-in saved"}</h1>
       {result.savedAt ? <p data-testid="saved-time">Saved {stamp(result.savedAt)}</p> : null}
+      {result.channel === "nfc" ? <p className="text-sm text-slate-700" data-testid="channel-note">Verified with the NFC tag at the home.</p> : result.channel === "qr" ? <p className="text-sm text-slate-700" data-testid="channel-note">Clocked in from the QR code.</p> : null}
       {result.locationResult ? <p className="text-sm text-slate-700">{LOCATION_WORDS[result.locationResult]}</p> : null}
       {!out ? <Button type="button" className="mt-3 min-h-12" onClick={() => navigate("/service-verification", { replace: true })}>Go to your visit</Button> : null}
       {out && result.signing === "sign_now" && result.visitId && result.organizationId && !signed
@@ -147,7 +159,7 @@ export function LabelPunchPage() {
         : <><p role="status">{p.reason === "previous_visit_not_finished" ? "Finish the signature on your last visit first." : "You have another visit open. Finish it first."}</p>
           <Button type="button" className="mt-3 min-h-12" onClick={() => navigate("/service-verification")}>Go to your open visit</Button></>}
     </> : null}
-    {p.state === "ready" && p.action === "none" ? <p role="status">{p.reason === "no_visit_in_window" ? "No visit is scheduled for you at this time. Nothing was clocked." : "You are not assigned to this client. Nothing was clocked."}</p> : null}
+    {p.state === "ready" && p.action === "none" ? <p role="status" data-testid={p.denied ? "denied" : undefined}>{p.reason === "no_visit_in_window" ? "No visit is scheduled for you at this time. Nothing was clocked." : (p.denied ? (p.message ?? ACCESS_DENIED) : "You are not assigned to this client. Nothing was clocked.")}</p> : null}
     {p.state === "ready" && p.action === "departure" && p.visit ? <>
       <p>You clocked in at {time(p.visit.timeIn)}.</p>
       {result?.outcome === "needs_confirmation"
@@ -155,8 +167,10 @@ export function LabelPunchPage() {
           <Button type="button" disabled={busy} className="mt-3 min-h-12 w-full" onClick={() => void punch("departure", { confirm: true })}>Yes, clock out now</Button></>
         : <Button type="button" disabled={busy} className="mt-3 min-h-12 w-full" onClick={() => void punch("departure")}>{busy ? "Saving…" : "Clock out"}</Button>}
     </> : null}
-    {p.state === "ready" && (p.action === "arrival" || chooseShifts) ? <>
+    {p.state === "ready" && !result?.denied && (p.action === "arrival" || chooseShifts) ? <>
       {p.action === "arrival" && p.shifts?.[0] ? <p>{stamp(p.shifts[0].startsAt)} – {time(p.shifts[0].endsAt)}</p> : null}
+      {p.channel === "qr" ? <p role="status" data-testid="qr-note" className="mt-2 rounded-xl bg-slate-100 p-3 text-sm">You opened this from the QR code. Nothing is saved until you press Clock in. To clock in by tapping, hold your phone to the NFC area of the label.</p> : null}
+      {p.autoClockIn && busy ? <p role="status" data-testid="auto-note" className="mt-2 text-sm">NFC tag read. Clocking you in…</p> : null}
       {chooseShifts && chooseShifts.length > 1 ? <label className="mt-2 block text-sm font-medium">Which visit are you starting?
         <select value={shift} onChange={(e) => setShift(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base">
           <option value="">Choose a visit</option>
@@ -165,7 +179,7 @@ export function LabelPunchPage() {
       <Button type="button" disabled={busy || (!!chooseShifts && chooseShifts.length > 1 && !shift)} className="mt-3 min-h-12 w-full"
         onClick={() => void punch("arrival", chooseShifts && chooseShifts.length > 1 ? { shiftId: shift } : {})}>{busy ? "Saving…" : "Clock in"}</Button>
     </> : null}
-    {result && result.outcome === "not_saved" ? <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm" data-testid="not-saved">Not saved. {result.message}</p> : null}
+    {result && result.outcome === "not_saved" ? <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm" data-testid="not-saved">{result.denied ? result.message : `Not saved. ${result.message ?? ""}`}</p> : null}
     {error ? <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm">{error}</p> : null}
   </Card>;
 }

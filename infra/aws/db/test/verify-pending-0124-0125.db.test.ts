@@ -26,7 +26,8 @@ describe("VERIFY_PENDING.sql for 0124, 0125 and 0126", () => {
     const p4 = verify("0124", "present"); expect(p4.stderr).toBe(""); expect(p4.failing).toEqual(["ledger row 0124 present|f|"]); expect(p4.rows).toBe(13 + 34 * 4 + 1);   // only the ledger row fails (a test database has none); 13 tables; per function: exists, definer+search_path, no PUBLIC execute, app role execute
     const p5 = verify("0125", "present"); expect(p5.stderr).toBe(""); expect(p5.failing).toEqual(["ledger row 0125 present|f|"]); expect(p5.rows).toBe(5);
     const p6 = verify("0126", "present"); expect(p6.stderr).toBe(""); expect(p6.failing).toEqual(["ledger row 0126 present|f|"]); expect(p6.rows).toBe(21);
-    await run(readFileSync(new URL("0126_service_address_history.down.sql", ROLLBACK), "utf8"));        // 0126 goes first: it depends on 0124
+    await run(readFileSync(new URL("0127_nfc_qr_channels.down.sql", ROLLBACK), "utf8"));                 // 0127 wraps 0124/0126 functions, so it goes first
+    await run(readFileSync(new URL("0126_service_address_history.down.sql", ROLLBACK), "utf8"));        // 0126 goes next: it depends on 0124
     expect(verify("0126", "absent").failing).toEqual([]);
     expect(verify("0126", "present").failing.length).toBeGreaterThan(1);
     // a half-applied state is caught: without the worklist function "present" fails

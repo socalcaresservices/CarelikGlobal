@@ -1,6 +1,9 @@
 # NFC and QR visit verification (migration 0124): build record
 
 Owner brief: `OWNER_BRIEF.md` (saved verbatim, 2026-11-23). Branch `claude/amazing-clarke-8b309z`, based on `origin/main` 698ae23. Draft PR, **not deployed, no migration applied anywhere, switch OFF in every environment.**
+
+> **UPDATE 2026-11-28 (owner decision):** NFC and QR no longer behave alike. NFC is the operational check-in (automatic clock-in when validation passes); QR is login / fallback access (never clocks in by itself). Different links, access-denied message, label redesign: see `PRODUCT_DECISION_2026-11-28.md` and migration 0127. Rows below that say "both open the same link", "opening ... has no punch side effects" or "clock-in only by pressing a button" describe the earlier design and are superseded for NFC.
+
 Built to be merged later with the other open work (PR #124 owns 0113-0123; this was 0120 and was renumbered to 0124 on integration, 2026-11-27). Pilot with synthetic data in TEST; Sandata stays the EVV system of record (nothing here replaces or calls it).
 
 Status words: **WORKING (local)** = built and passing the tests listed below against a local PostgreSQL 16 and the real API handler; **PARTIAL** = part built, gap named; **NOT BUILT**; **NOT VERIFIED** = needs TEST or a real phone. Nothing in this record is a TEST or production result.

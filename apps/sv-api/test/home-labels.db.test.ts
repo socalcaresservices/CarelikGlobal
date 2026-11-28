@@ -18,7 +18,7 @@ beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 1400);
   const c = await db.admin.connect();
-  try { for (const f of ["0110_offices.sql", "0111_office_assignments_counties_colors.sql", "0124_nfc_qr_visit_verification.sql"]) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(`../../../infra/aws/db/pending/migrations/${f}`, import.meta.url), "utf8")); await c.query("reset role"); await c.query("commit"); } } finally { c.release(); }
+  try { for (const f of ["0110_offices.sql", "0111_office_assignments_counties_colors.sql", "0124_nfc_qr_visit_verification.sql", "0126_service_address_history.sql", "0127_nfc_qr_channels.sql"]) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(`../../../infra/aws/db/pending/migrations/${f}`, import.meta.url), "utf8")); await c.query("reset role"); await c.query("commit"); } } finally { c.release(); }
   handler = createHandler({ config: CONFIG, db: { connect: () => db.admin.connect() }, evidence: store, identity: new MemoryIdentityAdmin(), log: (r) => logs.push(JSON.stringify(r)) });
 }, 180_000);
 afterAll(async () => { vi.unstubAllEnvs(); await db?.drop(); });
@@ -39,9 +39,10 @@ async function setup() {
   expect(asg.status, JSON.stringify(asg.body)).toBe(200);
   const link = await call("POST /v1/home-labels/{labelId}/link", { sub: w.ownerA.sub, path: { labelId: asg.body.labelId }, body: { organizationId: w.orgA } });
   expect(link.body.token).toMatch(/^[0-9a-f]{64}$/);
+  expect(link.body.qrToken).toMatch(/^[0-9a-f]{64}$/); expect(link.body.qrToken).not.toBe(link.body.token);
   await db.admin.query("update ogevia.shifts set status = 'cancelled' where caregiver_user_id = $1 and status = 'scheduled'", [w.caregiverA1.userId]);
   await createHelperShift(db, w.orgA, w.caregiverA1.userId, f.client, f.service);
-  return { ...f, labelId: asg.body.labelId as string, code, token: link.body.token as string, locationId: loc.body.locationId as string };
+  return { ...f, labelId: asg.body.labelId as string, code, token: link.body.token as string, qrToken: link.body.qrToken as string, locationId: loc.body.locationId as string };
 }
 const punch = (token: string, body: Record<string, unknown>, key: string | null = randomUUID(), sub = w.caregiverA1.sub) =>
   call("POST /v1/label-punch", { sub, body: { token, ...body }, ...(key === null ? { key: null } : { key }) });
@@ -71,8 +72,8 @@ describe("0124 routes", () => {
     const s = await setup();
     const before = (await db.admin.query("select count(*)::int n from ogevia.visit_punches")).rows[0].n;
     for (let i = 0; i < 2; i++) expect((await call("POST /v1/label-punch/preview", { sub: w.caregiverA1.sub, body: { token: s.token } })).body).toMatchObject({ state: "ready", action: "arrival" });
-    expect((await call("POST /v1/label-punch/preview", { sub: w.caregiverA1.sub, body: { token: "zz" } })).body).toEqual({ state: "unavailable" });
-    expect((await call("POST /v1/label-punch/preview", { sub: w.caregiverB1.sub, body: { token: s.token } })).body).toEqual({ state: "unavailable" });
+    expect((await call("POST /v1/label-punch/preview", { sub: w.caregiverA1.sub, body: { token: "zz" } })).body).toEqual({ state: "unavailable" });   // not even a token-shaped value: no database call
+    expect((await call("POST /v1/label-punch/preview", { sub: w.caregiverB1.sub, body: { token: s.token } })).body).toMatchObject({ state: "unavailable", denied: true, message: "Access denied. You are not authorized to use this visit verification label." });
     expect((await db.admin.query("select count(*)::int n from ogevia.visit_punches")).rows[0].n).toBe(before);
     expect((await punch(s.token, { intent: "arrival", ...HOME, accuracyM: 20 }, null)).status).toBe(400);
     expect((await punch(s.token, { intent: "wander" })).status).toBe(400);
@@ -171,6 +172,24 @@ describe("0124 routes", () => {
     expect(csv.body.csv).not.toMatch(/34\.2|-118\.|token|png|https?:/i);
     expect((await db.admin.query("select after_state from ogevia.audit_events where action = 'verification_report.exported'")).rows[0].after_state).toMatchObject({ report: "time_signature_register" });
     await db.admin.query("update ogevia.shifts set status = 'cancelled' where client_id = $1", [s.client]);
+  });
+  it("NFC and QR are different links: NFC asks for an automatic clock-in, QR never does; the channel is recorded; a person without access is refused the same way on both", async () => {
+    const s = await setup();
+    const nfc = (await call("POST /v1/label-punch/preview", { sub: w.caregiverA1.sub, body: { token: s.token } })).body;
+    const qr = (await call("POST /v1/label-punch/preview", { sub: w.caregiverA1.sub, body: { token: s.qrToken } })).body;
+    expect(nfc).toMatchObject({ state: "ready", action: "arrival", channel: "nfc", autoClockIn: true });
+    expect(qr).toMatchObject({ state: "ready", action: "arrival", channel: "qr", autoClockIn: false });
+    expect((await db.admin.query("select count(*)::int n from ogevia.visit_punches where client_id = $1", [s.client])).rows[0].n).toBe(0);   // opening either link saves nothing
+    const saved = await punch(s.qrToken, { intent: "arrival", ...HOME, accuracyM: 20 });            // the explicit button on the QR page
+    expect(saved).toMatchObject({ status: 200, body: { outcome: "saved", channel: "qr" } });
+    expect((await db.admin.query("select channel from ogevia.visit_punches where visit_id = $1", [saved.body.visitId])).rows[0].channel).toBe("qr");
+    for (const token of [s.token, s.qrToken]) {
+      expect((await call("POST /v1/label-punch/preview", { sub: w.caregiverB1.sub, body: { token } })).body).toMatchObject({ state: "unavailable", denied: true, message: expect.stringMatching(/^Access denied\./) });
+      expect((await punch(token, { intent: "arrival" }, randomUUID(), w.caregiverB1.sub)).body).toMatchObject({ outcome: "not_saved", denied: true, message: expect.stringMatching(/^Access denied\./) });
+    }
+    // the printed supplier list carries sticker IDs only: no token of either kind
+    const list = await call("GET /v1/home-labels", { sub: w.ownerA.sub, query: { organizationId: w.orgA } });
+    expect(JSON.stringify(list.body)).not.toContain(s.token); expect(JSON.stringify(list.body)).not.toContain(s.qrToken);
   });
 });
 

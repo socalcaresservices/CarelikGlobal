@@ -1,4 +1,5 @@
 // 0124: Visit verification reports, exception actions, follow-up actions, the label inventory and the printed label. SYNTHETIC data; the fake API records every request.
+vi.mock("qrcode.react", () => ({ QRCodeSVG: ({ value }: { value: string }) => <svg data-qr={value} /> }));
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CognitoAuthProvider, type CognitoAuthClient } from "@carelik/auth";
@@ -192,16 +193,31 @@ describe("home label inventory and the printed label", () => {
     await screen.findByText(/not turned on for your agency yet/, undefined, T);
     expect(screen.queryByRole("link", { name: "Home stickers" })).toBeNull();
   });
-  it("a printed label shows the QR code, the sticker ID and an instruction: no client name or address; three layouts", () => {
-    for (const layout of ["discreet", "agency", "large"] as const) {
-      const { unmount, container } = render(<LabelSheet token={"cd".repeat(32)} code="OGL-AAAAAAAA" layout={layout} agencyName="Synthetic Care Co" accent="#0a7c86" />);
+  it("a printed label follows the label design: logo, agency name, NFC area, QR code, both instructions, Powered by Ogevia and the sticker ID; no client name or address; three layouts", () => {
+    const LOGO = "data:image/png;base64,iVBORw0KGgo=";
+    for (const layout of ["agency", "discreet", "large"] as const) {
+      const { unmount, container } = render(<LabelSheet qrToken={"cd".repeat(32)} code="OGL-AAAAAAAA" layout={layout} agencyName="Synthetic Care Co" accent="#0a7c86" logo={LOGO} />);
       const sheet = screen.getByTestId("label-sheet");
       expect(sheet).toHaveTextContent("OGL-AAAAAAAA");
-      expect(sheet).toHaveTextContent(/Tap your phone here, or scan, to clock in or out/);
-      expect(sheet).toHaveTextContent(layout === "agency" ? "Synthetic Care Co" : "Ogevia");
+      expect(sheet).toHaveTextContent("Tap NFC to clock in or out");
+      expect(sheet).toHaveTextContent("Scan QR to access Ogevia");
+      expect(sheet).toHaveTextContent("Powered by Ogevia");
+      expect(screen.getByTestId("label-nfc-area")).toHaveTextContent("NFC");
+      expect(screen.getByTestId("label-qr-area")).toHaveTextContent("QR");
+      expect(screen.getByTestId("label-agency")).toHaveTextContent(layout === "discreet" ? "Ogevia" : "Synthetic Care Co");
+      if (layout === "discreet") { expect(screen.queryByTestId("label-logo")).toBeNull(); expect(sheet.textContent).not.toMatch(/Synthetic Care Co/); } else expect(screen.getByTestId("label-logo")).toHaveAttribute("src", LOGO);
       expect(sheet.textContent).not.toMatch(/Way|Street|CL-|Client/);
-      expect(container.querySelector("svg")).not.toBeNull();
+      expect(container.querySelectorAll("svg").length).toBeGreaterThanOrEqual(2);     // the NFC mark and the QR code
+      // order on the label: agency, NFC area, QR area, instructions' captions, powered by, ID
+      const text = sheet.textContent ?? "";
+      expect(text.indexOf("Tap NFC")).toBeLessThan(text.indexOf("Scan QR")); expect(text.indexOf("Scan QR")).toBeLessThan(text.indexOf("Powered by Ogevia")); expect(text.indexOf("Powered by Ogevia")).toBeLessThan(text.indexOf("OGL-AAAAAAAA"));
       unmount();
     }
+  });
+  it("the QR on a label carries its own link, never the NFC link", () => {
+    const NFC = "ab".repeat(32), QR = "cd".repeat(32);
+    const { container } = render(<LabelSheet qrToken={QR} code="OGL-AAAAAAAA" layout="agency" agencyName="Synthetic Care Co" />);
+    const encoded = container.querySelector("[data-qr]")!.getAttribute("data-qr")!;
+    expect(encoded.endsWith(`/l#${QR}`)).toBe(true); expect(encoded).not.toContain(NFC);
   });
 });

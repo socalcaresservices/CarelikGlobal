@@ -41,7 +41,8 @@ export function openLabelToken(sealed: string, context: string): string {
 }
 export const labelContext = (organizationId: string) => `home-label:${organizationId}`;
 
-export interface NewLabel { code: string; token: string; hash: string; sealed: string }
+/** Each label has TWO unrelated opaque links: `token` is the NFC link (the operational check-in), `qrToken` the QR link (login and fallback access). The database tells them apart by which one is presented. */
+export interface NewLabel { code: string; token: string; hash: string; sealed: string; qrToken: string; qrHash: string; qrSealed: string }
 /** Fresh codes and tokens for a batch. The tokens leave this function only inside `sealed` (and, for the supplier file, through the link endpoint); the database sees hashes and sealed copies. */
 export function newLabelBatch(organizationId: string, count: number): NewLabel[] {
   if (!Number.isInteger(count) || count < 1 || count > 500) throw new ApiError(400, "bad_request", "Register between 1 and 500 labels at a time.");
@@ -52,7 +53,8 @@ export function newLabelBatch(organizationId: string, count: number): NewLabel[]
     if (seen.has(code)) continue;
     seen.add(code);
     const token = randomBytes(32).toString("hex");
-    out.push({ code, token, hash: hashLabelToken(token), sealed: sealLabelToken(token, labelContext(organizationId)) });
+    const qrToken = randomBytes(32).toString("hex");
+    out.push({ code, token, hash: hashLabelToken(token), sealed: sealLabelToken(token, labelContext(organizationId)), qrToken, qrHash: hashLabelToken(qrToken), qrSealed: sealLabelToken(qrToken, labelContext(organizationId)) });
   }
   return out;
 }

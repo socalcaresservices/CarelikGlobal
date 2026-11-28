@@ -1,3 +1,5 @@
+> **2026-11-28 update:** NFC is the operational check-in, QR is login/fallback (migration 0127). See `../2026-11-23-nfc-qr-visits/PRODUCT_DECISION_2026-11-28.md`. Rows 4, 4b, 20, 21 reflect it.
+
 # Release 2 in TEST: operator runbook (migrations 0124 + 0125, three switches)
 
 Branch `claude/amazing-clarke-8b309z` (PR #125), which contains PR #124. **Nothing here has been run.** TEST only: database `ogevia_sv_test`, stacks `Ogevia-prod-*`, account 300094796789, us-west-2. Production is not touched. Synthetic data only.
@@ -23,7 +25,7 @@ TC=docs/releases/2026-11-20-test-plan/toolchain
 bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  0124
 bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  0124
 bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0124
-# same three commands for 0125, then for 0126 (service address history; needs 0124)
+# same three commands for 0125, then for 0126 (service address history; needs 0124), then for 0127 (NFC/QR channels; needs 0124 and 0126; rollback order 0127, 0126, 0125, 0124)
 ```
 `probe` refuses if a prerequisite is missing or the migration is already recorded; `verify` checks the ledger checksum plus 13 tables and 34 functions for 0124 (definer, pinned search_path, no PUBLIC execute, app role may execute) and the one 0125 function. The verification file itself is tested locally (`verify-pending-0124-0125.db.test.ts`).
 Both migrations are additive; 0124's rollback drops its 13 tables **with their rows** (the snapshot is the restore point), 0125's drops one function, 0126's drops its history table and the inactive columns (the addresses stay; the three 0124 functions it replaces are restored exactly).
@@ -58,7 +60,8 @@ Confirmation text: `DEPLOY-TEST-serviceAddresses`. Expected: 4 routes added (all
 | 1 | Menu as an Administrator | "Authorization worklist" (Clients) and "Visit verification" (Operations) appear **only** after their switch is on; "Caregiver holds" is always present for readiness.read |
 | 2 | Authorization worklist | shows missing / expired / expiring / exhausted / nearly exhausted for the synthetic clients; filters by office, program, month; CSV and Excel open in Excel with the same rows and order; Print preview is clean |
 | 3 | Client record > Service address and home label | add an address (city and ZIP required); register 2 stickers; assign by typing the ID; duplicate and other-agency assignment refused; print the label in the three layouts (no name or address on it) |
-| 4 | **Real iPhone and Android**: tap a programmed tag and scan the QR | opens Ogevia, asks to sign in, resumes; preview only (no time saved); Clock in saves once; repeated tap/reload never checks out; Clock out saves; location prompt appears only on the button press |
+| 4 | **Real iPhone and Android, NFC**: tap a programmed tag | opens Ogevia, asks to sign in, resumes, then **clocks in automatically** ("Verified with the NFC tag"); one visit; repeated tap/reload never checks out and never makes a second visit; Clock out is one deliberate button; location result recorded |
+| 4b | **QR scan** (same label) | opens Ogevia, asks to sign in, shows "Nothing is saved until you press Clock in"; nothing saved on open; Clock in saves once, recorded as a QR punch; a photographed QR never behaves as NFC |
 | 5 | Wrong/revoked label, outside the window, other caregiver | refused with a plain reason; attempt visible under Visit exceptions |
 | 6 | Off-site checkout of a home-only visit | saved; no signing on the phone; follow-up "direct confirmation"; appears in Checked out without signature |
 | 7 | Sign now on the phone | pad works with a finger; "Signed <date>" shown; a pasted/uploaded picture cannot be submitted (API refuses) |
@@ -74,8 +77,8 @@ Confirmation text: `DEPLOY-TEST-serviceAddresses`. Expected: 4 routes added (all
 | 17 | Mark inactive / historical, with a reason | reason required; historical turns that sticker off; the address stays in the history; "Use this address again" works |
 | 18 | Delete an address entered by mistake | allowed only if it never had a sticker; refused otherwise with the reason; the history shows "Address deleted" and no street text |
 | 19 | Address history | opens on request, newest first, who and why; an edit shows the previous address |
-| 20 | Sticker needs an eligible sign-in | signed out: the page asks you to sign in; another agency's person, a manager, a suspended account, an inactive Care Team profile: "not set up to use this sticker", no client shown, **no visit**; each appears once under Visit exceptions (Failed punch) and in Audit History |
-| 21 | Unassigned caregiver | "You are not assigned to this client", no client code, no Clock in; logged |
+| 20 | Sticker needs an eligible sign-in (NFC and QR) | signed out: sign-in first; another agency's person, a manager/office role, a suspended account, an inactive profile, a caregiver on compliance hold: exactly **"Access denied. You are not authorized to use this visit verification label."**, no client shown, **no clock-in**, one failed-punch exception and one audit entry (per hour); the office sees the real reason |
+| 21 | Unassigned caregiver | same Access-denied message, no client code, no Clock in; logged (exception + audit) |
 | 22 | Expired authorization | clock-in refused with the authorization reason; no visit; logged |
 
 Record device models, browsers, prompts shown, and screenshots under this folder.
@@ -84,7 +87,7 @@ Record device models, browsers, prompts shown, and screenshots under this folder
 This needs one real phone, the same one you use for the sticker test. Nothing has to be seeded.
 1. **Prepare (computer, as manager):** pick a synthetic client with an authorization covering today and a synthetic caregiver assigned to them. Under **Schedule**, add a shift for that caregiver that starts within the next 60 minutes (or has already started) and ends at least 30 minutes from now.
 2. **Address and sticker:** open the client, **Service address and home label**, add the address (city and ZIP), and **Assign a sticker** (register one first under **Operations, Home stickers**). A map position is optional.
-3. **Clock in (phone, signed in as that caregiver):** tap the sticker (or scan the QR code). Check the preview, then press **Clock in**. Wait **one minute** (an earlier clock-out is refused as "too soon").
+3. **Clock in (phone, signed in as that caregiver):** tap the sticker (NFC clocks in by itself after sign-in; a QR scan needs you to press **Clock in**). Wait **one minute** (an earlier clock-out is refused as "too soon").
 4. **Clock out:** tap the sticker again and press **Clock out**. If the shift has more than the early-checkout allowance left, press **Yes, clock out now**.
 5. **Defer the signature:** on the signing screen press **The client cannot sign right now**, choose **The client is not available to sign**, and confirm.
 6. **See it (computer, as manager):** **Operations, Visit verification**, tab **Checked out without signature**. The visit shows the reason ("Client unavailable"), its age, and an owner can be set. Set an owner and record a delivery attempt to test the rest of that screen.

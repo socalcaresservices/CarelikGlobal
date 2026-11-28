@@ -1,4 +1,4 @@
--- READ-ONLY verification of pending migrations 0113-0126. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0126 (0127 renames record_punch's body to record_punch_core; this check follows it). Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
@@ -46,8 +46,8 @@ union all
 select 'at most one current home address per client', ((xpath('/row/c/text()', query_to_xml('select count(*) as c from (select 1 from ogevia.client_service_locations l where l.kind = ''home'' and l.is_active group by l.organization_id, l.client_id having count(*) > 1) x', false, true, '')))[1]::text)::int = 0, '' where :'mig' = '0126' and :'expect' = 'present'
 union all
 select 'record_punch refuses an arrival at an address that is not current ' || :'expect',
-       case when :'expect' = 'absent' then not coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.record_punch(text,uuid,text,uuid,uuid,numeric,numeric,integer,uuid,boolean)')) like '%address_not_current%', false)
-            else coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.record_punch(text,uuid,text,uuid,uuid,numeric,numeric,integer,uuid,boolean)')) like '%address_not_current%', false) end, '' where :'mig' = '0126'
+       case when :'expect' = 'absent' then not coalesce(coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.record_punch_core(text,uuid,text,uuid,uuid,numeric,numeric,integer,uuid,boolean)')), pg_get_functiondef(to_regprocedure('ogevia_api.record_punch(text,uuid,text,uuid,uuid,numeric,numeric,integer,uuid,boolean)'))) like '%address_not_current%', false)
+            else coalesce(coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.record_punch_core(text,uuid,text,uuid,uuid,numeric,numeric,integer,uuid,boolean)')), pg_get_functiondef(to_regprocedure('ogevia_api.record_punch(text,uuid,text,uuid,uuid,numeric,numeric,integer,uuid,boolean)'))) like '%address_not_current%', false) end, '' where :'mig' = '0126'
 union all
 select 'function ogevia.cover_key exists', to_regprocedure('ogevia.cover_key(ogevia.shifts)') is not null, '' where :'mig' = '0119'
 union all

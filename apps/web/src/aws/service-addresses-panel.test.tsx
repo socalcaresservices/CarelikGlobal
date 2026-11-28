@@ -24,7 +24,7 @@ const api = {
   }),
   post: vi.fn(async (path: string, body?: Record<string, unknown>) => { const c = { method: "POST", path, ...(body ? { body } : {}) }; calls.push(c); const e = failPost?.(c); if (e) throw e; return {}; }),
 };
-vi.mock("./aws-workspace", () => ({ useAwsApi: () => api }));
+vi.mock("./aws-workspace", () => ({ useAwsApi: () => api, useBranding: () => ({ accent: "#0f766e", name: "Synthetic Agency" }), useLogo: () => ({ data: null }) }));
 vi.mock("@/providers/organization-provider", () => ({ useOrganization: () => ({ activeOrganizationId: ORG, hasPermission: () => true, activeOrganization: null }) }));
 vi.mock("./home-labels-data", async (orig) => ({ ...(await orig<typeof import("./home-labels-data")>()), useHomeLabelsAvailable: () => ({ available: true }) }));
 import { HomeLabelsPanel } from "./home-labels-panel";

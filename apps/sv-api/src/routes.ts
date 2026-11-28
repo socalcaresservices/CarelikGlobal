@@ -4600,7 +4600,7 @@ export const ROUTES: Record<string, Route> = {
       const org = uuid(body.organizationId, "organizationId");
       const count = typeof body.count === "number" ? body.count : NaN;
       const batch = newLabelBatch(org, count);
-      const batchId = await tx(async (db) => (await first(db, "select ogevia_api.register_home_labels($1,$2::jsonb) as id", [org, JSON.stringify(batch.map(({ code, hash, sealed }) => ({ code, hash, sealed })))])).id);
+      const batchId = await tx(async (db) => (await first(db, "select ogevia_api.register_home_labels($1,$2::jsonb) as id", [org, JSON.stringify(batch.map(({ code, hash, sealed, qrHash, qrSealed }) => ({ code, hash, sealed, qrHash, qrSealed })))])).id);
       return { batchId, codes: batch.map((b) => b.code) };
     },
   },
@@ -4654,8 +4654,13 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const org = uuid(body.organizationId, "organizationId");
-      const sealed = await tx(async (db) => (await first(db, "select ogevia_api.get_home_label_link($1,$2) as t", [org, uuid(p(event).labelId, "labelId")])).t as string);
-      return { token: openLabelToken(sealed, labelContext(org)) };
+      const labelId = uuid(p(event).labelId, "labelId");
+      // The NFC link (its view is the one recorded) and the QR link (null for a turned-off label). Different tokens: a QR code never carries the NFC link.
+      const { nfc, qr } = await tx(async (db) => ({
+        nfc: (await first(db, "select ogevia_api.get_home_label_link($1,$2) as t", [org, labelId])).t as string,
+        qr: (await first(db, "select ogevia_api.get_home_label_qr_link($1,$2) as t", [org, labelId])).t as string | null,
+      }));
+      return { token: openLabelToken(nfc, labelContext(org)), qrToken: qr ? openLabelToken(qr, labelContext(org)) : null };
     },
   },
 

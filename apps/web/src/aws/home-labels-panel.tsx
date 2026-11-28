@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { Button, Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
-import { useAwsApi } from "./aws-workspace";
+import { useAwsApi, useBranding, useLogo } from "./aws-workspace";
 import { classifyLabelInput, LABEL_ID_EXAMPLE, labelUrl, nfcSupported, qrScanSupported, readNfcLink, scanQrLink, useHomeLabelsAvailable, type AddressEvent, type LabelRow, type ServiceLocation } from "./home-labels-data";
 
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
@@ -14,18 +14,46 @@ const fail = (cause: unknown) => (cause instanceof Error && cause.message ? caus
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "");
 
 type Layout = "discreet" | "agency" | "large";
-const LAYOUTS: Array<[Layout, string]> = [["discreet", "Discreet (Ogevia)"], ["agency", "Agency name and color"], ["large", "Large, high contrast"]];
+const LAYOUTS: Array<[Layout, string]> = [["agency", "Agency logo, name and color"], ["discreet", "Discreet (Ogevia only)"], ["large", "Large, high contrast"]];
+const NFC_LINE = "Tap NFC to clock in or out";
+const QR_LINE = "Scan QR to access Ogevia";
 
-/** What is printed: the QR code, the sticker ID and a plain instruction. Never a name or an address. */
-export function LabelSheet({ token, code, layout, agencyName, accent }: { token: string; code: string; layout: Layout; agencyName?: string | undefined; accent?: string | null }) {
-  const big = layout === "large";
-  const color = layout === "agency" && accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#000000";
+/** The contactless symbol drawn in the NFC area: four arcs, no image file. */
+function NfcMark({ size, color }: { size: number; color: string }) {
   return (
-    <div data-testid="label-sheet" className="label-print inline-block bg-white p-4 text-black" style={{ border: `${big ? 6 : 3}px solid ${color}`, borderRadius: 12 }}>
-      <p style={{ fontWeight: 700, fontSize: big ? 28 : 16, color }}>{layout === "agency" && agencyName ? agencyName : "Ogevia"}</p>
-      <QRCodeSVG value={labelUrl(token)} size={big ? 300 : 180} marginSize={4} level="M" fgColor="#000000" bgColor="#ffffff" />
-      <p style={{ fontSize: big ? 24 : 14, fontWeight: 600 }}>Tap your phone here, or scan, to clock in or out</p>
-      <p style={{ fontSize: big ? 22 : 13, letterSpacing: 1 }}>{code}</p>
+    <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label="NFC area" fill="none" stroke={color} strokeWidth={3.5} strokeLinecap="round">
+      <path d="M14 14c4.5 6 4.5 14 0 20" /><path d="M21 10c7 8 7 20 0 28" /><path d="M28 6c9.5 10 9.5 26 0 36" /><path d="M35 2c12 12 12 32 0 44" opacity={0.55} />
+    </svg>
+  );
+}
+
+/**
+ * What is printed on a home label (0127). NFC and QR are different things and the label says so:
+ *   NFC area  = the operational check-in ("Tap NFC to clock in or out"); the physical tag sits behind this area.
+ *   QR code   = login / fallback access ("Scan QR to access Ogevia"); its link is NOT the NFC link, so a photo of it can never clock anyone in by itself.
+ * Order: agency logo, agency name, NFC area, QR code, the two instructions, "Powered by Ogevia", the sticker ID. Never a client name, an address or a token in text.
+ */
+export function LabelSheet({ qrToken, code, layout, agencyName, accent, logo }: { qrToken: string; code: string; layout: Layout; agencyName?: string | undefined; accent?: string | null; logo?: string | null }) {
+  const big = layout === "large";
+  const color = layout !== "discreet" && accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#000000";
+  const showAgency = layout !== "discreet";
+  const mark = big ? 96 : 64;
+  return (
+    <div data-testid="label-sheet" className="label-print inline-flex flex-col items-center bg-white p-4 text-center text-black" style={{ border: `${big ? 6 : 3}px solid ${color}`, borderRadius: 14, width: big ? 420 : 300 }}>
+      {showAgency && logo ? <img data-testid="label-logo" src={logo} alt="" style={{ maxHeight: big ? 72 : 48, maxWidth: "80%", objectFit: "contain", marginBottom: 4 }} /> : null}
+      <p data-testid="label-agency" style={{ fontWeight: 700, fontSize: big ? 28 : 18, color, margin: 0 }}>{showAgency && agencyName ? agencyName : "Ogevia"}</p>
+      <div data-testid="label-nfc-area" style={{ marginTop: 10, width: "100%", border: `${big ? 4 : 2}px dashed ${color}`, borderRadius: 12, padding: big ? 14 : 8, display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <NfcMark size={mark} color={color} />
+        <p style={{ fontWeight: 800, fontSize: big ? 26 : 16, margin: "2px 0 0", color }}>NFC</p>
+        <p style={{ fontSize: big ? 22 : 13, fontWeight: 600, margin: 0 }}>{NFC_LINE}</p>
+      </div>
+      <div data-testid="label-qr-area" style={{ marginTop: 10, display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <QRCodeSVG value={labelUrl(qrToken)} size={big ? 260 : 150} marginSize={4} level="M" fgColor="#000000" bgColor="#ffffff" />
+        <p style={{ fontWeight: 800, fontSize: big ? 22 : 14, margin: "2px 0 0" }}>QR</p>
+        <p style={{ fontSize: big ? 20 : 12, fontWeight: 600, margin: 0 }}>{QR_LINE}</p>
+      </div>
+      <p style={{ fontSize: big ? 16 : 10, margin: "8px 0 0", color: "#444" }}>Powered by Ogevia</p>
+      <p style={{ fontSize: big ? 22 : 13, letterSpacing: 1, margin: "2px 0 0" }}>{code}</p>
     </div>
   );
 }
@@ -48,8 +76,9 @@ function printNode(node: HTMLElement | null) {
 export function LabelActions({ label, onChanged }: { label: LabelRow; onChanged: () => void }) {
   const api = useAwsApi();
   const { activeOrganizationId, activeOrganization } = useOrganization();
-  const [token, setToken] = useState<string | null>(null);
-  const [layout, setLayout] = useState<Layout>("discreet");
+  const [links, setLinks] = useState<{ nfc: string; qr: string | null } | null>(null);
+  const [layout, setLayout] = useState<Layout>("agency");
+  const branding = useBranding(); const logo = useLogo();
   const [mode, setMode] = useState<null | "replace" | "disable" | "history">(null);
   const [text, setText] = useState(""); const [code, setCode] = useState("");
   const [note, setNote] = useState<string | null>(null);
@@ -62,8 +91,8 @@ export function LabelActions({ label, onChanged }: { label: LabelRow; onChanged:
   const history = useQuery({ queryKey: ["label-history", label.labelId], enabled: mode === "history", retry: false,
     queryFn: async () => (await api.get<{ history: Array<{ occurredAt: string; action: string; actorName: string | null; reason: string | null }> }>(`/v1/home-labels/${label.labelId}/history`, { organizationId: activeOrganizationId })).history });
   const live = label.status === "active" || label.status === "unassigned";
-  const open = async () => { setNote(null); try { setToken((await api.post<{ token: string }>(`/v1/home-labels/${label.labelId}/link`, { organizationId: activeOrganizationId })).token); } catch (cause) { setNote(fail(cause)); } };
-  const accent = (activeOrganization as { accentColor?: string | null } | null | undefined)?.accentColor ?? null;
+  const open = async () => { setNote(null); try { const r = await api.post<{ token: string; qrToken?: string | null }>(`/v1/home-labels/${label.labelId}/link`, { organizationId: activeOrganizationId }); setLinks({ nfc: r.token, qr: r.qrToken ?? null }); } catch (cause) { setNote(fail(cause)); } };
+  const accent = branding.data?.accentColor ?? null;
   return (
     <div className="mt-2 space-y-2 text-sm">
       <div className="flex flex-wrap gap-2">
@@ -73,14 +102,14 @@ export function LabelActions({ label, onChanged }: { label: LabelRow; onChanged:
         {live ? <Button type="button" onClick={() => setMode("disable")}>Turn off</Button> : null}
         <Button type="button" onClick={() => setMode(mode === "history" ? null : "history")}>History</Button>
       </div>
-      {token && live ? <div>
+      {links && live ? <div>
         <div className="flex flex-wrap items-center gap-2">
           <label>Layout <select value={layout} onChange={(e) => setLayout(e.target.value as Layout)} className="rounded border border-slate-300 px-2 py-1">{LAYOUTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-          <Button type="button" onClick={() => { if (!printNode(sheet.current)) setNote("Allow pop-ups to print the label."); }}>Print</Button>
-          <Button type="button" onClick={() => { void navigator.clipboard?.writeText(labelUrl(token)).then(() => setNote("Link copied. Write it to the NFC tag, then clear your clipboard.")).catch(() => setNote("Copy is not available on this device.")); }}>Copy link</Button>
-          <Button type="button" onClick={() => setToken(null)}>Close</Button>
+          <Button type="button" disabled={!links.qr} onClick={() => { if (!printNode(sheet.current)) setNote("Allow pop-ups to print the label."); }}>Print</Button>
+          <Button type="button" onClick={() => { void navigator.clipboard?.writeText(labelUrl(links.nfc)).then(() => setNote("NFC link copied. Write it to the NFC tag only (never print it as a QR code), then clear your clipboard.")).catch(() => setNote("Copy is not available on this device.")); }}>Copy link</Button>
+          <Button type="button" onClick={() => setLinks(null)}>Close</Button>
         </div>
-        <div ref={sheet} className="mt-2"><LabelSheet token={token} code={label.labelCode} layout={layout} agencyName={activeOrganization?.displayName} accent={accent} /></div>
+        {links.qr ? <div ref={sheet} className="mt-2"><LabelSheet qrToken={links.qr} code={label.labelCode} layout={layout} agencyName={branding.data?.displayName ?? activeOrganization?.displayName} accent={accent} logo={logo.data ?? null} /></div> : <p role="status" className="mt-2">This sticker has no QR link, so it cannot be printed. Replace the sticker.</p>}
       </div> : null}
       {mode === "replace" ? <div className="space-y-2 rounded-xl bg-slate-50 p-3">
         <p>The new sticker takes this location and this sticker stops working at once.</p>
