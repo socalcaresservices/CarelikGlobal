@@ -17,7 +17,7 @@ type Layout = "discreet" | "agency" | "large";
 const LAYOUTS: Array<[Layout, string]> = [["discreet", "Discreet (Ogevia)"], ["agency", "Agency name and color"], ["large", "Large, high contrast"]];
 
 /** What is printed: the QR code (it only opens Ogevia to sign in: it carries NO sticker link), the sticker ID and plain instructions. Never a name or an address. */
-export function LabelSheet({ token, code, layout, agencyName, accent }: { token: string; code: string; layout: Layout; agencyName?: string | undefined; accent?: string | null }) {
+export function LabelSheet({ code, layout, agencyName, accent }: { token?: string; code: string; layout: Layout; agencyName?: string | undefined; accent?: string | null }) {
   const big = layout === "large";
   const color = layout === "agency" && accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#000000";
   return (
