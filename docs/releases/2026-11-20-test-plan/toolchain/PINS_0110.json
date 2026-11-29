@@ -4,7 +4,7 @@
     "switchOff": 259,
     "switchOn": 262
   },
-  "applicationCommit": "4b2967eace3f725cfd139b7439d6688bfe439960",
+  "applicationCommit": "ee6b1bdac2aa79f6997e9651b7d403edefdb84bc",
   "expectedLedger": {
     "after": "109/0110",
     "before": "108/0109"
