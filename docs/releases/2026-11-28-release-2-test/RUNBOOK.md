@@ -219,3 +219,19 @@ Alternative (needs a **mapped** address): clock out with the phone more than the
 
 ## 5. Status
 0124 and 0125 were applied and verified in TEST by the operator on 2026-11-28 (ledger 125 rows, last 0125; snapshot `ogevia-r2-pre-0124-202611280143`). The code and switch steps (section 2) are next.
+
+### Deployment record, 2026-11-29 (TEST only; from the operator's CloudShell output; production untouched)
+Checkout `6a1b0e26` (PR #125). One snapshot `ogevia-r2-test-202611291506` (available, taken 3 min before the first apply), approval reference `R2-TEST-2026-11-29-OWNER`.
+
+| Step | Result (operator output) |
+|---|---|
+| Preflight (read-only) | account 300094796789, checkout clean; ledger 0113-0127; stacks `Ogevia-prod-*` settled; the old request-cleanup inventory checker reports FAIL (it still expects 259 routes / ledger 0107; live was 343 / 0127): a stale baseline, not a defect |
+| Tooling fix `6a1b0e26` | `TEST_PENDING_LEDGER.sh` refused 0129 (needed >= 3 check rows, 0129 has 2); threshold now 2 |
+| 0129 | probe, apply, verify OK; ledger 127 rows, last 0129; 2 checks, 0 failing |
+| 0128 + stage 8g `coverageReadiness` | applied and verified; gate `EXPECTED-ONLY: YES` (off, on, post); 4 routes added; 347 live; web published |
+| 0130 + stage 8h `availabilityAttention` | applied and verified; gate YES (off, on, post); 0 routes; 347 live |
+| 0131 + stage 8i `seriesDecisions` | applied and verified; gate YES (off, on, post); 2 routes added; 349 live |
+| Ledger | `0127 0128 0129 0130 0131` present |
+| Rollback captures | `/tmp/r2work/rt2n8-20261129T151514Z` (8g), `...T153502Z` (8h), `...T153937Z` (8i) archived to `~/ogevia-rollback-refs/r2-stage8-20261129.tgz`, sha256 `7abf942dd612e60e90cedb165b62571f44ac3edf3bcfc41264e3957d796d94e0`. Captures for stages 8e/8f (0127 and the email recipient) are not in that archive. `SAVE_ROLLBACK_REFS.sh` reports the older `rt2n2-20261124T031440Z` copy as a checksum mismatch (copy removed, original untouched). |
+
+**Status words:** 0129, 0128, 0130, 0131: DEPLOYED TO TEST. **Not yet VERIFIED IN TEST**: acceptance rows 29-60 need the operator's browser results (readiness activation is an owner action before rows 50-60). Alert email of 2026-11-29 04:50 AM: SES accepted (log outcome `ok`, message ids recorded); inbox receipt at Yahoo/Gmail unconfirmed.
