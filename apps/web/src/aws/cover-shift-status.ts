@@ -19,7 +19,7 @@ export const STATUS_SENTENCE: Record<CoverStatus, string> = {
   requested: "Requested — waiting for the office. The shift is not yours until they confirm it.",
   yours: "You are confirmed for this shift. It is in your list below.",
   filled: "Filled. Someone else was confirmed for this shift. No action needed.",
-  cancelled: "Cancelled. Nothing more is needed from you.",
+  cancelled: "This shift was cancelled. Nothing more is needed from you.",
   started: "Shift already started. It can't be requested now.",
   closed: "Closed. This shift is no longer open.",
   unavailable: "This shift isn't available to you.",

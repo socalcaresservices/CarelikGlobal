@@ -678,7 +678,10 @@ function AlertShiftStatus({ shiftId }: { shiftId: string }) {
     enabled: !!activeOrganizationId,
     retry: false,
   });
-  if (!open.data || info.isLoading) return null;
+  // The page must never be silent about the shift an alert pointed at: say it is being checked, and say plainly when it could not be checked.
+  const note = "rounded-lg border border-slate-300 bg-slate-50 p-2 text-sm font-semibold text-slate-900";
+  if (open.isError) return <p role="alert" data-testid="alert-shift-status" data-status="error" className={note}>This shift could not be checked. Refresh the page. If it keeps happening, tell the office.</p>;
+  if (!open.data || info.isLoading) return <p role="status" data-testid="alert-shift-status" data-status="loading" className={note}>Checking this shift…</p>;
   if (open.data.some((o) => o.shiftId === shiftId)) return null;                       // the board card below says it
   if (info.isError) return <p role="status" data-testid="alert-shift-status" className="rounded-lg border border-slate-300 bg-slate-50 p-2 text-sm font-semibold text-slate-900">This shift could not be loaded. Refresh the page.</p>;
   if (!info.data) return <p role="status" data-testid="alert-shift-status" data-status="unavailable" className="rounded-lg border border-slate-300 bg-slate-50 p-2 text-sm font-semibold text-slate-900">{STATUS_SENTENCE.unavailable}</p>;

@@ -196,14 +196,23 @@ describe("alert opens the specific shift", () => {
   it("Filled, Cancelled, Shift already started, confirmed and unavailable each show their own status instead of a button", async () => {
     const run = async (status: string, expected: RegExp) => {
       renderAws(`/my-shifts?shift=${SHIFT}`, ["availability.manage_own"], { "GET /v1/open-shifts": () => json(200, { shifts: [], alertShift: sum(status) }), "GET /v1/my-shifts": () => json(200, { shifts: [] }) });
-      const box = await screen.findByTestId("alert-shift-status", undefined, { timeout: 15000 });
-      expect(box).toHaveTextContent(expected); expect(screen.queryByRole("button", { name: "Request this shift" })).toBeNull(); cleanup();
+      await waitFor(() => expect(screen.getByTestId("alert-shift-status")).toHaveTextContent(expected), { timeout: 15000 });
+      expect(screen.queryByRole("button", { name: "Request this shift" })).toBeNull(); cleanup();
     };
-    await run("filled", /^Filled\./); await run("cancelled", /^Cancelled\./); await run("started", /^Shift already started/); await run("yours", /confirmed for this shift/); await run("closed", /^Closed\./);
+    await run("filled", /^Filled\./); await run("cancelled", /^This shift was cancelled\./); await run("started", /^Shift already started/); await run("yours", /confirmed for this shift/); await run("closed", /^Closed\./);
   }, 120000);
   it("a shift the caregiver has no connection to (the server leaves alertShift out) says it is not available to them", async () => {
     renderAws(`/my-shifts?shift=${SHIFT}`, ["availability.manage_own"], { "GET /v1/open-shifts": () => json(200, { shifts: [] }), "GET /v1/my-shifts": () => json(200, { shifts: [] }) });
-    expect(await screen.findByTestId("alert-shift-status", undefined, { timeout: 15000 })).toHaveTextContent("This shift isn't available to you.");
+    await waitFor(() => expect(screen.getByTestId("alert-shift-status")).toHaveTextContent("This shift isn't available to you."), { timeout: 15000 });
+  }, 40000);
+  it("the page is never silent: it says it is checking the shift, and says plainly when the open-shifts list cannot be loaded", async () => {
+    renderAws(`/my-shifts?shift=${SHIFT}`, ["availability.manage_own"], { "GET /v1/open-shifts": () => json(500, { error: { code: "server_error", message: "x" } }), "GET /v1/my-shifts": () => json(200, { shifts: [] }) });
+    await waitFor(() => expect(screen.getByTestId("alert-shift-status")).toHaveTextContent(/could not be checked/i), { timeout: 15000 });
+  }, 40000);
+  it("a cancelled shift opened from its notice says exactly: This shift was cancelled.", async () => {
+    renderAws(`/my-shifts?shift=${SHIFT}`, ["availability.manage_own"], { "GET /v1/open-shifts": () => json(200, { shifts: [], alertShift: sum("cancelled") }), "GET /v1/my-shifts": () => json(200, { shifts: [] }) });
+    await waitFor(() => expect(screen.getByTestId("alert-shift-status")).toHaveTextContent("This shift was cancelled."), { timeout: 15000 });
+    expect(screen.queryByRole("button", { name: "Request this shift" })).toBeNull();
   }, 40000);
   it("an older link /schedule?shift=… (and an alert with no shift) forwards a caregiver to My Schedule", async () => {
     renderAws(`/schedule?shift=${SHIFT}`, ["availability.manage_own"], { "GET /v1/open-shifts": () => json(200, { shifts: [openShift], alertShift: sum("open") }), "GET /v1/my-shifts": () => json(200, { shifts: [] }) });
