@@ -2,9 +2,13 @@
 
 Deployment record (operator output, 2026-11-29): snapshot `ogevia-0127-pre-202611290306`; migration 0127 applied and verified (ledger 126 rows, last 0127; 50 checks, 0 failing); `caregiverSignIn` switch deployed: 343 routes live, web serves `24abe5f45d7614aac8949983da16d426589eed02`; rollback capture `/tmp/r2work/rt2n8-20261129T032422Z` (CloudShell, may be cleared). A first attempt was stopped by the gate before any change because the extra-recipient address was a typed placeholder.
 
+Stage 8f deployed (operator output, 2026-11-29): `emailRecipient` adds gegemails@yahoo.com (verified in SES) as a third approved recipient; 343 routes unchanged; web serves `09a56fa78d6fbeec61b85829acdb38c33020fabf` (application files identical to 24abe5f4); rollback capture `/tmp/r2work/rt2n8-20261129T114221Z`.
+
 Email constraint found (resolved by stage 8f, RUNBOOK 2d: gegemails@yahoo.com added as a third approved recipient): the TEST email function (alerts, verification link) sends only to `admin.ogevia@gmail.com` and `footietree@gmail.com`. Invitations to caregiver B go through Cognito and are not limited by this list. Inboxes below must respect it.
 
 Status: **ACCEPTANCE NOT RUN.** Every Result and Screenshot cell is empty until the operator runs the step on a real phone/browser and pastes it back. Nothing is marked PASS without that evidence. Synthetic caregivers only. Production is not recommended until every row below is PASS.
+
+Order that respects the one-email-one-person rule: scenario 1 on caregiver A (contact = gegemails@yahoo.com, sign-in stays footietree@gmail.com; clear it afterwards) -> scenarios 2 and 4 (plus addresses via Cognito) -> scenario 3 on a different active caregiver E (sign-in plus address -> gegemails@yahoo.com). admin.ogevia@gmail.com is the Administrator login only and is not used by any caregiver. Row 3.8 can then show only that the saved contact is unchanged, not separate routing (no fourth free allowed address).
 
 Setup (once): caregiver A = "temecula footietree" (active, has signed in); caregiver B = "wrong email" (invited, never signed in). Three inboxes you can read: CONTACT-1, CONTACT-2, NEW-LOGIN. All three must be allowed recipients on the TEST email function.
 
