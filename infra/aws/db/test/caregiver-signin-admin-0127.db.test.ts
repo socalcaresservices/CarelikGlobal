@@ -109,9 +109,9 @@ describe("pending invitation: change the address or cancel it", () => {
   });
 });
 
+const request = async (rec: string, email: string, token: string, a: Actor = w.managerA) =>
+  call(a, "select * from ogevia_api.request_signin_email_change($1,$2,$3,$4)", [w.orgA, rec, email, hash(token)]);
 describe("active sign-in: change the email only after the new address is verified; remove app access", () => {
-  const request = async (rec: string, email: string, token: string, a: Actor = w.managerA) =>
-    call(a, "select * from ogevia_api.request_signin_email_change($1,$2,$3,$4)", [w.orgA, rec, email, hash(token)]);
   it("nothing changes until the new address confirms; then the same person and record carry on with the new email, once", async () => {
     const rec = await create(); const cur = await invite(rec, true);
     const next = mail(); const token = randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
@@ -182,6 +182,36 @@ describe("active sign-in: change the email only after the new address is verifie
     expect(logged).toHaveLength(1); expect(logged[0].reason).toBe("Left the agency");
     await expectPgError(call(w.managerA, "select * from ogevia_api.remove_caregiver_app_access($1,$2,'again please')", [w.orgA, rec]), "OGC09");
     await expectPgError(call(w.managerB, "select * from ogevia_api.remove_caregiver_app_access($1,$2,'other agency')", [w.orgA, rec]), "OGN04");
+  });
+});
+
+describe("a sign-in linked without an invitation record (0129)", () => {
+  /** Linked the way a migration or an operator does it: an app user, an active caregiver membership and the link, but NO caregiver_invitations row. */
+  async function linkedWithoutInvitation() {
+    const rec = await create(); const sub = randomUUID();
+    const user = (await db.admin.query("insert into ogevia.app_users (cognito_sub) values ($1) returning id", [sub])).rows[0].id;
+    await db.admin.query("insert into ogevia.organization_memberships (organization_id, user_id, role, status) values ($1,$2,'caregiver','active')", [w.orgA, user]);
+    await db.admin.query("update ogevia.caregiver_records set linked_user_id = $2 where id = $1", [rec, user]);
+    return { rec, sub, user };
+  }
+  it("shows as Signed in with no stored address, can have its email changed after the new address is verified, and keeps the same person and record", async () => {
+    const x = await linkedWithoutInvitation(); const next = mail(); const token = randomUUID().replace(/-/g, "").repeat(2);
+    expect(await summary(x.rec)).toMatchObject({ signin_state: "active", signin_email: null });
+    const [req] = await request(x.rec, next, token); expect(req.new_email).toBe(next);
+    expect((await summary(x.rec)).pending_change_email).toBe(next);
+    const [b] = await me(x.sub, "select * from ogevia_api.begin_signin_email_change($1)", [hash(token)]); expect(b).toMatchObject({ cognito_sub: x.sub, new_email: next });
+    await me(x.sub, "select ogevia_api.complete_signin_email_change($1)", [hash(token)]);
+    expect((await db.admin.query("select linked_user_id from ogevia.caregiver_records where id = $1", [x.rec])).rows[0].linked_user_id).toBe(x.user);
+    expect((await db.admin.query("select count(*)::int n from ogevia.caregiver_invitations where caregiver_record_id = $1", [x.rec])).rows[0].n).toBe(0);   // no invitation record is invented
+    expect((await audits(x.rec, "caregiver.signin_email_changed"))).toHaveLength(1);
+    await expectPgError(request(x.rec, next, randomUUID().replace(/-/g, "").repeat(2), w.managerB), "OGN04");
+  });
+  it("Remove app access works too; a PENDING invitation is still refused; nobody-linked is still refused", async () => {
+    const x = await linkedWithoutInvitation();
+    const [r] = await call(w.managerA, "select * from ogevia_api.remove_caregiver_app_access($1,$2,'Left the agency')", [w.orgA, x.rec]); expect(r).toMatchObject({ cognito_sub: x.sub, disable_sign_in: true });
+    const pending = await create(); await invite(pending, false);
+    await expectPgError(request(pending, mail(), randomUUID().replace(/-/g, "").repeat(2)), "OGC09");
+    await expectPgError(request(await create(), mail(), randomUUID().replace(/-/g, "").repeat(2)), "OGC09");
   });
 });
 

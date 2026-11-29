@@ -39,6 +39,10 @@ All of it is `caregivers.manage` (Administrator and Manager) in the Admin's own 
 * Cost: none fixed. A few extra Lambda calls and one email per email-change request.
 * Contact email is now readable on this screen by Managers as well as Administrators (they could already set it). Say if that should be Administrator-only.
 
+## 4b. Defect found in TEST acceptance (2026-11-29) and its fix (migration 0129)
+Caregiver "Socalcare Caregiver" (shown with a green "Signed in" badge) displayed "No sign-in yet" under App sign-in, and Change sign-in email answered "This caregiver has no sign-in to change". Cause (from the code; operator query in RUNBOOK 2f confirms the data): the caregiver IS linked to a live, active sign-in (the summary reports `active` only when the record is linked, the membership is active and the user is active), but has **no `caregiver_invitations` row**. 0127 stored a sign-in's address only in that row and required it, and the invitation flow is the only thing that creates it; a caregiver linked another way (migrated, relinked, created by an operator) has none. Nothing was detached, deleted or lost; this was a gap in my implementation of 0127 that I did not call out.
+Fix: **0129** lets `request_signin_email_change` accept a linked, active sign-in with no invitation record (no stored address to compare with; a PENDING invitation is still refused; no invitation row is invented). The screen now says "Address held by the sign-in service" instead of "No sign-in yet". Remove app access already worked for such a caregiver. Alerts for such a caregiver go to the contact email only (there is no stored sign-in address to fall back to).
+
 ## 5. Limits stated plainly
 * Changing an ACTIVE sign-in email needs the caregiver to still be able to sign in with the current login. If they cannot (lost the password and the old inbox): Remove app access, then send a new invitation. The caregiver record, assignments, visits and documents stay on the same record; the new sign-in gets a new Cognito identity.
 * If the new address already belongs to another Cognito sign-in, Cognito refuses and the screen says so; nothing changes.

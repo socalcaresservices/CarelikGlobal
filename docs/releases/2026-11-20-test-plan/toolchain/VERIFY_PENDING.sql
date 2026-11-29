@@ -1,4 +1,4 @@
--- READ-ONLY verification of pending migrations 0113-0128. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0129. Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
@@ -50,6 +50,11 @@ union all
 select 'record_punch refuses an arrival at an address that is not current ' || :'expect',
        case when :'expect' = 'absent' then not coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.record_punch(text,uuid,text,uuid,uuid,numeric,numeric,integer,uuid,boolean)')) like '%address_not_current%', false)
             else coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.record_punch(text,uuid,text,uuid,uuid,numeric,numeric,integer,uuid,boolean)')) like '%address_not_current%', false) end, '' where :'mig' = '0126'
+union all
+select 'request_signin_email_change accepts a sign-in without an invitation record ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.request_signin_email_change(uuid,uuid,text,text)')) ilike '%without an invitation record%', false)
+            else coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.request_signin_email_change(uuid,uuid,text,text)')) ilike '%without an invitation record%', false) end, '' where :'mig' = '0129'
+
 union all
 select 'function ogevia.cover_key exists', to_regprocedure('ogevia.cover_key(ogevia.shifts)') is not null, '' where :'mig' = '0119'
 union all

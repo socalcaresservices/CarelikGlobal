@@ -139,7 +139,7 @@ export function SigninManager({ caregiverRecordId, summary, onSendInvitation }: 
 
   return (
     <div className="space-y-3" data-testid="signin-manager">
-      <p className="text-sm text-slate-800">Signs in with <strong>{summary.signinEmail ?? "an address on file"}</strong>.</p>
+      <p className="text-sm text-slate-800" data-testid="signin-current">{summary.signinEmail ? <>Signs in with <strong>{summary.signinEmail}</strong>.</> : <>Signed in. The sign-in address is held by the sign-in service; Ogevia has no copy of it. You can still change it: the new address is verified first.</>}</p>
       {summary.pendingChangeEmail ? (
         <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" data-testid="pending-change">
           <p>Waiting for the caregiver to confirm <strong>{summary.pendingChangeEmail}</strong>{summary.pendingChangeExpiresAt ? ` (the link expires ${formatDateTime(summary.pendingChangeExpiresAt)})` : ""}. Until then they keep signing in as before.</p>

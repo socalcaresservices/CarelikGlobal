@@ -86,6 +86,30 @@ OGEVIA_SWITCH=coverageReadiness OGEVIA_SWITCHES_ON=homeLabels,authorizationWorkl
 ```
 Confirmation text: `DEPLOY-TEST-coverageReadiness`. Expected: `EXPECTED-ONLY: YES (stage8g, off)` and `(stage8g, on)`, 4 routes added (all JWT), 347 live after.
 
+## 2f. Fix 0129: change the sign-in email of a caregiver linked without an invitation record
+First confirm the data (read-only). For the caregiver in the screenshot (record `c0f4174a-524e-4afe-a117-e44a46e38dc6`):
+```bash
+cd /tmp/ogevia && TC=docs/releases/2026-11-20-test-plan/toolchain && export PGDATABASE=ogevia_sv_test
+cat > /tmp/q-link.sql <<'SQL'
+begin read only;
+select 'link' as k, cr.status as caregiver_status, (cr.linked_user_id is not null) as linked, u.status as app_user_status, left(u.cognito_sub, 8) as sub_prefix, m.role, m.status as membership_status,
+       (select count(*) from ogevia.caregiver_invitations i where i.caregiver_record_id = cr.id) as invitation_rows,
+       (select count(*) from ogevia.signin_email_changes c where c.caregiver_record_id = cr.id) as email_change_requests
+  from ogevia.caregiver_records cr left join ogevia.app_users u on u.id = cr.linked_user_id
+  left join ogevia.organization_memberships m on m.organization_id = cr.organization_id and m.user_id = cr.linked_user_id
+ where cr.id = 'c0f4174a-524e-4afe-a117-e44a46e38dc6';
+rollback;
+SQL
+bash $TC/TEST_DB_SESSION.sh psql -X -A -F ' | ' -f /tmp/q-link.sql
+```
+Expected for this defect: `linked = t`, `app_user_status = active`, `membership_status = active`, **`invitation_rows = 0`**. Then apply the fix (fresh snapshot first):
+```bash
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  0129
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  0129
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0129
+```
+0129 changes one function and needs 0127 (applied). No API or infrastructure deploy is needed for the fix itself; the corrected wording on the screen ships with the next web publish. Rollback: `rollback 0129` (restores the 0127 definition).
+
 ## 3. Acceptance in TEST (synthetic client, caregiver, manager; owner signs off)
 | # | Check | Expected |
 |---|---|---|

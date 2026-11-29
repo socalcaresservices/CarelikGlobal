@@ -138,6 +138,19 @@ describe("Active sign-in", () => {
   });
 });
 
+describe("a sign-in with no stored address (linked outside the invitation flow)", () => {
+  it("is shown as signed in with the address held by the sign-in service, not as 'No sign-in yet', and the change can still be requested", async () => {
+    s = { contactEmail: "reed.contact@example.invalid", signinEmail: null, signinState: "active", pendingChangeEmail: null, pendingChangeExpiresAt: null };
+    const { calls } = await open();
+    expect(rowOf("row-app-signin")).toHaveTextContent("Address held by the sign-in service"); expect(rowOf("row-app-signin")).not.toHaveTextContent("No sign-in yet");
+    fireEvent.click(within(rowOf("row-app-signin")).getByRole("button", { name: "Manage app sign-in" }));
+    expect(await screen.findByTestId("signin-current")).toHaveTextContent(/held by the sign-in service; Ogevia has no copy of it/);
+    fireEvent.change(screen.getByLabelText(/New sign-in email/), { target: { value: "new.login@example.invalid" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send verification to new address" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/signin-email/request"))).toBe(true));
+  });
+});
+
 describe("when the environment has not switched this on", () => {
   it("keeps the earlier controls (Manage sign-in goes to Readiness) and never shows the new ones", async () => {
     const off = server({ [`GET /v1/caregivers/${CG}/signin-summary`]: () => json(404, { error: { code: "not_available", message: "This is not available in this environment yet." } }),

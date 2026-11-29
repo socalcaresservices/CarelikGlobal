@@ -502,7 +502,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
           )}
           {summary ? (
             <EditableRow testId="row-app-signin" label="App sign-in" canEdit={canManage} actionLabel="Manage"
-              value={<>{signInEmail ?? <span className="text-slate-600">No sign-in yet</span>}{differs ? <span className="mt-0.5 block text-xs text-amber-900" data-testid="signin-differs">Different from the contact email. Shift alerts go to the contact email; the sign-in stays as it is.</span> : null}</>}
+              value={<>{signInEmail ?? <span className="text-slate-600">{summary.signinState === "none" ? "No sign-in yet" : summary.signinState === "removed" ? "App access removed" : "Address held by the sign-in service"}</span>}{differs ? <span className="mt-0.5 block text-xs text-amber-900" data-testid="signin-differs">Different from the contact email. Shift alerts go to the contact email; the sign-in stays as it is.</span> : null}</>}
               status={<StatusChip tone={summary.signinState === "active" ? "ok" : summary.signinState === "pending" ? "warn" : "neutral"}>{summary.signinState === "active" ? "Signed in" : summary.signinState === "pending" ? "Invited, not signed in yet" : summary.signinState === "removed" ? "App access removed" : "No sign-in"}</StatusChip>}>
               <SigninManager caregiverRecordId={c.caregiverRecordId} summary={summary} onSendInvitation={onManageSignIn} />
             </EditableRow>
