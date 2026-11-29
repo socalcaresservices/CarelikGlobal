@@ -52,6 +52,18 @@ OGEVIA_SWITCH=serviceAddresses OGEVIA_SWITCHES_ON=homeLabels,authorizationWorkli
 ```
 Confirmation text: `DEPLOY-TEST-serviceAddresses`. Expected: 4 routes added (all JWT), 334 live after. This run also publishes the web build, which carries the **Home stickers** menu entry and page, the validated "Sticker ID or sticker link" field, and the address controls. **Rules built in:** one current home address per client (database-enforced); a second address is added as an *alternate* and can carry its own sticker; making an address current is one step and the previous one becomes an alternate; *historical* turns that address's sticker off; a wrong address can be deleted only if it never had a sticker (its text is scrubbed from the history); at the sticker of a non-current address an **arrival** is refused ("not the current service address") and appears in Visit exceptions, a **departure** is never blocked. Only home addresses are limited to one current; community places are not.
 
+## 2c. Step 5: Admin contact and sign-in corrections (migration 0127, switch `caregiverSignIn`, 9 routes, one IAM statement)
+Details and limits: `docs/releases/2026-11-29-caregiver-signin-admin/README.md`. **Owner approval needed for the IAM statement** (identity function: `AdminDeleteUser` + `AdminUpdateUserAttributes` on the one pool; only with this switch on). Database first (fresh snapshot), then the switch:
+```bash
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<ref> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  0127
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  0127
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0127
+OGEVIA_SWITCH=caregiverSignIn OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses bash $TC/TEST_R2_N8_SWITCH.sh
+```
+Confirmation text: `DEPLOY-TEST-caregiverSignIn`. Expected: 9 routes added (all JWT), 343 live after; the gate (`stage8e`) accepts only those routes, the new Handler/IdentityHandler code and the one identity-policy statement. Rollback: switch off and redeploy (routes and the IAM statement go), then `rollback 0127`.
+
 ## 3. Acceptance in TEST (synthetic client, caregiver, manager; owner signs off)
 | # | Check | Expected |
 |---|---|---|
@@ -83,6 +95,16 @@ Confirmation text: `DEPLOY-TEST-serviceAddresses`. Expected: 4 routes added (all
 | 26 | Signature deferred after clock-out | "Clock-out saved. Signature pending." |
 | 27 | **QR scan** (phone camera, label QR) | opens Ogevia and asks you to sign in, then your Verify Visit screen; **no clock-in is recorded by the scan** (check Visit exceptions and the visit list); timing messages show on that screen |
 | 28 | Expired authorization | clock-in refused with the authorization reason; no visit; logged |
+| 29 | Pending sign-in ("wrong email" caregiver, invited, never signed in): Care Team > caregiver > Overview > App sign-in > Manage > **Change invitation email** to a synthetic address you can read | "New invitation sent. The old invitation no longer works."; the profile shows the new address; the new invitation email arrives; its link/temporary password works; **the OLD invitation's temporary password is refused at sign-in** |
+| 30 | Same caregiver: **Cancel invitation** (confirm), then invite again | invitation gone; record, assignments and history unchanged; a fresh invitation can be sent |
+| 31 | Active sign-in ("temecula footietree" caregiver): Overview > Contact email > Edit, change it, Save; hard-reload | the new contact email is still shown (also when signed in as a Manager); the sentence under the field says shift alerts go to it |
+| 32 | Same: **Clear contact email** (confirm) | row shows "Not recorded"; text says alerts now go to the sign-in address; then add one again |
+| 33 | Same: Manage > **Send verification to new address** (a readable synthetic address) | "Waiting for the caregiver to confirm ..." shown; the caregiver still signs in with the OLD email until confirmed |
+| 34 | Open the emailed link on a phone, signed out | asked to sign in with the CURRENT email, then shown "<agency> is changing your sign-in email to ..."; **Confirm new email** |
+| 35 | After 34 | the caregiver signs in with the NEW email and the same password; shifts, assignments, visits and documents are all still there; the old email no longer signs in; the profile shows the new sign-in address |
+| 36 | After 35: send a cover/open-shift alert for that caregiver | the alert email goes to the saved CONTACT email (not the sign-in address) |
+| 37 | The link from 34 opened a second time, or by a different signed-in caregiver | "not valid for the account you are signed in with, or it has expired or was already used"; nothing changes |
+| 38 | **Remove app access** (reason, confirm) on a synthetic caregiver | cannot sign in any more; the record, assignments, visits and documents are kept; the audit page shows the reason |
 
 Record device models, browsers, prompts shown, and screenshots under this folder.
 

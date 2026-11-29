@@ -290,6 +290,7 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "report" && /verification-reports/.test(route)) return "billing_review";
   if (name === "labelCode" || name === "newLabelCode") return "OGL-ABCDEFGH";
   if (name === "token" && /label-punch/.test(route)) return "f".repeat(64);
+  if (name === "token" && /\/v1\/me\/signin-email\//.test(route)) return "f".repeat(64);   // 0127: the confirmation link token; it only ever matches the signed-in person it was issued for
   if (name === "link" && /home-labels\/resolve/.test(route)) return `https://app.example.test/l#${"f".repeat(64)}`;
   if (name === "nearlyPercent") return 85;
   if (name === "recipientEmail") return "synthetic@example.test";
