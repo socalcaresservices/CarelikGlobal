@@ -38,14 +38,14 @@ describe("dashboard (R4)", () => {
     renderAws("/", PERMS, { "GET /v1/action-issues": () => json(200, list(ISSUES)), "GET /v1/reports/utilisation": () => json(200, util) });
     const queue = await screen.findByTestId("top-issues", {}, { timeout: 15000 });
     expect(within(queue).getAllByTestId("top-issue")).toHaveLength(3);
-    fireEvent.click(within(queue).getByRole("button", { name: "Documents" }));
-    expect(within(queue).getByRole("button", { name: "Documents" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(queue).getByRole("button", { name: /^Documents\b/ }));
+    expect(within(queue).getByRole("button", { name: /^Documents\b/ })).toHaveAttribute("aria-pressed", "true");
     const rows = within(queue).getAllByTestId("top-issue");
     expect(rows).toHaveLength(1);
     expect(within(rows[0]!).getAllByRole("link")).toHaveLength(1);
-    fireEvent.click(within(queue).getByRole("button", { name: "Authorization" }));
+    fireEvent.click(within(queue).getByRole("button", { name: /^Authorization\b/ }));
     expect(within(queue).getByText("Nothing in this group is critical or urgent.")).toBeInTheDocument();
-    fireEvent.click(within(queue).getByRole("button", { name: "All" }));
+    fireEvent.click(within(queue).getByRole("button", { name: /^All\b/ }));
     await waitFor(() => expect(within(queue).getAllByTestId("top-issue")).toHaveLength(3));
   }, 30000);
 

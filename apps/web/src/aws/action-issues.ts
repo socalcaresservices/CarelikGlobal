@@ -33,6 +33,13 @@ export interface IssueList {
   counts: { total: number; critical: number; urgent: number; routine: number; actionNeeded: number; byQueue: Record<string, number> };
   issues: ActionIssue[];
 }
+/** The chips of the dashboard work queue. Each lists the issue categories (from the server) it covers; the Action needed page reads the same groups from `?group=`. */
+export const QUEUE_GROUPS = [
+  { key: "unfilled", label: "Unfilled", categories: ["coverage", "staffing"] },
+  { key: "visits", label: "Visits", categories: ["visits"] },
+  { key: "documents", label: "Documents", categories: ["documents", "compliance"] },
+  { key: "authorization", label: "Authorization", categories: ["authorization"] },
+] as const;
 export const SEVERITY_TONE = { critical: "red", urgent: "amber", routine: "neutral" } as const;
 export const QUEUE_LABEL: Record<string, string> = {
   needs_attention_now: "Needs attention now", upcoming_staffing: "Upcoming staffing", documents_compliance: "Documents & compliance", visit_review: "Visit review",

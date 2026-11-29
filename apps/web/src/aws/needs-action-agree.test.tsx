@@ -1,0 +1,55 @@
+// Needs action: the chip, its count, the list, the empty state and "View all" are one set of numbers, and the Action needed page opens on the same group. SYNTHETIC data only.
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { json, renderAws } from "./test-support";
+
+const soon = (h: number) => new Date(Date.now() + h * 3600e3).toISOString();
+const issue = (over: Record<string, unknown>) => ({ issueKey: "k", kind: "shift", reason: "uncovered_open", queue: "needs_attention_now", category: "coverage", severity: "critical", deadline: soon(-1), since: null, shiftId: "s1", visitId: null, entityId: "s1",
+  caregiverRecordId: null, clientId: "c1", serviceId: "sv1", clientCode: "CL-1", caregiverCode: null, serviceCode: "PCS", status: "open", firstSeenAt: null, reopenCount: 0, action: "assign_caregiver", recommendedAction: "Assign a caregiver", ...over });
+const list = (issues: unknown[], extra: Record<string, unknown> = {}) => ({ asOf: new Date().toISOString(), matching: issues.length, limit: 50, offset: 0, counts: { total: issues.length, critical: 1, urgent: issues.length - 1, routine: 0, actionNeeded: issues.length, byQueue: {} }, issues, ...extra });
+const util = { services: [] };
+const PERMS = ["visits.read", "shifts.manage", "visits.manage", "clients.names.read", "readiness.read", "documents.read"];
+beforeEach(() => { try { window.localStorage.clear(); } catch { /* none */ } });
+afterEach(() => cleanup());
+const ISSUES = [
+  issue({ issueKey: "a" }),
+  issue({ issueKey: "b", kind: "document", reason: "document_overdue", category: "documents", severity: "urgent", shiftId: null, entityId: "d1", action: "review_document" }),
+  issue({ issueKey: "b2", kind: "document", reason: "document_overdue", category: "compliance", severity: "urgent", shiftId: null, entityId: "d2", action: "review_document" }),
+  issue({ issueKey: "c", kind: "visit", reason: "missing_clock_out", category: "visits", queue: "visit_review", severity: "urgent", shiftId: null, visitId: "v1", entityId: "v1", action: "review_visit" }),
+];
+
+describe("Needs action: one set of numbers", () => {
+  it("each chip shows its own count, and the headline and View all follow the chosen chip", async () => {
+    renderAws("/", PERMS, { "GET /v1/action-issues": () => json(200, list(ISSUES)), "GET /v1/reports/utilisation": () => json(200, util) });
+    const queue = await screen.findByTestId("top-issues", {}, { timeout: 15000 });
+    expect(within(queue).getByTestId("chip-count-all")).toHaveTextContent("4");
+    expect(within(queue).getByTestId("chip-count-unfilled")).toHaveTextContent("1");
+    expect(within(queue).getByTestId("chip-count-documents")).toHaveTextContent("2");   // documents + compliance
+    expect(within(queue).getByTestId("chip-count-visits")).toHaveTextContent("1");
+    expect(within(queue).getByTestId("chip-count-authorization")).toHaveTextContent("0");
+    expect(within(queue).getByTestId("headline-count")).toHaveTextContent("4");
+    expect(within(queue).getByRole("link", { name: /View all/ })).toHaveAttribute("href", "/action-needed");
+    fireEvent.click(within(queue).getByRole("button", { name: /^Documents\b/ }));
+    expect(within(queue).getByTestId("headline-count")).toHaveTextContent("2");
+    expect(within(queue).getAllByTestId("top-issue")).toHaveLength(2);
+    expect(within(queue).getByRole("link", { name: /View all/ })).toHaveAttribute("href", "/action-needed?group=documents");
+    // an empty group: count 0, the empty text, headline 0
+    fireEvent.click(within(queue).getByRole("button", { name: /^Authorization\b/ }));
+    expect(within(queue).getByTestId("headline-count")).toHaveTextContent("0");
+    expect(within(queue).getByText("Nothing in this group is critical or urgent.")).toBeInTheDocument();
+  }, 30000);
+
+  it("when the server holds more than it sent, a group count says 'at least' instead of presenting a partial number as exact", async () => {
+    renderAws("/", PERMS, { "GET /v1/action-issues": () => json(200, list(ISSUES, { matching: 120 })), "GET /v1/reports/utilisation": () => json(200, util) });
+    const queue = await screen.findByTestId("top-issues", {}, { timeout: 15000 });
+    expect(within(queue).getByTestId("chip-count-documents")).toHaveTextContent("2+");
+  }, 30000);
+
+  it("the Action needed page opens on the chosen group and lists exactly that group's rows, with the same count", async () => {
+    renderAws("/action-needed?group=documents", PERMS, { "GET /v1/action-issues": () => json(200, list(ISSUES)) });
+    const banner = await screen.findByTestId("group-filter", {}, { timeout: 15000 });
+    await waitFor(() => expect(screen.getAllByTestId("issue-card")).toHaveLength(2));
+    expect(banner).toHaveTextContent("Documents: 2");
+    expect(within(banner).getByRole("link", { name: "Show everything" })).toHaveAttribute("href", "/action-needed");
+  }, 30000);
+});

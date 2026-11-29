@@ -14,28 +14,38 @@ const handlers = () => ({ "GET /v1/reports/monthly-chain": () => json(200, { row
 
 describe("Reporting & billing", () => {
   it("shows the five sections with figures summed from the server's report; missed visits says Not published, with the definition behind it", async () => {
-    renderAws("/reporting", MANAGER, handlers());
+    renderAws("/reporting?tab=billing", MANAGER, handlers());
     const bill = await screen.findByTestId("billing-readiness", {}, { timeout: 15000 });
     expect(bill).toHaveTextContent("Needs correction3");
     expect(bill).toHaveTextContent("Ready for review7");
     expect(bill).toHaveTextContent("Approved for billing14");
     expect(screen.getByTestId("page-help-panel")).toHaveTextContent("There is no submitted or billed state");
-    const hours = screen.getByTestId("authorized-delivered");
+    // each subtab shows only its own section
+    expect(screen.queryByTestId("authorized-delivered")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Hours & authorizations" }));
+    const hours = await screen.findByTestId("authorized-delivered");
     expect(hours).toHaveTextContent("Authorized200 h"); // 2 x 6000 min
+    expect(screen.queryByTestId("billing-readiness")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Agency performance" }));
     const p = await screen.findByTestId("agency-performance");
     expect(p).toHaveTextContent("Shifts this month40");
     expect(p).toHaveTextContent("Utilization55%");
     expect(within(p).getByTestId("missed-visits")).toHaveTextContent("Not published");
     fireEvent.click(within(p).getByText("Definitions and what is not measured"));
     expect(within(p).getByTestId("missed-note")).toHaveTextContent("owner has not approved");
-    for (const id of ["Billing readiness", "Authorized vs delivered hours", "Agency performance", "Reports and exports", "Compliance and audit evidence"]) expect(screen.getByRole("heading", { name: id })).toBeInTheDocument();
+    for (const [tab, heading] of [["Billing readiness", "Billing readiness"], ["Hours & authorizations", "Authorized vs delivered hours"], ["Agency performance", "Agency performance"], ["Exports", "Reports and exports"], ["Audit evidence", "Compliance and audit evidence"]] as const) {
+      fireEvent.click(screen.getByRole("tab", { name: tab }));
+      expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+      expect(screen.getAllByRole("heading", { level: 2 }).filter((h) => ["Billing readiness", "Authorized vs delivered hours", "Agency performance", "Reports and exports", "Compliance and audit evidence"].includes(h.textContent ?? ""))).toHaveLength(1);
+    }
   }, 30000);
 
   it("a failed report is unavailable, never zero; a role without billing access does not see ready or approved counts", async () => {
-    renderAws("/reporting", ["visits.read", "shifts.manage"], { "GET /v1/reports/monthly-chain": () => json(200, { rows: [row()] }), "GET /v1/reports/agency-performance": () => json(500, { error: { code: "internal_error", message: "Something went wrong." } }) });
+    renderAws("/reporting?tab=billing", ["visits.read", "shifts.manage"], { "GET /v1/reports/monthly-chain": () => json(200, { rows: [row()] }), "GET /v1/reports/agency-performance": () => json(500, { error: { code: "internal_error", message: "Something went wrong." } }) });
     const bill = await screen.findByTestId("billing-readiness", {}, { timeout: 15000 });
     expect(bill).not.toHaveTextContent("Ready for review");
     expect(bill).toHaveTextContent("need billing access");
+    fireEvent.click(screen.getByRole("tab", { name: "Agency performance" }));
     expect(await screen.findByText(/Agency performance could not be loaded. It is shown as unavailable, not as zero/)).toBeInTheDocument();
     expect(screen.queryByTestId("agency-performance")).not.toBeInTheDocument();
   }, 30000);
@@ -43,24 +53,25 @@ describe("Reporting & billing", () => {
   it("exports the billing review through the server and says generated, not delivered; the audit report is for the owner only", async () => {
     const created = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
     vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
-    const { calls } = renderAws("/reporting", MANAGER, { ...handlers(), "POST /v1/exports": () => json(200, { exportId: "e1", filename: "billing-review-2026-10.csv", csv: "a,b", rowCount: 3 }) });
+    const { calls } = renderAws("/reporting?tab=exports", MANAGER, { ...handlers(), "POST /v1/exports": () => json(200, { exportId: "e1", filename: "billing-review-2026-10.csv", csv: "a,b", rowCount: 3 }) });
     fireEvent.click(await screen.findByRole("button", { name: /Export billing review/ }, { timeout: 15000 }));
     await waitFor(() => expect(calls.find((c) => c.path === "/v1/exports")?.body).toMatchObject({ report: "billing_review", params: { monthStart: expect.stringMatching(/^\d{4}-\d{2}-01$/) } }));
     expect(await screen.findByText(/The server generated billing-review-2026-10.csv \(3 rows\) and recorded the export. Whether it reached this device is not recorded./)).toBeInTheDocument();
     expect(created).toHaveBeenCalled();
-    expect(screen.getByText("The audit report is available to the agency owner.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Audit evidence" }));
+    expect(await screen.findByText("The audit report is available to the agency owner.")).toBeInTheDocument();
     expect(screen.queryByTestId("audit-report")).not.toBeInTheDocument();
   }, 30000);
 
   it("a role that cannot export is told so and has no export button", async () => {
-    renderAws("/reporting", ["visits.read", "shifts.manage", "billing.visits.read"], handlers());
-    await screen.findByTestId("billing-readiness", {}, { timeout: 15000 });
+    renderAws("/reporting?tab=exports", ["visits.read", "shifts.manage", "billing.visits.read"], handlers());
+    await screen.findByRole("heading", { name: "Reports and exports" }, { timeout: 15000 });
     expect(screen.queryByRole("button", { name: /Export billing review/ })).not.toBeInTheDocument();
     expect(screen.getByText("Your role can read these reports but not export them.")).toBeInTheDocument();
   }, 30000);
 
   it("the owner reads the audit report (field names only), filters by action, pages, and exports it through the server", async () => {
-    const { calls } = renderAws("/reporting", [...MANAGER, "organization.update"], { ...handlers(),
+    const { calls } = renderAws("/reporting?tab=audit", [...MANAGER, "organization.update"], { ...handlers(),
       "GET /v1/reports/audit": ({ url }) => json(200, { report: { total: 30, limit: 25, offset: Number(url.searchParams.get("offset")), note: "Field names only, never values. Reasons are the notes staff typed.",
         events: [{ occurredAt: new Date().toISOString(), action: "client.stage_changed", actorName: "Morgan Manager", entityType: "client_preparation", reason: "Preparing", fields: ["stage"] }] } }),
       "POST /v1/exports": () => json(200, { exportId: "e2", filename: "audit-report.csv", csv: "x", rowCount: 30 }) });

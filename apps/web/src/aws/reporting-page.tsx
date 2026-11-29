@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { formatDuration, formatNumericDate, formatClockTime } from "@/lib/service-verification";
 import { HOURS_EQUATION_TEXT, HOURS_TOTAL_NOTE } from "@/lib/hours-accounting";
@@ -13,6 +13,8 @@ import { Disclosure } from "./ui/disclosure";
 import { AuditList } from "./ui/audit-list";
 import { InfoTip } from "./ui/info-tip";
 import { PageHeader } from "./ui/page-header";
+import { Chart } from "./ui/chart";
+import { hoursByService } from "./hours-by-service";
 
 interface Performance {
   monthStart: string; monthEnd: string;
@@ -21,6 +23,12 @@ interface Performance {
   missedVisits: null; missedVisitsNote: string; cancellationNote: string; noShowNote: string;
 }
 interface AuditReport { total: number; limit: number; offset: number; events: Array<{ occurredAt: string; action: string; actorName: string | null; entityType: string; reason: string | null; fields: string[] }>; note: string }
+
+type ReportTab = "hours" | "billing" | "performance" | "exports" | "audit";
+const REPORT_TABS: ReadonlyArray<{ key: ReportTab; label: string }> = [
+  { key: "hours", label: "Hours & authorizations" }, { key: "billing", label: "Billing readiness" }, { key: "performance", label: "Agency performance" },
+  { key: "exports", label: "Exports" }, { key: "audit", label: "Audit evidence" },
+];
 
 const sum = (rows: ChainRow[], k: keyof ChainRow) => rows.reduce((t, r) => t + Number(r[k] ?? 0), 0);
 const unavailable = (what: string) => <p role="status" className="text-sm text-red-700">{what} could not be loaded. It is shown as unavailable, not as zero.</p>;
@@ -44,6 +52,10 @@ export function ReportingPage() {
   const { activeOrganizationId, hasPermission } = useOrganization();
   const { tz, today } = useAgencyClock();
   const [month, setMonth] = useState(() => agencyMonth(tz));
+  // One subtab at a time, kept in the address (?tab=) so a reload, a back button and a shared link open the same one. Each subtab shows only its own section.
+  const [search, setSearch] = useSearchParams();
+  const tab: ReportTab = REPORT_TABS.some((t) => t.key === search.get("tab")) ? (search.get("tab") as ReportTab) : "hours";
+  const chooseTab = (key: ReportTab) => { const next = new URLSearchParams(search); next.set("tab", key); next.delete("view"); setSearch(next, { replace: true }); };
   const monthStart = `${month}-01`;
   const valid = /^\d{4}-\d{2}$/.test(month);
   const canBill = hasPermission("billing.visits.read");
@@ -76,7 +88,14 @@ export function ReportingPage() {
       <PageHeader title="Reporting & billing" lead={<>Billing, hours, performance, exports and audit. Visit lists, the calendar and the review queues are under <Link className="underline" to="/service-verification/reports?view=overview">Reports</Link>.</>}
         action={<label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Month<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="block min-h-[44px] md:min-h-[32px] rounded-md border border-og-line bg-og-card px-3 text-sm text-og-ink" /></label>} />
 
-      <Section id="billing-readiness" title="Billing readiness" lead="Visits by billing state this month.">
+      <div role="tablist" aria-label="Reports" className="flex flex-wrap gap-1.5" data-testid="report-tabs">
+        {REPORT_TABS.map((t) => (
+          <button key={t.key} type="button" role="tab" id={`report-tab-${t.key}`} aria-selected={tab === t.key} aria-controls="report-panel" onClick={() => chooseTab(t.key)}
+            className={`min-h-[44px] rounded-full border px-3 text-sm md:min-h-[32px] ${tab === t.key ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{t.label}</button>
+        ))}
+      </div>
+      <div role="tabpanel" id="report-panel" aria-labelledby={`report-tab-${tab}`} className="space-y-3">
+      {tab === "billing" ? <Section id="billing-readiness" title="Billing readiness" lead="Visits by billing state this month.">
         {!hasPermission("visits.read") ? <p className="text-sm text-og-sub">Your role does not include this section.</p> : chain.isError ? unavailable("Billing readiness") : chain.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : (
           <Card className="space-y-1.5" data-testid="billing-readiness">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 md:grid-cols-5">
@@ -93,9 +112,9 @@ export function ReportingPage() {
             {canBill ? <Link className="inline-flex min-h-[44px] items-center font-semibold text-og-link underline md:min-h-[28px]" to="/billing-review">Open billing review</Link> : null}
           </Card>
         )}
-      </Section>
+      </Section> : null}
 
-      <Section id="authorized-delivered" title="Authorized vs delivered hours" lead="Worked, confirmed and billable hours against authorization.">
+      {tab === "hours" ? <Section id="authorized-delivered" title="Authorized vs delivered hours" lead="Worked, confirmed and billable hours against authorization.">
         {!hasPermission("visits.read") ? null : chain.isError ? unavailable("Authorized and delivered hours") : chain.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : (
           <Card className="space-y-1.5" data-testid="authorized-delivered">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 md:grid-cols-4">
@@ -113,11 +132,12 @@ export function ReportingPage() {
             <Disclosure summary="How these add up"><p>{HOURS_EQUATION_TEXT} {HOURS_TOTAL_NOTE}</p></Disclosure>
             {rows.some((r) => !r.reservedOk || r.visitsOk === false || !r.balanceOk) ? <p role="status" className="text-sm font-semibold text-amber-900">A check on the full-chain report did not add up. Open it to see the difference.</p> : null}
             <Link className="inline-flex min-h-[44px] items-center font-semibold text-og-link underline md:min-h-[28px]" to="/service-verification/reports?view=reconciliation">Full chain by client and authorization</Link>
+          <HoursBreakdown rows={rows} hasHours={hasHours} />
           </Card>
         )}
-      </Section>
+      </Section> : null}
 
-      <Section id="agency-performance" title="Agency performance" lead="Counts of what is recorded, each with its definition. A missed-visits figure is not published.">
+      {tab === "performance" ? <Section id="agency-performance" title="Agency performance" lead="Counts of what is recorded, each with its definition. A missed-visits figure is not published.">
         {!(hasPermission("shifts.manage") || hasPermission("visits.manage")) ? <p className="text-sm text-og-sub">Your role does not include this section.</p> : perf.isError ? unavailable("Agency performance") : perf.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : perf.data ? (
           <Card className="space-y-1.5" data-testid="agency-performance">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 md:grid-cols-4">
@@ -140,9 +160,9 @@ export function ReportingPage() {
             </Disclosure>
           </Card>
         ) : null}
-      </Section>
+      </Section> : null}
 
-      <Section id="reports-exports" title="Reports and exports" lead="Every export is made by the server and recorded. The record shows the file was generated, not that it was saved.">
+      {tab === "exports" ? <Section id="reports-exports" title="Reports and exports" lead="Every export is made by the server and recorded. The record shows the file was generated, not that it was saved.">
         <Card className="space-y-1.5">
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <li><Link className="font-semibold text-og-link underline" to="/service-verification/reports?view=overview">Reports overview</Link></li>
@@ -155,14 +175,15 @@ export function ReportingPage() {
           {exp.error ? <p role="alert" className="text-sm text-red-700">{exp.error}</p> : null}
           {exp.done ? <p role="status" className="text-sm text-emerald-800">{exp.done}</p> : null}
         </Card>
-      </Section>
+      </Section> : null}
 
-      <Section id="audit-evidence" title="Compliance and audit evidence" lead="Corrections, supporting records and the audit trail. The audit report is for the agency owner.">
+      {tab === "audit" ? <Section id="audit-evidence" title="Compliance and audit evidence" lead="Corrections, supporting records and the audit trail. The audit report is for the agency owner.">
         <Card className="space-y-1.5">
           <Link className="font-semibold text-og-link underline" to="/service-verification/reports?view=corrections">Correction history and supporting records</Link>
           {isOwner ? <AuditReportPanel today={today} canExport={canExport} onExport={(p) => exportReport("audit_report", p)} busy={exp.busy} /> : <p className="text-sm text-og-sub">The audit report is available to the agency owner.</p>}
         </Card>
-      </Section>
+      </Section> : null}
+      </div>
     </div>
   );
 }
@@ -206,6 +227,56 @@ function AuditReportPanel({ today, canExport, onExport, busy }: { today: string;
           </div>
         </>
       ) : null}
+    </div>
+  );
+}
+
+
+/** Hours by service for the month: ONE data set (`byService`), drawn as a chart or listed as a table. The metric choice and the view choice (kept in `?view=`) change how it is drawn, never what it holds. */
+const HOURS_METRICS = [
+  { key: "authorized", label: "Authorized" }, { key: "worked", label: "Worked" }, { key: "billable", label: "Billable" }, { key: "left", label: "Hours left" },
+] as const;
+type HoursMetric = (typeof HOURS_METRICS)[number]["key"];
+function HoursBreakdown({ rows, hasHours }: { rows: ChainRow[]; hasHours: boolean }) {
+  const [search, setSearch] = useSearchParams();
+  const [metric, setMetric] = useState<HoursMetric>("worked");
+  const view = search.get("view") === "table" ? "table" : "chart";
+  const byService = hoursByService(rows, hasHours);
+  if (byService.length === 0) return null;
+  const choose = (v: "chart" | "table") => { const next = new URLSearchParams(search); next.set("view", v); setSearch(next, { replace: true }); };
+  const label = HOURS_METRICS.find((x) => x.key === metric)!.label;
+  const data = byService.map((e) => ({ label: e.serviceName, value: e[metric], display: formatDuration(e[metric]) }));
+  const total = (k: HoursMetric) => byService.reduce((t, e) => t + e[k], 0);
+  return (
+    <div className="space-y-2 border-t border-og-line pt-2" data-testid="hours-by-service">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-og-ink">Hours by service</h3>
+        <div role="group" aria-label="View" className="flex gap-1.5">
+          {(["chart", "table"] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => choose(v)} className={`min-h-[44px] rounded-full border px-3 text-sm md:min-h-[32px] ${view === v ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{v === "chart" ? "Chart" : "Table"}</button>
+          ))}
+        </div>
+      </div>
+      {view === "chart" ? <>
+        <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Show
+          <select value={metric} onChange={(e) => setMetric(e.target.value as HoursMetric)} className="block min-h-[44px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[32px]">
+            {HOURS_METRICS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </select>
+        </label>
+        <Chart title={`${label} hours by service`} data={data} shape="categories" unit={`${label.toLowerCase()} hours`} total={formatDuration(total(metric))} />
+      </> : (
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Hours by service (scrolls sideways on small screens)">
+          <table className="w-full min-w-[420px] border-collapse text-sm">
+            <caption className="sr-only">Hours by service for the selected month</caption>
+            <thead><tr className="border-b border-og-line text-left text-xs font-semibold text-og-sub"><th scope="col" className="py-1 pr-2">Service</th>{HOURS_METRICS.map((x) => <th key={x.key} scope="col" className="px-2 py-1 text-right">{x.label}</th>)}</tr></thead>
+            <tbody className="font-og-mono tabular-nums text-og-ink">
+              {byService.map((e) => <tr key={e.serviceId} className="border-b border-og-line"><th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{e.serviceName}</th>{HOURS_METRICS.map((x) => <td key={x.key} className="px-2 py-1 text-right">{formatDuration(e[x.key])}</td>)}</tr>)}
+            </tbody>
+            <tfoot><tr className="font-semibold text-og-ink"><th scope="row" className="py-1 pr-2 text-left">All services</th>{HOURS_METRICS.map((x) => <td key={x.key} className="px-2 py-1 text-right font-og-mono tabular-nums">{formatDuration(total(x.key))}</td>)}</tr></tfoot>
+          </table>
+        </div>
+      )}
+      <p className="text-xs text-og-sub">Each total is the sum of its authorization rows. <Link className="font-semibold text-og-link underline" to="/service-verification/reports?view=reconciliation">See the rows: monthly hours by client and authorization</Link></p>
     </div>
   );
 }
