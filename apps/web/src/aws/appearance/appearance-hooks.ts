@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 
 export type DashboardChartStyle = "current" | "pie" | "bar" | "treemap";
 export const DASHBOARD_PALETTES = {
@@ -11,27 +11,43 @@ export type DashboardPalette = keyof typeof DASHBOARD_PALETTES;
 const styleKey = "ogevia.dashboard.chartStyle";
 const paletteKey = "ogevia.dashboard.palette";
 
-function read(key: string) {
-  try { return localStorage.getItem(key); } catch { return null; }
+// One shared setting, not one copy per component: the Appearance controls and every chart read the same store, so a change shows at once everywhere
+// (and in another open tab, through the storage event). Browser storage is optional; without it the choice lasts until the page is closed.
+const memory: { style?: DashboardChartStyle; palette?: DashboardPalette } = {};
+/** The saved value when browser storage works (null = nothing saved); the in-memory choice only when storage is unavailable. */
+function stored(key: string, fallback: string | undefined): string | null {
+  try { return localStorage.getItem(key); } catch { return fallback ?? null; }
+}
+const listeners = new Set<() => void>();
+function notify() { for (const listener of listeners) listener(); }
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === styleKey || event.key === paletteKey) listener(); };
+  window.addEventListener("storage", onStorage);
+  return () => { listeners.delete(listener); window.removeEventListener("storage", onStorage); };
+}
+function currentStyle(): DashboardChartStyle {
+  const saved = stored(styleKey, memory.style);
+  if (saved === "dot") return "treemap";
+  return saved === "current" || saved === "pie" || saved === "bar" || saved === "treemap" ? saved : "treemap";
+}
+function currentPalette(): DashboardPalette {
+  const saved = stored(paletteKey, memory.palette);
+  return saved !== null && Object.hasOwn(DASHBOARD_PALETTES, saved) ? (saved as DashboardPalette) : "care";
 }
 
 export function useDashboardAppearance() {
-  const [chartStyle, setChartStyle] = useState<DashboardChartStyle>(() => {
-    const saved = read(styleKey);
-    if (saved === "dot") return "treemap";
-    return saved === "current" || saved === "pie" || saved === "bar" ? saved : "treemap";
-  });
-  const [palette, setPalette] = useState<DashboardPalette>(() => {
-    const saved = read(paletteKey);
-    return saved !== null && Object.hasOwn(DASHBOARD_PALETTES, saved) ? (saved as DashboardPalette) : "care";
-  });
+  const chartStyle = useSyncExternalStore(subscribe, currentStyle, () => "treemap" as DashboardChartStyle);
+  const palette = useSyncExternalStore(subscribe, currentPalette, () => "care" as DashboardPalette);
   function chooseStyle(value: DashboardChartStyle) {
-    setChartStyle(value);
+    memory.style = value;
     try { localStorage.setItem(styleKey, value); } catch { /* Browser storage is optional. */ }
+    notify();
   }
   function choosePalette(value: DashboardPalette) {
-    setPalette(value);
+    memory.palette = value;
     try { localStorage.setItem(paletteKey, value); } catch { /* Browser storage is optional. */ }
+    notify();
   }
   return { chartStyle, palette, chooseStyle, choosePalette, colors: DASHBOARD_PALETTES[palette].colors };
 }
