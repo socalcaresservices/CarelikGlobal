@@ -3,6 +3,7 @@ import { ClientQrCheckin, QrSignInGate } from "./client-qr";
 import { LabelPunchGate, LabelPunchPage } from "./label-punch-page";
 import { VerifySigninEmailGate, VerifySigninEmailPage } from "./verify-signin-email-page";
 import { CoverageReadinessPage } from "./coverage-readiness-page";
+import { AvailabilityRequestsPage } from "./availability-requests-page";
 import { HomeStickersPage, VerificationReportsPage } from "./verification-reports-page";
 import { AuthorizationWorklistPage } from "./authorization-worklist-page";
 // AWS build root (VITE_AUTH_PROVIDER=cognito): Cognito managed login (code +
@@ -131,6 +132,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/compliance" element={<ComplianceHoldsPage />} />
                     <Route path="/care-team" element={<CareTeamPage />} />
                     <Route path="/care-team/services-review" element={<ServicesReviewPage />} />
+                    <Route path="/care-team/availability-requests" element={<AvailabilityRequestsPage />} />
                     <Route path="/care-team/recruiting" element={<RecruitingPage />} />
                     <Route path="/care-team/:caregiverRecordId" element={<CaregiverDetailPage />} />
                     <Route path={SERVICES_PATH} element={<ServicesPage />} />

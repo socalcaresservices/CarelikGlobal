@@ -110,6 +110,19 @@ bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0129
 ```
 0129 changes one function and needs 0127 (applied). No API or infrastructure deploy is needed for the fix itself; the corrected wording on the screen ships with the next web publish. Rollback: `rollback 0129` (restores the 0127 definition).
 
+## 2g. Step 8: Availability requests in Needs action (migration 0130; code only, no route, no IAM)
+Details: `docs/releases/2026-11-29-availability-requests-needs-action/README.md`. Database first (fresh snapshot), then the code-only stage. Pass BOTH approved extra recipients.
+```bash
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<ref> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  0130
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  0130
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0130
+export OGEVIA_EXTRA_RECIPIENT=footietree@gmail.com,gegemails@yahoo.com
+OGEVIA_SWITCH=availabilityAttention OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn bash $TC/TEST_R2_N8_SWITCH.sh
+```
+Add `,coverageReadiness` to `OGEVIA_SWITCHES_ON` if that stage has been run. Confirmation text `DEPLOY-TEST-availabilityAttention`. Expected: `EXPECTED-ONLY: YES (stage8h, off)` and `(stage8h, on)`, 0 routes added, the route count unchanged. 0130 needs 0113, 0117 and 0120 (applied).
+
 ## 3. Acceptance in TEST (synthetic client, caregiver, manager; owner signs off)
 | # | Check | Expected |
 |---|---|---|
@@ -155,6 +168,12 @@ bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0129
 | 40 | Fix the named problem (for example complete the client's service city/ZIP, or choose the shift's office) then press **Check now** | the problem disappears; within 5 minutes the alert is created for the eligible caregivers and the caregiver gets it |
 | 41 | A problem that cannot be fixed in the app (nobody assigned) | listed as "No caregiver is assigned to this client and service" with the Assignments fix; it is not silently skipped |
 | 42 | Owner turns on "Email the daily report" at the next hour; wait for the sweep | one report appears under Daily exception report with a CSV download; one email arrives per owner/manager/scheduler with a staff address that the TEST email function allows; counts and client codes only, no names or addresses; a second sweep sends no second email that day |
+| 43 | Administrator dashboard, nothing pending | "Needs action first" shows **Availability requests · 0 pending** with "Clear" and an "Open requests" link |
+| 44 | A caregiver (synthetic) submits an availability request (My availability > request a change) | within a minute (or after Refresh) the Administrator's row reads **1 pending** and "Review requests"; the Administrator's Notifications has ONE new item "Availability request to review" (unread, Notifications count +1) |
+| 45 | Administrator opens the notification (Review request) | lands on Availability requests with that exact request highlighted and its review panel open; the heading shows "1 pending" |
+| 46 | Mark the notification read (and mark all read, and archive it) | the dashboard count stays **1 pending** every time; only the unread number changes |
+| 47 | Approve it. Then submit another and Decline it (note required). Then submit another and have the caregiver Withdraw it | after each action the count drops by one (1 to 0 each time); the notification page for a decided request says "already approved / declined / withdrawn" |
+| 48 | A Manager and a Scheduler (default roles) | no Availability requests row and no notification (they cannot review availability); another agency's reviewers see nothing of this agency |
 
 Record device models, browsers, prompts shown, and screenshots under this folder.
 

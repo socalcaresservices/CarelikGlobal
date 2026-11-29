@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { formatClockTime } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { coverageTone, freshness, REFRESH_MS, type AttentionOverview } from "./attention";
-import { useAwsApi } from "./aws-workspace";
+import { useAvailabilityAttention, useAwsApi } from "./aws-workspace";
 import { useAgencyClock } from "./agency-clock";
 import { REASON_SHORT, shiftIssueLabel, todaysVisits, useHomeIssues, useNow } from "./home-data";
 import type { Shift } from "./schedule-page";
@@ -124,6 +124,25 @@ const QUEUE_GROUPS = [
   { key: "authorization", label: "Authorization", categories: ["authorization"] },
 ];
 
+/** 0130: pending availability requests, for people who may review them. Its own count (it is not Critical or Urgent, so it is not in the headline number). It rises when a request is submitted and falls when one is approved, declined or withdrawn; reading its notification never changes it. */
+export const AVAILABILITY_REQUESTS_PATH = "/care-team/availability-requests";
+function AvailabilityRequestsRow() {
+  const q = useAvailabilityAttention();
+  if (!q.data) return null;   // null: this person may not review availability (or the agency has not got it yet). Never shown as zero.
+  const n = q.data.pending;
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-0 border-t border-og-line px-3 py-1 text-sm first:border-t-0 md:grid md:min-h-[32px] md:grid-cols-[5.5rem_minmax(0,1fr)_8rem_11rem]" data-testid="availability-requests-row">
+      <span><StatusChip tone={n > 0 ? "amber" : "neutral"}>{n > 0 ? "Review" : "Clear"}</StatusChip></span>
+      <span className="min-w-0 flex-1 basis-[10rem] break-words text-og-ink">
+        <span className="font-semibold">Availability requests · <span className="font-og-mono tabular-nums" data-testid="availability-count">{n}</span> pending</span>
+        <span className="text-og-sub"> · {n > 0 ? "caregivers asked to change their availability" : "nothing waiting for a decision"}</span>
+      </span>
+      <span className="basis-full text-xs text-og-sub md:basis-auto md:text-sm">{n > 0 && q.data.oldestRequestedAt ? `Oldest ${formatClockTime(q.data.oldestRequestedAt)}` : ""}</span>
+      <Link className="inline-flex min-h-[44px] items-center whitespace-nowrap font-semibold text-og-link underline md:min-h-[28px] md:justify-self-end" to={AVAILABILITY_REQUESTS_PATH}>{n > 0 ? "Review requests" : "Open requests"}</Link>
+    </li>
+  );
+}
+
 export function TopIssues() {
   const q = useHomeIssues();
   const [chip, setChip] = useState("all");
@@ -149,7 +168,7 @@ export function TopIssues() {
           ))}
         </div>
       ) : null}
-      {shown.length === 0 ? <p className="text-sm text-og-sub">{urgent.length > 0 ? "Nothing in this group is critical or urgent." : "Nothing is critical or urgent right now."}</p> : (
+      {shown.length === 0 ? <><p className="text-sm text-og-sub">{urgent.length > 0 ? "Nothing in this group is critical or urgent." : "Nothing is critical or urgent right now."}</p><ul className="rounded-og border border-og-line bg-og-card empty:hidden"><AvailabilityRequestsRow /></ul></> : (
         <ul className="divide-y divide-og-line rounded-og border border-og-line bg-og-card">
                     {shown.map((i) => {
             const dest = issueDestination(i);
@@ -167,6 +186,7 @@ export function TopIssues() {
               </li>
             );
           })}
+          <AvailabilityRequestsRow />
         </ul>
       )}
     </section>

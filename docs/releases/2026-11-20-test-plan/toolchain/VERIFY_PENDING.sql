@@ -1,4 +1,4 @@
--- READ-ONLY verification of pending migrations 0113-0129. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0130. Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
@@ -25,6 +25,7 @@ with t(mig, rel) as (values
   ('0118','ogevia_api','get_client_service_location'),('0118','ogevia_api','set_client_service_location'),
   ('0120','ogevia_api','get_cover_shift'),
   ('0123','ogevia_api','approve_readiness_override'),('0123','ogevia_api','revoke_readiness_override'),('0123','ogevia_api','list_readiness_overrides'),
+  ('0130','ogevia_api','get_availability_attention'),
   ('0128','ogevia_api','list_coverage_readiness'),('0128','ogevia_api','scan_coverage_readiness'),('0128','ogevia_api','get_coverage_readiness_settings'),('0128','ogevia_api','set_coverage_readiness_settings'),('0128','ogevia_api','list_coverage_reports'),('0128','ogevia_api','system_coverage_scan_orgs'),('0128','ogevia_api','system_coverage_scan_org'),('0128','ogevia_api','system_coverage_digest_claim'),('0128','ogevia_api','system_coverage_digest_record'),
   ('0127','ogevia_api','get_caregiver_signin_summary'),('0127','ogevia_api','clear_caregiver_contact_email'),('0127','ogevia_api','begin_invitation_change'),('0127','ogevia_api','complete_invitation_change'),('0127','ogevia_api','begin_invitation_cancel'),('0127','ogevia_api','complete_invitation_cancel'),('0127','ogevia_api','request_signin_email_change'),('0127','ogevia_api','cancel_signin_email_change'),('0127','ogevia_api','peek_signin_email_change'),('0127','ogevia_api','begin_signin_email_change'),('0127','ogevia_api','complete_signin_email_change'),('0127','ogevia_api','remove_caregiver_app_access'),
   ('0126','ogevia_api','list_client_service_addresses'),('0126','ogevia_api','list_service_location_history'),('0126','ogevia_api','set_service_location_state'),('0126','ogevia_api','delete_service_location'),
@@ -54,6 +55,8 @@ union all
 select 'request_signin_email_change accepts a sign-in without an invitation record ' || :'expect',
        case when :'expect' = 'absent' then not coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.request_signin_email_change(uuid,uuid,text,text)')) ilike '%without an invitation record%', false)
             else coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.request_signin_email_change(uuid,uuid,text,text)')) ilike '%without an invitation record%', false) end, '' where :'mig' = '0129'
+union all
+select 'availability request notification trigger ' || :'expect', case when :'expect' = 'absent' then not exists (select 1 from pg_trigger t where t.tgname = 'availability_requests_notify') else exists (select 1 from pg_trigger t where t.tgname = 'availability_requests_notify' and not t.tgisinternal) end, '' where :'mig' = '0130'
 
 union all
 select 'function ogevia.cover_key exists', to_regprocedure('ogevia.cover_key(ogevia.shifts)') is not null, '' where :'mig' = '0119'

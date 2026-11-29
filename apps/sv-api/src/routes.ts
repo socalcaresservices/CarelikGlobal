@@ -2066,7 +2066,12 @@ export const ROUTES: Record<string, Route> = {
       // 0080: the badge numbers (Needs attention, Needs action, Scheduling, Caregivers, Approvals exceptions, Ready for Approval), each computed by the database from the same rows as the issue list.
       // null when this person may see none of them. The web shows these; it never recomputes them.
       const counts = await tx(async (db) => (await first(db, "select ogevia_api.get_attention_counts($1) as c", [org])).c ?? null);
-      return { summary: summary ? { ...summary, complianceHolds: compliance } : null, counts };
+      // 0130: pending availability requests, for people who may review them (null for everyone else, never a false zero). Read only when the function exists, so this route keeps working on a database without 0130.
+      const availabilityRequests = await tx(async (db) => {
+        if (!((await db.query("select to_regprocedure('ogevia_api.get_availability_attention(uuid)') is not null as ok")).rows[0] as { ok: boolean }).ok) return null;
+        return (await first(db, "select ogevia_api.get_availability_attention($1) as a", [org])).a ?? null;
+      });
+      return { summary: summary ? { ...summary, complianceHolds: compliance } : null, counts, availabilityRequests };
     },
   },
 
@@ -3899,7 +3904,7 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const query = q(event);
       const state = oneOf(query.state ?? "inbox", "state", ["inbox", "unread", "archived", "all"] as const);
-      const category = query.category === undefined || query.category === "" ? null : oneOf(query.category, "category", ["cover_shift", "cover_office"] as const);
+      const category = query.category === undefined || query.category === "" ? null : oneOf(query.category, "category", ["cover_shift", "cover_office", "availability_request"] as const);
       const limit = query.limit === undefined ? 30 : wholeNumber(Number(query.limit), "limit", 1, 100);
       const before = query.before === undefined || query.before === "" ? null : (Number.isNaN(Date.parse(query.before)) ? (() => { throw new ApiError(400, "bad_request", "before must be a date and time."); })() : new Date(query.before).toISOString());
       return { notifications: await tx(async (db) => (await first(db, "select ogevia_api.list_user_notifications($1,$2,$3,$4,$5::timestamptz) as r", [orgParam(event), state, category, limit, before])).r) };

@@ -26,7 +26,7 @@ export function NotificationCenterPage() {
   const queryClient = useQueryClient();
   const { activeOrganizationId, hasPermission } = useOrganization();
   const [state, setState] = useState<CenterState>("inbox");
-  const [category, setCategory] = useState<"" | "cover_shift" | "cover_office">("");
+  const [category, setCategory] = useState<"" | "cover_shift" | "cover_office" | "availability_request">("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const list = useQuery({
@@ -56,8 +56,8 @@ export function NotificationCenterPage() {
           </select>
         </label>
         <label className="text-sm">Type
-          <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value as "" | "cover_shift" | "cover_office")} data-testid="center-category">
-            <option value="">All types</option><option value="cover_shift">Cover a shift</option><option value="cover_office">Office alerts</option>
+          <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value as "" | "cover_shift" | "cover_office" | "availability_request")} data-testid="center-category">
+            <option value="">All types</option><option value="cover_shift">Cover a shift</option><option value="cover_office">Office alerts</option><option value="availability_request">Availability requests</option>
           </select>
         </label>
         <p className="text-sm font-semibold" role="status" data-testid="center-unread">{data ? `${data.unread} unread` : ""}</p>
@@ -103,7 +103,7 @@ function NotificationCard({ n, busy, canManage, onMark }: { n: CenterItem; busy:
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {to ? <Link className={`${btn} ${dim ? "border border-og-line text-og-ink" : "bg-og-accent font-semibold text-og-on-accent"} no-underline`} to={to}>{n.category === "cover_shift" ? "View shift" : "Open"}</Link> : null}
+          {to ? <Link className={`${btn} ${dim ? "border border-og-line text-og-ink" : "bg-og-accent font-semibold text-og-on-accent"} no-underline`} to={to}>{n.category === "cover_shift" ? "View shift" : n.category === "availability_request" ? "Review request" : "Open"}</Link> : null}
           <CardMenu state={n.state} busy={busy} onMark={onMark} />
         </div>
       </div>

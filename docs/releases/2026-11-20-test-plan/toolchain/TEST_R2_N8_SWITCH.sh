@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RELEASE 2, TEST STAGE 8 - ONE switch per run: homeLabels (NFC/QR visit verification, migration 0124, 29 routes) OR authorizationWorklist (migration 0125, 1 route) OR signatureEmail (1 route) OR serviceAddresses (migration 0126, 4 routes) OR caregiverSignIn (migration 0127, 9 routes + two Cognito actions on the identity function) OR coverageReadiness (migration 0128, 4 routes; the 5-minute run starts recording what blocks an open-shift alert) OR emailRecipient (adds ONE more approved recipient to the TEST email function: allow-list + SES send permission, no routes), plus the web build.
+# RELEASE 2, TEST STAGE 8 - ONE switch per run: homeLabels (NFC/QR visit verification, migration 0124, 29 routes) OR authorizationWorklist (migration 0125, 1 route) OR signatureEmail (1 route) OR serviceAddresses (migration 0126, 4 routes) OR caregiverSignIn (migration 0127, 9 routes + two Cognito actions on the identity function) OR coverageReadiness (migration 0128, 4 routes; the 5-minute run starts recording what blocks an open-shift alert) OR availabilityAttention (migration 0130; CODE ONLY, no route: the dashboard's Availability requests count and the reviewer notifications) OR emailRecipient (adds ONE more approved recipient to the TEST email function: allow-list + SES send permission, no routes), plus the web build.
 # TEST ONLY (stacks Ogevia-prod-*, database ogevia_sv_test). Never touches Ogevia-prd-* or ogevia_prd. The DATABASE IS NOT CHANGED by this script: migrations 0124 and 0125 must already be applied and verified (TEST_PENDING_LEDGER.sh).
 # Starting point = TEST after stage 7 (migrations 0113-0126 applied; the email function live). One script, stopping at the first failure.
 #   1 guards (commit, clean tree, application files identical to the audited commit, account, approval reference, the extra recipient) and tools
@@ -7,7 +7,7 @@
 #   3 TWO assemblies are synthesized and gated BEFORE anything changes ("off": only the code assets differ from live; "on": exactly this switch's routes). Every switch that is ON on TEST today, and the email configuration, stay as they are.
 #   4 typed confirmation; cdk deploy of the ONE API stack and post-deploy checks (the routes answer 401 without a token; the earlier routes, the Handler variables and the email function are untouched)
 #   5 web: build for TEST stamped with the commit, upload (no delete), invalidate CloudFront, verify what the site serves
-#   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|emailRecipient> [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
+#   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|availabilityAttention|emailRecipient> [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
 #   REPO=<checkout at the release commit> OGEVIA_RELEASE_COMMIT=<full sha> OGEVIA_APP_BASE=<the same sha> WORK=<work dir> OGEVIA_DEPLOY_APPROVAL=<owner TEST authorization reference> bash TEST_R2_N8_SWITCH.sh [deploy]
 #   OGEVIA_NO_CONFIRM=1 skips the typed confirmation (automated test only).
 # Rollback modes (typed confirmation each; run in this order):  rollback-web | rollback-routes | rollback-api   (the database is rolled back separately with TEST_PENDING_LEDGER.sh rollback 0125 / 0124)
@@ -40,7 +40,7 @@ for d in "$WORK"/node-v22.*-linux-*/bin; do [[ -d "$d" ]] && export PATH="$d:$PA
 TC="$REPO/docs/releases/2026-11-20-test-plan/toolchain"
 STACK=Ogevia-prod-ServiceVerificationApi
 ZERO=00000000-0000-0000-0000-000000000000
-SW="${OGEVIA_SWITCH:?set OGEVIA_SWITCH to homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn, coverageReadiness or emailRecipient}"
+SW="${OGEVIA_SWITCH:?set OGEVIA_SWITCH to homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn, coverageReadiness, availabilityAttention or emailRecipient}"
 case "$SW" in
   homeLabels)            STAGE=stage8a; NEW_ROUTES=29; MIGS="0124"
     OFFICE_ROUTES_GET="/v1/home-labels /v1/verification-settings /v1/visit-exceptions"
@@ -58,6 +58,8 @@ case "$SW" in
   coverageReadiness)     STAGE=stage8g; NEW_ROUTES=4;  MIGS="0128"
     OFFICE_ROUTES_GET="/v1/coverage-readiness /v1/coverage-readiness/reports"
     OFFICE_ROUTES_POST="/v1/coverage-readiness/scan /v1/coverage-readiness/settings";;
+  availabilityAttention) STAGE=stage8h; NEW_ROUTES=0;  MIGS="0130"
+    OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
   emailRecipient)        STAGE=stage8f; NEW_ROUTES=0;  MIGS="0127"
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST=""
     : "${OGEVIA_NEW_RECIPIENT:?set OGEVIA_NEW_RECIPIENT to the ONE address being added (it is not stored in Git)}";;
@@ -102,7 +104,7 @@ addrs = [rcpt] + [x for x in extras.split(",") if x] + ([newr] if (newr and sw =
 arns = [rarn] + ["arn:aws:ses:us-west-2:300094796789:identity/" + x for x in addrs[1:]]
 s = open(p).read()
 assert s.count(old) == 1, "the TEST features line was not found exactly once"
-add = ", requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true" + "".join(", %s: true" % x for x in earlier.replace(",", " ").split()) + (", %s: true" % sw if (on == "true" and sw != "emailRecipient") else "")
+add = ", requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true" + "".join(", %s: true" % x for x in earlier.replace(",", " ").split()) + (", %s: true" % sw if (on == "true" and sw not in ("emailRecipient", "availabilityAttention")) else "")
 new = old[:-3] + add + " },"
 new += ' notificationEmail: { from: "Ogevia <scheduling@ogevia.com>", replyTo: "' + rcpt + '", sesIdentityArn: "' + arn + '", allowedRecipients: [' + ", ".join('"' + x + '"' for x in addrs) + '], recipientIdentityArns: [' + ", ".join('"' + x + '"' for x in arns) + '] },'
 open(p, "w").write(s.replace(old, new))

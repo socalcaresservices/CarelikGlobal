@@ -10,7 +10,7 @@ Read-only: compares two CloudFormation templates (JSON files) and exits 0 only i
                      environment variables on the Handler. Nothing removed, nothing else changed.
       --expect post  after deployment: NO difference at all
 
-Stages `stage8a` (homeLabels, 29 routes), `stage8b` (authorizationWorklist, 1 route), `stage8c` (signatureEmail, 1 route), `stage8d` (serviceAddresses, 4 routes), `stage8e` (caregiverSignIn, 9 routes, plus the identity function's one added IAM statement), `stage8g` (coverageReadiness, 4 routes, new Handler code, nothing else), `stage8f` (emailRecipient: no route, no code; the email function's allow-list gains ONE address at the end and its single ses:SendEmail statement gains that address's identity ARN): one per run, each after stage 7; use --expect off, then on, then post.
+Stages `stage8a` (homeLabels, 29 routes), `stage8b` (authorizationWorklist, 1 route), `stage8c` (signatureEmail, 1 route), `stage8d` (serviceAddresses, 4 routes), `stage8e` (caregiverSignIn, 9 routes, plus the identity function's one added IAM statement), `stage8h` (availabilityAttention: CODE ONLY, no route, no resource), `stage8g` (coverageReadiness, 4 routes, new Handler code, nothing else), `stage8f` (emailRecipient: no route, no code; the email function's allow-list gains ONE address at the end and its single ses:SendEmail statement gains that address's identity ARN): one per run, each after stage 7; use --expect off, then on, then post.
 Stage `stage7` (after stage 6 is live): 3 routes (the readiness override approve, revoke and list), new Handler code, nothing else; use --expect off, then on, then post.
 Stage `stage3` (after stage 2 is live): CODE ONLY (the exact-shift lookup rides on the existing GET /v1/open-shifts route as ?shiftId=). Use --expect off, then --expect post.
 Stage `stage2` (after stage 1 is live): 9 routes (7 texting, 2 service location), Handler env SMS_MODE=mock and SERVICE_LOCATION=on, new code assets; no new resource of any other kind.
@@ -36,6 +36,9 @@ STAGES = {
     "stage8c": {   # Release 2, signatureEmail (uses the email function that is already live): 1 route and new Handler code
         "routes": {"POST /v1/visits/{visitId}/signature-link-email"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
+    "stage8h": {   # Release 2, availabilityAttention (migration 0130): CODE ONLY (the attention route and the notification centre accept the new data); no route, schedule, permission, variable or resource
+        "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
     "stage8g": {   # Release 2, coverageReadiness (migration 0128): 4 routes and new Handler code (the 5-minute run records what blocks an open-shift alert); no schedule, permission or variable is added
         "routes": {"GET /v1/coverage-readiness", "POST /v1/coverage-readiness/scan", "POST /v1/coverage-readiness/settings", "GET /v1/coverage-readiness/reports"},

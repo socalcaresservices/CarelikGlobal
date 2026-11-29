@@ -188,7 +188,9 @@ export interface AttentionCounts {
   caregivers: CountWithCritical | null;
   approvals: { exceptions: CountWithCritical | null; readyForApproval: number | null };
 }
-interface AttentionResponse { summary: AttentionSummary | null; counts?: AttentionCounts | null }
+/** 0130: pending availability requests for people who may review them; null for everyone else (never a false zero). */
+export interface AvailabilityAttention { pending: number; oldestRequestedAt: string | null }
+interface AttentionResponse { summary: AttentionSummary | null; counts?: AttentionCounts | null; availabilityRequests?: AvailabilityAttention | null }
 
 function useAttentionResponse<T>(select: (r: AttentionResponse) => T) {
   const api = useAwsApi();
@@ -204,6 +206,8 @@ function useAttentionResponse<T>(select: (r: AttentionResponse) => T) {
 export const useAttention = () => useAttentionResponse((r) => r.summary);
 /** The badge counts; the same request (and refresh) as useAttention. */
 export const useAttentionCounts = () => useAttentionResponse((r) => r.counts ?? null);
+/** The pending availability requests the reviewer may act on; the same request (and refresh) as useAttention. */
+export const useAvailabilityAttention = () => useAttentionResponse((r) => r.availabilityRequests ?? null);
 
 export function useUtilisation(monthStart: string) {
   const api = useAwsApi();
