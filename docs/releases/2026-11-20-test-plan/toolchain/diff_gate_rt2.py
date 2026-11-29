@@ -10,7 +10,7 @@ Read-only: compares two CloudFormation templates (JSON files) and exits 0 only i
                      environment variables on the Handler. Nothing removed, nothing else changed.
       --expect post  after deployment: NO difference at all
 
-Stages `stage8a` (homeLabels, 29 routes), `stage8b` (authorizationWorklist, 1 route), `stage8c` (signatureEmail, 1 route), `stage8d` (serviceAddresses, 4 routes), `stage8e` (caregiverSignIn, 9 routes, plus the identity function's one added IAM statement): one per run, each after stage 7; use --expect off, then on, then post.
+Stages `stage8a` (homeLabels, 29 routes), `stage8b` (authorizationWorklist, 1 route), `stage8c` (signatureEmail, 1 route), `stage8d` (serviceAddresses, 4 routes), `stage8e` (caregiverSignIn, 9 routes, plus the identity function's one added IAM statement), `stage8f` (emailRecipient: no route, no code; the email function's allow-list gains ONE address at the end and its single ses:SendEmail statement gains that address's identity ARN): one per run, each after stage 7; use --expect off, then on, then post.
 Stage `stage7` (after stage 6 is live): 3 routes (the readiness override approve, revoke and list), new Handler code, nothing else; use --expect off, then on, then post.
 Stage `stage3` (after stage 2 is live): CODE ONLY (the exact-shift lookup rides on the existing GET /v1/open-shifts route as ?shiftId=). Use --expect off, then --expect post.
 Stage `stage2` (after stage 1 is live): 9 routes (7 texting, 2 service location), Handler env SMS_MODE=mock and SERVICE_LOCATION=on, new code assets; no new resource of any other kind.
@@ -19,7 +19,7 @@ Stage `notifications` (email NOT configured: no email function, no SES permissio
 Everything else must be identical: every other resource, Parameters, Outputs, Conditions, Mappings, Rules, Transform, Description.
 AWS::CDK::Metadata is ignored; the value of the `ogevia:deployment-status` tag is ignored (it carries the approval reference). Any other difference: exit 1 and the operator STOPS.
 """
-import argparse, json, sys
+import argparse, json, re, sys
 
 ASSET_BUCKET = "cdk-hnb659fds-assets-300094796789-us-west-2"
 SECTIONS = ["AWSTemplateFormatVersion", "Description", "Parameters", "Outputs", "Conditions", "Mappings", "Rules", "Transform"]
@@ -36,6 +36,9 @@ STAGES = {
     "stage8c": {   # Release 2, signatureEmail (uses the email function that is already live): 1 route and new Handler code
         "routes": {"POST /v1/visits/{visitId}/signature-link-email"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
+    "stage8f": {   # an extra approved recipient for the TEST email function: nothing else changes
+        "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {}, "email_recipient": True,
     },
     "stage8e": {   # Release 2, caregiverSignIn (migration 0127): 9 routes, new Handler and IdentityHandler code, and EXACTLY one added statement in the identity function's IAM policy
         "routes": {"GET /v1/caregivers/{caregiverRecordId}/signin-summary", "POST /v1/caregivers/{caregiverRecordId}/contact/clear", "POST /v1/caregivers/{caregiverRecordId}/invitation/change",
@@ -128,6 +131,38 @@ def identity_policy_only_adds(live, new, want):
     return norm(lp) == norm(np_)
 
 
+IDENTITY_ARN_RE = re.compile(r"^arn:aws:ses:us-west-2:300094796789:identity/[A-Za-z0-9.@_+%-]+$")
+ADDR_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+
+
+def email_recipient_function_ok(live, new):
+    lv = ((live.get("Properties") or {}).get("Environment") or {}).get("Variables", {}); nv = ((new.get("Properties") or {}).get("Environment") or {}).get("Variables", {})
+    la = [x for x in str(lv.get("SES_ALLOWED_RECIPIENTS", "")).split(",") if x]; na = [x for x in str(nv.get("SES_ALLOWED_RECIPIENTS", "")).split(",") if x]
+    if not (la and len(na) == len(la) + 1 and na[:-1] == la and ADDR_RE.match(na[-1]) and na[-1].lower() not in [x.lower() for x in la]):
+        return False
+    same = json.loads(json.dumps(new)); same["Properties"]["Environment"]["Variables"]["SES_ALLOWED_RECIPIENTS"] = lv.get("SES_ALLOWED_RECIPIENTS")
+    return norm(same) == norm(live)
+
+
+def email_recipient_policy_ok(live, new):
+    ls = live["Properties"]["PolicyDocument"]["Statement"]; ns = new["Properties"]["PolicyDocument"]["Statement"]
+    if len(ls) != len(ns):
+        return False
+    grew = 0
+    for a, b in zip(ls, ns):
+        if a.get("Sid") == "SendFromOneIdentity" and b.get("Sid") == "SendFromOneIdentity":
+            ra = a["Resource"] if isinstance(a["Resource"], list) else [a["Resource"]]; rb = b["Resource"] if isinstance(b["Resource"], list) else [b["Resource"]]
+            gained = [x for x in rb if x not in ra]
+            ra_ = json.loads(json.dumps(a)); rb_ = json.loads(json.dumps(b)); ra_.pop("Resource"); rb_.pop("Resource")
+            if not (len(rb) == len(ra) + 1 and all(x in rb for x in ra) and len(gained) == 1 and isinstance(gained[0], str) and IDENTITY_ARN_RE.match(gained[0]) and ra_ == rb_ and a.get("Action") == "ses:SendEmail"):
+                return False
+            grew += 1
+        elif a != b:
+            return False
+    same = json.loads(json.dumps(new)); same["Properties"]["PolicyDocument"]["Statement"] = ls
+    return grew == 1 and norm(same) == norm(live)
+
+
 def compare(live, new, expect, stage):
     st = STAGES[stage]
     bad = []
@@ -157,11 +192,17 @@ def compare(live, new, expect, stage):
         if len(perms) != len(st["permission_prefixes"]):
             bad.append("expected exactly %d schedule invoke permission(s), found %d" % (len(st["permission_prefixes"]), len(perms)))
     changed = []
+    email_seen = set()
     env_added = {}
     for k in sorted(set(lr) & set(nr)):
         l, n = norm(lr[k]), norm(nr[k])
         if l == n:
             continue
+        if expect == "on" and st.get("email_recipient"):
+            if lr[k].get("Type") == "AWS::Lambda::Function" and k.startswith("EmailHandler") and email_recipient_function_ok(lr[k], nr[k]):
+                email_seen.add("allow-list"); continue
+            if lr[k].get("Type") == "AWS::IAM::ManagedPolicy" and k.startswith("EmailPolicy") and email_recipient_policy_ok(lr[k], nr[k]):
+                email_seen.add("permission"); continue
         if expect == "on" and st.get("identity_statement") and lr[k].get("Type") == "AWS::IAM::ManagedPolicy" and k.startswith("IdentityPolicy"):
             if identity_policy_only_adds(lr[k], nr[k], st["identity_statement"]):
                 changed.append(k)
@@ -182,6 +223,8 @@ def compare(live, new, expect, stage):
     # the Handler environment is checked whenever the Handler differs from live (or this stage adds variables); a Handler identical to live (an earlier switch of the same release already deployed this code) has nothing to check
     if expect == "on" and (st["handler_env"] or changed) and not env_added:
         bad.append("expected the Handler environment to gain exactly %s" % st["handler_env"])
+    if expect == "on" and st.get("email_recipient") and email_seen != {"allow-list", "permission"}:
+        bad.append("expected BOTH the allow-list address and the send-permission identity to be added; saw %s" % sorted(email_seen))
     if expect == "post" and (changed or set(nr) - set(lr)):
         bad.append("expected NO difference after deployment, but the templates still differ")
     return bad, routes, changed, env_added

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RELEASE 2, TEST STAGE 8 - ONE switch per run: homeLabels (NFC/QR visit verification, migration 0124, 29 routes) OR authorizationWorklist (migration 0125, 1 route) OR signatureEmail (1 route) OR serviceAddresses (migration 0126, 4 routes) OR caregiverSignIn (migration 0127, 9 routes + two Cognito actions on the identity function), plus the web build.
+# RELEASE 2, TEST STAGE 8 - ONE switch per run: homeLabels (NFC/QR visit verification, migration 0124, 29 routes) OR authorizationWorklist (migration 0125, 1 route) OR signatureEmail (1 route) OR serviceAddresses (migration 0126, 4 routes) OR caregiverSignIn (migration 0127, 9 routes + two Cognito actions on the identity function) OR emailRecipient (adds ONE more approved recipient to the TEST email function: allow-list + SES send permission, no routes), plus the web build.
 # TEST ONLY (stacks Ogevia-prod-*, database ogevia_sv_test). Never touches Ogevia-prd-* or ogevia_prd. The DATABASE IS NOT CHANGED by this script: migrations 0124 and 0125 must already be applied and verified (TEST_PENDING_LEDGER.sh).
 # Starting point = TEST after stage 7 (migrations 0113-0126 applied; the email function live). One script, stopping at the first failure.
 #   1 guards (commit, clean tree, application files identical to the audited commit, account, approval reference, the extra recipient) and tools
@@ -7,7 +7,7 @@
 #   3 TWO assemblies are synthesized and gated BEFORE anything changes ("off": only the code assets differ from live; "on": exactly this switch's routes). Every switch that is ON on TEST today, and the email configuration, stay as they are.
 #   4 typed confirmation; cdk deploy of the ONE API stack and post-deploy checks (the routes answer 401 without a token; the earlier routes, the Handler variables and the email function are untouched)
 #   5 web: build for TEST stamped with the commit, upload (no delete), invalidate CloudFront, verify what the site serves
-#   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn> [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
+#   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|emailRecipient> [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
 #   REPO=<checkout at the release commit> OGEVIA_RELEASE_COMMIT=<full sha> OGEVIA_APP_BASE=<the same sha> WORK=<work dir> OGEVIA_DEPLOY_APPROVAL=<owner TEST authorization reference> bash TEST_R2_N8_SWITCH.sh [deploy]
 #   OGEVIA_NO_CONFIRM=1 skips the typed confirmation (automated test only).
 # Rollback modes (typed confirmation each; run in this order):  rollback-web | rollback-routes | rollback-api   (the database is rolled back separately with TEST_PENDING_LEDGER.sh rollback 0125 / 0124)
@@ -40,7 +40,7 @@ for d in "$WORK"/node-v22.*-linux-*/bin; do [[ -d "$d" ]] && export PATH="$d:$PA
 TC="$REPO/docs/releases/2026-11-20-test-plan/toolchain"
 STACK=Ogevia-prod-ServiceVerificationApi
 ZERO=00000000-0000-0000-0000-000000000000
-SW="${OGEVIA_SWITCH:?set OGEVIA_SWITCH to homeLabels, authorizationWorklist, signatureEmail, serviceAddresses or caregiverSignIn}"
+SW="${OGEVIA_SWITCH:?set OGEVIA_SWITCH to homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn or emailRecipient}"
 case "$SW" in
   homeLabels)            STAGE=stage8a; NEW_ROUTES=29; MIGS="0124"
     OFFICE_ROUTES_GET="/v1/home-labels /v1/verification-settings /v1/visit-exceptions"
@@ -55,18 +55,30 @@ case "$SW" in
     TOK64="$(printf 'a%.0s' {1..64})"
     OFFICE_ROUTES_GET="/v1/caregivers/$ZERO/signin-summary /v1/me/signin-email/$TOK64"
     OFFICE_ROUTES_POST="/v1/caregivers/$ZERO/contact/clear /v1/caregivers/$ZERO/invitation/change /v1/caregivers/$ZERO/invitation/cancel /v1/caregivers/$ZERO/signin-email/request /v1/caregivers/$ZERO/signin-email/cancel /v1/caregivers/$ZERO/app-access/remove /v1/me/signin-email/$TOK64/confirm";;
-  *) stop "OGEVIA_SWITCH must be homeLabels, authorizationWorklist, signatureEmail, serviceAddresses or caregiverSignIn";;
+  emailRecipient)        STAGE=stage8f; NEW_ROUTES=0;  MIGS="0127"
+    OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST=""
+    : "${OGEVIA_NEW_RECIPIENT:?set OGEVIA_NEW_RECIPIENT to the ONE address being added (it is not stored in Git)}";;
+  *) stop "OGEVIA_SWITCH must be homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn or emailRecipient";;
 esac
 SWITCHES_ON="${OGEVIA_SWITCHES_ON:-}"
 for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
 IDENTITY=ogevia.com
 RECIPIENT=admin.ogevia@gmail.com
 : "${OGEVIA_EXTRA_RECIPIENT:?set OGEVIA_EXTRA_RECIPIENT to the caregiver test address (it is not stored in Git; the live TEST email function already allows it)}"
-EXTRA="$(printf '%s' "$OGEVIA_EXTRA_RECIPIENT" | tr 'A-Z' 'a-z')"
-[[ "$EXTRA" =~ ^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$ && "$EXTRA" != "$RECIPIENT" ]] || stop "OGEVIA_EXTRA_RECIPIENT must be a valid email address different from $RECIPIENT"
+# OGEVIA_EXTRA_RECIPIENT: the approved extra address(es) the live TEST email function already has, comma separated (one or more). OGEVIA_NEW_RECIPIENT (emailRecipient only): the ONE address being added.
+EXTRA="$(printf '%s' "$OGEVIA_EXTRA_RECIPIENT" | tr 'A-Z' 'a-z' | tr -d ' ')"
+NEWR="$(printf '%s' "${OGEVIA_NEW_RECIPIENT:-}" | tr 'A-Z' 'a-z' | tr -d ' ')"
+ADDR_RE='^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$'
+seen_addr=",$RECIPIENT,"
+for a in ${EXTRA//,/ } ${NEWR:+$NEWR}; do
+  [[ "$a" =~ $ADDR_RE ]] || stop "not a valid email address in OGEVIA_EXTRA_RECIPIENT / OGEVIA_NEW_RECIPIENT"
+  [[ "$seen_addr" != *",$a,"* ]] || stop "an address is listed twice or equals $RECIPIENT"
+  seen_addr="$seen_addr$a,"
+done
+[[ -n "$EXTRA" ]] || stop "OGEVIA_EXTRA_RECIPIENT must list at least one address"
+[[ -z "$NEWR" || "$SW" == emailRecipient ]] || stop "OGEVIA_NEW_RECIPIENT is only for OGEVIA_SWITCH=emailRecipient"
 IDENTITY_ARN="arn:aws:ses:us-west-2:300094796789:identity/$IDENTITY"
 RECIPIENT_ARN="arn:aws:ses:us-west-2:300094796789:identity/$RECIPIENT"
-EXTRA_ARN="arn:aws:ses:us-west-2:300094796789:identity/$EXTRA"
 confirm() { local got; echo; echo "$2"; if [[ "${OGEVIA_NO_CONFIRM:-}" == 1 ]]; then return 0; fi
   printf 'Type exactly  %s  to continue: ' "$1" > /dev/tty; read -r got < /dev/tty; [[ "$got" == "$1" ]] || stop "confirmation not given"; }
 out() { A cloudformation describe-stacks --stack-name "$1" --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text; }
@@ -80,14 +92,16 @@ CONFIG="$REPO/infra/aws/lib/config.ts"
 F_OLD='features: { staffManagement: true, signInOverride: true, bulkImport: true, staffDuplicates: false },'
 # edit_config <true|false>: the isolated-TEST features line only (exactly one match), synthesis only; the file is restored right after; the extra address is injected here and never committed.
 # Every switch that is ON on TEST today stays ON (stages 1 and 2), the email configuration is the stage 6 state (two approved recipients), and ONLY the chosen Release 2 switch changes.
-edit_config() { python3 - "$CONFIG" "$1" "$F_OLD" "$IDENTITY_ARN" "$RECIPIENT" "$RECIPIENT_ARN" "$EXTRA" "$EXTRA_ARN" "$SW" "$SWITCHES_ON" <<'PY'
+edit_config() { python3 - "$CONFIG" "$1" "$F_OLD" "$IDENTITY_ARN" "$RECIPIENT" "$RECIPIENT_ARN" "$EXTRA" "$NEWR" "$SW" "$SWITCHES_ON" <<'PY'
 import sys
-p, on, old, arn, rcpt, rarn, extra_addr, extra_arn, sw, earlier = sys.argv[1:]
+p, on, old, arn, rcpt, rarn, extras, newr, sw, earlier = sys.argv[1:]
+addrs = [rcpt] + [x for x in extras.split(",") if x] + ([newr] if (newr and sw == "emailRecipient" and on == "true") else [])
+arns = [rarn] + ["arn:aws:ses:us-west-2:300094796789:identity/" + x for x in addrs[1:]]
 s = open(p).read()
 assert s.count(old) == 1, "the TEST features line was not found exactly once"
-add = ", requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true" + "".join(", %s: true" % x for x in earlier.replace(",", " ").split()) + (", %s: true" % sw if on == "true" else "")
+add = ", requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true" + "".join(", %s: true" % x for x in earlier.replace(",", " ").split()) + (", %s: true" % sw if (on == "true" and sw != "emailRecipient") else "")
 new = old[:-3] + add + " },"
-new += ' notificationEmail: { from: "Ogevia <scheduling@ogevia.com>", replyTo: "' + rcpt + '", sesIdentityArn: "' + arn + '", allowedRecipients: ["' + rcpt + '", "' + extra_addr + '"], recipientIdentityArns: ["' + rarn + '", "' + extra_arn + '"] },'
+new += ' notificationEmail: { from: "Ogevia <scheduling@ogevia.com>", replyTo: "' + rcpt + '", sesIdentityArn: "' + arn + '", allowedRecipients: [' + ", ".join('"' + x + '"' for x in addrs) + '], recipientIdentityArns: [' + ", ".join('"' + x + '"' for x in arns) + '] },'
 open(p, "w").write(s.replace(old, new))
 PY
 }
@@ -203,6 +217,12 @@ for r in $OFFICE_ROUTES_POST; do c="$(code_post "$r")"; echo "POST $r (before): 
 echo "--- database (read-only): 0123 and the migration this switch needs ($MIGS) are applied and verified"
 for m in 0123 $MIGS; do bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" verify "$m" || stop "migration $m is not applied and verified in TEST. Apply it first with TEST_PENDING_LEDGER.sh. Nothing was changed."; done
 
+if [[ "$SW" == emailRecipient ]]; then
+  echo "--- SES (read-only): the new address must be a verified identity (the SES account is in the sandbox)"
+  v="$(A sesv2 get-email-identity --email-identity "$NEWR" --query VerifiedForSendingStatus --output text 2>/dev/null || echo missing)"
+  [[ "$v" == True ]] || stop "the new address is not a verified SES identity yet (status: $v). Verify it in SES first (open the link SES emails to it). Nothing was changed."
+  echo "PASS the new address is a verified SES identity"
+fi
 echo; echo "=== 2. two assemblies, checked before anything is changed ==="
 synth "$B/deploy-off" false
 python3 "$TC/diff_gate_rt2.py" --stage "$STAGE" --live "$B/live-api.template.json" --new "$B/deploy-off/$STACK.template.json" --expect off | tee "$B/gate-off.txt" || stop "the switch-OFF assembly differs from the live TEST API in more than the Handler code. Nothing was changed."

@@ -64,6 +64,15 @@ OGEVIA_SWITCH=caregiverSignIn OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklis
 ```
 Confirmation text: `DEPLOY-TEST-caregiverSignIn`. Expected: 9 routes added (all JWT), 343 live after; the gate (`stage8e`) accepts only those routes, the new Handler/IdentityHandler code and the one identity-policy statement. Rollback: switch off and redeploy (routes and the IAM statement go), then `rollback 0127`.
 
+## 2d. Step 6: one more approved recipient for the TEST email function (`OGEVIA_SWITCH=emailRecipient`, stage 8f)
+Needed so the sign-in verification link can be sent to a free address (acceptance 3). Nothing else changes: no route, no code, no database. The email function's allow-list gains ONE address at the end and its single `ses:SendEmail` statement gains that address's SES identity (IAM change, TEST only, owner approval). The new address must already be a VERIFIED SES identity (the SES account is in the sandbox; the script refuses otherwise) and must not be a sign-in of anyone.
+```bash
+export OGEVIA_EXTRA_RECIPIENT=footietree@gmail.com        # the extras the live function ALREADY allows, comma separated
+export OGEVIA_NEW_RECIPIENT=gegemails@yahoo.com           # the ONE address being added
+OGEVIA_SWITCH=emailRecipient OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn bash $TC/TEST_R2_N8_SWITCH.sh
+```
+Confirmation text: `DEPLOY-TEST-emailRecipient`. Expected: `EXPECTED-ONLY: YES (stage8f, off)` and `(stage8f, on)`, 0 routes added, 343 live. Later stage runs must pass BOTH addresses in `OGEVIA_EXTRA_RECIPIENT` (comma separated), or the gate will refuse (the live allow-list would differ).
+
 ## 3. Acceptance in TEST (synthetic client, caregiver, manager; owner signs off)
 | # | Check | Expected |
 |---|---|---|
