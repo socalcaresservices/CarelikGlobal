@@ -293,6 +293,8 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "token" && /\/v1\/me\/signin-email\//.test(route)) return "f".repeat(64);   // 0127: the confirmation link token; it only ever matches the signed-in person it was issued for
   if (name === "link" && /home-labels\/resolve/.test(route)) return `https://app.example.test/l#${"f".repeat(64)}`;
   if (name === "nearlyPercent") return 85;
+  if (name === "digestHour") return 7;          // 0128: the coverage report settings
+  if (name === "digestEnabled") return false;
   if (name === "recipientEmail") return "synthetic@example.test";
   if (name === "ownerUserId") return ids.userId;
   if (name === "latitude") return 34.0522;
@@ -542,7 +544,7 @@ describe("role sweep inside org A: a caregiver, a scheduler and a manager are re
     // Release Train 2 (0113): her own notification centre and preferences, and "Notify caregivers" for a shift (shifts.manage; it only creates notifications, assigns no one).
     expect(got).toEqual([
       "POST /v1/authorization-impacts/{impactId}/acknowledge", "POST /v1/care-alert-staff", "POST /v1/care-notifications/read", "POST /v1/care-portals", "POST /v1/care-portals/revoke", "POST /v1/care-requests/{requestId}/offers",
-      "POST /v1/hour-limits", "POST /v1/matching/candidates", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/readiness/evaluate", "POST /v1/shift-pickups/{requestId}/decline",
+      "POST /v1/coverage-readiness/scan", "POST /v1/hour-limits", "POST /v1/matching/candidates", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/readiness/evaluate", "POST /v1/shift-pickups/{requestId}/decline",
       "POST /v1/shift-series/{seriesId}/end", "POST /v1/shifts/{shiftId}/cancel", "POST /v1/shifts/{shiftId}/notify-cover"]);
     // billing reads: the scheduler holds no billing permission, so they are the stranger's (empty) answer
     for (const route of ["GET /v1/billing-approvals", "GET /v1/billing-review", "GET /v1/billing-rounding/policies", "GET /v1/billing-rounding/preview", "GET /v1/accounts", "GET /v1/continuity/status"]) {

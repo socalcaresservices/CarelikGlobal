@@ -18,7 +18,11 @@ export function useCoverageReadiness(enabled = true) {
   const { activeOrganizationId } = useOrganization();
   const q = useQuery({
     queryKey: ["coverage-readiness", activeOrganizationId],
-    queryFn: () => api!.get<CoverageSnapshot>("/v1/coverage-readiness", { organizationId: activeOrganizationId }),
+    queryFn: async () => {
+      const r = await api!.get<CoverageSnapshot>("/v1/coverage-readiness", { organizationId: activeOrganizationId });
+      if (!r || !Array.isArray(r.issues) || !r.summary || !r.settings) throw new Error("Coverage readiness is not available.");   // anything but a real answer means "not turned on"
+      return r;
+    },
     enabled: enabled && !!api && !!activeOrganizationId, retry: false, staleTime: 60_000,
   });
   return { available: q.isSuccess, data: q.data ?? null, isLoading: q.isLoading, isError: q.isError, error: q.error, refetch: q.refetch };

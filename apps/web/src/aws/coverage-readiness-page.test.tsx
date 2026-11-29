@@ -85,6 +85,12 @@ describe("where it appears", () => {
     expect(banner).toHaveTextContent("2 open-shift alerts will not reach any caregiver until something is fixed");
     expect(within(banner).getByRole("link", { name: "See what to fix" })).toHaveAttribute("href", "/coverage-readiness");
   });
+  it("an answer that is not a real coverage snapshot (an agency without the switch) shows no banner and no menu entry", async () => {
+    renderAws("/schedule", SCHED, { "GET /v1/coverage-readiness": () => json(200, {}), "GET /v1/shifts": () => json(200, { shifts: [] }) }, "scheduler");
+    await screen.findByRole("heading", { name: "Schedule" });
+    expect(screen.queryByTestId("coverage-banner")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Coverage readiness/ })).not.toBeInTheDocument();
+  });
   it("the menu shows Coverage readiness with the count only where the switch is on", async () => {
     renderAws("/schedule", SCHED, { ...base([issue({})]), "GET /v1/shifts": () => json(200, { shifts: [] }) }, "scheduler");
     expect((await screen.findAllByRole("link", { name: /Coverage readiness \(1\)/ })).length).toBeGreaterThan(0);
