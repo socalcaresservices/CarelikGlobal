@@ -10,7 +10,7 @@ Read-only: compares two CloudFormation templates (JSON files) and exits 0 only i
                      environment variables on the Handler. Nothing removed, nothing else changed.
       --expect post  after deployment: NO difference at all
 
-Stages `stage8a` (homeLabels, 29 routes), `stage8b` (authorizationWorklist, 1 route), `stage8c` (signatureEmail, 1 route), `stage8d` (serviceAddresses, 4 routes): one per run, each after stage 7; use --expect off, then on, then post.
+Stages `stage8a` (homeLabels, 29 routes), `stage8b` (authorizationWorklist, 1 route), `stage8c` (signatureEmail, 1 route), `stage8d` (serviceAddresses, 4 routes), `stage8e` (caregiverSignIn, 9 routes, plus the identity function's one added IAM statement): one per run, each after stage 7; use --expect off, then on, then post.
 Stage `stage7` (after stage 6 is live): 3 routes (the readiness override approve, revoke and list), new Handler code, nothing else; use --expect off, then on, then post.
 Stage `stage3` (after stage 2 is live): CODE ONLY (the exact-shift lookup rides on the existing GET /v1/open-shifts route as ?shiftId=). Use --expect off, then --expect post.
 Stage `stage2` (after stage 1 is live): 9 routes (7 texting, 2 service location), Handler env SMS_MODE=mock and SERVICE_LOCATION=on, new code assets; no new resource of any other kind.
@@ -36,6 +36,13 @@ STAGES = {
     "stage8c": {   # Release 2, signatureEmail (uses the email function that is already live): 1 route and new Handler code
         "routes": {"POST /v1/visits/{visitId}/signature-link-email"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
+    "stage8e": {   # Release 2, caregiverSignIn (migration 0127): 9 routes, new Handler and IdentityHandler code, and EXACTLY one added statement in the identity function's IAM policy
+        "routes": {"GET /v1/caregivers/{caregiverRecordId}/signin-summary", "POST /v1/caregivers/{caregiverRecordId}/contact/clear", "POST /v1/caregivers/{caregiverRecordId}/invitation/change",
+                   "POST /v1/caregivers/{caregiverRecordId}/invitation/cancel", "POST /v1/caregivers/{caregiverRecordId}/signin-email/request", "POST /v1/caregivers/{caregiverRecordId}/signin-email/cancel",
+                   "POST /v1/caregivers/{caregiverRecordId}/app-access/remove", "GET /v1/me/signin-email/{token}", "POST /v1/me/signin-email/{token}/confirm"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {},
+        "identity_statement": {"Sid": "ReplaceUnusedInvitationsAndVerifiedEmails", "Effect": "Allow", "Action": ["cognito-idp:AdminDeleteUser", "cognito-idp:AdminUpdateUserAttributes"]},
     },
     "stage8d": {   # Release 2, serviceAddresses (migration 0126): 4 routes and new Handler code
         "routes": {"GET /v1/clients/{clientId}/service-addresses", "GET /v1/clients/{clientId}/service-addresses/history", "POST /v1/service-locations/{serviceLocationId}/state", "POST /v1/service-locations/{serviceLocationId}/delete"},
@@ -104,6 +111,23 @@ def strip_code(d):
     return d
 
 
+def identity_policy_only_adds(live, new, want):
+    """True only when the new identity policy equals the live one plus exactly ONE statement: the stage's Sid, Allow, the two named actions, on the SAME single resource the other Cognito statements use."""
+    lp, np_ = json.loads(json.dumps(live.get("Properties", {}))), json.loads(json.dumps(new.get("Properties", {})))
+    ls, ns = lp.get("PolicyDocument", {}).get("Statement", []), np_.get("PolicyDocument", {}).get("Statement", [])
+    if len(ns) != len(ls) + 1:
+        return False
+    added = [x for x in ns if x not in ls]
+    if len(added) != 1:
+        return False
+    a = added[0]
+    cognito_resources = [x.get("Resource") for x in ls if x.get("Sid") == "SwitchSignInsOnOff"]
+    if not (a.get("Sid") == want["Sid"] and a.get("Effect") == want["Effect"] and sorted(a.get("Action", [])) == sorted(want["Action"]) and cognito_resources and a.get("Resource") == cognito_resources[0]):
+        return False
+    lp["PolicyDocument"]["Statement"], np_["PolicyDocument"]["Statement"] = [], []
+    return norm(lp) == norm(np_)
+
+
 def compare(live, new, expect, stage):
     st = STAGES[stage]
     bad = []
@@ -138,6 +162,10 @@ def compare(live, new, expect, stage):
         l, n = norm(lr[k]), norm(nr[k])
         if l == n:
             continue
+        if expect == "on" and st.get("identity_statement") and lr[k].get("Type") == "AWS::IAM::ManagedPolicy" and k.startswith("IdentityPolicy"):
+            if identity_policy_only_adds(lr[k], nr[k], st["identity_statement"]):
+                changed.append(k)
+                continue
         if lr[k].get("Type") == "AWS::Lambda::Function" and k.startswith(CODE_ONLY_PREFIXES):
             l2, n2 = strip_code(l), strip_code(n)
             if k.startswith("Handler") and expect == "on":

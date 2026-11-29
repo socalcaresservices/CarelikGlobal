@@ -84,4 +84,35 @@ describe("identity Lambda", () => {
     await expect(lambdaIdentityAdmin(async () => ({ ok: false, error: "not_found" })).setEnabled(SUB, true)).rejects.toMatchObject({ status: 404 });
     await expect(lambdaIdentityAdmin(async () => ({ ok: true })).setEnabled(SUB, true)).resolves.toBeUndefined();
   });
+  it("withdraw deletes ONLY a sign-in that is still waiting for its first password, never an in-use one, and repeating is safe", async () => {
+    let status = "FORCE_CHANGE_PASSWORD"; let gone = false;
+    const c = fakeCognito((_input, name) => {
+      if (name === "AdminGetUserCommand") { if (gone) throw err("UserNotFoundException"); return { UserStatus: status }; }
+      if (name === "AdminDeleteUserCommand") { gone = true; return {}; }
+      return {};
+    });
+    const h = createIdentityHandler(c.client as never, "us-west-2_TEST", () => {});
+    expect(await h({ action: "withdraw", sub: SUB })).toEqual({ ok: true });
+    expect(c.sent.map((x) => x.name)).toEqual(["AdminGetUserCommand", "AdminDeleteUserCommand"]);
+    expect(c.sent[1]!.input).toEqual({ UserPoolId: "us-west-2_TEST", Username: SUB });
+    expect(await h({ action: "withdraw", sub: SUB })).toEqual({ ok: true });                 // already gone
+    gone = false; status = "CONFIRMED"; c.sent.length = 0;
+    expect(await h({ action: "withdraw", sub: SUB })).toEqual({ ok: false, error: "already_set_up" });
+    expect(c.sent.map((x) => x.name)).toEqual(["AdminGetUserCommand"]);                        // nothing deleted
+    expect(await h({ action: "withdraw", sub: "not-a-sub" } as never)).toEqual({ ok: false, error: "invalid_request" });
+  });
+
+  it("change_email sets the verified email on the same identity (by sub) and maps an address already in use", async () => {
+    let mode: "ok" | "alias" = "ok";
+    const c = fakeCognito(() => { if (mode === "alias") throw err("AliasExistsException"); return {}; });
+    const lines: string[] = [];
+    const h = createIdentityHandler(c.client as never, "us-west-2_TEST", (l) => lines.push(l));
+    expect(await h({ action: "change_email", sub: SUB, email: " New@Example.TEST " })).toEqual({ ok: true });
+    expect(c.sent[0]!.name).toBe("AdminUpdateUserAttributesCommand");
+    expect(c.sent[0]!.input).toEqual({ UserPoolId: "us-west-2_TEST", Username: SUB, UserAttributes: [{ Name: "email", Value: "new@example.test" }, { Name: "email_verified", Value: "true" }] });
+    mode = "alias";
+    expect(await h({ action: "change_email", sub: SUB, email: "taken@example.test" })).toEqual({ ok: false, error: "email_in_use" });
+    expect(await h({ action: "change_email", sub: SUB, email: "bad" })).toEqual({ ok: false, error: "invalid_email" });
+    expect(lines.join("\n")).not.toContain("example.test");
+  });
 });

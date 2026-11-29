@@ -90,7 +90,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail";
+  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -369,6 +369,16 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.GET, path: "/v1/clients/{clientId}/service-addresses/history", feature: "serviceAddresses" },
   { method: apigw.HttpMethod.POST, path: "/v1/service-locations/{serviceLocationId}/state", feature: "serviceAddresses" },
   { method: apigw.HttpMethod.POST, path: "/v1/service-locations/{serviceLocationId}/delete", feature: "serviceAddresses" },
+  // 0127 (pending migration): Admin corrections to a caregiver's contact and sign-in. Behind features.caregiverSignIn, OFF in every environment until the owner turns it on.
+  { method: apigw.HttpMethod.GET, path: "/v1/caregivers/{caregiverRecordId}/signin-summary", feature: "caregiverSignIn" },
+  { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/contact/clear", feature: "caregiverSignIn" },
+  { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/invitation/change", feature: "caregiverSignIn" },
+  { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/invitation/cancel", feature: "caregiverSignIn" },
+  { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/signin-email/request", feature: "caregiverSignIn" },
+  { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/signin-email/cancel", feature: "caregiverSignIn" },
+  { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/app-access/remove", feature: "caregiverSignIn" },
+  { method: apigw.HttpMethod.GET, path: "/v1/me/signin-email/{token}", feature: "caregiverSignIn" },
+  { method: apigw.HttpMethod.POST, path: "/v1/me/signin-email/{token}/confirm", feature: "caregiverSignIn" },
   // Signing-link email (needs notificationEmail + notifications so the API has an email function). OFF until the owner releases it.
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-link-email", feature: "signatureEmail" },
   { method: apigw.HttpMethod.GET, path: "/v1/offices", feature: "offices" },
@@ -713,6 +723,16 @@ export class ServiceVerificationApiStack extends Stack {
         resources: [trustedUserPoolArn],
       }),
     );
+    // 0127: present ONLY when features.caregiverSignIn is on, so every other environment keeps exactly the four Cognito actions it has today. AdminDeleteUser is only ever sent for a sign-in
+    // still waiting for its first password (the function checks AdminGetUser first and refuses anything else); AdminUpdateUserAttributes only sets a verified email. It still cannot read
+    // or set a password or assign a group. The same one pool ARN.
+    if (config.features.caregiverSignIn) {
+      identityPolicy.addStatements(new iam.PolicyStatement({
+        sid: "ReplaceUnusedInvitationsAndVerifiedEmails",
+        actions: ["cognito-idp:AdminDeleteUser", "cognito-idp:AdminUpdateUserAttributes"],
+        resources: [trustedUserPoolArn],
+      }));
+    }
     this.identityHandler = new nodejs.NodejsFunction(this, "IdentityHandler", {
       functionName: identityFunctionName(config),
       description: "Ogevia identity: Cognito create/get/disable/enable of sign-ins on one pool",

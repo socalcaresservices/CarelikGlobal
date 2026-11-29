@@ -27,6 +27,8 @@ import { SummarySection } from "./ui/summary-section";
 import { InfoTip } from "./ui/info-tip";
 import { ColorSwatch } from "./caregiver-color";
 import { AssignmentHistory, CaregiverColorControl, CaregiverServiceCountiesControl, NewRecordOffice, OfficeAssignmentsControl, OfficeCountyFilters, OfficeNames } from "./office-assignments";
+import { ContactEmailEditor, SigninManager } from "./caregiver-signin-admin";
+import { useSigninSummary } from "./caregiver-signin-data";
 import { EditableRow, ProfileBlock, ProfileRow, ProfileTabs, StatusChip, rowButton, type Tone } from "./profile-ui";
 import { documentStatusLabel } from "./readiness/format";
 import { ExportMenu } from "./export-menu";
@@ -473,8 +475,10 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
     queryFn: () => api.get<{ staff: { caregiverRecordId: string | null; contactEmail: string | null }[] }>("/v1/staff", { organizationId: activeOrganizationId }),
     enabled: !!activeOrganizationId && hasPermission("staff.read"),
   });
-  const contact = roster.data?.staff.find((row) => row.caregiverRecordId === c.caregiverRecordId)?.contactEmail ?? null;
-  const signInEmail = c.invitationEmail ?? null;
+  const admin = useSigninSummary(c.caregiverRecordId, canManage);
+  const summary = admin.status === "ready" ? admin.summary : null;
+  const contact = summary ? summary.contactEmail : roster.data?.staff.find((row) => row.caregiverRecordId === c.caregiverRecordId)?.contactEmail ?? null;
+  const signInEmail = summary ? summary.signinEmail : c.invitationEmail ?? null;
   const differs = !!contact && !!signInEmail && contact.trim().toLowerCase() !== signInEmail.trim().toLowerCase();
   const signInTone: Tone = c.hasSignIn && c.signInStatus === "active" ? (c.invitedAt && !c.firstSignedInAt ? "warn" : "ok") : "neutral";
   const hire = readiness.data?.hireDate ?? null;
@@ -483,15 +487,31 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
     <div className="space-y-3">
       {canManage ? (
         <ProfileBlock title="Contact and sign-in">
+          {summary ? (
+            <EditableRow testId="row-contact-email" label="Contact email" canEdit={canManage}
+              value={contact ?? <span className="text-slate-600">Not recorded</span>}
+              status={contact ? <StatusChip tone="saved">Saved</StatusChip> : <StatusChip tone="neutral">Not recorded</StatusChip>}>
+              <ContactEmailEditor key={c.caregiverRecordId} caregiverRecordId={c.caregiverRecordId} summary={summary} />
+            </EditableRow>
+          ) : (
           <EditableRow testId="row-contact-email" label="Contact email" canEdit={canManage}
             value={!hasPermission("staff.read") ? <span className="text-slate-600">Your role cannot view the saved contact.</span> : roster.isError ? <span role="alert" className="text-red-700">Saved contact could not be loaded.</span> : roster.isLoading ? "Loading…" : contact ?? <span className="text-slate-600">Not recorded</span>}
             status={contact ? <StatusChip tone="saved">Saved</StatusChip> : roster.isSuccess ? <StatusChip tone="neutral">Not recorded</StatusChip> : null}>
             <CaregiverContactEmail key={c.caregiverRecordId} c={c} />
           </EditableRow>
+          )}
+          {summary ? (
+            <EditableRow testId="row-app-signin" label="App sign-in" canEdit={canManage} actionLabel="Manage"
+              value={<>{signInEmail ?? <span className="text-slate-600">No sign-in yet</span>}{differs ? <span className="mt-0.5 block text-xs text-amber-900" data-testid="signin-differs">Different from the contact email. Shift alerts go to the contact email; the sign-in stays as it is.</span> : null}</>}
+              status={<StatusChip tone={summary.signinState === "active" ? "ok" : summary.signinState === "pending" ? "warn" : "neutral"}>{summary.signinState === "active" ? "Signed in" : summary.signinState === "pending" ? "Invited, not signed in yet" : summary.signinState === "removed" ? "App access removed" : "No sign-in"}</StatusChip>}>
+              <SigninManager caregiverRecordId={c.caregiverRecordId} summary={summary} onSendInvitation={onManageSignIn} />
+            </EditableRow>
+          ) : (
           <ProfileRow testId="row-app-signin" label="App sign-in"
             value={<>{signInEmail ?? (c.hasSignIn ? "Signed in" : <span className="text-slate-600">No sign-in yet</span>)}{differs ? <span className="mt-0.5 block text-xs text-amber-900" data-testid="signin-differs">Different from the contact email. Open-shift alerts go to the contact email; the sign-in stays as it is.</span> : null}</>}
             status={<StatusChip tone={signInTone}>{signInLabel(c)}</StatusChip>}
             action={<button type="button" className={rowButton} onClick={onManageSignIn} aria-label="Manage app sign-in">Manage sign-in</button>} />
+          )}
         </ProfileBlock>
       ) : null}
       {canManage ? (

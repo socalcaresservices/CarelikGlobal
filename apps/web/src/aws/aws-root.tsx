@@ -1,6 +1,7 @@
 import { AwsProtectedRoute } from "./aws-auth-pages";
 import { ClientQrCheckin, QrSignInGate } from "./client-qr";
 import { LabelPunchGate, LabelPunchPage } from "./label-punch-page";
+import { VerifySigninEmailGate, VerifySigninEmailPage } from "./verify-signin-email-page";
 import { HomeStickersPage, VerificationReportsPage } from "./verification-reports-page";
 import { AuthorizationWorklistPage } from "./authorization-worklist-page";
 // AWS build root (VITE_AUTH_PROVIDER=cognito): Cognito managed login (code +
@@ -85,7 +86,7 @@ const queryClient = new QueryClient({
 
 export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: AwsApiClient }) {
   const location = useLocation();
-  const ProtectedRoute = location.pathname === "/checkin" ? QrSignInGate : location.pathname === "/l" ? LabelPunchGate : AwsProtectedRoute;
+  const ProtectedRoute = location.pathname === "/checkin" ? QrSignInGate : location.pathname === "/l" ? LabelPunchGate : location.pathname === "/verify-signin-email" ? VerifySigninEmailGate : AwsProtectedRoute;
   return (
     <Routes>
       <Route path="/login" element={<AwsLoginPage />} />
@@ -97,7 +98,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
       <Route
         path="*"
         element={
-          <ProtectedRoute key={location.pathname === "/checkin" || location.pathname === "/l" ? location.key : "protected"}>
+          <ProtectedRoute key={location.pathname === "/checkin" || location.pathname === "/l" || location.pathname === "/verify-signin-email" ? location.key : "protected"}>
             <AwsOrganizationProvider api={api}>
               <AwsBackendProvider api={api}>
                 <AwsShell>
@@ -105,6 +106,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/" element={<AwsLanding home={<AwsHomePage />} />} />
                     <Route path="/checkin" element={<ClientQrCheckin />} />
                     <Route path="/l" element={<LabelPunchPage />} />
+                    <Route path="/verify-signin-email" element={<VerifySigninEmailPage />} />
                     <Route path="/verification" element={<VerificationReportsPage />} />
                     <Route path="/home-stickers" element={<HomeStickersPage />} />
                     <Route path="/authorizations/worklist" element={<AuthorizationWorklistPage />} />

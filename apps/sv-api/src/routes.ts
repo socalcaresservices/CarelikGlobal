@@ -7,6 +7,7 @@ import { assertExportSize, buildReportCsv, REPORT_KEYS, sha256Hex, type ExportPa
 import { signatureObjectKey, validateSignaturePng, type EvidenceStore } from "./evidence";
 import type { SendEmail } from "./notify";
 import { composeSignatureEmail } from "./signature-email";
+import { composeSigninEmail } from "./signin-email";
 import { hashLabelToken, labelContext, LABEL_CODE, LABEL_TOKEN, newLabelBatch, openLabelToken, renderSignaturePng, rowsToCsv, validateStrokes } from "./home-labels";
 import { clientDocumentObjectKey, documentObjectKey, lateFormObjectKey, logoObjectKey, MAX_DOCUMENT_BYTES, MAX_LOGO_BYTES, validateDocumentFile, validateLogoFile } from "./documents";
 import type { HttpApiEvent } from "./http";
@@ -4908,6 +4909,136 @@ export const ROUTES: Record<string, Route> = {
       const body = parseBody(event.body, event.isBase64Encoded);
       await tx((db) => db.query("select ogevia_api.delete_service_location($1,$2,$3)", [uuid(body.organizationId, "organizationId"), uuid(p(event).serviceLocationId, "serviceLocationId"), text(body.reason, "reason", 300, { required: true })]));
       return { deleted: true };
+    },
+  },
+
+  // 0127 (pending, behind the caregiverSignIn release switch): Admin corrections to a caregiver's contact and sign-in, from the Care Team profile. The database decides first (caregivers.manage,
+  // own agency only) and writes the audit entry (never an email address); the sign-in service is called only after it agrees. Passwords are never read, set or returned.
+  "GET /v1/caregivers/{caregiverRecordId}/signin-summary": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const org = orgParam(event);
+      const [summary] = await tx((db) => rows(db, "select * from ogevia_api.get_caregiver_signin_summary($1, $2)", [org, record]));
+      return { summary };
+    },
+  },
+
+  "POST /v1/caregivers/{caregiverRecordId}/contact/clear": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const org = uuid(parseBody(event.body, event.isBase64Encoded).organizationId, "organizationId");
+      const result = await tx(async (db) => (await first(db, "select ogevia_api.clear_caregiver_contact_email($1, $2) as r", [org, record])).r);
+      return { result };
+    },
+  },
+
+  // Pending invitation, new address: the old invitation is withdrawn in the database first (it stops working here at once), the new sign-in is created for the SAME caregiver record, then the old
+  // unused sign-in is deleted from the sign-in service. A failure of that last step leaves the old sign-in unusable (no access) and is reported, never hidden.
+  "POST /v1/caregivers/{caregiverRecordId}/invitation/change": {
+    mutating: true,
+    handle: async ({ event, tx, identity }) => {
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const email = text(body.email, "email", 254, { required: true })!;
+      const [plan] = await tx((db) => rows(db, "select * from ogevia_api.begin_invitation_change($1, $2, $3)", [org, record, email])) as { oldSub: string | null; newEmail: string; withdrawOld: boolean }[];
+      const signIn = await identity.invite(plan!.newEmail, await invitationLook(tx, org, record));
+      const [invitation] = await tx((db) => rows(db, "select * from ogevia_api.complete_invitation_change($1, $2, $3, $4, $5)", [org, record, plan!.newEmail, signIn.sub, signIn.existingAccount]));
+      let oldWithdrawn = true;
+      if (plan!.withdrawOld && plan!.oldSub) { try { await identity.withdraw(plan!.oldSub); } catch { oldWithdrawn = false; } }
+      return { invitation, oldInvitationWithdrawn: oldWithdrawn };
+    },
+  },
+
+  "POST /v1/caregivers/{caregiverRecordId}/invitation/cancel": {
+    mutating: true,
+    handle: async ({ event, tx, identity }) => {
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const org = uuid(parseBody(event.body, event.isBase64Encoded).organizationId, "organizationId");
+      const [plan] = await tx((db) => rows(db, "select * from ogevia_api.begin_invitation_cancel($1, $2)", [org, record])) as { oldSub: string | null; withdrawOld: boolean }[];
+      await tx((db) => db.query("select ogevia_api.complete_invitation_cancel($1, $2)", [org, record]));
+      let withdrawn = true;
+      if (plan!.withdrawOld && plan!.oldSub) { try { await identity.withdraw(plan!.oldSub); } catch { withdrawn = false; } }
+      return { cancelled: true, invitationWithdrawn: withdrawn };
+    },
+  },
+
+  // Active sign-in, new email: a one-time link goes ONLY to the new address; nothing changes until its holder confirms. The link is never returned to the Admin.
+  "POST /v1/caregivers/{caregiverRecordId}/signin-email/request": {
+    status: 201,
+    mutating: true,
+    handle: async ({ event, tx, email: mailer }) => {
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const to = text(body.email, "email", 254, { required: true })!;
+      if (!mailer) throw new ApiError(503, "email_unavailable", "Email is not set up for this agency yet, so the new address cannot be verified. Nothing was changed.");
+      const token = newOpaqueToken();
+      const [made] = await tx((db) => rows(db, "select * from ogevia_api.request_signin_email_change($1, $2, $3, $4)", [org, record, to, hashOpaqueToken(token)])) as { newEmail: string; expiresAt: string }[];
+      const [branding] = await tx((db) => rows(db, "select * from ogevia_api.get_organization_branding($1)", [org]));
+      const composed = composeSigninEmail({ agencyName: String((branding as { displayName?: string } | undefined)?.displayName ?? "Your care agency"), url: `${mailer.appOrigin}/verify-signin-email#${token}`, expiresAt: new Date(made!.expiresAt) });
+      let result: Awaited<ReturnType<SendEmail>>;
+      for (let attempt = 0; ; attempt++) {
+        try { result = await mailer.send({ to: made!.newEmail, subject: composed.subject, text: composed.text, html: composed.html, deliveryId: randomUUID() }); }
+        catch { result = { ok: false, error: "send_failed", transient: true }; }
+        if (result.ok || !result.transient || attempt >= 1) break;
+      }
+      if (!result.ok) {
+        await tx((db) => db.query("select ogevia_api.cancel_signin_email_change($1, $2)", [org, record]));
+        throw new ApiError(502, "email_failed", "The verification email could not be sent to that address. Nothing was changed. Check the address and try again.");
+      }
+      return { verification: { sent: true, expiresAt: made!.expiresAt } };
+    },
+  },
+
+  "POST /v1/caregivers/{caregiverRecordId}/signin-email/cancel": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const org = uuid(parseBody(event.body, event.isBase64Encoded).organizationId, "organizationId");
+      return { result: await tx(async (db) => (await first(db, "select ogevia_api.cancel_signin_email_change($1, $2) as r", [org, record])).r) };
+    },
+  },
+
+  // Remove app access: database first (blocked at once, nothing deleted), then the sign-in is switched off when this was the person's last active access. A retry is safe.
+  "POST /v1/caregivers/{caregiverRecordId}/app-access/remove": {
+    mutating: true,
+    handle: async ({ event, tx, identity }) => {
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const reason = text(body.reason, "reason", 500, { required: true })!;
+      const [result] = await tx((db) => rows(db, "select * from ogevia_api.remove_caregiver_app_access($1, $2, $3)", [org, record, reason]));
+      const switchOff = result?.disableSignIn === true && typeof result.cognitoSub === "string";
+      if (switchOff) {
+        try { await identity.setEnabled(result!.cognitoSub as string, false); }
+        catch { throw new ApiError(502, "identity_unavailable", "App access is removed in Ogevia, but the sign-in service did not confirm the change. Choose Remove app access again to finish; nothing is lost."); }
+      }
+      return { appAccess: { removed: true, signInSwitchedOff: switchOff } };
+    },
+  },
+
+  // The caregiver's side of the verification link. Signed in with the CURRENT login (JWT): the link only counts for the person it was issued for. Peek changes nothing; confirm switches the
+  // login on the same identity (same `sub`). The new email is shown only to the signed-in person it was sent for.
+  "GET /v1/me/signin-email/{token}": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const tokenHash = hashOpaqueToken(opaqueToken(p(event).token));
+      const [found] = await tx((db) => rows(db, "select * from ogevia_api.peek_signin_email_change($1)", [tokenHash])) as { valid: boolean; agencyName: string | null; newEmail: string | null }[];
+      return found?.valid ? { valid: true, agencyName: found.agencyName, newEmail: found.newEmail } : { valid: false };
+    },
+  },
+
+  "POST /v1/me/signin-email/{token}/confirm": {
+    mutating: true,
+    handle: async ({ event, tx, identity }) => {
+      const tokenHash = hashOpaqueToken(opaqueToken(p(event).token));
+      const [plan] = await tx((db) => rows(db, "select * from ogevia_api.begin_signin_email_change($1)", [tokenHash])) as { cognitoSub: string; newEmail: string }[];
+      await identity.changeEmail(plan!.cognitoSub, plan!.newEmail);
+      await tx((db) => db.query("select ogevia_api.complete_signin_email_change($1)", [tokenHash]));
+      return { changed: true };
     },
   },
 
