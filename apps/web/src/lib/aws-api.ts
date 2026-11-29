@@ -26,7 +26,7 @@ export const SWITCHED_PATHS: readonly RegExp[] = [
   /^\/v1\/clients\/[^/]+\/service-location$/,
   /^\/v1\/clients\/[^/]+\/service-addresses(\/history)?$/, /^\/v1\/service-locations\/[^/]+\/(state|delete)$/,
   /^\/v1\/caregivers\/[^/]+\/(signin-summary|contact\/clear|invitation\/(change|cancel)|signin-email\/(request|cancel)|app-access\/remove)$/, /^\/v1\/me\/signin-email\/[^/]+(\/confirm)?$/,
-  /^\/v1\/coverage-readiness(\/(scan|settings|reports))?$/,
+  /^\/v1\/coverage-readiness(\/(scan|settings|reports))?$/, /^\/v1\/shift-series\/(decisions|[^/]+\/decisions)$/,
   /^\/v1\/caregivers\/[^/]+\/readiness-override$/, /^\/v1\/readiness-overrides(\/[^/]+\/revoke)?$/,
   /^\/v1\/office-branding$/, /^\/v1\/operations-readiness$/, /^\/v1\/offices\/[^/]+\/branding$/,
   /^\/v1\/staff\/duplicates$/, /^\/v1\/staff\/merge-preview$/, /^\/v1\/staff-merges(\/[^/]+\/undo)?$/, /^\/v1\/staff\/[^/]+\/merge$/, /^\/v1\/imports(\/[^/]+(\/rollback)?)?$/,

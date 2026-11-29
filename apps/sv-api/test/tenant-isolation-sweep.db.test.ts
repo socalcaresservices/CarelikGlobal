@@ -293,6 +293,7 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "token" && /\/v1\/me\/signin-email\//.test(route)) return "f".repeat(64);   // 0127: the confirmation link token; it only ever matches the signed-in person it was issued for
   if (name === "link" && /home-labels\/resolve/.test(route)) return `https://app.example.test/l#${"f".repeat(64)}`;
   if (name === "nearlyPercent") return 85;
+  if (name === "decisions") return [{ localDate: "2026-12-01", decision: "skip" }];   // 0131: the repeating-shift decisions
   if (name === "digestHour") return 7;          // 0128: the coverage report settings
   if (name === "digestEnabled") return false;
   if (name === "recipientEmail") return "synthetic@example.test";

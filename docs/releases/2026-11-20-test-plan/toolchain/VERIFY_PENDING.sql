@@ -1,4 +1,4 @@
--- READ-ONLY verification of pending migrations 0113-0130. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0131. Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
@@ -10,7 +10,7 @@ with t(mig, rel) as (values
   ('0114','ogevia.office_branding'),
   ('0115','ogevia.import_batch_records'),('0115','ogevia.import_batch_rollbacks'),
   ('0116','ogevia.staff_merge_snapshots'),('0116','ogevia.staff_merge_reversals'),
-  ('0117','ogevia.sms_settings'),('0117','ogevia.sms_contacts'),('0117','ogevia.sms_oncall'),('0117','ogevia.sms_messages'),('0117','ogevia.sms_inbound_log'),('0118','ogevia.zip_county_reference'),('0123','ogevia.caregiver_readiness_overrides'),('0126','ogevia.service_location_events'),('0127','ogevia.signin_email_changes'),('0128','ogevia.coverage_readiness_settings'),('0128','ogevia.coverage_readiness_issues'),('0128','ogevia.coverage_exception_reports'),('0128','ogevia.coverage_report_deliveries'),
+  ('0117','ogevia.sms_settings'),('0117','ogevia.sms_contacts'),('0117','ogevia.sms_oncall'),('0117','ogevia.sms_messages'),('0117','ogevia.sms_inbound_log'),('0118','ogevia.zip_county_reference'),('0123','ogevia.caregiver_readiness_overrides'),('0126','ogevia.service_location_events'),('0127','ogevia.signin_email_changes'),('0128','ogevia.coverage_readiness_settings'),('0131','ogevia.shift_series_date_decisions'),('0128','ogevia.coverage_readiness_issues'),('0128','ogevia.coverage_exception_reports'),('0128','ogevia.coverage_report_deliveries'),
   ('0124','ogevia.visit_verification_settings'),('0124','ogevia.client_service_locations'),('0124','ogevia.service_location_rules'),('0124','ogevia.shift_location_overrides'),('0124','ogevia.home_labels'),('0124','ogevia.home_label_events'),('0124','ogevia.visit_punches'),('0124','ogevia.visit_exceptions'),('0124','ogevia.visit_exception_events'),('0124','ogevia.visit_signature_followups'),('0124','ogevia.visit_signature_events'),('0124','ogevia.visit_signature_sessions'),('0124','ogevia.punch_correction_requests')
 ), f(mig, sch, fn) as (values
   ('0113','ogevia_api','get_cover_notification_settings'),('0113','ogevia_api','set_cover_notification_settings'),('0113','ogevia_api','set_cover_office_audience'),
@@ -25,7 +25,7 @@ with t(mig, rel) as (values
   ('0118','ogevia_api','get_client_service_location'),('0118','ogevia_api','set_client_service_location'),
   ('0120','ogevia_api','get_cover_shift'),
   ('0123','ogevia_api','approve_readiness_override'),('0123','ogevia_api','revoke_readiness_override'),('0123','ogevia_api','list_readiness_overrides'),
-  ('0130','ogevia_api','get_availability_attention'),
+  ('0130','ogevia_api','get_availability_attention'),('0131','ogevia_api','list_series_date_decisions'),('0131','ogevia_api','decide_series_dates'),
   ('0128','ogevia_api','list_coverage_readiness'),('0128','ogevia_api','scan_coverage_readiness'),('0128','ogevia_api','get_coverage_readiness_settings'),('0128','ogevia_api','set_coverage_readiness_settings'),('0128','ogevia_api','list_coverage_reports'),('0128','ogevia_api','system_coverage_scan_orgs'),('0128','ogevia_api','system_coverage_scan_org'),('0128','ogevia_api','system_coverage_digest_claim'),('0128','ogevia_api','system_coverage_digest_record'),
   ('0127','ogevia_api','get_caregiver_signin_summary'),('0127','ogevia_api','clear_caregiver_contact_email'),('0127','ogevia_api','begin_invitation_change'),('0127','ogevia_api','complete_invitation_change'),('0127','ogevia_api','begin_invitation_cancel'),('0127','ogevia_api','complete_invitation_cancel'),('0127','ogevia_api','request_signin_email_change'),('0127','ogevia_api','cancel_signin_email_change'),('0127','ogevia_api','peek_signin_email_change'),('0127','ogevia_api','begin_signin_email_change'),('0127','ogevia_api','complete_signin_email_change'),('0127','ogevia_api','remove_caregiver_app_access'),
   ('0126','ogevia_api','list_client_service_addresses'),('0126','ogevia_api','list_service_location_history'),('0126','ogevia_api','set_service_location_state'),('0126','ogevia_api','delete_service_location'),

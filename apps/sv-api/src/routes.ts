@@ -1671,6 +1671,31 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0131 (pending, behind the seriesDecisions release switch): repeating shifts need an explicit decision for each date outside the caregiver's approved availability. The database decides who may choose
+  // what (an override needs availability.override and a reason; the other checks stay hard stops) and applies all the choices or none.
+  "GET /v1/shift-series/decisions": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({
+      dates: await tx((db) => rows(db, "select * from ogevia_api.list_series_date_decisions($1, $2)", [orgParam(event), optionalUuid(q(event).seriesId, "seriesId")])),
+    }),
+  },
+
+  "POST /v1/shift-series/{seriesId}/decisions": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const series = uuid(p(event).seriesId, "seriesId");
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      if (!Array.isArray(body.decisions) || body.decisions.length < 1 || body.decisions.length > 62) throw new ApiError(400, "bad_request", "Choose what to do with each date.");
+      const decisions = body.decisions.map((d: unknown) => {
+        const o = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
+        return { localDate: date(o.localDate, "localDate"), decision: oneOf(o.decision, "decision", ["unassigned", "override", "skip"] as const), reason: text(o.reason, "reason", 500) };
+      });
+      const result = await tx(async (db) => (await first(db, "select ogevia_api.decide_series_dates($1, $2, $3::jsonb, $4) as r", [org, series, JSON.stringify(decisions), idempotencyKey(event.headers)])).r);
+      return { result };
+    },
+  },
+
   "POST /v1/shift-series/{seriesId}/change": {
     mutating: true,
     handle: async ({ event, tx }) => {

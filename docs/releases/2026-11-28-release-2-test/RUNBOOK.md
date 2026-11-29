@@ -123,6 +123,19 @@ OGEVIA_SWITCH=availabilityAttention OGEVIA_SWITCHES_ON=homeLabels,authorizationW
 ```
 Add `,coverageReadiness` to `OGEVIA_SWITCHES_ON` if that stage has been run. Confirmation text `DEPLOY-TEST-availabilityAttention`. Expected: `EXPECTED-ONLY: YES (stage8h, off)` and `(stage8h, on)`, 0 routes added, the route count unchanged. 0130 needs 0113, 0117 and 0120 (applied).
 
+## 2h. Step 9: scheduling enforcement (migration 0131, switch `seriesDecisions`, 2 routes, web build)
+Details: `docs/releases/2026-11-29-scheduling-enforcement/README.md`. Database first (fresh snapshot), then the stage. Pass BOTH approved extra recipients.
+```bash
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<ref> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  0131
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  0131
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0131
+export OGEVIA_EXTRA_RECIPIENT=footietree@gmail.com,gegemails@yahoo.com
+OGEVIA_SWITCH=seriesDecisions OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn bash $TC/TEST_R2_N8_SWITCH.sh
+```
+Add `,coverageReadiness` to `OGEVIA_SWITCHES_ON` if that stage has been run. Confirmation text `DEPLOY-TEST-seriesDecisions`. Expected: `EXPECTED-ONLY: YES (stage8i, off)` and `(stage8i, on)`, 2 routes added, new Handler code, no IAM change. Rollback: `rollback-web`, `rollback-routes`, `rollback-api`, then `rollback 0131`.
+
 ## 3. Acceptance in TEST (synthetic client, caregiver, manager; owner signs off)
 | # | Check | Expected |
 |---|---|---|
@@ -174,6 +187,18 @@ Add `,coverageReadiness` to `OGEVIA_SWITCHES_ON` if that stage has been run. Con
 | 46 | Mark the notification read (and mark all read, and archive it) | the dashboard count stays **1 pending** every time; only the unread number changes |
 | 47 | Approve it. Then submit another and Decline it (note required). Then submit another and have the caregiver Withdraw it | after each action the count drops by one (1 to 0 each time); the notification page for a decided request says "already approved / declined / withdrawn" |
 | 48 | A Manager and a Scheduler (default roles) | no Availability requests row and no notification (they cannot review availability); another agency's reviewers see nothing of this agency |
+| 49 | **Prerequisite (owner):** the synthetic caregiver has current verified CPR and TB; Care Team > Readiness: required-document rules set up, then **Activate readiness checks** with a reason (after reading the report of affected future shifts) | enforcement shows Active; the Add shift panel no longer says "Not blocking yet" |
+| 50 | Schedule > Add shift: same client, service and the same synthetic caregiver, **11/30 9:00 PM to 11:00 PM** (outside approved hours) | the panel says **Blocked: Outside approved hours.** (the exact reason); "Schedule shift" is off; a Manager sees no override button |
+| 51 | Same panel: **Save as an open shift (no caregiver) instead** | the shift is saved unassigned, reserved against the authorization, listed under Unfilled |
+| 52 | **Choose a caregiver** on that open shift: pick the same caregiver | blocked with the same reason; Assign is off; a Manager has no override |
+| 53 | As a Manager and as a Scheduler (default roles) try to approve it (override) | not offered on screen; if called directly the server answers 403 |
+| 54 | As the Administrator: Override availability... with a reason, then Assign | the shift becomes covered for THAT shift; the shift shows "Assigned with Admin override (availability was No Match): <reason>"; the audit trail has the authorization (who, when, reason) and the use (caregiver, client, times) |
+| 55 | The same caregiver, another 9 to 11 PM shift on another day | blocked again (the override was for one shift) |
+| 56 | **Change time** of an assigned shift into 9 to 11 PM | the same pre-check and the same blocked reason; the shift keeps its time |
+| 57 | A shift for the same caregiver **inside** approved hours (for example 1:00 PM to 3:00 PM) | assigned normally with no override |
+| 58 | Hard stops: an overlapping shift, a client with too few authorized hours left, an expired CPR, a blocking work-hour limit (each separately) | each is refused with its own words, with or without an override |
+| 59 | Repeat visits: a weekly series with the caregiver at 9 to 11 PM on days she is not available | the dates that fit are saved; the Schedule page lists "N repeating dates need a decision"; nothing is assigned for them yet |
+| 60 | Decide: as a Manager, choose unassigned for one date and skip another; as the Administrator, choose Override with a reason for a third | the Manager cannot pick Override (it says only an administrator can); unassigned creates an open shift in the series, skip creates nothing, the override assigns that one date with the reason recorded; the list empties |
 
 Record device models, browsers, prompts shown, and screenshots under this folder.
 

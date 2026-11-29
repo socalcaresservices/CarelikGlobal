@@ -1,4 +1,4 @@
-// The TEST toolchain's read-only verification (VERIFY_PENDING.sql) for 0124 to 0130: "absent" before they are applied, every check true when "present", "absent" again after the rollback scripts.
+// The TEST toolchain's read-only verification (VERIFY_PENDING.sql) for 0124 to 0131: "absent" before they are applied, every check true when "present", "absent" again after the rollback scripts.
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -19,13 +19,17 @@ const verify = (mig: string, expect: "present" | "absent") => {
 beforeAll(async () => { db = await createTestDb({ includeLiveTest: true }); }, 180_000);
 afterAll(async () => db?.drop());
 
-describe("VERIFY_PENDING.sql for 0124 to 0130", () => {
+describe("VERIFY_PENDING.sql for 0124 to 0131", () => {
   it("is 'absent' before, 'present' after applying, and 'absent' again after the rollback scripts", async () => {
-    for (const m of ["0124", "0125", "0126", "0127", "0128", "0129", "0130"]) { const a = verify(m, "absent"); expect(a.stderr).toBe(""); expect(a.failing, m).toEqual([]); expect(a.rows).toBeGreaterThanOrEqual(m === "0129" ? 2 : 3); }
+    for (const m of ["0124", "0125", "0126", "0127", "0128", "0129", "0130", "0131"]) { const a = verify(m, "absent"); expect(a.stderr).toBe(""); expect(a.failing, m).toEqual([]); expect(a.rows).toBeGreaterThanOrEqual(m === "0129" ? 2 : 3); }
     for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await run(readFileSync(new URL(f, PENDING), "utf8"));
     const p4 = verify("0124", "present"); expect(p4.stderr).toBe(""); expect(p4.failing).toEqual(["ledger row 0124 present|f|"]); expect(p4.rows).toBe(13 + 34 * 4 + 1);   // only the ledger row fails (a test database has none); 13 tables; per function: exists, definer+search_path, no PUBLIC execute, app role execute
     const p5 = verify("0125", "present"); expect(p5.stderr).toBe(""); expect(p5.failing).toEqual(["ledger row 0125 present|f|"]); expect(p5.rows).toBe(5);
     const p6 = verify("0126", "present"); expect(p6.stderr).toBe(""); expect(p6.failing).toEqual(["ledger row 0126 present|f|"]); expect(p6.rows).toBe(21);
+    const p1 = verify("0131", "present"); expect(p1.stderr).toBe(""); expect(p1.failing).toEqual(["ledger row 0131 present|f|"]); expect(p1.rows).toBe(1 + 1 + 2 * 4);
+    await run(readFileSync(new URL("0131_series_date_decisions.down.sql", ROLLBACK), "utf8"));              // 0131 first: the newest
+    expect(verify("0131", "absent").failing).toEqual([]);
+    expect(verify("0131", "present").failing.length).toBeGreaterThan(1);
     const p0 = verify("0130", "present"); expect(p0.stderr).toBe(""); expect(p0.failing).toEqual(["ledger row 0130 present|f|"]); expect(p0.rows).toBe(1 + 4 + 1);
     await run(readFileSync(new URL("0130_availability_requests_attention.down.sql", ROLLBACK), "utf8"));   // 0130 first: the newest
     expect(verify("0130", "absent").failing).toEqual([]);

@@ -12,6 +12,7 @@ import { clientName, useClients, useServices } from "./client-admin";
 import { formatDuration } from "@/lib/service-verification";
 import { agencyDateOffset, useAgencyClock } from "./agency-clock";
 import { RecurringSeriesForm, RejectedDates, RescheduleForm, SeriesList } from "./recurring-schedule";
+import { SeriesDecisions } from "./series-decisions";
 import { PickupRequestsPanel } from "./pickup-requests";
 import { ReconcileShiftsPanel } from "./reconcile-shifts";
 import { useShiftsToReconcile } from "./reconcile-data";
@@ -134,7 +135,7 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
   // A refusal for lack of authorized time is the outcome of the whole form, not an extra error beside the caregiver checks.
   const authRefusal = state.error && /not enough authorized time/i.test(state.error) ? state.error : null;
   const refusal = authRefusal ? <>Not scheduled: not enough authorized time this month. Shorten the shift or ask for an authorization change.<span className="mt-0.5 block text-xs font-normal text-red-900">{authRefusal}</span></> : undefined;
-  async function submit() {
+  async function submit(asOpen = false) {
     if (!form.clientId) return setState({ busy: false, error: "Client missing. Choose the client." });
     if (!form.serviceId) return setState({ busy: false, error: "Service missing. Choose the service." });
     if (!form.date || !form.startTime || !form.endTime) return setState({ busy: false, error: "Time missing. Enter the date, start and end time." });
@@ -142,12 +143,12 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
     try {
       const r = await api.post<{ shift: { reservedMinutes: number; remainingMinutes: number | string } }>("/v1/shifts", {
         organizationId: activeOrganizationId, clientId: form.clientId, serviceId: form.serviceId, date: form.date,
-        startTime: form.startTime, endTime: form.endTime, caregiverRecordId: form.caregiverRecordId || null,
-      }, { idempotencyKey: key.current });
+        startTime: form.startTime, endTime: form.endTime, caregiverRecordId: asOpen ? null : form.caregiverRecordId || null,
+      }, { idempotencyKey: asOpen ? newIdempotencyKey() : key.current });
       key.current = newIdempotencyKey();
       await refresh();
       setState({ busy: false, error: null });
-      onDone(`Shift scheduled${form.caregiverRecordId ? "" : " as OPEN (no caregiver yet)"}. ${hours(r.shift.reservedMinutes)} reserved; ${hours(Number(r.shift.remainingMinutes))} of authorized time left this month.`);
+      onDone(`Shift scheduled${form.caregiverRecordId && !asOpen ? "" : " as OPEN (no caregiver yet)"}. ${hours(r.shift.reservedMinutes)} reserved; ${hours(Number(r.shift.remainingMinutes))} of authorized time left this month.`);
     } catch (cause) {
       setState({ busy: false, error: message(cause, "The shift was not scheduled. Check the details and try again.") });
     }
@@ -191,7 +192,12 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
       {prefilled.length > 0 ? <p data-testid="prefill-note" className="text-xs text-slate-700 sm:col-span-2">Filled in from the client&apos;s record: {prefilled.join(" and ")}. Change anything you need to.</p> : null}
       <Hint details="An end time earlier than the start means the next day. The hours are reserved against the client's current authorization and refused if not enough time is left this month." className="sm:col-span-2">Times are the agency&apos;s local time.</Hint>
       {state.error && !authRefusal ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      <div className="sm:col-span-2"><Button type="submit" className="min-h-11" disabled={state.busy || (!!form.caregiverRecordId && ready === false)}>{state.busy ? "Scheduling…" : "Schedule shift"}</Button></div>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        <Button type="submit" className="min-h-11" disabled={state.busy || (!!form.caregiverRecordId && ready === false)}>{state.busy ? "Scheduling…" : "Schedule shift"}</Button>
+        {form.caregiverRecordId && (ready === false || (state.error && !authRefusal)) ? (
+          <Button type="button" variant="secondary" className="min-h-11" disabled={state.busy} onClick={() => void submit(true)} data-testid="save-open">Save as an open shift (no caregiver) instead</Button>
+        ) : null}
+      </div>
     </form>
   );
 }
@@ -373,7 +379,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
   );
   const hasNotes = !!s.availabilityOverride || !!s.makeupForShiftId || !!s.seriesId || s.fromCareRequest;
   const forms = action === "reschedule" ? (
-    <RescheduleForm shiftId={s.shiftId} localDate={s.localDate} startsAt={s.startsAt} endsAt={s.endsAt} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} />
+    <RescheduleForm shiftId={s.shiftId} localDate={s.localDate} startsAt={s.startsAt} endsAt={s.endsAt} caregiverRecordId={s.caregiverRecordId ?? null} serviceId={s.serviceId ?? null} clientId={s.clientId} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} />
   ) : action === "makeup" ? (
     <MakeupForm shiftId={s.shiftId} caregiverRecordId={s.caregiverRecordId} defaultDate={s.localDate} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} />
   ) : action ? <ShiftActions s={s} action={action} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} /> : null;
@@ -572,6 +578,7 @@ export function SchedulePage() {
           {coverage.data.summary.blocking} open-shift alert{coverage.data.summary.blocking === 1 ? "" : "s"} will not reach any caregiver until something is fixed. <Link to="/coverage-readiness" className="font-semibold underline">See what to fix</Link>
         </p>
       ) : null}
+      <SeriesDecisions canManage={canManage} />
       <Drawer open={adding && canManage} title={addMode === "one" ? "Add shift" : "Repeat visits"} onClose={() => setAdding(false)}>
         <div role="group" aria-label="How often" className="mb-3 inline-flex overflow-hidden rounded-lg border border-og-line">
           {([["one", "One shift"], ["repeat", "Repeating"]] as const).map(([k, label]) => (

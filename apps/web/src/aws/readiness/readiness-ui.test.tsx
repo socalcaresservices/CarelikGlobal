@@ -473,6 +473,17 @@ describe("Assignment checks on the schedule", () => {
     expect(within(panel).queryByText("Ready to assign")).toBeNull();
   });
 
+  it("when the caregiver is blocked, the shift can still be saved as an OPEN shift (no caregiver) so staff can find coverage", async () => {
+    const checks = okChecks().map((c) => (c.check === "availability" ? { ...c, status: "blocked", code: "availability_outside", message: "Outside approved hours.", blocking: true } : c));
+    const { calls } = renderAt("/schedule", { role: "manager", evaluation: { ready: false, outcome: "blocked", summary: "Blocked: Outside approved hours.", checks } });
+    await chooseAll();
+    await screen.findByRole("region", { name: "Assignment checks" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled());
+    fireEvent.click(await screen.findByTestId("save-open"));
+    await waitFor(() => expect(posts(calls, "/v1/shifts")).toHaveLength(1));
+    expect(posts(calls, "/v1/shifts")[0]!.body).toMatchObject({ clientId: "cccccccc-0000-4000-8000-000000000001", caregiverRecordId: null });
+  });
+
   it("an administrator can override the availability check only, with a reason", async () => {
     const checks = okChecks().map((c) => (c.check === "availability" ? { ...c, status: "blocked", code: "availability_not_provided", message: "Availability not provided.", blocking: true } : c));
     const { calls } = renderAt("/schedule", { role: "organization_owner", evaluation: { ready: false, outcome: "blocked", summary: "Blocked: Availability not provided.", checks } });

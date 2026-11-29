@@ -7,6 +7,7 @@
 import { nameWithCode } from "./name-label";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
+import { AssignmentChecks } from "./readiness/assignment-checks";
 import { Button } from "@carelik/ui";
 import { formatDateOnly, formatDuration, formatWeekdayDate } from "@/lib/service-verification";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -346,8 +347,8 @@ export function SeriesList({ today, onDone }: { today: string; onDone: (text: st
 }
 
 /** One occurrence only: new date/time; the reservation moves with it (server-checked). */
-export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, onClose, onDone }: {
-  shiftId: string; localDate: string; startsAt: string; endsAt: string; onClose: () => void; onDone: (text: string) => void;
+export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiverRecordId, serviceId, clientId, onClose, onDone }: {
+  shiftId: string; localDate: string; startsAt: string; endsAt: string; caregiverRecordId?: string | null; serviceId?: string | null; clientId?: string | null; onClose: () => void; onDone: (text: string) => void;
 }) {
   const api = useAwsApi();
   const queryClient = useQueryClient();
@@ -356,6 +357,7 @@ export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, onClose, 
   const local = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
   const [form, setForm] = useState({ date: localDate, startTime: local(startsAt), endTime: local(endsAt), reason: "" });
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [ready, setReady] = useState<boolean | null>(null);
   const key = useRef(newIdempotencyKey());
   const id = `rsh-${shiftId.slice(0, 8)}`;
   async function submit() {
@@ -377,8 +379,13 @@ export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, onClose, 
       <div><label htmlFor={`${id}-s`} className="block text-xs font-medium text-slate-600">Start time</label><input id={`${id}-s`} type="time" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} className={inputClass} /></div>
       <div><label htmlFor={`${id}-e`} className="block text-xs font-medium text-slate-600">End time</label><input id={`${id}-e`} type="time" value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} className={inputClass} /></div>
       <div className="sm:col-span-3"><label htmlFor={`${id}-r`} className="block text-xs font-medium text-slate-600">Reason</label><input id={`${id}-r`} value={form.reason} maxLength={500} onChange={(e) => setForm({ ...form, reason: e.target.value })} className={inputClass} /></div>
+      {caregiverRecordId && serviceId ? (
+        <div className="sm:col-span-3">
+          <AssignmentChecks onReady={setReady} input={{ caregiverRecordId, serviceId, ...(clientId ? { clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime, context: "reschedule", excludeShiftId: shiftId }} />
+        </div>
+      ) : null}
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p> : null}
-      <div className="flex gap-2 sm:col-span-3"><Button type="submit" disabled={state.busy}>Change this date only</Button><button type="button" className="text-sm underline" onClick={onClose}>Close</button></div>
+      <div className="flex gap-2 sm:col-span-3"><Button type="submit" disabled={state.busy || (!!caregiverRecordId && ready === false)}>Change this date only</Button><button type="button" className="text-sm underline" onClick={onClose}>Close</button></div>
     </form>
   );
 }
