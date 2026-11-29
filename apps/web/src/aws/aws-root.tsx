@@ -2,6 +2,7 @@ import { AwsProtectedRoute } from "./aws-auth-pages";
 import { ClientQrCheckin, QrSignInGate } from "./client-qr";
 import { LabelPunchGate, LabelPunchPage } from "./label-punch-page";
 import { VerifySigninEmailGate, VerifySigninEmailPage } from "./verify-signin-email-page";
+import { CoverageReadinessPage } from "./coverage-readiness-page";
 import { HomeStickersPage, VerificationReportsPage } from "./verification-reports-page";
 import { AuthorizationWorklistPage } from "./authorization-worklist-page";
 // AWS build root (VITE_AUTH_PROVIDER=cognito): Cognito managed login (code +
@@ -107,6 +108,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/checkin" element={<ClientQrCheckin />} />
                     <Route path="/l" element={<LabelPunchPage />} />
                     <Route path="/verify-signin-email" element={<VerifySigninEmailPage />} />
+                    <Route path="/coverage-readiness" element={<CoverageReadinessPage />} />
                     <Route path="/verification" element={<VerificationReportsPage />} />
                     <Route path="/home-stickers" element={<HomeStickersPage />} />
                     <Route path="/authorizations/worklist" element={<AuthorizationWorklistPage />} />

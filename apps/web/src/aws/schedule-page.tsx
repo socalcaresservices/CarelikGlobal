@@ -6,6 +6,7 @@ import { Button, Card, QuickActionMenu } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
+import { useCoverageReadiness } from "./coverage-readiness-data";
 import { useCaregivers } from "./care-team-admin";
 import { clientName, useClients, useServices } from "./client-admin";
 import { formatDuration } from "@/lib/service-verification";
@@ -499,6 +500,7 @@ export function SchedulePage() {
   const api = useAwsApi();
   const { activeOrganizationId, hasPermission } = useOrganization();
   const { today, dayLabel, tz } = useAgencyClock();
+  const coverage = useCoverageReadiness(hasPermission("shifts.manage"));
   const [params] = useSearchParams();
   const focusShift = params.get("shift");
   const at = params.get("at");
@@ -565,6 +567,11 @@ export function SchedulePage() {
         <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Schedule</h1><InfoTip label="About Schedule" title="Schedule">Pick a day, week or month. Items that need action are in one list above the calendar. Add shift opens a side panel; repeating shifts and hours and limits are under More.</InfoTip></div>
         {canManage ? <Button type="button" className="min-h-11" onClick={() => { setAdding(true); setAddMode("one"); setNotice(null); }} aria-haspopup="dialog">Add shift</Button> : null}
       </div>
+      {coverage.data && coverage.data.summary.blocking > 0 ? (
+        <p role="alert" data-testid="coverage-banner" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">
+          {coverage.data.summary.blocking} open-shift alert{coverage.data.summary.blocking === 1 ? "" : "s"} will not reach any caregiver until something is fixed. <Link to="/coverage-readiness" className="font-semibold underline">See what to fix</Link>
+        </p>
+      ) : null}
       <Drawer open={adding && canManage} title={addMode === "one" ? "Add shift" : "Repeat visits"} onClose={() => setAdding(false)}>
         <div role="group" aria-label="How often" className="mb-3 inline-flex overflow-hidden rounded-lg border border-og-line">
           {([["one", "One shift"], ["repeat", "Repeating"]] as const).map(([k, label]) => (

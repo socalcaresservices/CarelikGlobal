@@ -5042,6 +5042,48 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0128 (pending, behind the coverageReadiness release switch): Coverage Readiness. What stops an open shift from alerting anyone, in plain words, with what to fix. Schedulers and managers read it
+  // (shifts.manage); only the agency owner changes the daily report settings. The report holds counts, field names and client codes: no name, address or contact.
+  "GET /v1/coverage-readiness": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      const issues = await tx((db) => rows(db, "select * from ogevia_api.list_coverage_readiness($1)", [org]));
+      const [settings] = await tx((db) => rows(db, "select * from ogevia_api.get_coverage_readiness_settings($1)", [org]));
+      const blocking = issues.filter((i) => i.severity === "blocking"), shifts = new Set(issues.filter((i) => i.shiftId).map((i) => i.shiftId));
+      return { issues, settings, summary: { blocking: blocking.length, warning: issues.length - blocking.length, shifts: shifts.size } };
+    },
+  },
+
+  // "Check now": the same scan the 5-minute run does, so the office can fix something and see it clear without waiting.
+  "POST /v1/coverage-readiness/scan": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const org = uuid(parseBody(event.body, event.isBase64Encoded).organizationId, "organizationId");
+      return { scan: await tx(async (db) => (await first(db, "select ogevia_api.scan_coverage_readiness($1) as r", [org])).r) };
+    },
+  },
+
+  "POST /v1/coverage-readiness/settings": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const enabled = booleanValue(body.digestEnabled, "digestEnabled");
+      const hour = body.digestHour;
+      if (typeof hour !== "number" || !Number.isInteger(hour) || hour < 0 || hour > 23) throw new ApiError(400, "bad_request", "digestHour must be a whole number from 0 to 23.");
+      return { settings: await tx(async (db) => (await first(db, "select ogevia_api.set_coverage_readiness_settings($1, $2, $3) as r", [org, enabled, hour])).r) };
+    },
+  },
+
+  "GET /v1/coverage-readiness/reports": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      return { reports: await tx((db) => rows(db, "select * from ogevia_api.list_coverage_reports($1, 30)", [org])) };
+    },
+  },
+
   // Signing-link email (behind the signatureEmail release switch). Staff type the address of the person on file; the server makes the 0036 secure link, emails ONLY the link (the
   // 6-digit code is never in the email: it comes back to the staff member to give by phone), and records the delivery without the address, link or code. An open earlier link is revoked first (one open link
   // per visit). If the email cannot be sent the link and code come back to the staff member so it can be copied instead; nothing is lost.

@@ -34,6 +34,7 @@ import { AUTHORIZATIONS_PATH, currentLink, isCalendarView, isExceptionsView, isR
 import { useOffices } from "./offices-data";
 import { useHomeLabelsAvailable } from "./home-labels-data";
 import { useWorklistAvailable } from "./authorization-worklist-data";
+import { useCoverageReadiness } from "./coverage-readiness-data";
 
 export const EXCEPTIONS_PATH = EXCEPTIONS_ROUTE;
 const DEFAULT_ACCENT = "#0f172a"; // slate-900: the colour used before agency branding existed
@@ -137,6 +138,7 @@ export function AwsShell({ children }: PropsWithChildren) {
   const { available: officesOn } = useOffices(!loading && !!activeOrganizationId && hasPermission("organization.update"));   // the Offices link appears only where the offices switch is on (hook order: before the early returns)
   const { available: verificationOn } = useHomeLabelsAvailable(!loading && !!activeOrganizationId && hasPermission("visits.read"));   // 0124: the Visit verification link appears only where the homeLabels switch is on
   const { available: worklistOn } = useWorklistAvailable(!loading && !!activeOrganizationId && hasPermission("authorizations.read"));   // 0125: the Authorization Worklist link appears only where its switch is on
+  const coverage = useCoverageReadiness(!loading && !!activeOrganizationId && hasPermission("shifts.manage"));   // 0128: the Coverage readiness link appears only where its switch is on
   if (loading) {
     return <div className="flex min-h-screen flex-col"><EnvironmentBanner /><div className="flex flex-1 items-center justify-center"><p className="text-sm text-slate-500">Loading…</p></div></div>;
   }
@@ -182,6 +184,7 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/care-team/recruiting", label: "Recruiting", group: "Staff", show: hasPermission("caregivers.manage") },
     { to: "/documents", label: "Documents", group: "Staff", show: staff && hasPermission("documents.read") },
     { to: "/schedule", label: "Schedule", group: "Scheduling", show: hasPermission("shifts.manage") || (staff && canManageVisits) },
+    { to: "/coverage-readiness", label: coverage.data && coverage.data.summary.blocking > 0 ? `Coverage readiness (${coverage.data.summary.blocking})` : "Coverage readiness", group: "Scheduling", show: staff && hasPermission("shifts.manage") && coverage.available },
     { to: REPORTS_PATH, search: "?view=calendar", label: "Calendar", group: "Scheduling", show: canReadVisits, matchView: isCalendarView },
     { to: SHIFT_REQUESTS_PATH, label: "Requests", group: "Scheduling", show: hasPermission("care_requests.read") },
     { to: REPORTS_PATH, search: "?view=overview", label: "Reports", group: "Operations", show: canReadVisits, matchView: isReportView },

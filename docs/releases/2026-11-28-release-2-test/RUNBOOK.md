@@ -73,6 +73,19 @@ OGEVIA_SWITCH=emailRecipient OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist
 ```
 Confirmation text: `DEPLOY-TEST-emailRecipient`. Expected: `EXPECTED-ONLY: YES (stage8f, off)` and `(stage8f, on)`, 0 routes added, 343 live. Later stage runs must pass BOTH addresses in `OGEVIA_EXTRA_RECIPIENT` (comma separated), or the gate will refuse (the live allow-list would differ).
 
+## 2e. Step 7: Coverage readiness (migration 0128, switch `coverageReadiness`, 4 routes)
+Details: `docs/releases/2026-11-29-coverage-readiness/README.md`. Database first (fresh snapshot), then the switch. Pass BOTH approved extra recipients (comma separated) or the gate refuses.
+```bash
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<ref> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  0128
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  0128
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0128
+export OGEVIA_EXTRA_RECIPIENT=footietree@gmail.com,gegemails@yahoo.com
+OGEVIA_SWITCH=coverageReadiness OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn bash $TC/TEST_R2_N8_SWITCH.sh
+```
+Confirmation text: `DEPLOY-TEST-coverageReadiness`. Expected: `EXPECTED-ONLY: YES (stage8g, off)` and `(stage8g, on)`, 4 routes added (all JWT), 347 live after.
+
 ## 3. Acceptance in TEST (synthetic client, caregiver, manager; owner signs off)
 | # | Check | Expected |
 |---|---|---|
@@ -114,6 +127,10 @@ Confirmation text: `DEPLOY-TEST-emailRecipient`. Expected: `EXPECTED-ONLY: YES (
 | 36 | After 35: send a cover/open-shift alert for that caregiver | the alert email goes to the saved CONTACT email (not the sign-in address) |
 | 37 | The link from 34 opened a second time, or by a different signed-in caregiver | "not valid for the account you are signed in with, or it has expired or was already used"; nothing changes |
 | 38 | **Remove app access** (reason, confirm) on a synthetic caregiver | cannot sign in any more; the record, assignments, visits and documents are kept; the audit page shows the reason |
+| 39 | Coverage readiness page (scheduler/manager) with the 11/30 09:00 Winchester shift still open | the shift is listed with the exact problem(s), the client code, "Alert will not be sent", what to fix and a working link; the Schedule page shows the red banner; the menu shows the count |
+| 40 | Fix the named problem (for example complete the client's service city/ZIP, or choose the shift's office) then press **Check now** | the problem disappears; within 5 minutes the alert is created for the eligible caregivers and the caregiver gets it |
+| 41 | A problem that cannot be fixed in the app (nobody assigned) | listed as "No caregiver is assigned to this client and service" with the Assignments fix; it is not silently skipped |
+| 42 | Owner turns on "Email the daily report" at the next hour; wait for the sweep | one report appears under Daily exception report with a CSV download; one email arrives per owner/manager/scheduler with a staff address that the TEST email function allows; counts and client codes only, no names or addresses; a second sweep sends no second email that day |
 
 Record device models, browsers, prompts shown, and screenshots under this folder.
 
