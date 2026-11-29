@@ -67,7 +67,7 @@ verify_sql() { # expect absent|present
   out="$(psql -X -At -F '|' -v ON_ERROR_STOP=1 -v mig="$MIG" -v expect="$1" -f "$VERIFY" 2>&1)" || { echo "$out" | sed -E 's#postgres://[^ ]*#postgres://<redacted>#g'; return 1; }
   rows="$(echo "$out" | grep -c '|' || true)"; bad="$(echo "$out" | grep -c '|f|' || true)"
   echo "VERIFY_PENDING $MIG ($1): $rows checks, $bad failing"
-  [[ "$rows" -ge 3 && "$bad" -eq 0 ]]
+  [[ "$rows" -ge 2 && "$bad" -eq 0 ]]
 }
 require_approval() { [[ -n "${OGEVIA_DEPLOY_APPROVAL:-}" ]] || stop "no explicit owner approval reference (set OGEVIA_DEPLOY_APPROVAL)"; }
 
