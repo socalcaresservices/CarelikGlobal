@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# PRODUCTION Release 2, code and web steps. NOT RUN ANYWHERE. Nothing here may run until the owner records the release GO (CLAUDE.md section 0, docs/TESTING_AND_RELEASE_PROCESS.md,
+# completed release checklist) AND the database migrations 0113 to 0133 are applied and verified in production (docs/releases/2026-12-01-production-readiness/PRODUCTION_ROLLOUT_PLAN_DRAFT.md).
+# Every step is one mode, separately confirmed by a TYPED word, separately reversible. EVERY Release 2 feature switch stays OFF: no route is added, no setting changes.
+#   OGEVIA_RELEASE_COMMIT=<merged release sha> OGEVIA_EXPECT_JS_SHA256=<index.js sha256 recorded from the TEST capture> OGEVIA_DEPLOY_APPROVAL=<owner GO reference>
+#   OGEVIA_PRD_SNAPSHOT=<manual snapshot id of ogevia-prod-postgres, < 24 h> OGEVIA_EXPECT_ROUTES=<live production route count, 276 today> REPO=<checkout at the release commit> WORK=<work dir under /tmp>
+#     bash production-r2-release.sh code            patch the production Handler code only (reviewed change set), verify, keep every route as is
+#     bash production-r2-release.sh web             publish the production web (capture first; existing deploy-production.sh web mode)
+#     bash production-r2-release.sh rollback-code   put the captured previous template/code back (CloudFormation update from the saved template)
+#     bash production-r2-release.sh rollback-web    put the captured previous web files back
+# Order: DATABASE first (PRD_PENDING_LEDGER.sh, 0113 to 0133), then `code`, then `web`; then switches one at a time (each its own reviewed stage, not in this script).
+# `web` needs the web dependencies installed in REPO (pnpm install --frozen-lockfile --store-dir under WORK) and Node 22.
+set -euo pipefail
+set +x +H
+umask 077
+export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AUTO_PROMPT=off
+A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
+stop() { echo "STOP: $*" >&2; exit 2; }
+MODE="${1:-}"; case "$MODE" in code|web|rollback-code|rollback-web) ;; *) stop "usage: code | web | rollback-code | rollback-web";; esac
+: "${REPO:?}" "${WORK:?}" "${OGEVIA_RELEASE_COMMIT:?}" "${OGEVIA_DEPLOY_APPROVAL:?}"
+[[ "$OGEVIA_DEPLOY_APPROVAL" =~ ^[A-Za-z0-9._-]{6,64}$ ]] || stop "OGEVIA_DEPLOY_APPROVAL must be 6 to 64 characters of A-Za-z0-9._-"
+[[ "$WORK" == /tmp/* ]] || stop "WORK must be under /tmp (the CloudShell home disk is small)"
+mkdir -p "$WORK"; chmod 700 "$WORK"
+[[ "$(A sts get-caller-identity --query Account --output text)" == 300094796789 ]] || stop "wrong account"
+[[ "$(git -C "$REPO" rev-parse HEAD)" == "$OGEVIA_RELEASE_COMMIT" && -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]] || stop "the checkout is not clean at the release commit"
+export OGEVIA_UX_SOURCE_ROOT="$REPO"
+PLAN="$REPO/infra/aws/scripts/production-r2-release.py"; [[ -f "$PLAN" ]] || stop "missing $PLAN"
+ASSETS=cdk-hnb659fds-assets-300094796789-us-west-2
+STACK=Ogevia-prd-ServiceVerificationApi; TESTSTACK=Ogevia-prod-ServiceVerificationApi
+PREFIX="s3://$ASSETS/ogevia-production-release/$(basename "$WORK")"
+exec 9>/tmp/ogevia-production-release.lock; flock -n 9 || stop "another production release is running"
+typed() { local got; echo; echo "$2"; printf 'Type exactly  %s  to continue: ' "$1" > /dev/tty; read -r got < /dev/tty; [[ "$got" == "$1" ]] || stop "confirmation not given"; }
+fn_of() { A cloudformation list-stack-resources --stack-name "$1" --output json | jq -er '[.StackResourceSummaries[]|select(.ResourceType=="AWS::Lambda::Function" and (.LogicalResourceId|startswith("Handler")))]|if length==1 then .[0].PhysicalResourceId else error("expected one Handler") end'; }
+settled() { A cloudformation describe-stacks --stack-name "$1" --query 'Stacks[0].StackStatus' --output text | grep -Eq '^(UPDATE_COMPLETE|CREATE_COMPLETE|UPDATE_ROLLBACK_COMPLETE)$' || stop "stack not settled: $1"; }
+snapshot_gate() {
+  local S="${OGEVIA_PRD_SNAPSHOT:?set OGEVIA_PRD_SNAPSHOT to a manual snapshot of ogevia-prod-postgres}" I AGE
+  [[ "$S" =~ ^[A-Za-z][A-Za-z0-9-]{0,254}$ && "$S" != rds:* ]] || stop "use a MANUAL snapshot id"
+  I="$(A rds describe-db-snapshots --db-snapshot-identifier "$S" --query 'DBSnapshots[0].{status:Status,instance:DBInstanceIdentifier,created:SnapshotCreateTime,type:SnapshotType}' --output json)"
+  [[ "$(jq -r .instance <<<"$I")" == ogevia-prod-postgres && "$(jq -r .type <<<"$I")" == manual && "$(jq -r .status <<<"$I")" == available ]] || stop "not an available manual snapshot of ogevia-prod-postgres"
+  AGE=$(( $(date +%s) - $(date -d "$(jq -r .created <<<"$I")" +%s 2>/dev/null || echo 0) )); [[ "$AGE" -ge -300 && "$AGE" -le 86400 ]] || stop "snapshot older than 24 hours"
+  echo "backup gate: manual snapshot $S, $((AGE/60)) min old"
+}
+priv_check() {
+  A s3api get-public-access-block --bucket "$ASSETS" --query PublicAccessBlockConfiguration --output json | jq -e '.BlockPublicAcls and .IgnorePublicAcls and .BlockPublicPolicy and .RestrictPublicBuckets' >/dev/null || stop "backup bucket must be private"
+  A s3api get-bucket-encryption --bucket "$ASSETS" --query 'ServerSideEncryptionConfiguration.Rules' --output json | jq -e 'length>0' >/dev/null || stop "backup bucket must be encrypted"
+}
+CAP="$WORK/capture"
+case "$MODE" in
+code)
+  : "${OGEVIA_EXPECT_JS_SHA256:?}" "${OGEVIA_EXPECT_ROUTES:?}"
+  [[ "$OGEVIA_EXPECT_JS_SHA256" =~ ^[0-9a-f]{64}$ ]] || stop "OGEVIA_EXPECT_JS_SHA256 must be 64 hex characters"
+  [[ "${OGEVIA_LEDGER_ATTESTED:-}" == 0133 ]] || stop "set OGEVIA_LEDGER_ATTESTED=0133 only after PRD_PENDING_LEDGER.sh verify 0133 passed on production (the new code needs migrations 0113-0133)"
+  snapshot_gate; priv_check; settled "$STACK"; settled "$TESTSTACK"; mkdir -p "$CAP"
+  A cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].{Status:StackStatus,Outputs:Outputs,Parameters:Parameters[].{ParameterKey:ParameterKey,UsePreviousValue:`true`}}' --output json > "$CAP/stack.json"
+  jq '.Parameters' "$CAP/stack.json" > "$CAP/previous-parameters.json"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$CAP/live.template.json"
+  A cloudformation get-template --stack-name "$TESTSTACK" --template-stage Original --query TemplateBody --output json > "$CAP/test.template.json"
+  FN="$(fn_of "$STACK")"
+  A lambda get-function-configuration --function-name "$FN" --query '{Function:FunctionName,CodeSha256:CodeSha256,Runtime:Runtime,Database:Environment.Variables.DB_NAME,Host:Environment.Variables.DB_HOST,Pool:Environment.Variables.COGNITO_USER_POOL_ID}' --output json > "$CAP/handler.before.json"
+  jq -e '.Database=="ogevia_prd" and .Runtime=="nodejs24.x" and .Pool=="us-west-2_FHJoX71ca"' "$CAP/handler.before.json" >/dev/null || stop "the live Handler is not the production Handler"
+  U="$(A lambda get-function --function-name "$FN" --query Code.Location --output text)"; curl -fsS --connect-timeout 10 --max-time 120 "$U" -o "$CAP/handler.before.zip"; unset U
+  python3 -I "$PLAN" patch "$CAP/live.template.json" "$CAP/test.template.json" "$CAP/candidate.template.json" "$OGEVIA_EXPECT_ROUTES"
+  KEY="$(jq -r '.Resources|to_entries[]|select(.key|startswith("Handler"))|select(.value.Type=="AWS::Lambda::Function")|.value.Properties.Code.S3Key' "$CAP/candidate.template.json")"
+  A s3 cp "s3://$ASSETS/$KEY" "$CAP/handler.release.zip" --only-show-errors
+  python3 -I "$PLAN" assets "$CAP" "$OGEVIA_EXPECT_JS_SHA256"
+  cp "$REPO/infra/aws/scripts/production-r2-release.sh" "$PLAN" "$CAP/"
+  (cd "$WORK" && tar -czf before-update.tgz capture) && A s3 cp "$WORK/before-update.tgz" "$PREFIX/before-update.tgz" --only-show-errors
+  A s3 cp "$CAP/candidate.template.json" "$PREFIX/candidate.template.json" --only-show-errors
+  A s3 cp "$CAP/live.template.json" "$PREFIX/rollback.template.json" --only-show-errors
+  A s3api head-object --bucket "$ASSETS" --key "ogevia-production-release/$(basename "$WORK")/before-update.tgz" --query ContentLength --output text | grep -Eq '^[1-9][0-9]*$'
+  echo "PRIVATE BACKUP SAVED: $PREFIX/before-update.tgz"
+  typed "DEPLOY-PRODUCTION-CODE" "PRODUCTION CHANGE (owner GO $OGEVIA_DEPLOY_APPROVAL): replace ONLY the Handler code of $STACK with the code accepted on TEST, through a reviewed change set. No route, setting, IAM or database change. Every Release 2 switch stays OFF."
+  python3 -I "$PLAN" equal "$CAP/live.template.json" <(A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json) || stop "the live template changed since the capture"
+  CHANGE="ogevia-r2code-$(date -u +%Y%m%dT%H%M%SZ)"
+  A cloudformation create-change-set --stack-name "$STACK" --change-set-name "$CHANGE" --change-set-type UPDATE --template-url "https://$ASSETS.s3.us-west-2.amazonaws.com/ogevia-production-release/$(basename "$WORK")/candidate.template.json" --parameters "file://$CAP/previous-parameters.json" --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM > "$CAP/change-set-created.json"
+  A cloudformation wait change-set-create-complete --stack-name "$STACK" --change-set-name "$CHANGE"
+  A cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$CHANGE" --output json > "$CAP/change-set.json"
+  python3 -I "$PLAN" changes "$CAP/change-set.json" || { A cloudformation delete-change-set --stack-name "$STACK" --change-set-name "$CHANGE"; stop "the change set is not code-only; it was deleted and nothing changed"; }
+  A cloudformation execute-change-set --stack-name "$STACK" --change-set-name "$CHANGE"
+  A cloudformation wait stack-update-complete --stack-name "$STACK"
+  U="$(A lambda get-function --function-name "$FN" --query Code.Location --output text)"; curl -fsS --connect-timeout 10 --max-time 120 "$U" -o "$CAP/handler.after.zip"; unset U
+  python3 -I "$PLAN" deployed "$CAP/handler.after.zip" "$OGEVIA_EXPECT_JS_SHA256"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$CAP/after.template.json"
+  python3 -I "$PLAN" equal "$CAP/candidate.template.json" "$CAP/after.template.json"
+  python3 -I "$PLAN" routes "$CAP/after.template.json" "$OGEVIA_EXPECT_ROUTES"
+  API="$(jq -er '.Outputs[]|select(.OutputKey=="ApiUrl")|.OutputValue' "$CAP/stack.json")"
+  [[ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}/v1/me")" == 401 ]] || stop "anonymous check failed (expected 401)"
+  for r in /v1/home-labels /v1/authorization-worklist /v1/coverage-readiness /v1/shift-series/decisions; do
+    [[ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}$r")" == 404 ]] || stop "the Release 2 route $r must stay absent (404): switches are OFF"; done
+  python3 -I "$PLAN" equal "$CAP/test.template.json" <(A cloudformation get-template --stack-name "$TESTSTACK" --template-stage Original --query TemplateBody --output json) || stop "the TEST stack changed during the production step"
+  echo "PRODUCTION CODE DEPLOYED: Handler code is the code accepted on TEST; $OGEVIA_EXPECT_ROUTES routes unchanged; Release 2 routes absent; TEST unchanged. Rollback: rollback-code (WORK=$WORK)." ;;
+rollback-code)
+  [[ -f "$CAP/live.template.json" && -f "$CAP/previous-parameters.json" ]] || stop "no capture in $WORK"
+  typed "ROLLBACK-PRODUCTION-CODE" "Restores the captured previous production API template (previous Handler code) from the private backup. Database rows and additive migrations are retained."
+  A cloudformation update-stack --stack-name "$STACK" --template-url "https://$ASSETS.s3.us-west-2.amazonaws.com/ogevia-production-release/$(basename "$WORK")/rollback.template.json" --parameters "file://$CAP/previous-parameters.json" --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM
+  A cloudformation wait stack-update-complete --stack-name "$STACK"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$CAP/rollback-after.template.json"
+  python3 -I "$PLAN" equal "$CAP/live.template.json" "$CAP/rollback-after.template.json"; echo "ROLLBACK-CODE OK: the previous production template is live again." ;;
+web)
+  [[ -x "$REPO/apps/web/node_modules/.bin/vite" ]] || stop "install the web dependencies in REPO first"
+  snapshot_gate >/dev/null; priv_check; settled Ogevia-prd-WebHosting; mkdir -p "$CAP"
+  BUCKET="$(A cloudformation describe-stacks --stack-name Ogevia-prd-WebHosting --query 'Stacks[0].Outputs[?OutputKey==`SiteBucketName`].OutputValue' --output text)"; DIST="$(A cloudformation describe-stacks --stack-name Ogevia-prd-WebHosting --query 'Stacks[0].Outputs[?OutputKey==`DistributionId`].OutputValue' --output text)"
+  [[ "$BUCKET" == ogevia-prd-* ]] || stop "not the production web bucket"
+  A s3 sync "s3://$BUCKET" "$CAP/web-before" --only-show-errors; test -s "$CAP/web-before/index.html"
+  printf '%s\n%s\n' "$BUCKET" "$DIST" > "$CAP/web-targets.txt"
+  (cd "$WORK" && tar -czf web-before.tgz capture/web-before capture/web-targets.txt) && A s3 cp "$WORK/web-before.tgz" "$PREFIX/web-before.tgz" --only-show-errors
+  echo "PRIVATE WEB BACKUP SAVED: $PREFIX/web-before.tgz"
+  typed "PUBLISH-PRODUCTION-WEB" "PRODUCTION CHANGE (owner GO $OGEVIA_DEPLOY_APPROVAL): build the website from $OGEVIA_RELEASE_COMMIT and upload it to the production site bucket, then invalidate CloudFront. Web files only; every switch stays OFF so no new screen is reachable until its switch is on."
+  VITE_APP_VERSION="$OGEVIA_RELEASE_COMMIT" OGEVIA_DEPLOY_APPROVAL=owner-production-web-go bash "$REPO/infra/aws/scripts/deploy-production.sh" web
+  API="$(A cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue' --output text)"; WEB="$(A cloudformation describe-stacks --stack-name Ogevia-prd-WebHosting --query 'Stacks[0].Outputs[?OutputKey==`WebOrigin`].OutputValue' --output text)"
+  [[ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}/v1/me")" == 401 ]] || stop "anonymous API check failed"
+  for n in $(seq 1 30); do curl -fsS --max-time 30 -D "$WORK/web.headers" "$WEB/?release=$OGEVIA_RELEASE_COMMIT" -o "$WORK/web.live.html"; cmp -s "$WORK/web.live.html" "$REPO/apps/web/dist-aws-prd/index.html" && break; sleep 5; done
+  cmp -s "$WORK/web.live.html" "$REPO/apps/web/dist-aws-prd/index.html" || stop "the new website has not reached CloudFront yet; do not republish, wait and recheck"
+  grep -qi '^content-security-policy:' "$WORK/web.headers" || stop "web CSP missing"
+  echo "PRODUCTION WEB PUBLISHED: $WEB serves commit $OGEVIA_RELEASE_COMMIT. Rollback: rollback-web (WORK=$WORK)." ;;
+rollback-web)
+  [[ -s "$CAP/web-before/index.html" && -s "$CAP/web-targets.txt" ]] || stop "no web capture in $WORK"
+  typed "ROLLBACK-PRODUCTION-WEB" "Restores the captured production web files (nothing is deleted)."
+  mapfile -t T < "$CAP/web-targets.txt"
+  A s3 sync "$CAP/web-before" "s3://${T[0]}" --exclude index.html --only-show-errors; A s3 cp "$CAP/web-before/index.html" "s3://${T[0]}/index.html" --cache-control no-cache --only-show-errors
+  A cloudfront create-invalidation --distribution-id "${T[1]}" --paths / /index.html >/dev/null; echo "ROLLBACK-WEB OK (allow a minute for CloudFront)." ;;
+esac
