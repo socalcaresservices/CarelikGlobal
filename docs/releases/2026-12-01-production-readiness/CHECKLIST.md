@@ -26,4 +26,25 @@
 | Data changed or created | Additive tables and functions only; no data is rewritten. `0133` and `0132` store nothing; audit rows are written only when a long shift is confirmed. |
 
 ## A. Development gates (Phase A)
-SEE SECTION A BELOW (filled from the gate run on the head recorded there).
+Run on commit `2fda278bd023531d36e9c42fffa883471c31ac2f` (the branch head that carries the last application change; later commits are docs only). Local PostgreSQL 16, `OGEVIA_TEST_DATABASE_URL` set. Results are the real command results of 2026-12-01.
+
+| # | Gate | Result | Evidence |
+|---|---|---|---|
+| A1 | Install | not re-run (existing install) | n/a |
+| A2 | Lint (G1) | **exit 0** | `pnpm lint` |
+| A3 | Typecheck (G2) | **exit 0** | `pnpm typecheck` |
+| A4 | Unit and static tests (G3a) | **exit 0**. shared 118, auth 155, ui 73, sv-api 145, web 1,628 (186 files), infra-aws 1,024 (91 files) | `pnpm test:all` |
+| A5 | Build | **exit 0** | `pnpm build` |
+| A6 | Database tests (G3b) | **all passed, 0 skipped**: 1,507 tests, 148 files | `pnpm test:all` (database stage) |
+| A7 | API tests (G3c) | **all passed, 0 skipped**: 279 tests, 52 files | `pnpm test:all` (API stage) |
+| A8 | CI on the pull request | **green on this commit**: `postgres`, `validate`, `harness` all success | PR #125 checks for this commit |
+| A9 | Test counts did not drop versus the baseline | **NOT ASSESSED** (no recorded baseline for Release 2) | owner or reviewer to confirm |
+
+`pnpm test:all` ended "PASS all suites ran, none skipped, all passed."
+
+Change-specific (from the release records, not re-verified here): the reproducing-test-first discipline was used for the palette fix (four tests failed first); migrations are new files with `.down.sql` present and tested locally; every new route is covered by the cross-tenant sweep (`tenant-isolation-sweep.db.test.ts`); screens were checked at 390 px and 1280 px in a local browser run (`apps/web/e2e/reports-dashboard-responsive.mjs`, all pass). **Not done:** `docs/security-review-checklist.md` for the SECURITY DEFINER migrations (NOT DONE); the contrast tests were not separately recorded.
+
+**Phase A signed:** NOT SIGNED (needs the owner or a reviewer).
+
+## B to F
+**NOT STARTED.** B (local harness, G4), C (pilot/test, G5: TEST acceptance is incomplete, see `RUNBOOK.md`), D (user acceptance), E (production approval, G6) and F (after deployment) have no results, and nothing here may be ticked until they do.
