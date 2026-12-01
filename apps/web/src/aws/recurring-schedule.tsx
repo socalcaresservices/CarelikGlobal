@@ -22,6 +22,8 @@ import { clientName, useClients, useServices } from "./client-admin";
 import { ShortHelp } from "./help-text";
 import { refreshAfterShiftChange } from "./shift-refresh";
 import { schedulingRefusal } from "./scheduling-refusal";
+import { isLongShift } from "./shift-length";
+import { LongShiftNotice } from "./long-shift-notice";
 
 
 function PreviewTable({ rows }: { rows: Occurrence[] }) {
@@ -67,6 +69,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
     ? { clientId: series.clientId, serviceId: "", caregiverRecordId: series.caregiverRecordId ?? "", weekdays: series.weekdays, startTime: hhmm(series.startTime), endTime: hhmm(series.endTime), startsOn: today > series.startsOn ? today : series.startsOn, endsOn: series.endsOn ?? "" }
     : { clientId: "", serviceId: "", caregiverRecordId: "", weekdays: [], startTime: "09:00", endTime: "11:00", startsOn: today, endsOn: "" });
   const [reason, setReason] = useState("");
+  const [seriesLongOk, setSeriesLongOk] = useState(false);
   const [rule, setRule] = useState<PatternForm>(() => {
     const p = series?.pattern;
     return p ? { everyWeeks: p.every_weeks ?? 1, weekOffset: 0, dates: p.nth?.length ? "only" : p.except_nth?.length ? "except" : "all", nth: p.nth ?? p.except_nth ?? [], excludeDates: p.exclude_dates ?? [] } : PLAIN_PATTERN;
@@ -226,8 +229,8 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
         </div>
       </fieldset>
       <div className="grid grid-cols-2 gap-2 sm:col-span-2">
-        <div><label htmlFor={`${id}-start`} className="block text-sm font-medium text-slate-700">Start time</label><input id={`${id}-start`} type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className={inputClass} /></div>
-        <div><label htmlFor={`${id}-end`} className="block text-sm font-medium text-slate-700">End time</label><input id={`${id}-end`} type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className={inputClass} /></div>
+        <div><label htmlFor={`${id}-start`} className="block text-sm font-medium text-slate-700">Start time</label><input id={`${id}-start`} type="time" value={form.startTime} onChange={(e) => { set("startTime", e.target.value); setSeriesLongOk(false); }} className={inputClass} /></div>
+        <div><label htmlFor={`${id}-end`} className="block text-sm font-medium text-slate-700">End time</label><input id={`${id}-end`} type="time" value={form.endTime} onChange={(e) => { set("endTime", e.target.value); setSeriesLongOk(false); }} className={inputClass} /></div>
         <div><label htmlFor={`${id}-from`} className="block text-sm font-medium text-slate-700">{series ? "Change from" : "First date"}</label><input id={`${id}-from`} type="date" value={form.startsOn} min={today} onChange={(e) => set("startsOn", e.target.value)} className={inputClass} /></div>
         <div><label htmlFor={`${id}-to`} className="block text-sm font-medium text-slate-700">Last date (optional)</label><input id={`${id}-to`} type="date" value={form.endsOn} min={form.startsOn} onChange={(e) => set("endsOn", e.target.value)} className={inputClass} /></div>
       </div>
@@ -239,7 +242,8 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
       ) : null}
       <ShortHelp className="text-xs text-slate-600 sm:col-span-2" details="Shifts are created through the end of the second month; add later months from the series list. Each month is checked against that month's authorized hours, counting time already used and reserved.">Times are the agency's local time.</ShortHelp>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      <div className="sm:col-span-2"><Button type="submit" variant="secondary" disabled={state.busy}>Preview dates and hours</Button></div>
+      <LongShiftNotice startTime={form.startTime} endTime={form.endTime} confirmed={seriesLongOk} onChange={setSeriesLongOk} className="sm:col-span-2" />
+      <div className="sm:col-span-2"><Button type="submit" variant="secondary" disabled={state.busy || (isLongShift(form.startTime, form.endTime) && !seriesLongOk)}>Preview dates and hours</Button></div>
       {preview ? (
         <div className="min-w-0 space-y-3 sm:col-span-2">
           <PreviewTable rows={preview} />
@@ -358,10 +362,13 @@ export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiver
   const [form, setForm] = useState({ date: localDate, startTime: local(startsAt), endTime: local(endsAt), reason: "" });
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const [ready, setReady] = useState<boolean | null>(null);
+  const [longOk, setLongOk] = useState(false);
+  const long = isLongShift(form.startTime, form.endTime);
   const key = useRef(newIdempotencyKey());
   const id = `rsh-${shiftId.slice(0, 8)}`;
   async function submit() {
     if (form.reason.trim().length < 3) return setState({ busy: false, error: "Give the reason." });
+    if (long && !longOk) return setState({ busy: false, error: "This shift is longer than 12 hours. Check the times, then confirm it is correct." });
     setState({ busy: true, error: null });
     try {
       const r = await api.post<{ shift: { reservedMinutes: number; remainingMinutes: number | string } }>(`/v1/shifts/${encodeURIComponent(shiftId)}/reschedule`,
@@ -376,16 +383,17 @@ export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiver
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-2 grid gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-3">
       <div><label htmlFor={`${id}-d`} className="block text-xs font-medium text-slate-600">Date</label><input id={`${id}-d`} type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={inputClass} /></div>
-      <div><label htmlFor={`${id}-s`} className="block text-xs font-medium text-slate-600">Start time</label><input id={`${id}-s`} type="time" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} className={inputClass} /></div>
-      <div><label htmlFor={`${id}-e`} className="block text-xs font-medium text-slate-600">End time</label><input id={`${id}-e`} type="time" value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} className={inputClass} /></div>
+      <div><label htmlFor={`${id}-s`} className="block text-xs font-medium text-slate-600">Start time</label><input id={`${id}-s`} type="time" value={form.startTime} onChange={(e) => { setForm({ ...form, startTime: e.target.value }); setLongOk(false); }} className={inputClass} /></div>
+      <div><label htmlFor={`${id}-e`} className="block text-xs font-medium text-slate-600">End time</label><input id={`${id}-e`} type="time" value={form.endTime} onChange={(e) => { setForm({ ...form, endTime: e.target.value }); setLongOk(false); }} className={inputClass} /></div>
       <div className="sm:col-span-3"><label htmlFor={`${id}-r`} className="block text-xs font-medium text-slate-600">Reason</label><input id={`${id}-r`} value={form.reason} maxLength={500} onChange={(e) => setForm({ ...form, reason: e.target.value })} className={inputClass} /></div>
+      <LongShiftNotice startTime={form.startTime} endTime={form.endTime} confirmed={longOk} onChange={setLongOk} className="sm:col-span-3" />
       {caregiverRecordId && serviceId ? (
         <div className="sm:col-span-3">
           <AssignmentChecks onReady={setReady} input={{ caregiverRecordId, serviceId, ...(clientId ? { clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime, context: "reschedule", excludeShiftId: shiftId }} />
         </div>
       ) : null}
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p> : null}
-      <div className="flex gap-2 sm:col-span-3"><Button type="submit" disabled={state.busy || (!!caregiverRecordId && ready === false)}>Change this date only</Button><button type="button" className="text-sm underline" onClick={onClose}>Close</button></div>
+      <div className="flex gap-2 sm:col-span-3"><Button type="submit" disabled={state.busy || (long && !longOk) || (!!caregiverRecordId && ready === false)}>Change this date only</Button><button type="button" className="text-sm underline" onClick={onClose}>Close</button></div>
     </form>
   );
 }

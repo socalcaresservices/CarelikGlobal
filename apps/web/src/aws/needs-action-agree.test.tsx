@@ -53,3 +53,13 @@ describe("Needs action: one set of numbers", () => {
     expect(within(banner).getByRole("link", { name: "Show everything" })).toHaveAttribute("href", "/action-needed");
   }, 30000);
 });
+
+describe("Dashboard hours cards open the rows behind them", () => {
+  it("each hours figure links to the Reports hours rows, sorted by that figure", async () => {
+    const services = { services: [{ serviceId: "sv1", serviceCode: "PCS", serviceName: "Personal care", clientCount: 2, authorizedMinutes: 6000, scheduledMinutes: 0, workedMinutes: 3000, billableMinutes: 3000, reviewMinutes: 0, approvedMinutes: 0, remainingMinutes: 3000, linesWithoutRate: 0, committedMinutes: 3000, overLimitMinutes: 0, nearLimitAuthorizations: 0, criticalAuthorizations: 0, expiringAuthorizations: 0, needsReconciliationMinutes: 0, heldReviewMinutes: 0 }] };
+    renderAws("/", [...PERMS, "billing.read"], { "GET /v1/action-issues": () => json(200, list(ISSUES)), "GET /v1/reports/utilisation": () => json(200, services) });
+    expect(await screen.findByTestId("drill-available", {}, { timeout: 15000 })).toHaveAttribute("href", "/reporting?tab=hours&rows=left");
+    expect(screen.getByTestId("drill-worked")).toHaveAttribute("href", "/reporting?tab=hours&rows=worked");
+    expect(screen.getByTestId("drill-unused-value")).toHaveAttribute("href", "/reporting?tab=hours&rows=left");
+  }, 30000);
+});

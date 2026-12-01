@@ -1,5 +1,5 @@
 // Reports: one subtab at a time, the chart and the table are one data set, and the choice survives a reload. SYNTHETIC data only.
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { hoursByService } from "./hours-by-service";
 import { json, renderAws } from "./test-support";
@@ -44,5 +44,40 @@ describe("Reports address and permissions", () => {
     const bill = await screen.findByTestId("billing-readiness", {}, { timeout: 15000 });
     expect(bill).not.toHaveTextContent("Ready for review");
     expect(bill).not.toHaveTextContent("Approved for billing");
+  }, 30000);
+});
+
+describe("Reports: rows behind the totals, and All locations", () => {
+  const ROWS2 = [row({ clientCode: "CL-1" }), row({ clientId: "c2", clientCode: "CL-2", authorizationLineageId: "l2", authorizedMinutes: 3000, workedMinutes: 600, billableMinutes: 600, remainingMinutes: 2400 })];
+  const OFFICE_HANDLERS = {
+    "GET /v1/offices": () => json(200, { offices: [{ officeId: "o1", name: "North", isActive: true, clientCount: 1 }, { officeId: "o2", name: "South", isActive: true, clientCount: 1 }] }),
+    "GET /v1/people-facets": () => json(200, { facets: { clientOffices: [{ clientId: "c1", clientCode: "CL-1", officeId: "o1", isPrimary: true }, { clientId: "c2", clientCode: "CL-2", officeId: "o2", isPrimary: true }], caregiverOffices: [], clientCounties: [], caregiverCounties: [], caregiverColors: [] } }),
+    "GET /v1/reports/monthly-chain": () => json(200, { rows: ROWS2 }), "GET /v1/reports/agency-performance": () => json(200, { performance: null }),
+  };
+  it("a total opens the authorization rows behind it, and the rows add up to the total", async () => {
+    renderAws("/reporting?tab=hours", PERMS, OFFICE_HANDLERS);
+    const card = await screen.findByTestId("authorized-delivered", {}, { timeout: 15000 });
+    const total = within(card).getByRole("link", { name: /^Authorized .*Show the rows behind this total/ });
+    expect(total).toHaveTextContent("150 hr");           // 6000 + 3000 minutes
+    fireEvent.click(total);
+    const box = await screen.findByTestId("hours-source-rows");
+    expect(box).toHaveAttribute("open");
+    expect(within(box).getAllByTestId("source-row")).toHaveLength(2);
+    expect(within(box).getByTestId("source-total-authorized")).toHaveTextContent("150 hr");   // equals the figure that was clicked
+    expect(within(box).getByTestId("source-total-worked")).toHaveTextContent("30 hr");
+  }, 30000);
+  it("All locations filters every hours figure and its rows by the client's office; the other sections say they cover all locations", async () => {
+    renderAws("/reporting?tab=hours", ["visits.read", "shifts.manage"], OFFICE_HANDLERS);
+    const select = await screen.findByTestId("report-location", {}, { timeout: 15000 });
+    expect(within(select).getByRole("option", { name: "All locations" })).toBeInTheDocument();
+    const card = await screen.findByTestId("authorized-delivered");
+    expect(card).toHaveTextContent("Authorized150 hr");
+    fireEvent.change(select, { target: { value: "o2" } });          // South: only CL-2 (3000 minutes)
+    await waitFor(() => expect(screen.getByTestId("authorized-delivered")).toHaveTextContent("Authorized50 hr"));
+    fireEvent.click(screen.getByRole("tab", { name: "Agency performance" }));
+    expect(await screen.findByTestId("location-note")).toHaveTextContent("covers all locations");
+    fireEvent.click(screen.getByRole("tab", { name: "Hours & authorizations" }));
+    fireEvent.change(await screen.findByTestId("report-location"), { target: { value: "" } });
+    await waitFor(() => expect(screen.getByTestId("authorized-delivered")).toHaveTextContent("Authorized150 hr"));
   }, 30000);
 });

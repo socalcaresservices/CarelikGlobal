@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { formatDuration, formatNumericDate, formatClockTime } from "@/lib/service-verification";
@@ -15,6 +15,7 @@ import { InfoTip } from "./ui/info-tip";
 import { PageHeader } from "./ui/page-header";
 import { Chart } from "./ui/chart";
 import { hoursByService } from "./hours-by-service";
+import { officeMatches, useClientOffices, useOffices } from "./offices-data";
 
 interface Performance {
   monthStart: string; monthEnd: string;
@@ -24,6 +25,7 @@ interface Performance {
 }
 interface AuditReport { total: number; limit: number; offset: number; events: Array<{ occurredAt: string; action: string; actorName: string | null; entityType: string; reason: string | null; fields: string[] }>; note: string }
 
+type SourceMetric = "authorized" | "billable" | "reserved" | "left" | "over" | "worked" | "confirmed";
 type ReportTab = "hours" | "billing" | "performance" | "exports" | "audit";
 const REPORT_TABS: ReadonlyArray<{ key: ReportTab; label: string }> = [
   { key: "hours", label: "Hours & authorizations" }, { key: "billing", label: "Billing readiness" }, { key: "performance", label: "Agency performance" },
@@ -41,8 +43,8 @@ function Section({ id, title, lead, children }: { id: string; title: string; lea
     </section>
   );
 }
-const Fig = ({ label, value, tone }: { label: string; value: string | number; tone?: "red" | undefined }) => (
-  <div><dt className="text-xs text-og-sub">{label}</dt><dd className={`font-og-mono text-lg font-semibold tabular-nums ${tone === "red" ? "text-red-700" : "text-og-ink"}`}>{value}</dd></div>
+const Fig = ({ label, value, tone, to }: { label: string; value: string | number; tone?: "red" | undefined; to?: string }) => (
+  <div><dt className="text-xs text-og-sub">{label}</dt><dd className={`font-og-mono text-lg font-semibold tabular-nums ${tone === "red" ? "text-red-700" : "text-og-ink"}`}>{to ? <Link to={to} className="underline decoration-dotted underline-offset-4" aria-label={`${label} ${value}. Show the rows behind this total`}>{value}</Link> : value}</dd></div>
 );
 
 /** One area for the five Board 5 sections. Every figure comes from a server report; nothing here recalculates. */
@@ -66,7 +68,14 @@ export function ReportingPage() {
     queryFn: async () => (await api.get<{ rows: ChainRow[] }>("/v1/reports/monthly-chain", { organizationId: activeOrganizationId, monthStart })).rows });
   const perf = useQuery({ queryKey: ["agency-performance", activeOrganizationId, monthStart], enabled: enabled && (hasPermission("shifts.manage") || hasPermission("visits.manage")),
     queryFn: async () => (await api.get<{ performance: Performance }>("/v1/reports/agency-performance", { organizationId: activeOrganizationId, monthStart })).performance });
-  const rows = chain.data ?? [];
+  // "All locations" (the agency's offices, 0110): one rule shared with every other Office filter. Offices only identify and filter; they never restrict who may read the agency's reports.
+  const { offices, available: officesOn } = useOffices(true);
+  const { byClientCode: officeByCode, ready: officeReady } = useClientOffices(officesOn);
+  const office = search.get("office") ?? "";
+  const rowsLink = (metric: SourceMetric) => { const n = new URLSearchParams(search); n.set("tab", "hours"); n.set("rows", metric); return `?${n.toString()}`; };
+  const chooseOffice = (v: string) => { const next = new URLSearchParams(search); if (v) next.set("office", v); else next.delete("office"); setSearch(next, { replace: true }); };
+  const allRows = chain.data ?? [];
+  const rows = officesOn && officeReady && office ? allRows.filter((r) => officeMatches(office, officeByCode.get(r.clientCode))) : allRows;
   // 0079: per-authorization buckets from the server; Over limit adds only the authorizations that are over (never offset against unused time).
   const hasHours = rows.length > 0 && rows.every((r) => r.hoursLeftMinutes !== undefined && r.hoursLeftMinutes !== null);
   const overTotal = rows.reduce((t, r) => t + Math.max(-Number(r.hoursLeftMinutes ?? r.remainingMinutes), 0), 0);
@@ -86,8 +95,16 @@ export function ReportingPage() {
   return (
     <div className="max-w-4xl space-y-3">
       <PageHeader title="Reporting & billing" lead={<>Billing, hours, performance, exports and audit. Visit lists, the calendar and the review queues are under <Link className="underline" to="/service-verification/reports?view=overview">Reports</Link>.</>}
-        action={<label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Month<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="block min-h-[44px] md:min-h-[32px] rounded-md border border-og-line bg-og-card px-3 text-sm text-og-ink" /></label>} />
+        action={<div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Month<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="block min-h-[44px] md:min-h-[32px] rounded-md border border-og-line bg-og-card px-3 text-sm text-og-ink" /></label>
+          {officesOn && officeReady && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
+            <select value={office} onChange={(e) => chooseOffice(e.target.value)} className="block min-h-[44px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[32px]" data-testid="report-location">
+              <option value="">All locations</option>
+              {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}
+              <option value="none">No office</option>
+            </select></label> : null}
+        </div>} />
 
+      {office && (tab === "performance" || tab === "exports" || tab === "audit") ? <p role="note" className="text-xs text-og-sub" data-testid="location-note">The location filter applies to the hours and billing figures. This section covers all locations.</p> : null}
       <div role="tablist" aria-label="Reports" className="flex flex-wrap gap-1.5" data-testid="report-tabs">
         {REPORT_TABS.map((t) => (
           <button key={t.key} type="button" role="tab" id={`report-tab-${t.key}`} aria-selected={tab === t.key} aria-controls="report-panel" onClick={() => chooseTab(t.key)}
@@ -118,21 +135,22 @@ export function ReportingPage() {
         {!hasPermission("visits.read") ? null : chain.isError ? unavailable("Authorized and delivered hours") : chain.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : (
           <Card className="space-y-1.5" data-testid="authorized-delivered">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 md:grid-cols-4">
-              <Fig label="Authorized" value={formatDuration(sum(rows, "authorizedMinutes"))} />
-              <Fig label="Billable" value={formatDuration(hasHours ? sum(rows, "hoursBillableMinutes") : sum(rows, "billableMinutes"))} />
+              <Fig label="Authorized" to={rowsLink("authorized")} value={formatDuration(sum(rows, "authorizedMinutes"))} />
+              <Fig label="Billable" to={rowsLink("billable")} value={formatDuration(hasHours ? sum(rows, "hoursBillableMinutes") : sum(rows, "billableMinutes"))} />
               {sum(rows, "hoursRoundingMinutes") !== 0 ? <Fig label="Rounding" value={formatDuration(Math.abs(sum(rows, "hoursRoundingMinutes")))} /> : null}
               {hasHours ? <Fig label="Pending" value={formatDuration(sum(rows, "hoursPendingMinutes"))} /> : null}
-              <Fig label="Reserved" value={formatDuration(hasHours ? sum(rows, "hoursReservedMinutes") : sum(rows, "reservedMinutes"))} />
-              <Fig label="Hours left" value={formatDuration(rows.reduce((t, r) => t + Math.max(Number(r.hoursLeftMinutes ?? r.remainingMinutes), 0), 0))} />
-              {overTotal > 0 ? <Fig label="Over limit" value={formatDuration(overTotal)} tone="red" /> : null}
-              <Fig label="Worked" value={formatDuration(sum(rows, "workedMinutes"))} />
-              <Fig label="Confirmed" value={formatDuration(sum(rows, "confirmedMinutes"))} />
+              <Fig label="Reserved" to={rowsLink("reserved")} value={formatDuration(hasHours ? sum(rows, "hoursReservedMinutes") : sum(rows, "reservedMinutes"))} />
+              <Fig label="Hours left" to={rowsLink("left")} value={formatDuration(rows.reduce((t, r) => t + Math.max(Number(r.hoursLeftMinutes ?? r.remainingMinutes), 0), 0))} />
+              {overTotal > 0 ? <Fig label="Over limit" to={rowsLink("over")} value={formatDuration(overTotal)} tone="red" /> : null}
+              <Fig label="Worked" to={rowsLink("worked")} value={formatDuration(sum(rows, "workedMinutes"))} />
+              <Fig label="Confirmed" to={rowsLink("confirmed")} value={formatDuration(sum(rows, "confirmedMinutes"))} />
               {sum(rows, "hoursWorkedNotBillableMinutes") > 0 ? <Fig label="Worked, not billable" value={formatDuration(sum(rows, "hoursWorkedNotBillableMinutes"))} /> : null}
             </dl>
             <Disclosure summary="How these add up"><p>{HOURS_EQUATION_TEXT} {HOURS_TOTAL_NOTE}</p></Disclosure>
             {rows.some((r) => !r.reservedOk || r.visitsOk === false || !r.balanceOk) ? <p role="status" className="text-sm font-semibold text-amber-900">A check on the full-chain report did not add up. Open it to see the difference.</p> : null}
             <Link className="inline-flex min-h-[44px] items-center font-semibold text-og-link underline md:min-h-[28px]" to="/service-verification/reports?view=reconciliation">Full chain by client and authorization</Link>
           <HoursBreakdown rows={rows} hasHours={hasHours} />
+          <HoursSourceRows rows={rows} hasHours={hasHours} />
           </Card>
         )}
       </Section> : null}
@@ -278,5 +296,48 @@ function HoursBreakdown({ rows, hasHours }: { rows: ChainRow[]; hasHours: boolea
       )}
       <p className="text-xs text-og-sub">Each total is the sum of its authorization rows. <Link className="font-semibold text-og-link underline" to="/service-verification/reports?view=reconciliation">See the rows: monthly hours by client and authorization</Link></p>
     </div>
+  );
+}
+
+
+/** The authorization rows behind every hours total on this tab: the totals above are exactly the sums of these rows. A total's link opens this list sorted by that figure. */
+const SOURCE_COLUMNS: ReadonlyArray<{ key: SourceMetric; label: string }> = [
+  { key: "authorized", label: "Authorized" }, { key: "worked", label: "Worked" }, { key: "confirmed", label: "Confirmed" }, { key: "billable", label: "Billable" },
+  { key: "reserved", label: "Reserved" }, { key: "left", label: "Hours left" }, { key: "over", label: "Over limit" },
+];
+function sourceValue(r: ChainRow, k: SourceMetric, hasHours: boolean): number {
+  switch (k) {
+    case "authorized": return Number(r.authorizedMinutes ?? 0);
+    case "worked": return Number(r.workedMinutes ?? 0);
+    case "confirmed": return Number(r.confirmedMinutes ?? 0);
+    case "billable": return Number((hasHours ? r.hoursBillableMinutes : r.billableMinutes) ?? 0);
+    case "reserved": return Number((hasHours ? r.hoursReservedMinutes : r.reservedMinutes) ?? 0);
+    case "left": return Math.max(Number(r.hoursLeftMinutes ?? r.remainingMinutes ?? 0), 0);
+    case "over": return Math.max(-Number(r.hoursLeftMinutes ?? r.remainingMinutes ?? 0), 0);
+  }
+}
+function HoursSourceRows({ rows, hasHours }: { rows: ChainRow[]; hasHours: boolean }) {
+  const [search] = useSearchParams();
+  const asked = SOURCE_COLUMNS.find((c) => c.key === search.get("rows"));
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (asked) ref.current?.scrollIntoView?.({ block: "start" }); }, [asked]);
+  if (rows.length === 0) return null;
+  const ordered = [...rows].sort((a, b) => asked ? sourceValue(b, asked.key, hasHours) - sourceValue(a, asked.key, hasHours) : `${a.clientCode}${a.serviceName}`.localeCompare(`${b.clientCode}${b.serviceName}`));
+  const total = (k: SourceMetric) => rows.reduce((t, r) => t + sourceValue(r, k, hasHours), 0);
+  return (
+    <details ref={ref} open={!!asked} key={asked?.key ?? "closed"} id="hours-source-rows" data-testid="hours-source-rows" className="border-t border-og-line pt-2">
+      <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-semibold text-og-ink md:min-h-[32px]">Show the {rows.length} authorization {rows.length === 1 ? "row" : "rows"} behind these totals{asked ? ` (largest ${asked.label.toLowerCase()} first)` : ""}</summary>
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Authorization rows behind the hours totals (scrolls sideways on small screens)">
+        <table className="w-full min-w-[640px] border-collapse text-sm">
+          <caption className="sr-only">Authorization rows for the selected month</caption>
+          <thead><tr className="border-b border-og-line text-left text-xs font-semibold text-og-sub"><th scope="col" className="py-1 pr-2">Client</th><th scope="col" className="px-2 py-1">Service</th>{SOURCE_COLUMNS.map((c) => <th key={c.key} scope="col" className={`px-2 py-1 text-right ${asked?.key === c.key ? "text-og-ink underline" : ""}`}>{c.label}</th>)}</tr></thead>
+          <tbody className="font-og-mono tabular-nums text-og-ink">
+            {ordered.map((r) => <tr key={`${r.clientId}-${r.authorizationLineageId}-${r.periodStart}`} className="border-b border-og-line" data-testid="source-row"><th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{r.clientName ?? r.clientCode}</th><td className="px-2 py-1 font-sans">{r.serviceName}</td>{SOURCE_COLUMNS.map((c) => <td key={c.key} className={`px-2 py-1 text-right ${asked?.key === c.key ? "font-semibold" : ""}`}>{formatDuration(sourceValue(r, c.key, hasHours))}</td>)}</tr>)}
+          </tbody>
+          <tfoot><tr className="font-semibold text-og-ink"><th scope="row" colSpan={2} className="py-1 pr-2 text-left">All rows</th>{SOURCE_COLUMNS.map((c) => <td key={c.key} className="px-2 py-1 text-right font-og-mono tabular-nums" data-testid={`source-total-${c.key}`}>{formatDuration(total(c.key))}</td>)}</tr></tfoot>
+        </table>
+      </div>
+      <p className="mt-1 text-xs text-og-sub"><Link className="font-semibold text-og-link underline" to="/service-verification/reports?view=reconciliation">Open the monthly reconciliation for each client and authorization</Link></p>
+    </details>
   );
 }

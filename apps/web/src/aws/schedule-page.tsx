@@ -10,6 +10,8 @@ import { useCoverageReadiness } from "./coverage-readiness-data";
 import { useCaregivers } from "./care-team-admin";
 import { clientName, useClients, useServices } from "./client-admin";
 import { formatDuration } from "@/lib/service-verification";
+import { isLongShift } from "./shift-length";
+import { LongShiftNotice } from "./long-shift-notice";
 import { agencyDateOffset, useAgencyClock } from "./agency-clock";
 import { RecurringSeriesForm, RejectedDates, RescheduleForm, SeriesList } from "./recurring-schedule";
 import { SeriesDecisions } from "./series-decisions";
@@ -84,8 +86,6 @@ export interface Shift {
   reconciliationOutcome?: string | null;
 }
 interface CoverageEvent { eventType: "called_out" | "reassigned"; createdAt: string; reason: string | null; originalCaregiverName: string | null; replacementCaregiverName: string | null; recordedBy: string }
-/** A shift longer than this needs one explicit confirmation on the Add shift form. */
-const LONG_SHIFT_MINUTES = 12 * 60;
 interface MyShift { clientName?: string | null; shiftId: string; startsAt: string; endsAt: string; clientCode: string; serviceName: string | null; coverageState: string; canCallOut: boolean }
 
 const STATE_LABEL: Record<CoverageState, string> = { covered: "Covered", needs_coverage: "Unfilled", completed: "Completed", cancelled: "Cancelled", no_show: "No-show" };
@@ -135,13 +135,7 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
   const key = useRef(newIdempotencyKey());
   // An end time at or before the start means the NEXT day, so a typo (3:00 AM for 3:00 PM) silently becomes a 22-hour shift that reserves 22 hours of authorization. A shift longer than 12 hours is shown with its length and needs one explicit confirmation.
   const [longConfirmed, setLongConfirmed] = useState(false);
-  const shiftMinutes = (() => {
-    const [sh, sm] = form.startTime.split(":").map(Number), [eh, em] = form.endTime.split(":").map(Number);
-    if ([sh, sm, eh, em].some((n) => n === undefined || Number.isNaN(n))) return null;
-    const diff = (eh! * 60 + em!) - (sh! * 60 + sm!);
-    return diff > 0 ? diff : diff + 1440;
-  })();
-  const isLong = shiftMinutes !== null && shiftMinutes > LONG_SHIFT_MINUTES;
+  const isLong = isLongShift(form.startTime, form.endTime);
   const set = (k: keyof typeof form, v: string) => { setForm((f) => ({ ...f, [k]: v })); key.current = newIdempotencyKey(); if (k === "startTime" || k === "endTime") setLongConfirmed(false); };
   // A refusal for lack of authorized time is the outcome of the whole form, not an extra error beside the caregiver checks.
   const authRefusal = state.error && /not enough authorized time/i.test(state.error) ? state.error : null;
@@ -191,12 +185,7 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
         <div><label htmlFor="sh-start" className="block text-sm font-medium text-slate-700">Start time</label><input id="sh-start" type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className={inputClass} /></div>
         <div><label htmlFor="sh-end" className="block text-sm font-medium text-slate-700">End time</label><input id="sh-end" type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className={inputClass} /></div>
       </div>
-      {isLong && shiftMinutes !== null ? (
-        <label data-testid="long-shift" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-950 sm:col-span-2">
-          <input type="checkbox" className="mt-1 h-5 w-5" checked={longConfirmed} onChange={(e) => setLongConfirmed(e.target.checked)} />
-          <span><strong>This shift is {formatDuration(shiftMinutes)} long{form.endTime <= form.startTime ? " and ends the next day" : ""}.</strong> It will reserve that much authorized time. Tick to confirm it is correct (for example, check AM and PM).</span>
-        </label>
-      ) : null}
+      <LongShiftNotice startTime={form.startTime} endTime={form.endTime} confirmed={longConfirmed} onChange={setLongConfirmed} className="sm:col-span-2" />
       {form.clientId && form.serviceId ? <div className="sm:col-span-2"><ShiftAuthorizationContext clientId={form.clientId} serviceId={form.serviceId} date={form.date} /></div> : null}
       {form.caregiverRecordId && form.serviceId ? (
         <div className="sm:col-span-2">

@@ -250,6 +250,7 @@ export function AwsHomePage() {
         <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4">
           <h2 className="text-lg font-bold text-og-ink">Hours available to schedule</h2>
           <p className="text-2xl font-bold tabular-nums text-og-ink">{hoursLabel(availableMinutes)}</p>
+          <Link className={linkClass} to="/reporting?tab=hours&rows=left" data-testid="drill-available">See the authorization rows behind this</Link>
           <InfoTip label="About these figures">Hours still available in the selected month. Pending and reserved hours are already accounted for.</InfoTip>
           {remainingByService.length > 0 ? <DashboardVisual title="Unused hours by service" style={chartStyle} colors={colors} current="segmented"
             data={remainingByService.map((row) => ({ ...row, display: hoursLabel(row.value) }))} /> : null}
@@ -262,11 +263,13 @@ export function AwsHomePage() {
             data={moneyBars.map(({ label, cents }) => ({ label, value: cents, display: moneyLabel(cents) ?? "Unavailable" }))} />
           {moneyBars.length < 2 ? <p className="text-sm text-og-sub">Only available dollar amounts are shown.</p> : null}
           <InfoTip label="About these figures">Unused value is an estimate based on recorded rates. Approved billing does not show payment received.</InfoTip>
+          <Link className={linkClass} to="/reporting?tab=hours&rows=left" data-testid="drill-unused-value">See the rows behind the unused value (hours left × rate)</Link>
           {finance.missingRates > 0 ? <p className="text-sm text-amber-900">{finance.missingRates} authorizations lack a rate. The estimate may be incomplete.</p> : null}
         </article> : null}
         <article className="space-y-3 rounded-og border border-og-line bg-og-card p-4">
           <h2 className="text-lg font-bold text-og-ink">Worked vs authorized hours</h2>
           <p className="text-sm font-semibold tabular-nums text-og-ink">{workedLabel} worked · {hoursLabel(sum(rows, "authorizedMinutes"))} authorized</p>
+          <Link className={linkClass} to="/reporting?tab=hours&rows=worked" data-testid="drill-worked">See the rows behind worked and authorized</Link>
           <InfoTip label="About these figures">Compare services for the selected month. Hours not yet worked may already be reserved for upcoming shifts.</InfoTip>
           <figure aria-label="Worked and authorized hours by service">
             <ul className="space-y-3">
