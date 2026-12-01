@@ -1,3 +1,5 @@
+import { LongShiftNotice } from "./long-shift-notice";
+import { LONG_SHIFT_MINUTES } from "./shift-length";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card } from "@carelik/ui";
@@ -36,10 +38,12 @@ const duration = (minutes: number) => minutes % 60 ? Math.floor(minutes / 60) + 
 export function CareRequestsPage({ api }: { api: AwsApiClient }) {
   const { activeOrganizationId } = useOrganization();
   const qc = useQueryClient();
-  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
+  const [selectedRequestId, setSelectedRequestIdRaw] = useState<string | null>(null);
+  const setSelectedRequestId = (id: string | null) => { setSelectedRequestIdRaw(id); setLongOk(false); };
   const [clientId, setClientId] = useState("");
   const [portalLink, setPortalLink] = useState("");
   const [offerLink, setOfferLink] = useState("");
+  const [longOk, setLongOk] = useState(false);   // 0133: assigning a request longer than 12 hours needs the same one confirmation as a shift entered on the Schedule
   const [selectedAlertUsers, setSelectedAlertUsers] = useState<Set<string>>(new Set());
   const [alertsInitialized, setAlertsInitialized] = useState(false);
   const [view, setView] = useState<View>("unresolved");
@@ -91,7 +95,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
     },
   });
   const assign = useMutation({
-    mutationFn: (offerId: string) => api.post("/v1/care-requests/" + selectedRequestId + "/assign", { organizationId: activeOrganizationId, offerId }),
+    mutationFn: (offerId: string) => api.post("/v1/care-requests/" + selectedRequestId + "/assign", { organizationId: activeOrganizationId, offerId, ...(longOk ? { confirmLongShift: true } : {}) }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["care-offers", activeOrganizationId, selectedRequestId] });
       void qc.invalidateQueries({ queryKey: ["care-requests", activeOrganizationId] });
@@ -211,7 +215,8 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
         </Card>
         <Card>
           <h2 className="font-semibold text-slate-950">Responses</h2>
-          <div className="mt-3 space-y-2">{(offers.data?.offers ?? []).map((o) => <div key={o.offerId} className="flex items-center justify-between rounded-lg border border-slate-100 p-3"><div><p className="text-sm font-medium">{o.caregiverName}</p><p className="text-xs text-slate-500">{o.status.replaceAll("_"," ")}</p></div>{o.status==="available" ? <Button size="sm" loading={assign.isPending} onClick={() => assign.mutate(o.offerId)}>Assign</Button> : null}</div>)}</div>
+          {selected && selected.requestedMinutes > LONG_SHIFT_MINUTES ? <div className="mt-2"><LongShiftNotice minutes={selected.requestedMinutes} confirmed={longOk} onChange={setLongOk} /></div> : null}
+          <div className="mt-3 space-y-2">{(offers.data?.offers ?? []).map((o) => <div key={o.offerId} className="flex items-center justify-between rounded-lg border border-slate-100 p-3"><div><p className="text-sm font-medium">{o.caregiverName}</p><p className="text-xs text-slate-500">{o.status.replaceAll("_"," ")}</p></div>{o.status==="available" ? <Button size="sm" loading={assign.isPending} disabled={!!selected && selected.requestedMinutes > LONG_SHIFT_MINUTES && !longOk} onClick={() => assign.mutate(o.offerId)}>Assign</Button> : null}</div>)}</div>
         </Card>
       </div> : null}
 

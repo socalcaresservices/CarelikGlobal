@@ -25,6 +25,6 @@
 - Housekeeping: the 15 past never-started TEST shifts (32 h of them caregiver-less) and the tracked `__pycache__` file.
 
 ## Known limits to state at release (not blockers)
-- The shift-length limit refuses an unconfirmed shift over 12 hours on every path, including care requests that carry no confirmation option; a care request over 12 hours is refused until a confirmation path is added.
+- The shift-length limit refuses an unconfirmed shift over 12 hours on every path. Care requests now carry the same confirmation when staff assign them (built locally after the first TEST deployment, not yet deployed). The family portal still accepts a request of any length of at least 3 hours; limiting that is an owner decision.
 - Dashboard hours by location filters the hours and money figures only; Needs action, Today's visits and Hours ending soon show all locations (the screen says so).
 - Verified facts about the screens come from local tests and a local browser run with faked sign-in; only the operator's browser results count as verified in TEST.

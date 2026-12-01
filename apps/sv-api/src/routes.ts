@@ -3731,7 +3731,7 @@ export const ROUTES: Record<string, Route> = {
     mutating: true,
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
-      const result = await tx(async (db) => {
+      const result = await longShiftTx(tx, body)(async (db) => {
         const row = await db.query("select ogevia_api.assign_care_request($1,$2,$3) shift_id", [
           uuid(body.organizationId, "organizationId"),
           uuid(p(event).requestId, "requestId"),
