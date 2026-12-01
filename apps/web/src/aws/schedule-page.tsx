@@ -150,6 +150,7 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
       const r = await api.post<{ shift: { reservedMinutes: number; remainingMinutes: number | string } }>("/v1/shifts", {
         organizationId: activeOrganizationId, clientId: form.clientId, serviceId: form.serviceId, date: form.date,
         startTime: form.startTime, endTime: form.endTime, caregiverRecordId: asOpen ? null : form.caregiverRecordId || null,
+        ...(isLong && longConfirmed ? { confirmLongShift: true } : {}),
       }, { idempotencyKey: asOpen ? newIdempotencyKey() : key.current });
       key.current = newIdempotencyKey();
       await refresh();

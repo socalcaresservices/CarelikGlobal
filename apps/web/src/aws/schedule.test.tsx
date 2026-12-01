@@ -177,7 +177,7 @@ describe("Schedule (staff)", () => {
     fireEvent.click(within(await screen.findByTestId("long-shift")).getByRole("checkbox"));
     expect(screen.getByRole("button", { name: "Schedule shift" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Schedule shift" }));
-    await waitFor(() => expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/shifts")!.body).toMatchObject({ startTime: "04:50", endTime: "03:00" }));
+    await waitFor(() => expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/shifts")!.body).toMatchObject({ startTime: "04:50", endTime: "03:00", confirmLongShift: true }));
   });
 
   it("opens a shift's change forms in a side drawer that names the shift, and closes with Escape or Close without moving the list", async () => {

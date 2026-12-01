@@ -114,13 +114,15 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
         const r = await api.post<{ result: { cancelled: number; created: number; skipped: number; kept: number; rejected?: RejectedDate[] } }>(
           `/v1/shift-series/${encodeURIComponent(series.seriesId)}/change`,
           { organizationId: activeOrganizationId, fromDate: form.startsOn, caregiverRecordId: form.caregiverRecordId || null, weekdays: form.weekdays,
-            startTime: form.startTime, endTime: form.endTime, endsOn: form.endsOn || null, onConflict, reason: reason.trim(), pattern: pattern(), clearPattern: pattern() === null },
+            startTime: form.startTime, endTime: form.endTime, endsOn: form.endsOn || null, onConflict, reason: reason.trim(), pattern: pattern(), clearPattern: pattern() === null,
+            ...(isLongShift(form.startTime, form.endTime) && seriesLongOk ? { confirmLongShift: true } : {}) },
           { idempotencyKey: key.current });
         onDone(`Series changed from ${formatDateOnly(form.startsOn)}: ${r.result.cancelled} earlier-planned dates cancelled, ${r.result.created} scheduled${r.result.skipped ? `, ${r.result.skipped} not saved (listed below)` : ""}${r.result.kept ? `; ${r.result.kept} kept because a visit is linked or it has started` : ""}.`, r.result.rejected);
       } else {
         const r = await api.post<{ series: { seriesId: string | null; created: number; skipped: number; reservedMinutes: number; generatedThrough: string; rejected?: RejectedDate[] } }>("/v1/shift-series",
           { organizationId: activeOrganizationId, clientId: form.clientId, serviceId: form.serviceId, caregiverRecordId: form.caregiverRecordId || null,
-            weekdays: form.weekdays, startTime: form.startTime, endTime: form.endTime, startsOn: form.startsOn, endsOn: form.endsOn || null, onConflict, pattern: pattern() },
+            weekdays: form.weekdays, startTime: form.startTime, endTime: form.endTime, startsOn: form.startsOn, endsOn: form.endsOn || null, onConflict, pattern: pattern(),
+            ...(isLongShift(form.startTime, form.endTime) && seriesLongOk ? { confirmLongShift: true } : {}) },
           { idempotencyKey: key.current });
         onDone(r.series.created === 0
           ? `Nothing was saved: none of the ${r.series.skipped} dates fits (listed below).`
@@ -372,7 +374,7 @@ export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiver
     setState({ busy: true, error: null });
     try {
       const r = await api.post<{ shift: { reservedMinutes: number; remainingMinutes: number | string } }>(`/v1/shifts/${encodeURIComponent(shiftId)}/reschedule`,
-        { organizationId: activeOrganizationId, date: form.date, startTime: form.startTime, endTime: form.endTime, reason: form.reason.trim() }, { idempotencyKey: key.current });
+        { organizationId: activeOrganizationId, date: form.date, startTime: form.startTime, endTime: form.endTime, reason: form.reason.trim(), ...(long && longOk ? { confirmLongShift: true } : {}) }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
       await refreshAfterShiftChange(queryClient);
       onDone(`This date only was changed: ${formatDuration(r.shift.reservedMinutes)} reserved; ${formatDuration(Number(r.shift.remainingMinutes))} of authorized time left that month. The rest of the series is unchanged.`);

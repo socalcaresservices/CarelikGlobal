@@ -15,6 +15,8 @@ import { Hint } from "./hint";
 import { CaregiverPicker } from "./caregiver-picker";
 import { refreshAfterShiftChange } from "./shift-refresh";
 import { schedulingRefusal } from "./scheduling-refusal";
+import { isLongShift } from "./shift-length";
+import { LongShiftNotice } from "./long-shift-notice";
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
 const message = schedulingRefusal;
@@ -31,13 +33,16 @@ export function MakeupForm({ shiftId, caregiverRecordId, defaultDate, onClose, o
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const key = useRef(newIdempotencyKey());
   const id = `mk-${shiftId.slice(0, 8)}`;
-  const change = (patch: Partial<typeof form>) => { setForm((f) => ({ ...f, ...patch })); key.current = newIdempotencyKey(); };
+  const [longOk, setLongOk] = useState(false);
+  const long = isLongShift(form.startTime, form.endTime);
+  const change = (patch: Partial<typeof form>) => { setForm((f) => ({ ...f, ...patch })); key.current = newIdempotencyKey(); if ("startTime" in patch || "endTime" in patch) setLongOk(false); };
   async function submit() {
+    if (long && !longOk) return setState({ busy: false, error: "This shift is longer than 12 hours. Check the times, then confirm it is correct." });
     setState({ busy: true, error: null });
     try {
       const r = await api.post<{ makeup: { reservedMinutes: number; remainingMinutes: number | string; unmadeMinutesAfter: number } }>(
         `/v1/shifts/${encodeURIComponent(shiftId)}/makeup`,
-        { organizationId: activeOrganizationId, localDate: form.date, startTime: form.startTime, endTime: form.endTime, caregiverRecordId: form.caregiverRecordId || null },
+        { organizationId: activeOrganizationId, localDate: form.date, startTime: form.startTime, endTime: form.endTime, caregiverRecordId: form.caregiverRecordId || null, ...(long && longOk ? { confirmLongShift: true } : {}) },
         { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
       await refreshAfterShiftChange(queryClient);
@@ -57,8 +62,9 @@ export function MakeupForm({ shiftId, caregiverRecordId, defaultDate, onClose, o
       </div>
       <div><label htmlFor={`${id}-s`} className="block text-xs font-medium text-slate-600">Start time</label><input id={`${id}-s`} type="time" value={form.startTime} onChange={(e) => change({ startTime: e.target.value })} className={inputClass} /></div>
       <div><label htmlFor={`${id}-e`} className="block text-xs font-medium text-slate-600">End time</label><input id={`${id}-e`} type="time" value={form.endTime} onChange={(e) => change({ endTime: e.target.value })} className={inputClass} /></div>
+      <LongShiftNotice startTime={form.startTime} endTime={form.endTime} confirmed={longOk} onChange={setLongOk} className="sm:col-span-2" />
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy}>Schedule make-up</Button><button type="button" className="text-sm underline" onClick={onClose}>Close</button></div>
+      <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy || (long && !longOk)}>Schedule make-up</Button><button type="button" className="text-sm underline" onClick={onClose}>Close</button></div>
     </form>
   );
 }

@@ -120,6 +120,16 @@ async function withOutcome(db: Queryable, visit: string, result: Record<string, 
   return outcome ? { ...result, outcome } : result;
 }
 
+/**
+ * 0133: a shift longer than 12 hours is accepted only when the request says so explicitly (`confirmLongShift: true`), the same confirmation the screens ask for. The flag is validated
+ * before any work, and sets a transaction-local setting the database's length guard reads; without it the guard refuses the write (HTTP 422 `shift_too_long`).
+ */
+function longShiftTx(tx: RouteContext["tx"], body: Record<string, unknown>): RouteContext["tx"] {
+  const flag = body.confirmLongShift;
+  if (flag !== undefined && typeof flag !== "boolean") throw new ApiError(422, "validation_failed", "confirmLongShift must be true or false.");
+  return (work) => tx(async (db) => { if (flag === true) await db.query("select set_config('ogevia.allow_long_shift', 'on', true)"); return work(db); });
+}
+
 async function rows(db: Queryable, sql: string, params: unknown[]) {
   return (await db.query(sql, params)).rows.map(toCamel);
 }
@@ -1540,7 +1550,7 @@ export const ROUTES: Record<string, Route> = {
       const start = clockTime(body.startTime, "startTime");
       const end = clockTime(body.endTime, "endTime");
       const caregiver = optionalUuid(body.caregiverRecordId, "caregiverRecordId");
-      const [shift] = await tx((db) =>
+      const [shift] = await longShiftTx(tx, body)((db) =>
         rows(db, "select * from ogevia_api.create_shift($1, $2, $3, $4, $5::time, $6::time, $7, $8)", [org, client, service, day, start, end, caregiver, key]));
       return { shift };
     },
@@ -1664,7 +1674,7 @@ export const ROUTES: Record<string, Route> = {
       const endsOn = optionalDate(body.endsOn, "endsOn");
       const onConflict = oneOf(body.onConflict ?? "save_valid", "onConflict", ["save_valid", "refuse", "skip_flagged"]);
       const pattern = patternValue(body.pattern);
-      const [series] = await tx((db) => rows(db,
+      const [series] = await longShiftTx(tx, body)((db) => rows(db,
         "select * from ogevia_api.create_shift_series($1, $2, $3, $4, $5::smallint[], $6::time, $7::time, $8, $9, $10, $11, $12::jsonb)",
         [org, client, service, caregiver, days, start, end, startsOn, endsOn, onConflict, key, pattern]));
       return { series };
@@ -1713,7 +1723,7 @@ export const ROUTES: Record<string, Route> = {
       const reason = text(body.reason, "reason", 500, { required: true });
       const pattern = patternValue(body.pattern);
       const clearPattern = body.clearPattern === undefined ? false : booleanValue(body.clearPattern, "clearPattern");
-      const [result] = await tx((db) => rows(db,
+      const [result] = await longShiftTx(tx, body)((db) => rows(db,
         "select * from ogevia_api.change_shift_series_from($1, $2, $3, $4, $5::smallint[], $6::time, $7::time, $8, $9, $10, $11, $12::jsonb, $13)",
         [org, series, from, caregiver, days, start, end, endsOn, onConflict, reason, key, pattern, clearPattern]));
       return { result };
@@ -1806,7 +1816,7 @@ export const ROUTES: Record<string, Route> = {
       const start = clockTime(body.startTime, "startTime");
       const end = clockTime(body.endTime, "endTime");
       const caregiver = optionalUuid(body.caregiverRecordId, "caregiverRecordId");
-      const [makeup] = await tx((db) => rows(db,
+      const [makeup] = await longShiftTx(tx, body)((db) => rows(db,
         "select * from ogevia_api.schedule_makeup_shift($1, $2, $3, $4::time, $5::time, $6, $7)", [org, shift, day, start, end, caregiver, key]));
       return { makeup };
     },
@@ -1823,7 +1833,7 @@ export const ROUTES: Record<string, Route> = {
       const start = clockTime(body.startTime, "startTime");
       const end = clockTime(body.endTime, "endTime");
       const reason = text(body.reason, "reason", 500, { required: true });
-      const [result] = await tx((db) => rows(db, "select * from ogevia_api.reschedule_shift($1, $2, $3, $4::time, $5::time, $6, $7)", [org, shift, day, start, end, reason, key]));
+      const [result] = await longShiftTx(tx, body)((db) => rows(db, "select * from ogevia_api.reschedule_shift($1, $2, $3, $4::time, $5::time, $6, $7)", [org, shift, day, start, end, reason, key]));
       return { shift: result };
     },
   },
