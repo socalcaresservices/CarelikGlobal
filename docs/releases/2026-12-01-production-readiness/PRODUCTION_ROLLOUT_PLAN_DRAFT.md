@@ -1,0 +1,35 @@
+# Production rollout plan for Release 2: DRAFT (nothing here has been run; production was not touched)
+
+**Status: draft for owner review. This is not a deployment proposal.** Per `CLAUDE.md` and `docs/TESTING_AND_RELEASE_PROCESS.md`, no production deployment is proposed until the blockers in `ASSESSMENT.md` are closed, the release checklist (`docs/release-process/RELEASE_CHECKLIST_TEMPLATE.md`) is complete, and the owner gives an explicit GO. Production stacks are `Ogevia-prd-*`, database `ogevia_prd`; TEST is `Ogevia-prod-*` and `ogevia_sv_test`. The two must never be confused: every production step names the production resources explicitly and every TEST script refuses a production database name.
+
+## 0. What is UNKNOWN about production (must be established read-only first)
+- The production migration ledger: which of 0113 to 0133 are already applied. The TEST ledger is not evidence of production's.
+- The production API route count and web build, and whether the earlier request-cleanup release is live there.
+- The production email, SMS and SES state (sandbox or not), and which sender is verified.
+- The production AWS BAA / HIPAA gate status (owner decision; blocker 3).
+Step 1 below produces this; nothing else starts before it is reviewed.
+
+## 1. Read-only inventory of production (no change)
+Run the existing read-only inventory (`TEST_INVENTORY.sh` pattern, adapted for `Ogevia-prd-*`) and a ledger read. Output: ledger rows, stack status, route count, web version, SES status. Owner reviews it.
+
+## 2. Pre-conditions (all must be true)
+1. TEST acceptance complete with evidence for rows 1 to 60 and scripts 1 to 9, the NFC real-phone run, and the mailbox check.
+2. Pilot validation and user acceptance done (phases C and D); release checklist complete; **explicit owner GO** recorded.
+3. BAA / HIPAA gate and retention decisions made by the owner and counsel.
+4. PR #125 reviewed and merged (PR #124 first); the production release commit is the merged commit, with its pins regenerated.
+5. A fresh production RDS snapshot, verified available and under 24 hours old, and a recorded rollback reference for each step.
+
+## 3. Order (each step separately approved, separately verified, separately reversible)
+1. **Database, one migration per run, in numeric order, only those the production ledger lacks.** Each run: probe, apply, verify (the same ledger tool, pointed at production with its own production guard). Each migration is additive (see `infra/aws/db/pending/README.md`); the rollback for each is tested locally and was applied in TEST for none yet, so a production rollback is rehearsed in TEST first (pre-condition to add to the checklist).
+2. **Code, every new feature switch OFF.** Deploy the API and web with all Release 2 switches OFF so production behaviour does not change; verify the route count equals the production baseline.
+3. **Turn on one switch per run, smallest first,** in the order TEST used: addresses and offices, then the caregiver sign-in corrections (one IAM statement needs owner approval), coverage readiness, availability requests, scheduling enforcement, dashboard location, shift-length limit. After each: its acceptance script, then wait for the owner before the next.
+4. **Not turned on at launch unless separately decided:** readiness enforcement (affects every caregiver and shift), alert email to real caregivers (needs SES production access), live texting (needs a provider decision), the daily digest email.
+
+## 4. Stop conditions (stop and report, never push through)
+A failed or unexpected gate (`EXPECTED-ONLY` not YES); a route count that differs from the expected; a migration verify with any failing check; an error rate or failed-sign-in alarm; any cross-agency read; a missing or stale snapshot. A stop leaves production exactly as it was, because each step is reversible and the previous step's rollback reference is kept.
+
+## 5. Rollback
+Code first (web, routes, API: the stage scripts' `rollback-web`, `rollback-routes`, `rollback-api`), then the database (`rollback <migration>` newest first). Rollback references are archived off CloudShell with checksums at every step (the TEST captures for stages 8e and 8f were lost when `/tmp` was cleared; this must not recur: archive immediately after each step).
+
+## 6. Owner decisions needed to unblock this plan
+The BAA/HIPAA gate and retention periods; the PR review and merge; the production switch order and which optional capabilities stay off; whether Managers and Schedulers may approve availability and overrides; the SES and SMS decisions. Nothing in this draft authorizes any of them.

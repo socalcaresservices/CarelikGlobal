@@ -50,6 +50,18 @@ describe("Visit verification page", () => {
     expect(screen.queryByRole("tab", { name: "Visit exceptions" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Visit verification" })).toBeNull();
   });
+  it("opens on the report named in the address (?report=), changes the address when another tab is chosen, and falls back to the first for an unknown value", async () => {
+    const { requests } = renderPage({ start: "/verification?report=unsigned_checkouts" });
+    expect(await screen.findByRole("tab", { name: "Checked out without signature" }, { timeout: 15000 })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(requests.some((r) => r.path === "/v1/verification-reports/unsigned_checkouts")).toBe(true));
+    expect(screen.getByRole("tab", { name: "Visit exceptions" })).toHaveAttribute("aria-selected", "false");
+    fireEvent.click(screen.getByRole("tab", { name: "Visit exceptions" }));
+    expect(screen.getByRole("tab", { name: "Visit exceptions" })).toHaveAttribute("aria-selected", "true");
+    cleanup();
+    renderPage({ start: "/verification?report=nonsense" });
+    expect(await screen.findByRole("tab", { name: "Visit exceptions" }, { timeout: 15000 })).toHaveAttribute("aria-selected", "true");
+  }, 30000);
+
   it("shows the six reports, reads the open exceptions first and lets a reviewer start and finish a review with a note", async () => {
     const exception = { exceptionId: "e1", kind: "location_issue", status: "open", openedAt: "2026-11-23T17:00:00Z", ageHours: 3, caregiverName: "Synthetic CG", clientCode: "CL-1", scheduledStart: "2026-11-23T16:00:00Z", actualTimeIn: "2026-11-23T16:01:00Z", actualTimeOut: null, visitId: "v1" };
     const { requests } = renderPage({ reports: { visit_exceptions: [exception] } });

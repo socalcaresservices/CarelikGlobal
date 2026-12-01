@@ -2,6 +2,7 @@
 // home label inventory. Staff only; every list is read from the server with the caller's own permissions, so a row that is on screen is a row the person may see. Rows never hold a
 // signature image, a precise GPS position or a signing link, so neither the screen nor the CSV can show them.
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -46,7 +47,10 @@ const fail = (cause: unknown) => (cause instanceof Error && cause.message ? caus
 export function VerificationReportsPage() {
   const { hasPermission, activeOrganizationId } = useOrganization();
   const { available } = useHomeLabelsAvailable(hasPermission("visits.read") || hasPermission("organization.update"));
-  const [tab, setTab] = useState(REPORTS[0]!.key);
+  // The chosen report is kept in the address (?report=) so a reload, the back button and a shared link open the same one; an unknown value falls back to the first.
+  const [search, setSearch] = useSearchParams();
+  const tab = REPORTS.some((r) => r.key === search.get("report")) ? (search.get("report") as string) : REPORTS[0]!.key;
+  const setTab = (key: string) => { const next = new URLSearchParams(search); next.set("report", key); setSearch(next, { replace: true }); };
   if (!hasPermission("visits.read")) return <p className="text-sm text-slate-600">You do not have access to this page.</p>;
   if (!available) return <p className="text-sm text-slate-600">Visit verification is not turned on for your agency yet.</p>;
   const def = REPORTS.find((r) => r.key === tab)!;
