@@ -20,6 +20,27 @@ A() { timeout --foreground -k 5 "${OGEVIA_AWS_TIMEOUT:-300}" aws --cli-connect-t
 export XDG_CACHE_HOME="$WORK/cache" XDG_DATA_HOME="$WORK/data" XDG_STATE_HOME="$WORK/state" COREPACK_HOME="$WORK/corepack"
 for d in "$WORK"/node-v22.*-linux-*/bin; do [[ -d "$d" ]] && export PATH="$d:$PATH"; done
 [[ -d "$WORK/bin" ]] && export PATH="$WORK/bin:$PATH"
+
+# The web build needs Node 22, pnpm 9.15.4 and the installed dependencies. After CloudShell clears /tmp they are gone, so they are set up here, under $WORK (the same steps as TEST_R2_N8_SWITCH.sh).
+ensure_tools() {
+  if ! command -v node >/dev/null || [[ "$(node -p 'process.versions.node.split(".")[0]')" != 22 ]]; then
+    case "$(uname -m)" in x86_64) arch=x64;; aarch64) arch=arm64;; *) stop "unsupported CPU";; esac
+    archive="node-v22.23.5-linux-$arch.tar.xz"
+    curl -fsS --connect-timeout 10 --max-time 180 "https://nodejs.org/dist/v22.23.5/$archive" -o "$WORK/$archive"
+    curl -fsS --connect-timeout 10 --max-time 60 https://nodejs.org/dist/v22.23.5/SHASUMS256.txt -o "$WORK/node-sums"
+    awk -v f="$archive" '$2==f' "$WORK/node-sums" > "$WORK/node-check"; [[ -s "$WORK/node-check" ]] || stop "no checksum for $archive"
+    (cd "$WORK" && sha256sum --check node-check) || stop "the Node download does not match its published checksum"
+    tar -xJf "$WORK/$archive" -C "$WORK"; export PATH="$WORK/${archive%.tar.xz}/bin:$PATH"
+  fi
+  corepack enable --install-directory "$WORK/bin"; export PATH="$WORK/bin:$PATH"
+  [[ "$(cd "$REPO" && pnpm --version)" == 9.15.4 ]] || stop "pnpm 9.15.4 is required"
+  if [[ ! -x "$REPO/apps/web/node_modules/.bin/vite" ]]; then
+    echo "--- installing dependencies under $WORK (a few minutes)"
+    (cd "$REPO" && pnpm install --frozen-lockfile --store-dir "$WORK/store" --prefer-offline) || stop "pnpm install failed"
+  fi
+  [[ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]] || stop "the install modified tracked files"
+}
+[[ "${OGEVIA_NO_CONFIRM:-}" == 1 ]] || ensure_tools   # OGEVIA_NO_CONFIRM=1 is the automated test only, which uses stand-in tools
 confirm() { local got; echo; echo "$2"; if [[ "${OGEVIA_NO_CONFIRM:-}" == 1 ]]; then return 0; fi
   printf 'Type exactly  %s  to continue: ' "$1" > /dev/tty; read -r got < /dev/tty; [[ "$got" == "$1" ]] || stop "confirmation not given"; }
 out() { A cloudformation describe-stacks --stack-name "$1" --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text; }
