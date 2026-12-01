@@ -147,7 +147,8 @@ describe("0124 routes", () => {
     const ex = await call("GET /v1/visit-exceptions", { sub: w.managerA.sub, query: { organizationId: w.orgA, status: "open", kind: "location_issue" } });
     const e = ex.body.exceptions.find((x: any) => x.visitId === a.body.visitId);
     expect(e).toMatchObject({ kind: "location_issue", status: "open" });
-    expect(JSON.stringify(ex.body)).not.toMatch(/34\.2|-118\.2437|latitude|longitude/);
+    // A coordinate (34.2) never appears; a timestamp such as ...:34.245Z must not trip this on the one second in sixty it contains "34.2", so a "34.2" followed by digits and Z (a time) is not a coordinate.
+    expect(JSON.stringify(ex.body)).not.toMatch(/34\.2(?!\d*Z)|-118\.2437|latitude|longitude/);
     expect((await call("POST /v1/visit-exceptions/{exceptionId}/resolve", { sub: w.managerA.sub, path: { exceptionId: e.exceptionId }, body: { organizationId: w.orgA, action: "resolved", note: "Client confirmed by phone" } })).status).toBe(200);
     // a late typed confirmation (as the existing public link records it) clears the open view only
     const reqId = randomUUID();
@@ -168,7 +169,7 @@ describe("0124 routes", () => {
     expect(csv.status, JSON.stringify(csv.body)).toBe(200);
     expect(csv.body.csv.split("\r\n")[0]).toContain('"Location out"');
     expect(csv.body.csv).toContain("outside_range");
-    expect(csv.body.csv).not.toMatch(/34\.2|-118\.|token|png|https?:/i);
+    expect(csv.body.csv).not.toMatch(/34\.2(?!\d*Z)|-118\.|token|png|https?:/i);
     expect((await db.admin.query("select after_state from ogevia.audit_events where action = 'verification_report.exported'")).rows[0].after_state).toMatchObject({ report: "time_signature_register" });
     await db.admin.query("update ogevia.shifts set status = 'cancelled' where client_id = $1", [s.client]);
   });
