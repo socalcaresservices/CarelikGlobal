@@ -65,3 +65,65 @@ it("the shell script refuses before any AWS write when the account is wrong or W
     expect(readFileSync(calls, "utf8").trim().split("\n")).toHaveLength(1); rmSync(w, { recursive: true, force: true });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---- the switches step: delta of two syntheses of the same release commit applied onto the live production template ----
+const stmt = { Sid: "ReplaceUnusedInvitationsAndVerifiedEmails", Effect: "Allow", Action: ["cognito-idp:AdminDeleteUser", "cognito-idp:AdminUpdateUserAttributes"], Resource: { "Fn::ImportValue": "Ogevia-prd-Auth:ExportsOutputFnGetAttUserPoolArn5165BB88" } };
+const switchTemplates = (mutate?: (all: any) => void) => {
+  const base: any = tpl("old.zip"); base.Resources.IdentityPolicyF3EE534F = { Type: "AWS::IAM::ManagedPolicy", Properties: { PolicyDocument: { Statement: [{ Sid: "A", Effect: "Allow", Action: ["x:y"], Resource: "*" }] } } };
+  const all: any = JSON.parse(JSON.stringify(base));
+  all.Resources.IdentityPolicyF3EE534F.Properties.PolicyDocument.Statement.push(stmt);
+  Object.assign(all.Resources.Handler886CB40B.Properties.Environment.Variables, { COVER_ALERT_ADDRESS_RULES: "on", SERVICE_LOCATION: "on", SMS_MODE: "mock" });
+  all.Resources.NewRoute1 = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: "GET /v1/home-labels" } };
+  all.Resources.NotifySweep1 = { Type: "AWS::Events::Rule", Properties: { ScheduleExpression: "rate(5 minutes)" } };
+  all.Resources.NotifySweepPermission1 = { Type: "AWS::Lambda::Permission", Properties: {} };
+  mutate?.(all);
+  return { base, all };
+};
+function sw(mutate?: (all: any) => void, expected = "1") {
+  const { base, all } = switchTemplates(mutate); const live: any = JSON.parse(JSON.stringify(base));
+  const d = mkdtempSync(join(tmpdir(), "r2sw-"));
+  for (const [n, t] of Object.entries({ live, base, all })) writeFileSync(join(d, `${n}.json`), JSON.stringify(t));
+  const r = py(["switches", join(d, "live.json"), join(d, "base.json"), join(d, "all.json"), join(d, "out.json"), expected]);
+  const out = r.status === 0 ? JSON.parse(readFileSync(join(d, "out.json"), "utf8")) : null; rmSync(d, { recursive: true, force: true }); return { r, out };
+}
+it("switches: applying the delta to the live template equals the switches-ON synthesis (routes added, nothing removed)", () => {
+  const { r, out } = sw(); expect(r.status, r.stderr).toBe(0); expect(r.stdout).toContain("adds 1 routes");
+  expect(Object.keys(out.Resources)).toEqual(expect.arrayContaining(["NewRoute1", "NotifySweep1", "NotifySweepPermission1"]));
+  expect(out.Resources.Handler886CB40B.Properties.Environment.Variables.SMS_MODE).toBe("mock");
+});
+it("switches: refuses a delta outside the reviewed shape", () => {
+  const bad: Array<[string, (a: any) => void]> = [
+    ["an added resource is outside", (a) => { a.Resources.Bucket1 = { Type: "AWS::S3::Bucket", Properties: {} }; }],
+    ["gain exactly one statement", (a) => { a.Resources.IdentityPolicyF3EE534F.Properties.PolicyDocument.Statement.push({ Sid: "Z", Effect: "Allow", Action: ["s3:*"], Resource: "*" }); }],
+    ["not the reviewed Cognito statement", (a) => { const s = a.Resources.IdentityPolicyF3EE534F.Properties.PolicyDocument.Statement; s[1] = { ...stmt, Action: ["cognito-idp:*"] }; }],
+    ["environment delta", (a) => { a.Resources.Handler886CB40B.Properties.Environment.Variables.EXTRA = "x"; }],
+    ["unexpected changed resources", (a) => { a.Resources.R0.Properties.RouteKey = "GET /v1/other"; }],
+  ];
+  for (const [why, m] of bad) { const { r } = sw(m); expect(r.status, why).not.toBe(0); expect(r.stderr, why).toContain(why); }
+});
+it("switches: refuses a wrong live route count and a production that already has a delta resource", () => {
+  expect(sw(undefined, "5").r.status).not.toBe(0);
+  const { base, all } = switchTemplates(); const live: any = JSON.parse(JSON.stringify(base)); live.Resources.NewRoute1 = all.Resources.NewRoute1;
+  const d = mkdtempSync(join(tmpdir(), "r2sw2-"));
+  try { for (const [n, t] of Object.entries({ live, base, all })) writeFileSync(join(d, `${n}.json`), JSON.stringify(t)); expect(py(["switches", join(d, "live.json"), join(d, "base.json"), join(d, "all.json"), join(d, "out.json")]).status).not.toBe(0); } finally { rmSync(d, { recursive: true, force: true }); }
+});
+it("switch-changes accepts additions of routes/rule/permission and modification of the Handler environment and identity policy only", () => {
+  const cs = (extra: unknown[] = []) => ({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: [
+    { ResourceChange: { LogicalResourceId: "NewRoute1", ResourceType: "AWS::ApiGatewayV2::Route", Action: "Add" } },
+    { ResourceChange: { LogicalResourceId: "NotifySweep1", ResourceType: "AWS::Events::Rule", Action: "Add" } },
+    { ResourceChange: { LogicalResourceId: "Handler886CB40B", ResourceType: "AWS::Lambda::Function", Action: "Modify", Replacement: "False", Scope: ["Properties"], Details: [{ Target: { Attribute: "Properties", Name: "Environment" } }] } },
+    { ResourceChange: { LogicalResourceId: "IdentityPolicyF3EE534F", ResourceType: "AWS::IAM::ManagedPolicy", Action: "Modify", Replacement: "False", Scope: ["Properties"], Details: [] } },
+    ...extra ] });
+  const d = mkdtempSync(join(tmpdir(), "r2cs-"));
+  try {
+    const run = (o: unknown) => { writeFileSync(join(d, "cs.json"), JSON.stringify(o)); return py(["switch-changes", join(d, "cs.json")]); };
+    expect(run(cs()).status).toBe(0);
+    expect(run(cs([{ ResourceChange: { LogicalResourceId: "X", ResourceType: "AWS::S3::Bucket", Action: "Add" } }])).status).not.toBe(0);
+    expect(run(cs([{ ResourceChange: { LogicalResourceId: "Y", ResourceType: "AWS::ApiGatewayV2::Route", Action: "Remove" } }])).status).not.toBe(0);
+    const repl = cs(); ((repl.Changes[2] as { ResourceChange: { Replacement: string } }).ResourceChange).Replacement = "True"; expect(run(repl).status).not.toBe(0);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+it("the shell script's switches step names the IAM permission in its confirmation and restores the config", () => {
+  const s = readFileSync(sh, "utf8");
+  for (const needle of ["ENABLE-PRODUCTION-RELEASE-2", "ROLLBACK-PRODUCTION-SWITCHES", "cognito-idp:AdminDeleteUser", "restore_config", "not restored to the release commit", "outside the reviewed shape"]) expect(s, needle).toContain(needle);
+});
