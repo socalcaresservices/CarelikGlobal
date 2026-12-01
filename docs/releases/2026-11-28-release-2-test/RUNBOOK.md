@@ -278,3 +278,8 @@ Snapshot `ogevia-r2-0133-202612011350` (available, 3 min before the apply), appr
 
 ### Owner report, 2026-12-01 (OWNER-REPORTED; no itemised output supplied)
 The operator reported "all passed deploy". Read as: the shift-length acceptance checks passed, and the 0132 plus web publish was run. **No output, screenshots or identifiers came with it, so none of it is recorded as verified.** Status words stay: shift-length checks 2 to 6 owner-reported PASS, evidence not supplied; 0132 and stage 8j owner-reported DEPLOYED, completion line and ledger not supplied. To convert these to verified: the output of `TEST_ACCEPTANCE_EVIDENCE.sh shiftlength` and `state`, and the last lines of the `dashboardOffice` stage.
+
+### Evidence record, 2026-12-01 14:35 UTC (operator output; supersedes the owner report above)
+- `TEST_ACCEPTANCE_EVIDENCE.sh shiftlength`: `guards installed (expect 2) | 2` (**verified**). The audit section is EMPTY (no `shift.long_confirmed` row) and the only shifts over 12 hours are the two that pre-date the limit (586aa2f3, 22.17 h; 86343475, 17.00 h; both `confirmed_in_audit f`). **So acceptance checks 4 and 5 (a confirmed 22 h 10 min shift and the confirmed 13-hour change, 1330 and 780 audit minutes) are NOT evidenced: no confirmed long shift exists in TEST.** Checks 2 and 3 leave no database trace by design.
+- `TEST_ACCEPTANCE_EVIDENCE.sh state`: `0132 dashboard hours by location ... MISSING`. **0132 is NOT applied.** The pasted stage output is the earlier `shiftLength` stage (web `840d48a0`, which has the confirmation but not the Availability chip, hours cards or Location choice). **The 0132 + `dashboardOffice` deploy has not been run.**
+- Shift-length status: check 1 PASS (probe), guards installed VERIFIED; checks 2 to 6 NOT VERIFIED.
