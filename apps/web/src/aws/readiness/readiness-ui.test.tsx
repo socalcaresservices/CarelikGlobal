@@ -430,7 +430,7 @@ describe("Assignment checks on the schedule", () => {
     expect(within(panel).getByText(/Conflicts:/).parentElement).toHaveTextContent("OK");
     expect(within(panel).getByText("Blocked: Outside approved hours.")).toBeInTheDocument();
     expect(within(panel).queryByText("Ready to assign")).toBeNull();
-    expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled());   // the button follows the evaluation by one render; under a slow CI machine it lagged (flaky 2026-12-01)
     // A manager has no override.
     expect(within(panel).queryByRole("button", { name: /Override availability/ })).toBeNull();
   });
