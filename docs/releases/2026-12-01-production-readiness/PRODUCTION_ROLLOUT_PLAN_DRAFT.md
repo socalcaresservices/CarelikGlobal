@@ -70,3 +70,9 @@ The owner decided that all of Release 2 goes live, **including NFC (R52)**, with
 - **NFC (`homeLabels`, 29 routes) is inside this one step** per the owner decision, so its routes exist and are reachable; the real-tag tap (R52) remains PENDING HARDWARE VALIDATION and must be recorded after launch. Rollback of everything in this step: `rollback-switches`.
 - **Order now:** snapshot, database 0113 to 0133 (`PRD_PENDING_LEDGER.sh`, one per run), `code`, `switches`, `web`, acceptance checks.
 - **Tests:** `infra/aws/test/production-r2-release.test.ts` (10 tests): delta refusals, change-set check, shell guards. Not exercised here: the live change set against the real stack.
+
+## 14. Corrections after the scope reconciliation (2026-12-01)
+- **Section 7 is superseded by section 13 on NFC:** `homeLabels` (29 routes) is ON in the single switches step, so NFC routes exist at launch. This is safe in the sense that nothing happens until staff register stickers on a client's home address and a caregiver uses one; no existing workflow changes. The real-tag tap (R52) is therefore the first post-launch acceptance check, not a pre-condition (owner decision 2026-12-01).
+- **"Entire build" and five switches left OFF:** `bulkImport`, `importRollback`, `invitationBranding`, `operationsReadiness`, `staffDuplicates` are in PR #124/#125 but NOT in the switches step. Each is its own decision (see `PRODUCTION_DECISION_EVIDENCE.md` and `SCOPE_CHECKLIST.md`); `invitationBranding` changes the production sign-in pool's messages and needs a verified SES identity.
+- **Order effect:** 0133 refuses an over-12-hour shift without `confirmLongShift` from the moment it is applied; the old web build (2026-10-23) cannot send it until the web publish at the end. Office staff cannot create an over-12-hour shift in that window; shorter shifts are unaffected.
+
