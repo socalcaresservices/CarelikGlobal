@@ -33,3 +33,6 @@ Code first (web, routes, API: the stage scripts' `rollback-web`, `rollback-route
 
 ## 6. Owner decisions needed to unblock this plan
 The BAA/HIPAA gate and retention periods; the PR review and merge; the production switch order and which optional capabilities stay off; whether Managers and Schedulers may approve availability and overrides; the SES and SMS decisions. Nothing in this draft authorizes any of them.
+
+## 7. Owner scope decision, 2026-12-01 (recorded; this is scope, not the release GO)
+The owner decided that all of Release 2 goes live, **including NFC (R52)**, with adjustments afterwards if needed. Effect on this plan: step 3 gains NFC / home labels as a final switch; the NFC real-phone run (`NFC_DEVICE_RUN.md`) is no longer a pre-condition for deploying the code, and moves to the first production tag, with the NFC switch OFF until one physical tag has been tapped and the result recorded (rollback is switching it off). This does **not** replace pre-conditions 2 to 5 in section 2 (checklist, BAA/HIPAA, PR #125 review and merge, snapshot and production inventory); each still needs the owner's explicit confirmation and, for deployment, the explicit GO. No production action has been taken.
