@@ -3,7 +3,8 @@ import { HOURS_DEFINITIONS, HOURS_EQUATION_TEXT, HOURS_TOTAL_NOTE } from "@/lib/
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useDashboardAppearance, type DashboardChartStyle } from "./appearance/appearance-hooks";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { useOffices } from "./offices-data";
 import { ContinuityStatusCard } from "./continuity-page";
 import { useOrganization } from "@/providers/organization-provider";
 import { streams, TONE, useAttentionOverview, type Stream } from "./attention";
@@ -181,7 +182,12 @@ export function AwsHomePage() {
   const issues = useHomeIssues();
   const [hoursFolded, toggleHours] = useCollapsed("hours", true);
   const [financeFolded, toggleFinance] = useCollapsed("finance", true);
-  const utilisation = useUtilisation(`${month}-01`);
+  // "All locations" (0132): the hours and money figures are cut by the client's office on the server. Kept in the address (?office=) so a reload and a shared link open the same view.
+  const [search, setSearch] = useSearchParams();
+  const office = search.get("office") ?? "";
+  const { offices, available: officesOn } = useOffices(true);
+  const chooseOffice = (v: string) => { const next = new URLSearchParams(search); if (v) next.set("office", v); else next.delete("office"); setSearch(next, { replace: true }); };
+  const utilisation = useUtilisation(`${month}-01`, office);
   const queryClient = useQueryClient();
   // Refresh is the same refresh a shift change triggers (shift-refresh.ts), so the dashboard, schedule lists and request lists never disagree.
   const refresh = () => { void refreshAfterShiftChange(queryClient); }; // it covers the attention overview and utilisation too: one fetch each, not two
@@ -219,12 +225,21 @@ export function AwsHomePage() {
       <PageHeader
         title="Dashboard"
         action={
+          <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">
             Month
             <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="block min-h-[44px] md:min-h-[32px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink [@media(pointer:coarse)]:min-h-[44px]" />
           </label>
+            {officesOn && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
+              <select value={office} onChange={(e) => chooseOffice(e.target.value)} className="block min-h-[44px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[32px]" data-testid="dashboard-location">
+                <option value="">All locations</option>
+                {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}
+                <option value="none">No office</option>
+              </select></label> : null}
+          </div>
         }
       />
+      {office ? <p role="note" className="text-xs text-og-sub" data-testid="location-note">The location applies to the hours and money figures. Needs action, Today's visits and Hours ending soon show all locations.</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0">
         <QuickActions />
         <RefreshStatus overview={overview.data} loading={overview.isLoading} failed={overview.isError || issues.isError} refreshing={overview.isFetching || utilisation.isFetching} onRefresh={refresh} />

@@ -1,4 +1,4 @@
--- READ-ONLY verification of pending migrations 0113-0131. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0132. Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
@@ -55,6 +55,10 @@ union all
 select 'request_signin_email_change accepts a sign-in without an invitation record ' || :'expect',
        case when :'expect' = 'absent' then not coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.request_signin_email_change(uuid,uuid,text,text)')) ilike '%without an invitation record%', false)
             else coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.request_signin_email_change(uuid,uuid,text,text)')) ilike '%without an invitation record%', false) end, '' where :'mig' = '0129'
+union all
+select 'get_utilisation_overview accepts a location (uuid, date, uuid, boolean) ' || :'expect', case when :'expect' = 'absent' then to_regprocedure('ogevia_api.get_utilisation_overview(uuid,date,uuid,boolean)') is null
+       else to_regprocedure('ogevia_api.get_utilisation_overview(uuid,date,uuid,boolean)') is not null and not has_function_privilege('public', 'ogevia_api.get_utilisation_overview(uuid,date,uuid,boolean)', 'execute')
+            and has_function_privilege('ogevia_app', 'ogevia_api.get_utilisation_overview(uuid,date,uuid,boolean)', 'execute') end, '' where :'mig' = '0132'
 union all
 select 'availability request notification trigger ' || :'expect', case when :'expect' = 'absent' then not exists (select 1 from pg_trigger t where t.tgname = 'availability_requests_notify') else exists (select 1 from pg_trigger t where t.tgname = 'availability_requests_notify' and not t.tgisinternal) end, '' where :'mig' = '0130'
 

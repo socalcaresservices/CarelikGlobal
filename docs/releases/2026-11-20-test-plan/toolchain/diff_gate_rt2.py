@@ -37,6 +37,9 @@ STAGES = {
         "routes": {"POST /v1/visits/{visitId}/signature-link-email"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
+    "stage8j": {   # Release 2, dashboardOffice (migration 0132): CODE ONLY (the utilisation route accepts an optional location); no route, schedule, permission, variable or resource
+        "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
     "stage8i": {   # Release 2, seriesDecisions (migration 0131): 2 routes and new Handler code; no schedule, permission, variable or resource
         "routes": {"GET /v1/shift-series/decisions", "POST /v1/shift-series/{seriesId}/decisions"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},

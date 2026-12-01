@@ -209,13 +209,16 @@ export const useAttentionCounts = () => useAttentionResponse((r) => r.counts ?? 
 /** The pending availability requests the reviewer may act on; the same request (and refresh) as useAttention. */
 export const useAvailabilityAttention = () => useAttentionResponse((r) => r.availabilityRequests ?? null);
 
-export function useUtilisation(monthStart: string) {
+/** `office` is "" (the whole agency), "none" (clients with no office) or an office id (0132): the server keeps clients with that office, primary or secondary. */
+export function useUtilisation(monthStart: string, office = "") {
   const api = useAwsApi();
   const { activeOrganizationId, hasPermission } = useOrganization();
   return useQuery({
-    queryKey: ["aws-utilisation", activeOrganizationId, monthStart],
+    queryKey: ["aws-utilisation", activeOrganizationId, monthStart, office],
     queryFn: async () =>
-      (await api.get<{ services: UtilisationRow[] }>("/v1/reports/utilisation", { organizationId: activeOrganizationId, monthStart })).services,
+      (await api.get<{ services: UtilisationRow[] }>("/v1/reports/utilisation", {
+        organizationId: activeOrganizationId, monthStart, ...(office === "none" ? { office: "none" } : office ? { officeId: office } : {}),
+      })).services,
     enabled: !!activeOrganizationId && hasPermission("visits.read"),
   });
 }

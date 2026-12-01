@@ -2584,7 +2584,13 @@ export const ROUTES: Record<string, Route> = {
         return { expiring: await tx((db) => rows(db, "select * from ogevia_api.list_expiring_authorization_hours($1)", [org])) };
       }
       const month = date(q(event).monthStart, "monthStart");
-      return { services: await tx((db) => rows(db, "select * from ogevia_api.get_utilisation_overview($1, $2)", [org, month])) };
+      // 0132: an optional location. `officeId=<uuid>` keeps clients with that office (primary or secondary); `office=none` keeps clients with no office. Without either, the
+      // two-argument function is called exactly as before, so this route also works on a database that does not have 0132 yet.
+      const officeId = optionalUuid(q(event).officeId, "officeId");
+      const noOffice = q(event).office === "none";
+      if (officeId && noOffice) throw new ApiError(422, "validation_failed", "Choose an office or 'no office', not both.");
+      if (!officeId && !noOffice) return { services: await tx((db) => rows(db, "select * from ogevia_api.get_utilisation_overview($1, $2)", [org, month])) };
+      return { services: await tx((db) => rows(db, "select * from ogevia_api.get_utilisation_overview($1, $2, $3, $4)", [org, month, officeId ?? null, noOffice])) };
     },
   },
 

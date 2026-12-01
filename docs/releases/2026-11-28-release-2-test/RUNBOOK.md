@@ -136,6 +136,19 @@ OGEVIA_SWITCH=seriesDecisions OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklis
 ```
 Add `,coverageReadiness` to `OGEVIA_SWITCHES_ON` if that stage has been run. Confirmation text `DEPLOY-TEST-seriesDecisions`. Expected: `EXPECTED-ONLY: YES (stage8i, off)` and `(stage8i, on)`, 2 routes added, new Handler code, no IAM change. Rollback: `rollback-web`, `rollback-routes`, `rollback-api`, then `rollback 0131`.
 
+## 2i. Step 10: Dashboard hours by location (migration 0132; code-only stage `dashboardOffice`, no route, no IAM)
+Adds the Dashboard's **Location** choice. Order: **database first, then the stage** (the new route call needs the new function; until then a chosen location shows "unavailable", never zero). Fresh snapshot, then:
+```bash
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<ref> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  0132
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  0132
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0132
+export OGEVIA_EXTRA_RECIPIENT=footietree@gmail.com,gegemails@yahoo.com
+OGEVIA_SWITCH=dashboardOffice OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions bash $TC/TEST_R2_N8_SWITCH.sh
+```
+Confirmation text `DEPLOY-TEST-dashboardOffice`. Expected: `EXPECTED-ONLY: YES (stage8j, off)` and `(stage8j, on)`, 0 routes added, 349 live. Rollback: `rollback-web`, `rollback-routes`, `rollback-api` (code first), then `rollback 0132`. Acceptance: TEST_SCRIPTS.md script 8.
+
 ## 3. Acceptance in TEST (synthetic client, caregiver, manager; owner signs off)
 | # | Check | Expected |
 |---|---|---|

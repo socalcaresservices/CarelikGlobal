@@ -63,3 +63,29 @@ describe("Dashboard hours cards open the rows behind them", () => {
     expect(screen.getByTestId("drill-unused-value")).toHaveAttribute("href", "/reporting?tab=hours&rows=left");
   }, 30000);
 });
+
+describe("Dashboard hours by location (0132)", () => {
+  const svc = (authorized: number) => ({ services: [{ serviceId: "sv1", serviceCode: "PCS", serviceName: "Personal care", clientCount: 1, authorizedMinutes: authorized, scheduledMinutes: 0, workedMinutes: 0, billableMinutes: 0, reviewMinutes: 0, approvedMinutes: 0, remainingMinutes: authorized, linesWithoutRate: 0, committedMinutes: 0, overLimitMinutes: 0, nearLimitAuthorizations: 0, criticalAuthorizations: 0, expiringAuthorizations: 0, needsReconciliationMinutes: 0, heldReviewMinutes: 0 }] });
+  it("the Location choice asks the server for that office (or 'none'), the figure follows it, and a note says what the filter covers", async () => {
+    const asked: string[] = [];
+    renderAws("/", PERMS, {
+      "GET /v1/action-issues": () => json(200, list(ISSUES)),
+      "GET /v1/offices": () => json(200, { offices: [{ officeId: "o1", name: "North", isActive: true, clientCount: 1 }, { officeId: "o2", name: "South", isActive: true, clientCount: 1 }] }),
+      "GET /v1/reports/utilisation": ({ url }) => { asked.push(url.search); return json(200, url.searchParams.get("officeId") === "o2" ? svc(1200) : url.searchParams.get("office") === "none" ? svc(60) : svc(6000)); },
+    });
+    const select = await screen.findByTestId("dashboard-location", {}, { timeout: 15000 });
+    expect(within(select).getByRole("option", { name: "All locations" })).toBeInTheDocument();
+    await screen.findByTestId("drill-available");
+    expect(screen.queryByTestId("location-note")).not.toBeInTheDocument();
+    const card = () => screen.getByTestId("drill-available").closest("article")!;
+    expect(card()).toHaveTextContent("100 h");                                          // 6000 minutes
+    fireEvent.change(select, { target: { value: "o2" } });
+    await waitFor(() => expect(asked.some((s) => s.includes("officeId=o2"))).toBe(true));
+    await waitFor(() => expect(card()).toHaveTextContent("20 h"));                       // 1200 minutes: South only
+    expect(screen.getByTestId("location-note")).toHaveTextContent("Needs action, Today's visits and Hours ending soon show all locations");
+    fireEvent.change(select, { target: { value: "none" } });
+    await waitFor(() => expect(asked.some((s) => s.includes("office=none") && !s.includes("officeId"))).toBe(true));
+    fireEvent.change(select, { target: { value: "" } });
+    await waitFor(() => expect(screen.queryByTestId("location-note")).not.toBeInTheDocument());
+  }, 30000);
+});
