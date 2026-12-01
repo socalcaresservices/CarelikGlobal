@@ -1,0 +1,43 @@
+# Owner checklist: Release 2 go-live (2026-12-01)
+
+Nothing here has been run in production. Production execution stays pending until you give a GO for an exact commit and feature list. "Evidence" points to `PRODUCTION_DECISION_EVIDENCE.md` (PDE), `SCOPE_CHECKLIST.md` (SC) and `PRODUCTION_ROLLOUT_PLAN_DRAFT.md` (PL).
+
+## A. Decisions I need from you (one answer each; my recommendation first)
+| # | Decision | Recommendation | Why / consequence |
+|---|---|---|---|
+| 1 | **AWS BAA / HIPAA.** Confirm the AWS Business Associate Addendum is accepted for account 300094796789 (AWS Artifact console, Agreements) and that counsel has reviewed the HIPAA position. | Confirm before any production change. | CLAUDE.md section 8: no production ePHI until the BAA/security gate is confirmed. I cannot see Artifact from here. Production already holds real data; this gate is yours and counsel's. |
+| 2 | **Retention periods**, in years, per record class: visit and signature records, audit events, billing records, backups/snapshots (now 7 days), CloudWatch logs, evidence bucket. | Tell me your counsel's numbers; I will write them into the config and docs. I will not invent them. | Retention is not set in code by this release. It decides S3 lifecycle and log retention later. |
+| 3 | **Review and merge.** PR #125 contains all of PR #124 (verified: #124's head `5d0eca70` is an ancestor of #125's head). Review #125, merge it into `main`, then close #124 if GitHub does not mark it merged. | Review #125 once; it is the one release candidate. | Production deploys the **merged commit**; I will verify its CI and give you its full SHA. Both PRs are drafts today; `main` has no required checks, so your review is the control. |
+| 4 | **IAM permission** on the identity function: `cognito-idp:AdminDeleteUser` and `AdminUpdateUserAttributes` on the production user pool (PDE section B). | **Approve.** At launch only the withdraw-unused-invitation delete is reachable (guarded by a database check and the Cognito status `FORCE_CHANGE_PASSWORD`); the attribute update is unreachable without email. | If you decline, the `caregiverSignIn` switch must stay off and I will remove it from the change set. |
+| 5 | **First launch without email, live SMS, readiness enforcement** (PDE E, F, D). | **Approve this split.** Launch 1 = everything else on. Launch 2 = email (needs SES production access, a production email function, bounce handling) and a later decision on SMS. Readiness enforcement is never switched on by a release. | What staff can do at launch is in section C. |
+| 6 | **Five switches left off** although you asked for the entire build: `bulkImport`, `importRollback` (CSV import), `staffDuplicates` (duplicate-staff merge), `invitationBranding` (changes the sign-in pool's messages; needs a verified SES identity), `operationsReadiness`. | Leave all five for Launch 2; each is its own change. | Say "turn on X" per item if you want it in Launch 1 and I will add it to the change set with its own check. |
+| 7 | **Payroll and billing comparison / parallel run, Patriot export, Sandata reconciliation, family access, second-agency onboarding.** | Not built, no brief exists (SC section 5). Tell me which you want next and for payroll/billing give me one de-identified closed pay period from your current system. | I cannot compare against data I do not have, and I will not fabricate a parallel run. |
+| 8 | **Over-12-hour shifts** are refused from the moment migration 0133 is applied until the new web is published. | Accept; the window is minutes. | Shorter shifts are unaffected. |
+| 9 | **The final GO**, in this form: "GO production for commit `<full SHA>`: migrations 0113 to 0133, new Handler code, switches ON (`list`), web publish. Not included: `list`." | Give it only after sections B and C are done. | I do not treat anything else as a GO. |
+
+## B. Steps for you to run, one at a time (I stop after each until you paste the output)
+**B1. Live route list** (read-only; reconciles the 6-route difference, PDE I). In CloudShell:
+```bash
+API=$(aws cloudformation list-stack-resources --stack-name Ogevia-prd-ServiceVerificationApi --query 'StackResourceSummaries[?ResourceType==`AWS::ApiGatewayV2::Api`].PhysicalResourceId' --output text) && aws apigatewayv2 get-routes --api-id "$API" --query 'Items[].RouteKey' --output json | python3 -c 'import json,sys; r=sorted(json.load(sys.stdin)); print(len(r)); print("\n".join(r))'
+```
+Expected: a number (276 expected) then one route per line. Paste all of it. Stop if it errors.
+
+**B2. API route quota** (read-only; the plan needs 348 routes on one API). In CloudShell:
+```bash
+aws service-quotas list-service-quotas --service-code apigateway --query "Quotas[?contains(QuotaName,'Routes per API')].{name:QuotaName,value:Value}" --output table
+```
+Expected: a row "Routes per API" with a value of at least 348 (the repository notes a raise to 600). Stop and tell me if it is 300.
+
+**B3. Production pre-flight** (read-only; uses the same approved access window as the ledger read). Tells me whether readiness enforcement is already on, whether duplicate emails exist (masked), the database size (restore time) and row counts. In CloudShell (you will TYPE the word it asks for):
+```bash
+cd ~ && rm -rf /tmp/cg && git clone -q --depth 1 -b claude/amazing-clarke-8b309z https://github.com/socalcaresservices/CarelikGlobal.git /tmp/cg && bash /tmp/cg/docs/releases/2026-11-20-test-plan/toolchain/PRD_READONLY_SQL.sh
+```
+Expected: `Type exactly  PRODUCTION-READ-PREFLIGHT  to continue:`, then rows labelled 1 to 5, then `ADMIN HOST RESTORED`. Stop if you see `RESTORE FAILED` and paste it.
+
+**B4. At release time only** (after the GO; not now): the manual snapshot, the migration runs, `code`, `switches`, `web`. I will give each as one block with its expected output when you give the GO.
+
+## C. What your office staff and caregivers can use at Launch 1 (see SC for the full 46-row table)
+- **Can use:** everything in Release 2 except what needs email or live SMS: Care Team contact and sign-in administration (invitation change/cancel, contact email, remove app access), Authorization worklist, service addresses with history, NFC/QR home stickers with clock-in/out and client signature on the phone (copy-link signing; paper fallback), missing-signature and visit-verification reports, Coverage Readiness (screen and Check now), availability requests in Needs action, repeating-shift decisions, Dashboard hours by location, the 12-hour shift limit, in-app cover notifications.
+- **Cannot use until Launch 2:** alert emails, the emailed signing link ("Email the link" answers "make a link and copy it instead"), "send verification to new address" for an active caregiver's sign-in email, the daily coverage digest, live texting.
+- **Dormant until you switch it on:** readiness enforcement and the availability block / one-shift override that depend on it.
+- **Behaviour changes on day one regardless of switches:** client create/edit needs a service city and 5-digit ZIP; one email address = one person (new writes only); an unset CPR/TB document type no longer blocks an approved caregiver (migration 0122); over-12-hour shifts need the confirm box.

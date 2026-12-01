@@ -118,6 +118,24 @@ describe("active sign-in through the routes", () => {
   });
 });
 
+describe("remove app access when the sign-in service fails", () => {
+  it("nothing is changed on a failure (the caregiver keeps access, no audit row), and the retry finishes the job", async () => {
+    const rec = await create(); const cur = await invite(rec); await signIn(cur.sub);
+    const spy = vi.spyOn(identity, "setEnabled").mockRejectedValueOnce(new Error("down"));
+    const failed = await admin("POST /v1/caregivers/{caregiverRecordId}/app-access/remove", rec, { reason: "Left the agency" });
+    spy.mockRestore();
+    expect(failed.status, failed.raw).toBe(502);
+    expect((await memberships(cur.sub)).length).toBe(1);                                                                // still has access: the database change was rolled back
+    expect(identity.disabled.has(cur.sub)).toBe(false);
+    const audits = async () => Number((await db.admin.query("select count(*) c from ogevia.audit_events where organization_id = $1 and action = 'caregiver.app_access_removed' and entity_id = $2", [w.orgA, rec])).rows[0].c);
+    expect(await audits()).toBe(0);
+    const again = await admin("POST /v1/caregivers/{caregiverRecordId}/app-access/remove", rec, { reason: "Left the agency" });
+    expect(again.status, again.raw).toBe(200); expect(again.body.appAccess).toEqual({ removed: true, signInSwitchedOff: true });
+    expect(identity.disabled.has(cur.sub)).toBe(true); expect(await memberships(cur.sub)).toEqual([]); expect(await audits()).toBe(1);
+    expect((await admin("POST /v1/caregivers/{caregiverRecordId}/app-access/remove", rec, { reason: "Again" })).status).toBe(409);   // genuinely already removed
+  });
+});
+
 describe("contact email through the routes", () => {
   it("add, edit, clear: the summary is the saved truth for a Manager, and says where alerts go", async () => {
     const rec = await create(); const cur = await invite(rec);

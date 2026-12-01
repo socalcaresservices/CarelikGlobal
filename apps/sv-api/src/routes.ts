@@ -5048,7 +5048,8 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
-  // Remove app access: database first (blocked at once, nothing deleted), then the sign-in is switched off when this was the person's last active access. A retry is safe.
+  // Remove app access: ONE transaction. The database change and the sign-in switch-off succeed together or not at all: if the sign-in service does not confirm, the transaction rolls back (nothing is
+  // removed, the caregiver keeps access) and the retry starts clean. Switching the sign-in off twice is harmless, so a failure AFTER the service confirmed (the commit itself) also retries cleanly.
   "POST /v1/caregivers/{caregiverRecordId}/app-access/remove": {
     mutating: true,
     handle: async ({ event, tx, identity }) => {
@@ -5056,12 +5057,15 @@ export const ROUTES: Record<string, Route> = {
       const body = parseBody(event.body, event.isBase64Encoded);
       const org = uuid(body.organizationId, "organizationId");
       const reason = text(body.reason, "reason", 500, { required: true })!;
-      const [result] = await tx((db) => rows(db, "select * from ogevia_api.remove_caregiver_app_access($1, $2, $3)", [org, record, reason]));
-      const switchOff = result?.disableSignIn === true && typeof result.cognitoSub === "string";
-      if (switchOff) {
-        try { await identity.setEnabled(result!.cognitoSub as string, false); }
-        catch { throw new ApiError(502, "identity_unavailable", "App access is removed in Ogevia, but the sign-in service did not confirm the change. Choose Remove app access again to finish; nothing is lost."); }
-      }
+      const switchOff = await tx(async (db) => {
+        const [result] = await rows(db, "select * from ogevia_api.remove_caregiver_app_access($1, $2, $3)", [org, record, reason]);
+        const off = result?.disableSignIn === true && typeof result.cognitoSub === "string";
+        if (off) {
+          try { await identity.setEnabled(result!.cognitoSub as string, false); }
+          catch { throw new ApiError(502, "identity_unavailable", "The sign-in service did not confirm the change, so nothing was changed. Choose Remove app access again."); }
+        }
+        return off;
+      });
       return { appAccess: { removed: true, signInSwitchedOff: switchOff } };
     },
   },
