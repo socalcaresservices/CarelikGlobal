@@ -23,6 +23,7 @@ for d in "$WORK"/node-v22.*-linux-*/bin; do [[ -d "$d" ]] && export PATH="$d:$PA
 
 # The web build needs Node 22, pnpm 9.15.4 and the installed dependencies. After CloudShell clears /tmp they are gone, so they are set up here, under $WORK (the same steps as TEST_R2_N8_SWITCH.sh).
 ensure_tools() {
+  mkdir -p "$WORK/bin" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"   # corepack enable needs the folder to exist
   if ! command -v node >/dev/null || [[ "$(node -p 'process.versions.node.split(".")[0]')" != 22 ]]; then
     case "$(uname -m)" in x86_64) arch=x64;; aarch64) arch=arm64;; *) stop "unsupported CPU";; esac
     archive="node-v22.23.5-linux-$arch.tar.xz"
