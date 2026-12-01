@@ -267,3 +267,11 @@ Checkout `6a1b0e26` (PR #125). One snapshot `ogevia-r2-test-202611291506` (avail
 
 ### Deployment record, 2026-12-01 (TEST only; from the operator's CloudShell output; production untouched): 0133 and stage 8k `shiftLength`
 Snapshot `ogevia-r2-0133-202612011350` (available, 3 min before the apply), approval reference `R53-TEST-2026-12-01-OWNER`. **0133**: probe, apply and verify OK; ledger 131 rows, last 0133; 2 checks, 0 failing. **Stage 8k**: the script printed "RELEASE 2 STAGE 8 COMPLETE (TEST): shiftLength ON (349 routes), web serves 840d48a0b766cb34a2d57a25f6a76fa5e3d1dc5c"; 0 routes added. Rollback reference `/tmp/r2work/rt2n8-20261201T141345Z`, archived to `~/ogevia-rollback-refs/r53-stage8k-20261201.tgz`, sha256 `9408231d53ced6e989d624c65b584109c3268ec7bc9356afc4196408a55d4d9b`. The stage ran about 25 minutes after the migration (a CloudShell reset cleared /tmp in between); during that gap the guard was live without the screens that send the confirmation. **Status: DEPLOYED TO TEST; NOT YET VERIFIED IN TEST** (acceptance: TEST_SCRIPTS.md script 9). 0132 is not applied.
+
+### Acceptance record, 2026-12-01: shift-length limit (TEST_SCRIPTS.md script 9)
+| Check | Result | Evidence (operator output) |
+|---|---|---|
+| 1 Direct insert of a 22-hour shift as the administrator database user | **PASS** | `TEST_SHIFT_LENGTH_PROBE.sh`: "ERROR: This shift is longer than 12 hours ... CONTEXT: PL/pgSQL function enforce_shift_length() line 10 at RAISE" then "PASS: the database refused a 22-hour shift written directly. Nothing was kept." |
+| 2 to 5 Screens (12 h saves; 12 h 01 asks; 22 h 10 min saves when ticked; Change time) | NOT RUN | needs the operator's browser results |
+| 6 Evidence (`TEST_ACCEPTANCE_EVIDENCE.sh shiftlength`: 2 guards, audit rows 1330 and 780 minutes) | NOT RUN | needs the operator's output after checks 4 and 5 |
+**Status: guard verified in the database in TEST (check 1). The route and screen behaviour is not yet verified in TEST.**
