@@ -275,3 +275,6 @@ Snapshot `ogevia-r2-0133-202612011350` (available, 3 min before the apply), appr
 | 2 to 5 Screens (12 h saves; 12 h 01 asks; 22 h 10 min saves when ticked; Change time) | NOT RUN | needs the operator's browser results |
 | 6 Evidence (`TEST_ACCEPTANCE_EVIDENCE.sh shiftlength`: 2 guards, audit rows 1330 and 780 minutes) | NOT RUN | needs the operator's output after checks 4 and 5 |
 **Status: guard verified in the database in TEST (check 1). The route and screen behaviour is not yet verified in TEST.**
+
+### Owner report, 2026-12-01 (OWNER-REPORTED; no itemised output supplied)
+The operator reported "all passed deploy". Read as: the shift-length acceptance checks passed, and the 0132 plus web publish was run. **No output, screenshots or identifiers came with it, so none of it is recorded as verified.** Status words stay: shift-length checks 2 to 6 owner-reported PASS, evidence not supplied; 0132 and stage 8j owner-reported DEPLOYED, completion line and ledger not supplied. To convert these to verified: the output of `TEST_ACCEPTANCE_EVIDENCE.sh shiftlength` and `state`, and the last lines of the `dashboardOffice` stage.
