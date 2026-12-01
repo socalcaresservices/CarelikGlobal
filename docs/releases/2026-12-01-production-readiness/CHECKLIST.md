@@ -16,7 +16,7 @@
 ## 1. Change contents
 | Item | Value |
 |---|---|
-| Migrations in this release | 0124 NFC/QR visit verification, 0125 Authorization Worklist, 0126 service address history, 0127 caregiver sign-in admin, 0128 Coverage Readiness, 0129 sign-in change without an invitation record, 0130 availability requests in Needs action, 0131 series date decisions, 0132 Dashboard hours by location, 0133 shift-length limit. **Contiguity: the production ledger is UNKNOWN, so every earlier migration production lacks (0113 to 0123) must be included once it is read.** |
+| Migrations in this release | 0124 NFC/QR visit verification, 0125 Authorization Worklist, 0126 service address history, 0127 caregiver sign-in admin, 0128 Coverage Readiness, 0129 sign-in change without an invitation record, 0130 availability requests in Needs action, 0131 series date decisions, 0132 Dashboard hours by location, 0133 shift-length limit. **Contiguity (VERIFIED 2026-12-01, owner-pasted read-only ledger): production is at 0112 with 111 rows, so the release is migrations 0113 to 0133 (21), in numeric order, plus 0113 to 0123 which are earlier Release 2 train items.** |
 | Rollback script for each | `infra/aws/db/pending/rollback/<number>_*.down.sql`; classes in `infra/aws/db/pending/README.md` (0124's rollback drops 13 tables with their rows: BACKUP REQUIRED). Rollbacks are tested locally; the rollbacks for 0127 to 0131 were not exercised in TEST. |
 | API routes added | 50 (29 homeLabels, 1 worklist, 1 signature email, 4 service addresses, 9 caregiver sign-in, 4 coverage readiness, 2 series decisions); every new route behind its own release switch, all OFF until turned on. |
 | API routes changed | `GET /v1/attention` (adds `availabilityRequests`), `GET /v1/reports/utilisation` (optional `officeId` / `office=none`), `GET /v1/notification-center` (new category), and `confirmLongShift` accepted on `POST /v1/shifts`, `/shift-series`, `/shift-series/{id}/change`, `/shifts/{id}/makeup`, `/shifts/{id}/reschedule` and `/care-requests/{id}/assign`. None removed. |
@@ -48,3 +48,9 @@ Change-specific (from the release records, not re-verified here): the reproducin
 
 ## B to F
 **NOT STARTED.** B (local harness, G4), C (pilot/test, G5: TEST acceptance is incomplete, see `RUNBOOK.md`), D (user acceptance), E (production approval, G6) and F (after deployment) have no results, and nothing here may be ticked until they do.
+
+## Status update 2026-12-01 (evidence added after the draft above)
+- **Phase C (TEST acceptance):** scripts 1 to 6, 8 and the long-shift validation are OWNER-REPORTED passed (not itemised); script 7 (NFC, R52) is PENDING HARDWARE VALIDATION. Owner scope decision: all of Release 2 including NFC goes live, NFC switch OFF until one physical tag tap is recorded. Not a phase sign-off.
+- **Production inventory and ledger (VERIFIED, read-only, owner-pasted):** API 276 routes (TEST 349), web last updated 2026-10-23, SES sandbox, newest production snapshot automated 2026-12-01 12:14 UTC (no manual snapshot yet), ledger 111 rows newest 0112; `PRD_PENDING_LEDGER.sh probe 0113` OK (60 checks, 0 failing). Details: `PRODUCTION_ROLLOUT_PLAN_DRAFT.md` sections 8, 9 and 11.
+- **Production deployment tooling still to build and review before any code step:** the API Handler/route change set and the web publish for Release 2 (the existing `PRD_0109_RELEASE.sh` is specific to 0109 and is not reusable as is).
+- **Phases B, D, E, F, the BAA/HIPAA gate, the PR #125 merge, the manual production snapshot and the explicit owner GO: NOT DONE.**
