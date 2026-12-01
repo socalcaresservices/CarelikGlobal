@@ -10,7 +10,7 @@ const FILE = new URL("../../../../docs/releases/2026-11-20-test-plan/toolchain/T
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 let db: TestDb; let w: World;
 type Row = Record<string, any>;
-const AREAS = ["state", "availability", "readiness", "override", "series", "signin", "alerts", "nfc"];
+const AREAS = ["state", "availability", "readiness", "override", "series", "signin", "alerts", "nfc", "shiftlength"];
 
 async function evidence(area: string): Promise<Row[]> {
   const sql = readFileSync(FILE, "utf8").replaceAll(":'org'", `'${w.orgA}'`).replaceAll(":'area'", `'${area}'`);
@@ -57,6 +57,25 @@ describe("TEST_ACCEPTANCE_EVIDENCE.sql", () => {
     expect(rows.filter((r) => r.item === "notifications per reviewer").reduce((t, r) => t + Number(r.total), 0)).toBeGreaterThanOrEqual(1);
     expect(rows.filter((r) => String(r.item).startsWith("duplicate"))).toEqual([]);
     expect(rows.some((r) => r.request && r.status === "pending")).toBe(true);
+  });
+  it("shiftlength shows both guards installed and lists a confirmed long shift with its audit row", async () => {
+    const before = await evidence("shiftlength");
+    expect(before.find((r) => String(r.item).startsWith("guards installed"))!.value).toBe("2");
+    // a shift of 14 hours saved with the confirmation (as the API sets it) is audited and listed
+    const sh = (await db.admin.query("select s.id service from ogevia.services s where s.organization_id = $1 limit 1", [w.orgA])).rows[0];
+    const cl = (await db.admin.query("select id from ogevia.clients where organization_id = $1 limit 1", [w.orgA])).rows[0];
+    const c = await db.admin.connect();
+    try { await c.query("begin"); await c.query("select set_config('ogevia.allow_long_shift', 'on', true)"); await c.query("insert into ogevia.shifts (organization_id, client_id, service_id, starts_at, ends_at) values ($1,$2,$3,'2027-04-01T06:00:00-07:00','2027-04-02T05:00:00-07:00')", [w.orgA, cl.id, sh.service]); await c.query("commit"); } catch (e) { await c.query("rollback"); throw e; } finally { c.release(); }
+    const after = await evidence("shiftlength");
+    expect(after.some((r) => r.item === "confirmed long shift (audit)" && Number(r.minutes) === 23 * 60)).toBe(true);
+    expect(after.some((r) => r.item === "shift over 12 hours" && Number(r.hours) === 23 && r.confirmed_in_audit === true)).toBe(true);
+  });
+  it("the probe refuses a 22-hour shift written directly, and rolls back whatever happens", async () => {
+    const parts = readFileSync(new URL("../../../../docs/releases/2026-11-20-test-plan/toolchain/TEST_SHIFT_LENGTH_PROBE.sql", import.meta.url), "utf8").replaceAll(":'org'", `'${w.orgA}'`).split("-- @@\n").map((x) => x.replace(/^--.*$/gm, "").trim()).filter(Boolean);
+    const c = await db.admin.connect(); let refusal = "";
+    try { for (const p of parts) { try { await c.query(p); } catch (e) { refusal = (e as Error).message; await c.query("rollback"); } } } finally { c.release(); }
+    expect(refusal).toMatch(/longer than 12 hours/);
+    expect(Number((await db.admin.query("select count(*)::int n from ogevia.shifts where starts_at = '2027-03-01T04:50:00-08:00'::timestamptz")).rows[0].n)).toBe(0);   // nothing was kept
   });
   it("prints no full email address and no name", async () => {
     const text = JSON.stringify(await evidence("all"));

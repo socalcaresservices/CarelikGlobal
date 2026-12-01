@@ -37,6 +37,9 @@ STAGES = {
         "routes": {"POST /v1/visits/{visitId}/signature-link-email"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
+    "stage8k": {   # Release 2, shiftLength (migration 0133): CODE ONLY (five routes accept confirmLongShift; the web sends it); no route, schedule, permission, variable or resource
+        "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
     "stage8j": {   # Release 2, dashboardOffice (migration 0132): CODE ONLY (the utilisation route accepts an optional location); no route, schedule, permission, variable or resource
         "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },

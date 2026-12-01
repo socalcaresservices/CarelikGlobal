@@ -106,3 +106,19 @@ Browser only, after the web build is published. Hard-reload first.
 | 6 | Admin | the 22-hour shift check from script 3 step 10 | the confirmation box |
 
 Reconciliation any time: `bash docs/releases/2026-11-20-test-plan/toolchain/TEST_ACCEPTANCE_EVIDENCE.sh all` and the earlier `CHECK_DASHBOARD_RECONCILIATION.sql`.
+
+---
+
+## Script 9: the server-side shift-length limit (0133), acceptance test
+Run after RUNBOOK 2j. Hard-reload the app first (Ctrl+Shift+R). Pass means **all six** checks pass.
+
+| # | Who | Do | You must see |
+|---|---|---|---|
+| 1 | CloudShell | `bash docs/releases/2026-11-20-test-plan/toolchain/TEST_SHIFT_LENGTH_PROBE.sh` | **`PASS: the database refused a 22-hour shift written directly. Nothing was kept.`** (this is the proof that no screen or route is needed to enforce it) |
+| 2 | Admin | Schedule, Add shift: any client and service, **8:00 AM to 8:00 PM** (exactly 12 hours) | no warning; the shift saves |
+| 3 | Admin | Add shift **8:00 AM to 8:01 PM** | the amber box "12 hr 1 min long"; Schedule shift stays off until you tick it |
+| 4 | Admin | Add shift **4:50 AM to 3:00 AM**, tick the box, Schedule shift | saves as 22 hr 10 min; Admin sees the shift in the list |
+| 5 | Admin | Change time on a 2-hour shift to **6:00 AM to 7:00 PM**; then to 6:00 AM to 7:00 PM again after ticking the box; then back to 9:00 to 11:00 | unticked: not saved; ticked: saves; the normal time saves with no box |
+| 6 | CloudShell | `bash docs/releases/2026-11-20-test-plan/toolchain/TEST_ACCEPTANCE_EVIDENCE.sh shiftlength` | `guards installed (expect 2) | 2`; a `confirmed long shift (audit)` row for step 4 (22 h 10 min = 1330 minutes, role organization_owner) and one for the 13-hour change in step 5 (780 minutes); **no** audit row for step 2 or the 9 to 11 change; every `shift over 12 hours` row older than today shows `confirmed_in_audit f` (they pre-date the limit and were not touched) |
+
+**Also for the record (not part of pass/fail):** a repeating shift 4:50 AM to 3:00 AM (Script 4's form) asks for the same box and, once confirmed, writes a `shift_series.long_confirmed` audit row. If any check fails, paste the output of check 1 and check 6; do not retry the shift more than once.

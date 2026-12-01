@@ -149,6 +149,19 @@ OGEVIA_SWITCH=dashboardOffice OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklis
 ```
 Confirmation text `DEPLOY-TEST-dashboardOffice`. Expected: `EXPECTED-ONLY: YES (stage8j, off)` and `(stage8j, on)`, 0 routes added, 349 live. Rollback: `rollback-web`, `rollback-routes`, `rollback-api` (code first), then `rollback 0132`. Acceptance: TEST_SCRIPTS.md script 8.
 
+## 2j. Step 11: server-side shift-length limit (migration 0133; code-only stage `shiftLength`, no route, no IAM)
+The 12-hour limit becomes a server rule. **Order: database first, then the stage** (the new guard refuses an unconfirmed long shift as soon as 0133 is applied, so the web build that sends the confirmation must follow at once; do both in the same session). Fresh snapshot, then:
+```bash
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<ref> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  0133
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  0133
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0133
+export OGEVIA_EXTRA_RECIPIENT=footietree@gmail.com,gegemails@yahoo.com
+OGEVIA_SWITCH=shiftLength OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions bash $TC/TEST_R2_N8_SWITCH.sh
+```
+Confirmation text `DEPLOY-TEST-shiftLength`. Expected: `EXPECTED-ONLY: YES (stage8k, off)` and `(stage8k, on)`, 0 routes added, 349 live. The stage also publishes the web build (the screens send `confirmLongShift`). The build contains the Dashboard Location choice from 0132; until 0132 is applied a chosen location shows "unavailable", never zero. Rollback: `rollback-web`, `rollback-routes`, `rollback-api` (code first), then `rollback 0133` (removes the guards; saved shifts, including confirmed long ones, are untouched). Acceptance: TEST_SCRIPTS.md script 9.
+
 ## 3. Acceptance in TEST (synthetic client, caregiver, manager; owner signs off)
 | # | Check | Expected |
 |---|---|---|

@@ -1,7 +1,7 @@
 -- READ-ONLY evidence for the Release 2 TEST acceptance steps. Writes nothing (read-only transaction). Codes, statuses, counts, times and masked addresses only:
 -- no name, no full email address, no phone number, no street address and no client record is printed.
 --   bash TEST_DB_SESSION.sh psql -X -A -F ' | ' -v org=<agency uuid> -v area=<area> -f TEST_ACCEPTANCE_EVIDENCE.sql
--- areas: state | availability | readiness | override | series | signin | alerts | nfc | all
+-- areas: state | availability | readiness | override | series | signin | alerts | nfc | shiftlength | all
 --   state         what is switched on in the database (run it first)
 --   availability  rows 43 to 48: the pending count, each request, one notification per reviewer, read and archived states, no duplicates
 --   readiness     row 49: whether readiness checks are active, who turned them on and why
@@ -10,6 +10,7 @@
 --   signin        rows 29 to 38: invitations, pending sign-in email changes, and the contact email on file (masked)
 --   alerts        the latest open-shift alerts and what happened to each email
 --   nfc           the latest taps and clock-ins, open visit exceptions and the latest visits
+--   shiftlength   0133: are the guards installed, the confirmed long shifts (audit), and every shift over 12 hours with its length
 -- @@
 begin read only;
 -- @@
@@ -92,5 +93,17 @@ select 'nfc' as sec, 'open exception' as item, e.kind, e.status, (e.opened_at at
 select 'nfc' as sec, 'visit' as item, left(v.id::text, 8) as visit, v.status::text as status, (v.time_in at time zone 'America/Los_Angeles') as in_la, (v.time_out at time zone 'America/Los_Angeles') as out_la,
        v.worked_minutes, (v.signed_at is not null) as signed
   from ogevia.service_visits v where v.organization_id = :'org'::uuid and :'area' in ('nfc', 'all') order by coalesce(v.time_in, v.created_at) desc limit 8;
+-- @@
+select 'shiftlength' as sec, 'guards installed (expect 2)' as item, count(*)::text as value from pg_trigger t where t.tgname in ('shifts_length_guard', 'shift_series_length_guard') having :'area' in ('shiftlength', 'all');
+-- @@
+select 'shiftlength' as sec, 'confirmed long shift (audit)' as item, a.action, left(a.entity_id::text, 8) as entity, (a.after_state ->> 'minutes')::int as minutes, coalesce(m.role::text, 'unknown') as confirmed_by_role,
+       (a.occurred_at at time zone 'America/Los_Angeles') as at_la
+  from ogevia.audit_events a
+  left join ogevia.organization_memberships m on m.organization_id = a.organization_id and m.user_id = a.actor_user_id
+ where a.organization_id = :'org'::uuid and a.action in ('shift.long_confirmed', 'shift_series.long_confirmed') and :'area' in ('shiftlength', 'all') order by a.occurred_at desc limit 10;
+-- @@
+select 'shiftlength' as sec, 'shift over 12 hours' as item, left(sh.id::text, 8) as shift, round(extract(epoch from (sh.ends_at - sh.starts_at)) / 3600, 2) as hours, (sh.starts_at at time zone 'America/Los_Angeles') as starts_la,
+       exists (select 1 from ogevia.audit_events a where a.entity_id = sh.id and a.action = 'shift.long_confirmed') as confirmed_in_audit
+  from ogevia.shifts sh where sh.organization_id = :'org'::uuid and sh.ends_at - sh.starts_at > interval '12 hours' and :'area' in ('shiftlength', 'all') order by sh.starts_at desc limit 12;
 -- @@
 rollback;
