@@ -258,6 +258,7 @@ export function AwsHomePage() {
       <TopIssues />
       <BusinessComplianceTile />
       <TodaysVisits />
+      {rows.length > 0 ? <HoursSummaryCards authorizedMinutes={sum(rows, "authorizedMinutes")} workedMinutes={sum(rows, "workedMinutes")} availableMinutes={availableMinutes} office={office} colors={colors} /> : null}
       <ExpiringHours showMoney={isOwnerFinance} />
 
       {rows.length > 0 ? <section aria-label="Hours and money to watch" className={`grid gap-3 lg:grid-cols-2 ${isOwnerFinance ? "xl:grid-cols-3" : ""}`}>
@@ -409,6 +410,30 @@ export function AwsHomePage() {
         </div>
       </details>
     </div>
+  );
+}
+
+/** The mockup's three hours cards: Authorized, Worked and Available to schedule, each with a "View breakdown" link to the authorization rows behind it (same office/location choice). */
+function HoursSummaryCards({ authorizedMinutes, workedMinutes, availableMinutes, office, colors }: { authorizedMinutes: number; workedMinutes: number; availableMinutes: number; office: string; colors: readonly string[] }) {
+  const link = (metric: string) => `/reporting?tab=hours&rows=${metric}${office ? `&office=${encodeURIComponent(office)}` : ""}`;
+  const pct = (part: number) => (authorizedMinutes > 0 ? Math.min(100, Math.max(0, Math.round((part / authorizedMinutes) * 100))) : 0);
+  const cards = [
+    { key: "authorized", title: "Authorized hours", minutes: authorizedMinutes, share: 100, metric: "authorized", color: colors[0] },
+    { key: "worked", title: "Worked hours", minutes: workedMinutes, share: pct(workedMinutes), metric: "worked", color: colors[1] },
+    { key: "available", title: "Available to schedule", minutes: availableMinutes, share: pct(availableMinutes), metric: "left", color: colors[2] },
+  ] as const;
+  return (
+    <section aria-label="Hours summary" className="grid gap-3 sm:grid-cols-3" data-testid="hours-summary-cards">
+      {cards.map((c) => (
+        <article key={c.key} className="space-y-2 rounded-og border border-og-line bg-og-card p-4" data-testid={`summary-${c.key}`}>
+          <h2 className="text-sm font-bold text-og-ink">{c.title}</h2>
+          <p className="font-og-mono text-2xl font-bold tabular-nums text-og-ink">{hoursLabel(c.minutes)}</p>
+          <div className="h-2 overflow-hidden rounded-full bg-og-line" aria-hidden="true"><div className="h-full rounded-full" style={{ width: `${c.share}%`, backgroundColor: c.color }} /></div>
+          <p className="text-xs text-og-sub">{c.key === "authorized" ? "All authorizations this month" : `${c.share}% of authorized`}</p>
+          <Link className={linkClass} to={link(c.metric)} aria-label={`View breakdown: ${c.title} ${hoursLabel(c.minutes)}`}>View breakdown</Link>
+        </article>
+      ))}
+    </section>
   );
 }
 

@@ -91,3 +91,29 @@ describe("the notification", () => {
     expect(screen.getByRole("option", { name: "Availability requests" })).toBeInTheDocument();
   });
 });
+
+describe("Needs action first: the Availability chip", () => {
+  const withIssue = (s: ReturnType<typeof server>) => ({ ...s.handlers, "GET /v1/action-issues": () => json(200, { ...issues, matching: 1, counts: { ...issues.counts, total: 1, urgent: 1, actionNeeded: 1 }, issues: [{ issueKey: "d1", kind: "document", reason: "document_overdue", queue: "documents_compliance", category: "documents", severity: "urgent", deadline: null, since: null, shiftId: null, visitId: null, entityId: "d1", caregiverRecordId: null, clientId: null, serviceId: null, clientCode: null, caregiverCode: "CG-A", serviceCode: null, status: "open", firstSeenAt: null, reopenCount: 0, action: "review_document", recommendedAction: "Review the document" }] }) });
+  it("a reviewer gets an Availability chip with the pending count; choosing it shows only that row, the headline follows, and View all opens the requests", async () => {
+    renderAws("/", REVIEWER, withIssue(server([row(REQ1, "CG-A", "Dana Sample"), row(REQ2, "CG-B", "Sam Example")])), "organization_owner");
+    const queue = await screen.findByTestId("top-issues", {}, { timeout: 15000 });
+    await waitFor(() => expect(within(queue).getByTestId("chip-count-availability")).toHaveTextContent("2"));
+    expect(within(queue).getByTestId("availability-requests-row")).toBeInTheDocument();                       // All: the row is there with its own count
+    fireEvent.click(within(queue).getByRole("button", { name: /^Documents\b/ }));
+    expect(within(queue).queryByTestId("availability-requests-row")).toBeNull();                              // another group lists only its own rows
+    fireEvent.click(within(queue).getByRole("button", { name: /^Availability\b/ }));
+    expect(within(queue).getByTestId("availability-requests-row")).toBeInTheDocument();
+    expect(within(queue).queryAllByTestId("top-issue")).toHaveLength(0);                                      // no issue rows under this chip
+    expect(within(queue).getByTestId("headline-count")).toHaveTextContent("2");
+    expect(within(queue).getByRole("link", { name: /^View all/ })).toHaveAttribute("href", "/care-team/availability-requests");
+  }, 30000);
+  it("the chip reads 0 (a clear state) when nothing is pending, and a person who may not review has no Availability chip", async () => {
+    renderAws("/", REVIEWER, withIssue(server([])), "organization_owner");
+    const queue = await screen.findByTestId("top-issues", {}, { timeout: 15000 });
+    await waitFor(() => expect(within(queue).getByTestId("chip-count-availability")).toHaveTextContent("0"));
+    cleanup();
+    renderAws("/", REVIEWER.filter((p) => !p.startsWith("availability.review")), withIssue(server([row(REQ1, "CG-A", "Dana Sample")], "none")), "manager");
+    const q2 = await screen.findByTestId("top-issues", {}, { timeout: 15000 });
+    expect(within(q2).queryByRole("button", { name: /^Availability\b/ })).toBeNull();
+  }, 30000);
+});

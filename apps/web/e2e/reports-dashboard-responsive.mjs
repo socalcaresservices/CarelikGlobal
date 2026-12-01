@@ -54,7 +54,7 @@ for (const [width, mobile] of [[390, true], [1280, false]]) {
     switch (key) {
       case "GET /v1/me": return j(200, { memberships: [{ organizationId: ORG, organizationSlug: "org-a", organizationName: "Synthetic Care Co", organizationTimezone: "America/Los_Angeles", role: "organization_owner", permissions: PERMS }], profile: { displayName: "Synthetic Manager", email: "manager@example.test" } });
       case "GET /v1/branding": return j(200, { branding: { organizationId: ORG, displayName: "Synthetic Care Co", accentColor: null, logoSha256: null } });
-      case "GET /v1/attention": return j(200, { summary: null });
+      case "GET /v1/attention": return j(200, { summary: null, availabilityRequests: { pending: 2, oldestRequestedAt: "2026-11-29T08:00:00Z" } });
       case "GET /v1/action-issues": return j(200, { asOf: new Date().toISOString(), matching: ISSUES.length, limit: 50, offset: 0, counts: { total: 3, critical: 1, urgent: 2, routine: 0, actionNeeded: 3, byQueue: {} }, issues: ISSUES });
       case "GET /v1/offices": return j(200, { offices: [{ officeId: "o1", name: "North", isActive: true, clientCount: 1 }, { officeId: "o2", name: "South", isActive: true, clientCount: 1 }] });
       case "GET /v1/people-facets": return j(200, { facets: { clientOffices: [{ clientId: "c1", clientCode: "CL-1", officeId: "o1", isPrimary: true }, { clientId: "c2", clientCode: "CL-2", officeId: "o2", isPrimary: true }], caregiverOffices: [], clientCounties: [], caregiverColors: [], caregiverCounties: [] } });
@@ -79,6 +79,13 @@ for (const [width, mobile] of [[390, true], [1280, false]]) {
   check(`${width}px dashboard: chips are tall enough to touch`, (await small(queue.getByRole("group", { name: "Show" }).getByRole("button"))).length === 0, (await small(queue.getByRole("group", { name: "Show" }).getByRole("button"))).join("; "));
   await queue.getByRole("button", { name: /^Authorization/ }).click();
   check(`${width}px dashboard: an empty group says so and counts 0`, (await queue.getByText("Nothing in this group is critical or urgent.").isVisible()) && (await queue.getByTestId("headline-count").innerText()).includes("0"));
+  // The Availability chip (mockup) and the three hours cards with View breakdown
+  check(`${width}px dashboard: an Availability chip shows its pending count (2)`, (await queue.getByTestId("chip-count-availability").innerText()).trim() === "2");
+  await queue.getByRole("button", { name: /^Availability/ }).click();
+  check(`${width}px dashboard: Availability chip shows only the requests row, headline 2, View all opens the requests`, (await queue.getByTestId("availability-requests-row").count()) === 1 && (await queue.getByTestId("top-issue").count()) === 0 && (await queue.getByTestId("headline-count").innerText()).includes("2") && (await queue.getByRole("link", { name: /View all/ }).getAttribute("href")) === "/care-team/availability-requests");
+  await queue.getByRole("button", { name: /^All/ }).click();
+  const cards = page.getByTestId("hours-summary-cards");
+  check(`${width}px dashboard: three hours cards, each with a View breakdown link; no sideways scroll; touch-sized`, (await cards.getByRole("link", { name: /^View breakdown/ }).count()) === 3 && await noHScroll() && (await small(cards.getByRole("link"))).length === 0, (await small(cards.getByRole("link"))).join("; "));
   await page.screenshot({ path: `dashboard-needs-action-${width}.png`, fullPage: true });
   check(`${width}px dashboard: hours cards link to the rows behind them`, (await page.getByTestId("drill-available").getAttribute("href")) === "/reporting?tab=hours&rows=left" && (await page.getByTestId("drill-worked").getAttribute("href")) === "/reporting?tab=hours&rows=worked");
   await queue.getByRole("button", { name: /^Documents/ }).click();
