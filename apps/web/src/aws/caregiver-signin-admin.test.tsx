@@ -61,6 +61,18 @@ describe("Contact email", () => {
     await waitFor(() => expect(rowOf("row-contact-email")).toHaveTextContent("back@example.invalid"));
   });
 
+  it("0134: tells staff when the saved contact address bounced, and says nothing when it did not", async () => {
+    await open(server({ [`GET /v1/caregivers/${CG}/signin-summary`]: () => json(200, { summary: { ...s, firstSignedInAt: null, alertDestination: alertDestination(s) }, emailStatus: { contactEmail: { suppressed: true, reason: "hard_bounce" }, signinEmail: { suppressed: false, reason: null } } }) }));
+    fireEvent.click(within(rowOf("row-contact-email")).getByRole("button", { name: "Edit contact email" }));
+    expect(await screen.findByTestId("contact-email-bounced")).toHaveTextContent(/bounced, so Ogevia has stopped emailing it/);
+  });
+  it("0134: no bounced notice when the server reports none", async () => {
+    await open();
+    fireEvent.click(within(rowOf("row-contact-email")).getByRole("button", { name: "Edit contact email" }));
+    await screen.findByTestId("alert-destination");
+    expect(screen.queryByTestId("contact-email-bounced")).toBeNull();
+  });
+
   it("with no contact and no sign-in it says plainly that email alerts cannot be sent", async () => {
     s = { contactEmail: null, signinEmail: null, signinState: "none", pendingChangeEmail: null, pendingChangeExpiresAt: null };
     await open();

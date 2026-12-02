@@ -59,6 +59,7 @@ export function ContactEmailEditor({ caregiverRecordId, summary }: { caregiverRe
         <Button type="submit" disabled={state.busy || !changed || !EMAIL.test(value.trim())}>{state.busy ? "Saving…" : saved ? "Save change" : "Add contact email"}</Button>
       </form>
       <p className="text-xs text-slate-700" data-testid="alert-destination">{alertWords(summary)}</p>
+      {saved && summary.emailStatus?.contactEmail.suppressed ? <p className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-950" role="status" data-testid="contact-email-bounced">Email to this address {summary.emailStatus.contactEmail.reason === "complaint" ? "was reported as unwanted" : "bounced"}, so Ogevia has stopped emailing it. Check the address with the caregiver and save the correct one.</p> : null}
       {saved && !confirmClear ? <button type="button" className={rowButton} onClick={() => setConfirmClear(true)} disabled={state.busy}>Clear contact email</button> : null}
       {saved && confirmClear ? (
         <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-950" role="group" aria-label="Confirm clearing the contact email">

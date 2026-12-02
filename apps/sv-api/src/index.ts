@@ -10,6 +10,7 @@ import { lambdaIdentityAdmin, unavailableIdentityAdmin, type IdentityRequest, ty
 import type { HttpApiEvent } from "./http";
 import { isComplianceSweepEvent, runComplianceSweep } from "./scheduled";
 import { isNotifySweepEvent, runNotifySweep, type EmailResult, type SendEmail } from "./notify";
+import { isEmailEventNotification, runEmailEvents } from "./email-events";
 
 export { createHandler } from "./handler";
 export { ROUTE_KEYS, ROUTES } from "./routes";
@@ -19,6 +20,7 @@ export { MemoryEvidenceStore } from "./evidence";
 export { MemoryIdentityAdmin } from "./identity";
 export { COMPLIANCE_SWEEP_TASK, isComplianceSweepEvent, runComplianceSweep } from "./scheduled";
 export { NOTIFY_SWEEP_TASK, isNotifySweepEvent, runNotifySweep, composeEmail } from "./notify";
+export { isEmailEventNotification, runEmailEvents } from "./email-events";
 
 let handlerInstance: ReturnType<typeof createHandler> | null = null;
 
@@ -35,6 +37,13 @@ export async function handler(event: HttpApiEvent | Record<string, unknown>) {
     const config = loadConfig();
     dbInstance ??= secretsManagerPool(config, new SecretsManagerClient({ region: config.region }));
     return runComplianceSweep({ db: dbInstance, dbSetRole: config.dbSetRole });
+  }
+  if (isEmailEventNotification(event)) {
+    // SES bounce/complaint/reject events (0134), delivered by SNS. Only the configured topic is accepted; without one nothing is processed.
+    const config = loadConfig();
+    if (!config.emailEventsTopicArn) return { processed: 0, suppressed: 0, ignored: (event as { Records: unknown[] }).Records.length };
+    dbInstance ??= secretsManagerPool(config, new SecretsManagerClient({ region: config.region }));
+    return runEmailEvents({ db: dbInstance, dbSetRole: config.dbSetRole, topicArn: config.emailEventsTopicArn }, event as Parameters<typeof runEmailEvents>[1]);
   }
   if (isNotifySweepEvent(event)) {
     const config = loadConfig();

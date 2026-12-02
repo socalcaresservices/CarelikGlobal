@@ -6,7 +6,7 @@ AWS account `300094796789`, region `us-west-2`. AWS BAA accepted 2026-09-28 (per
 ## Status update 2026-12-02 (OWNER-REPORTED; Claude has not seen the AWS console or the AWS page)
 - **SES production-access request: SUBMITTED 2026-12-02. AWS status: Under review (AWS states up to 96 hours).** The request tells AWS that bounce and complaint handling will be in place before production sending. **Production email stays OFF** until that handling is built, deployed and tested, AND AWS approves.
 - **HIPAA eligibility: CONFIRMED by the owner on 2026-12-02** against AWS's HIPAA Eligible Services list (https://aws.amazon.com/compliance/hipaa-eligible-services-reference/): **Amazon SES**, and **"Amazon Pinpoint and End User Messaging"** (voice and WhatsApp excluded; Ogevia uses neither). Section 1's table below was written before this and still says UNVERIFIED for those two rows; this paragraph supersedes it for SES and SMS. The other services in that table (Cognito, API Gateway, Lambda, RDS, S3, KMS and the rest) were not part of this confirmation and stay as written. Being HIPAA-eligible does not make the application compliant; counsel decides what may be sent by email and text.
-- **Section 2.4 (bounce and complaint handling): build started 2026-12-02 (owner approved the cost).** Build record: `BOUNCE_HANDLING.md`. Not deployed.
+- **Section 2.4 (bounce and complaint handling): built 2026-12-02 (owner approved the cost).** Build record: `BOUNCE_HANDLING.md`. Not deployed.
 
 ## 0. What I could and could not verify (read first)
 
@@ -108,7 +108,7 @@ dig +short CNAME <token>._domainkey.ogevia.com  # the 3 DKIM CNAMEs listed by ge
 PDE E says DKIM is reported verified and DMARC alignment evidence is **NOT VERIFIED**. Record the outputs (no secrets involved) in the release checklist. Suggested DMARC start: `p=none` with a `rua` mailbox, move to `quarantine` after clean reports `[OWNER/engineering decision]`.
 
 ### 2.4 Bounce and complaint handling: honest status and minimal plan
-**Status: none exists in code** (PDE E item 5; grep of the repo found no SNS/SQS destination, no suppression table, no hard-bounce recording). Today only the SES account-level suppression list protects against repeat sending. Retry rules only classify API-level errors (`email-handler.ts`).
+**Status 2026-12-02: BUILT and tested locally, NOT applied or deployed** (details and limits in `BOUNCE_HANDLING.md`). Before this build none existed (no SNS destination, suppression table or bounce recording); until it is deployed only the SES account-level suppression list protects against repeat sending. The plan below is what was built, except that the API Lambda is subscribed to the topic directly (no extra Lambda) and the alarms have no notification action yet.
 
 Minimal build before real volume (proposed, needs owner cost/IAM approval; yellow-category change):
 1. Create an SES **configuration set** with an event destination for BOUNCE, COMPLAINT (and REJECT) to an **SNS topic** (SES to SNS direct is the simplest; EventBridge is an alternative). Set `configurationSet`/`configurationSetArn` in `notificationEmail` (already supported, `config.ts:114`, `email-handler.ts` `SES_CONFIGURATION_SET`).

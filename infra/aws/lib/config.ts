@@ -115,7 +115,12 @@ export interface OgeviaEnvironmentConfig {
     /** TEST safety: when present, the function sends ONLY to these addresses (also after SES leaves its sandbox). Absent = any address SES accepts. */
     readonly allowedRecipients?: readonly string[];
     /** SES sandbox only: an account in the sandbox also needs send permission on each RECIPIENT identity. These identity ARNs are added to the function's one ses:SendEmail statement (nothing else). */
-    readonly recipientIdentityArns?: readonly string[] };
+    readonly recipientIdentityArns?: readonly string[];
+    /**
+     * Bounce and complaint handling (0134). When true the stack creates the SES configuration set (it replaces `configurationSet`/`configurationSetArn`), an SNS topic encrypted with a customer-managed key,
+     * the SES event destination (BOUNCE, COMPLAINT, REJECT), the API's subscription to that topic, and two reputation alarms. Needs migration 0134 applied BEFORE this is turned on. OFF by default.
+     */
+    readonly bounceHandling?: boolean };
   readonly auth: {
     /**
      * Existing Cognito app client the API's JWT authorizer accepts (audience).
