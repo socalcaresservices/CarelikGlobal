@@ -13,19 +13,21 @@ tests `infra/aws/test/production-email-release.test.ts` (9, real synthesized tem
 
 Recurring cost: SNS/SES/KMS key (about $1/month) and email volume; the key is the only fixed item. UNKNOWN: exact total; small at this volume.
 
-## Decisions I need from you (none can be assumed)
-1. **From / Reply-To / sender identity.** TEST uses `Ogevia <scheduling@ogevia.com>` and the `ogevia.com` domain identity. Use the same for production? (Recommended: yes.) Reply-To address?
-2. **Allow-list (1 to 10 addresses).** Production sends ONLY to these until a later step removes the list. Recommended: the three TEST addresses (admin.ogevia@gmail.com, footietree@gmail.com, gegemails@yahoo.com), each a verified SES identity (needed while SES is in the sandbox; preflight prints this).
-3. **Queued backlog (important).** Production has had notifications on since Release 2, but no email function, so email deliveries may be queued. Once step 2 applies, the 5-minute sweep tries them: addresses NOT on the allow-list are refused and those deliveries are recorded as **permanently failed** (in-app notifications are unaffected; they are not re-sent later when recipients open up). `PRD_EMAIL_BACKLOG.sql` shows the counts (read-only, counts only). UNKNOWN until you run it.
-   - Recommended: run the count first. If the backlog is small or you accept those emails being dropped, proceed with the allow-list. If you do not, wait for AWS to approve production access and do the open-recipients step instead (below).
-4. **GO reference** for this stage (becomes `OGEVIA_DEPLOY_APPROVAL`), and the merged release commit.
+## Owner decisions (2026-12-02)
+- **GO reference:** `OWNER-GO-PRD-EMAIL-2026-12-02` (owner-given). **Release commit:** the `main` commit after the owner merges PR 130 (not yet merged; Claude does not merge).
+- **Sender:** `SoCal Care Services <admin@socalcareservices.com>`; Reply-To `admin@socalcareservices.com`. Sender identity: the verified `socalcareservices.com` domain identity or the `admin@` address identity. UNVERIFIED: SES state and identities not yet checked (owner-run read-only check, then paste output).
+- **Allow-list:** `admin@socalcareservices.com,socalcaresservices@gmail.com` (the Gmail address has a double "s", as the owner wrote it). In the SES sandbox each must be a verified recipient identity.
+- **Backlog:** the ENTIRE existing queued backlog is HELD (not sent, not failed) by `PRD_EMAIL_HOLD.sh hold` immediately before the `email` step. Held rows are kept and can be restored with `restore`. Emails newly queued after the hold for addresses off the allow-list are still refused and recorded as failed during the allow-list period (in-app notifications are unaffected); re-run `hold` before the smoke test if you want those parked too.
+- Owner approved all six steps on 2026-12-02: merge, SES check, two test emails, backlog hold, production stage, smoke test. Each command still needs the owner to run it and type its confirmation word.
 
 ## Order and commands (you run them; paste output back)
-1. Read-only backlog count (existing approved production read window): `bash PRD_READONLY_SQL.sh PRD_EMAIL_BACKLOG.sql`.
+0. Read-only SES check and the two direct test emails (owner-run; commands in the chat). Read-only backlog count: `bash PRD_READONLY_SQL.sh PRD_EMAIL_BACKLOG.sql`.
 2. Manual snapshot of `ogevia-prod-postgres`, then migration 0134: `PRD_PENDING_LEDGER.sh probe 0134`, `apply 0134` (type `PRODUCTION-APPLY-0134`), `verify 0134`.
+2b. Immediately before step 4: `bash PRD_EMAIL_HOLD.sh hold` (type `HOLD-PRODUCTION-EMAIL-BACKLOG`; needs the GO reference and the same fresh snapshot). It prints counts before and after, and rolls back if any deliverable row remains. Tested on the real schema (`infra/aws/db/test/email-hold.db.test.ts`, 4 tests). On RDS it sets `row_security = off`; if the master role is not allowed, the script fails closed and nothing is changed.
 3. `bash production-email-release.sh preflight` (read-only: account, stacks settled, snapshot, bucket private, nothing from this stage exists, SES facts). Required environment is listed at the top of the script.
 4. `bash production-email-release.sh egress` (type `ENABLE-PRODUCTION-EMAIL-ROUTE`), then `bash production-email-release.sh email` (type `DEPLOY-PRODUCTION-EMAIL`).
 5. Smoke test (I will prepare it with your GO): one email to an allow-listed address; one simulator bounce through the production configuration set.
+To release the held backlog later (only if you decide to): `bash PRD_EMAIL_HOLD.sh restore` (type `RESTORE-PRODUCTION-EMAIL-BACKLOG`).
 Rollbacks: `rollback-email` (type `ROLLBACK-PRODUCTION-EMAIL`), then `rollback-egress` (type `ROLLBACK-PRODUCTION-EGRESS`). Each restores the captured template; a private backup is in the assets bucket under `ogevia-production-release/`. Sent mail cannot be recalled.
 
 ## Not built / not done (stated plainly)
