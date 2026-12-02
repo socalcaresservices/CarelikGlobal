@@ -10,6 +10,8 @@ Two CloudFormation changes, each a reviewed change set, executed by production-e
   changes FILE                                         email change set: only the reviewed additions; modifies only the Handler (environment and code), the Handler policy and the reviewed dependents
   egress-delta LIVE BASE ALL OUT ARN                   egress: BASE and ALL (TEST egress stack, production with and without email) differ only by ARN in the Lambda endpoint policy; apply onto LIVE
   egress-changes FILE                                  egress change set: one in-place modification of the Lambda VPC endpoint policy
+  open-delta LIVE BASE OPEN OUT ALLOWLIST              open recipients: BASE (allow-list) and OPEN (no allow-list) differ only by the email function's SES_ALLOWED_RECIPIENTS variable and the recipient identity ARNs in its one send statement; apply onto LIVE
+  open-changes FILE                                    open change set: only the email function environment and the email policy are modified; nothing added or removed
   assets DIR EXPECT_JS_SHA256 | deployed ZIP EXPECT_JS_SHA256 | routes TEMPLATE N | equal A B
 Requires OGEVIA_UX_SOURCE_ROOT=<checkout at the release commit> (reuses the reviewed helpers of production-ux-release.py).
 """
@@ -163,6 +165,70 @@ def check_egress_changes(d):
     assert r['Scope'] == ['Properties'] and all(x['Target']['Name'] == 'PolicyDocument' for x in r['Details']), 'only the endpoint policy may change'
 
 
+def _email_ids(t):
+    fn = [k for k, r in t['Resources'].items() if r['Type'] == 'AWS::Lambda::Function' and k.startswith('EmailHandler')]
+    pol = [k for k, r in t['Resources'].items() if r['Type'] == 'AWS::IAM::ManagedPolicy' and k.startswith('EmailPolicy')]
+    assert len(fn) == 1 and len(pol) == 1, 'expected exactly one email function and one email policy'
+    return fn[0], pol[0]
+
+
+def _send_statement(t, pid):
+    st = [x for x in t['Resources'][pid]['Properties']['PolicyDocument']['Statement'] if x.get('Sid') == 'SendFromOneIdentity']
+    assert len(st) == 1, 'expected exactly one SendFromOneIdentity statement'
+    return st[0]
+
+
+def open_delta(live, base, opened, allow):
+    base, opened = strip(base), strip(opened)
+    B, O = base['Resources'], opened['Resources']
+    assert set(B) == set(O) and base.get('Outputs') == opened.get('Outputs') and base.get('Parameters') == opened.get('Parameters'), 'the open synthesis adds or removes resources'
+    fid, pid = _email_ids(base)
+    changed = [k for k in B if B[k] != O[k]]
+    assert sorted(changed) == sorted([fid, pid]), 'unexpected changed resources: %s' % changed
+    addrs = allow.split(',')
+    assert 1 <= len(addrs) <= 10 and '*' not in allow, 'the recipient allow-list to remove is not valid'
+    be, oe = copy.deepcopy(B[fid]), copy.deepcopy(O[fid])
+    bv, ov = be['Properties']['Environment']['Variables'], oe['Properties']['Environment']['Variables']
+    assert bv.get('SES_ALLOWED_RECIPIENTS') == allow and 'SES_ALLOWED_RECIPIENTS' not in ov, 'the open function must lose exactly the allow-list variable'
+    del bv['SES_ALLOWED_RECIPIENTS']
+    assert be == oe, 'the email function differs in more than the allow-list variable'
+    bst, ost = _send_statement(base, pid), _send_statement(opened, pid)
+    lst = lambda st: st['Resource'] if isinstance(st['Resource'], list) else [st['Resource']]
+    want = ['arn:aws:ses:us-west-2:300094796789:identity/' + a for a in addrs]
+    gone = set(want) - set(lst(ost))   # a recipient that is also the sender keeps its ARN: CDK lists each ARN once, and the open statement still has the sender
+    assert set(lst(bst)) - set(lst(ost)) == gone and set(lst(ost)) <= set(lst(bst)), 'the send statement must lose exactly the recipient identity ARNs'
+    assert not any(x == '*' for x in lst(ost)), 'the opened send statement must not contain a wildcard'
+    bp, op = copy.deepcopy(B[pid]), copy.deepcopy(O[pid])
+    for st in bp['Properties']['PolicyDocument']['Statement']:
+        if st.get('Sid') == 'SendFromOneIdentity':
+            st['Resource'] = lst(ost) if isinstance(st['Resource'], list) else lst(ost)[0]
+    assert bp == op, 'the email policy differs in more than the recipient identity ARNs'
+    L = live['Resources']; lfid, lpid = _email_ids(live)
+    new = copy.deepcopy(live)
+    lv = new['Resources'][lfid]['Properties']['Environment']['Variables']
+    assert lv.get('SES_ALLOWED_RECIPIENTS') == allow, 'the live email function allow-list is not the expected list'
+    del lv['SES_ALLOWED_RECIPIENTS']
+    lstmt = _send_statement(new, lpid); res = lst(lstmt)
+    assert gone <= set(res), 'the live send statement does not list the recipient identities'
+    lstmt['Resource'] = [x for x in res if x not in gone]
+    assert lstmt['Resource'], 'the send statement would be empty'
+    return new
+
+
+def check_open_changes(d):
+    assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
+    seen = []
+    for ch in d['Changes']:
+        r = ch['ResourceChange']
+        assert r['Action'] == 'Modify', 'only modifications are allowed, got %s %s' % (r['Action'], r['LogicalResourceId'])
+        assert r.get('Replacement') in ('False', 'Conditional'), 'replacement of %s' % r['LogicalResourceId']
+        seen.append((r['ResourceType'], r['LogicalResourceId'].startswith('EmailHandler') or r['LogicalResourceId'].startswith('EmailPolicy')))
+        assert seen[-1][1] and r['ResourceType'] in ('AWS::Lambda::Function', 'AWS::IAM::ManagedPolicy'), 'unreviewed change: %s' % r['LogicalResourceId']
+        if r['ResourceType'] == 'AWS::Lambda::Function':
+            assert r['Scope'] == ['Properties'] and all(x['Target']['Name'] == 'Environment' for x in r['Details']), 'only the email function environment may change'
+    assert sorted(t for t, _ in seen) == ['AWS::IAM::ManagedPolicy', 'AWS::Lambda::Function'], 'expected exactly the email function and the email policy'
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
     rd = lambda p: json.loads(pathlib.Path(p).read_text())
@@ -177,6 +243,11 @@ if __name__ == '__main__':
         print('PASS: the Lambda endpoint policy gains exactly %s' % sys.argv[6])
     elif cmd == 'egress-changes':
         check_egress_changes(rd(sys.argv[2])); print('PASS: one in-place change to the Lambda VPC endpoint policy')
+    elif cmd == 'open-delta':
+        pathlib.Path(sys.argv[5]).write_text(json.dumps(open_delta(rd(sys.argv[2]), rd(sys.argv[3]), rd(sys.argv[4]), sys.argv[6]), indent=2) + '\n')
+        print('PASS: the open delta removes only the allow-list variable and the recipient identity ARNs')
+    elif cmd == 'open-changes':
+        check_open_changes(rd(sys.argv[2])); print('PASS: only the email function environment and the email policy are modified')
     elif cmd == 'assets':
         d = pathlib.Path(sys.argv[2]); expected = json.loads((d / 'handler.before.json').read_text())['CodeSha256']
         assert base64.b64encode(hashlib.sha256((d / 'handler.before.zip').read_bytes()).digest()).decode() == expected, 'the rollback ZIP is not the live production code'
@@ -190,4 +261,4 @@ if __name__ == '__main__':
     elif cmd == 'equal':
         assert rd(sys.argv[2]) == rd(sys.argv[3]), 'templates differ'
     else:
-        raise SystemExit('usage: delta | changes | egress-delta | egress-changes | assets | deployed | routes | equal')
+        raise SystemExit('usage: delta | changes | open-delta | open-changes | egress-delta | egress-changes | assets | deployed | routes | equal')
