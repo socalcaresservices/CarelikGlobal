@@ -18,9 +18,9 @@ const ADDRS = ["a.example@example.test", "b.example@example.test"];
 const ALLOW = ADDRS.join(",");
 const PRD_FN = "arn:aws:lambda:us-west-2:300094796789:function:Ogevia-prd-NotificationEmail";
 type T = { Resources: Record<string, any>; [k: string]: any };
-const prdWith = (email: boolean): OgeviaEnvironmentConfig => ({ ...ENVIRONMENTS.prd,
+const prdWith = (email: boolean, open = false, senderIsRecipient = false): OgeviaEnvironmentConfig => ({ ...ENVIRONMENTS.prd,
   features: { ...ENVIRONMENTS.prd.features, bulkImport: true, staffDuplicates: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true, homeLabels: true, authorizationWorklist: true, signatureEmail: true, serviceAddresses: true, caregiverSignIn: true, coverageReadiness: true, seriesDecisions: true, importRollback: true, operationsReadiness: true },
-  ...(email ? { notificationEmail: { from: "Ogevia <scheduling@ogevia.example>", replyTo: ADDRS[0], sesIdentityArn: ACC + "ogevia.example", allowedRecipients: ADDRS, recipientIdentityArns: ADDRS.map((a) => ACC + a), bounceHandling: true } } : {}) }) as unknown as OgeviaEnvironmentConfig;
+  ...(email ? { notificationEmail: { from: "Ogevia <scheduling@ogevia.example>", replyTo: ADDRS[0], sesIdentityArn: ACC + (senderIsRecipient ? ADDRS[0] : "ogevia.example"), ...(open ? {} : { allowedRecipients: ADDRS, recipientIdentityArns: ADDRS.map((a) => ACC + a) }), bounceHandling: true } } : {}) }) as unknown as OgeviaEnvironmentConfig;
 const synthAll = (cfg: OgeviaEnvironmentConfig): Record<string, T> => Object.fromEntries(buildOgeviaApp(newApp(), cfg, "plan").map((p) => [p.stack.stackName, JSON.parse(JSON.stringify(Template.fromStack(p.stack).toJSON())) as T]));
 const synthEgress = (email: boolean): T => {   // the TEST-owned shared stack, with production's config edited as the script's synthesis does
   const real = ENVIRONMENTS.prd; (ENVIRONMENTS as any).prd = prdWith(email);
@@ -28,7 +28,7 @@ const synthEgress = (email: boolean): T => {   // the TEST-owned shared stack, w
 };
 const clone = <X>(x: X): X => JSON.parse(JSON.stringify(x));
 const keyOf = (t: T, type: string, prefix = "") => Object.keys(t.Resources).find((k) => t.Resources[k].Type === type && k.startsWith(prefix))!;
-let dir = ""; let BASE: T, ON: T, LIVE: T, EG_BASE: T, EG_ON: T, EG_LIVE: T;
+let dir = ""; let OPEN: T; let BASE: T, ON: T, LIVE: T, EG_BASE: T, EG_ON: T, EG_LIVE: T;
 const file = (n: string, t: unknown) => { const p = join(dir, n); writeFileSync(p, JSON.stringify(t)); return p; };
 const run = (...a: string[]) => { const r = spawnSync("python3", ["-I", PLAN, ...a], { encoding: "utf8", env: { ...process.env, OGEVIA_UX_SOURCE_ROOT: ROOT } }); return { code: r.status, out: r.stdout + r.stderr }; };
 const delta = (live: T, base: T, on: T, test: T, allow = ALLOW) => run("delta", file("l.json", live), file("b.json", base), file("o.json", on), file("t.json", test), join(dir, "out.json"), allow);
@@ -36,6 +36,7 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "prd-email-"));
   BASE = synthAll(prdWith(false))["Ogevia-prd-ServiceVerificationApi"]!; ON = synthAll(prdWith(true))["Ogevia-prd-ServiceVerificationApi"]!;
   LIVE = clone(BASE); LIVE.Resources[keyOf(LIVE, "AWS::Lambda::Function", "Handler")].Properties.Code.S3Key = "0".repeat(64) + ".zip";   // production still runs older code
+  OPEN = synthAll(prdWith(true, true))["Ogevia-prd-ServiceVerificationApi"]!;
   EG_BASE = synthEgress(false); EG_ON = synthEgress(true); EG_LIVE = clone(EG_BASE);
 }, 300_000);
 
@@ -124,4 +125,53 @@ describe("production-email-release.sh config edit (the script's own synthesis st
     const off = edit("off"); expect(off.code).toBe(0); expect(off.text).not.toContain("bounceHandling: true"); expect(off.text).toContain("operationsReadiness: true");
   });
   it("refuses any other word instead of silently doing nothing", () => { expect(edit("true").code).not.toBe(0); expect(edit("").code).not.toBe(0); });
+});
+
+describe("production open recipients (the later step)", () => {
+  const FN = (t: T) => keyOf(t, "AWS::Lambda::Function", "EmailHandler"); const POL = (t: T) => keyOf(t, "AWS::IAM::ManagedPolicy", "EmailPolicy");
+  const open = (live: T, base: T, opened: T, allow = ALLOW) => run("open-delta", file("ol.json", live), file("ob.json", base), file("oo.json", opened), join(dir, "oout.json"), allow);
+  it("accepts exactly: the allow-list variable and the recipient identity ARNs go, nothing else", () => {
+    const r = open(ON, ON, OPEN); expect(r.code, r.out).toBe(0);
+    const out = JSON.parse(readFileSync(join(dir, "oout.json"), "utf8")) as T;
+    expect(out.Resources[FN(ON)].Properties.Environment.Variables.SES_ALLOWED_RECIPIENTS).toBeUndefined();
+    const res = out.Resources[POL(ON)].Properties.PolicyDocument.Statement.find((x: any) => x.Sid === "SendFromOneIdentity").Resource as string[];
+    for (const a of ADDRS) expect(res).not.toContain(ACC + a);
+    expect(res).toContain(ACC + "ogevia.example");
+    expect(JSON.stringify(out.Resources[FN(ON)].Properties.Environment.Variables)).toContain("SES_CONFIGURATION_SET");
+  });
+  it("refuses a different list, a live template already opened, any other change, and a wildcard", () => {
+    expect(open(ON, ON, OPEN, "a.example@example.test,c.example@example.test").code).toBe(1);
+    expect(open(OPEN, ON, OPEN).code).toBe(1);
+    const more = clone(OPEN); more.Resources[FN(more)].Properties.Environment.Variables.SES_FROM = "other"; expect(open(ON, ON, more).code).toBe(1);
+    const extra = clone(OPEN); extra.Resources.EmailExtra = { Type: "AWS::SNS::Topic", Properties: {} }; expect(open(ON, ON, extra).code).toBe(1);
+    const star = clone(OPEN); const st = star.Resources[POL(star)].Properties.PolicyDocument.Statement.find((x: any) => x.Sid === "SendFromOneIdentity"); st.Resource = [...st.Resource, "*"]; expect(open(ON, ON, star).code).toBe(1);
+    const code = clone(OPEN); code.Resources[keyOf(code, "AWS::Lambda::Function", "Handler")].Properties.Description = "x"; expect(open(ON, ON, code).code).toBe(1);
+    expect(open(ON, ON, OPEN, "*").code).toBe(1);
+  });
+  it("works when the sender address is also on the allow-list (the sender's identity ARN must stay)", () => {
+    const base = synthAll(prdWith(true, false, true))["Ogevia-prd-ServiceVerificationApi"]!, opened = synthAll(prdWith(true, true, true))["Ogevia-prd-ServiceVerificationApi"]!;
+    const r = open(base, base, opened); expect(r.code, r.out).toBe(0);
+    const out = JSON.parse(readFileSync(join(dir, "oout.json"), "utf8")) as T;
+    const res = out.Resources[POL(base)].Properties.PolicyDocument.Statement.find((x: any) => x.Sid === "SendFromOneIdentity").Resource as string[];
+    expect(res).toContain(ACC + ADDRS[0]); expect(res).not.toContain(ACC + ADDRS[1]);
+  });
+  it("change set: only the email function environment and the email policy are modified", () => {
+    const cs = (c: unknown[]) => ({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: c });
+    const fn = { ResourceChange: { Action: "Modify", ResourceType: "AWS::Lambda::Function", LogicalResourceId: "EmailHandler7CB4CA8F", Replacement: "False", Scope: ["Properties"], Details: [{ Target: { Attribute: "Properties", Name: "Environment" } }] } };
+    const pol = { ResourceChange: { Action: "Modify", ResourceType: "AWS::IAM::ManagedPolicy", LogicalResourceId: "EmailPolicy566819C2", Replacement: "False", Scope: ["Properties"], Details: [] } };
+    expect(run("open-changes", file("c.json", cs([fn, pol]))).code).toBe(0);
+    expect(run("open-changes", file("c.json", cs([fn]))).code).toBe(1);
+    expect(run("open-changes", file("c.json", cs([fn, pol, { ResourceChange: { ...pol.ResourceChange, LogicalResourceId: "HandlerPolicy1" } }]))).code).toBe(1);
+    expect(run("open-changes", file("c.json", cs([fn, pol, { ResourceChange: { Action: "Add", ResourceType: "AWS::SNS::Topic", LogicalResourceId: "T" } }]))).code).toBe(1);
+    expect(run("open-changes", file("c.json", cs([{ ResourceChange: { ...fn.ResourceChange, Details: [{ Target: { Attribute: "Properties", Name: "Code" } }] } }, pol]))).code).toBe(1);
+  });
+  it("the script's own edit understands the word open: no allow-list, no recipient ARNs, bounce handling kept", () => {
+    const script = readFileSync(join(ROOT, "infra/aws/scripts/production-email-release.sh"), "utf8");
+    const py = /edit_config\(\) \{ python3 -I - [^\n]*<<'PY'\n([\s\S]*?)\nPY\n/.exec(script)![1]!;
+    const cfg = join(mkdtempSync(join(tmpdir(), "prd-open-")), "config.ts"); copyFileSync(join(ROOT, "infra/aws/lib/config.ts"), cfg);
+    const r = spawnSync("python3", ["-I", "-", cfg, "open", "SoCal Care Services <admin@socalcareservices.com>", "admin@socalcareservices.com", "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", "a@example.test,b@example.test"], { input: py, encoding: "utf8" });
+    expect(r.status, r.stderr).toBe(0); const t = readFileSync(cfg, "utf8");
+    expect(t).toContain("bounceHandling: true"); expect(t).not.toContain("allowedRecipients: ["); expect(t).not.toContain("recipientIdentityArns: [");
+    expect(/synth_to "\$OP\/all" open /.test(script) && /synth_to "\$OP\/base" on /.test(script)).toBe(true);
+  });
 });

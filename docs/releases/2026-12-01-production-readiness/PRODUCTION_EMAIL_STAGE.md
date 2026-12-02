@@ -2,7 +2,7 @@
 
 **Status 2026-12-02: DEPLOYED to production, allow-listed, owner-run (pasted output); SMOKE TEST PASSED except the inbox check (owner to confirm).** Release commit `e76deb82c8fff753b97de6319a34676f9c3407fd` (PR 131 fixed a script bug the stage's own safety check caught before any AWS change; PR 130 first release candidate cc999457 was not used for the deploy). Production email is limited to the two allow-listed addresses; real staff do not receive email.
 Tooling: `infra/aws/scripts/production-email-release.sh` + `.py` (modeled on `production-r2-release.sh/.py`), read-only SQL `docs/releases/2026-11-20-test-plan/toolchain/PRD_EMAIL_BACKLOG.sql`,
-tests `infra/aws/test/production-email-release.test.ts` (9, real synthesized templates). What was run: local synthesis with the script's own config edit (`cdk synth`), the planner on that output, unit tests, lint, typecheck. Nothing touched AWS.
+tests `infra/aws/test/production-email-release.test.ts` (16, real synthesized templates). What was run: local synthesis with the script's own config edit (`cdk synth`), the planner on that output, unit tests, lint, typecheck. Nothing touched AWS.
 
 ## What the stage changes (reviewed shapes; anything else is refused and the change set is deleted)
 | Step | Stack | Change |
@@ -31,7 +31,11 @@ To release the held backlog later (only if you decide to): `bash PRD_EMAIL_HOLD.
 Rollbacks: `rollback-email` (type `ROLLBACK-PRODUCTION-EMAIL`), then `rollback-egress` (type `ROLLBACK-PRODUCTION-EGRESS`). Each restores the captured template; a private backup is in the assets bucket under `ogevia-production-release/`. Sent mail cannot be recalled.
 
 ## Not built / not done (stated plainly)
-- **Open-recipients step** (removing the allow-list so production emails real staff): NOT BUILT. It needs AWS to approve production access first (request under review since 2026-12-02, up to 96 h; `ProductionAccessEnabled` must be true) and your separate GO. I will build it when you ask; it is a one-variable change on the email function.
+- **Open-recipients step** (`production-email-release.sh open`): PREPARED, NOT RUN. Removes the allow-list so production emails real staff and caregivers. AWS production access is already granted; wait until the `socalcareservices.com` domain shows DKIM `SUCCESS` (the script refuses otherwise unless `OGEVIA_ACCEPT_UNVERIFIED_DOMAIN=yes`).
+  - Change: ONE in-place edit to `Ogevia-prd-ServiceVerificationApi`: the email function loses the `SES_ALLOWED_RECIPIENTS` variable, and its send policy loses the two recipient identity ARNs (the sender identity stays). No new resource, no cost, no replacement. The planner (`open-delta`/`open-changes`) refuses any other difference, and the change set is deleted if its shape differs.
+  - Type `OPEN-PRODUCTION-EMAIL` to execute; `rollback-open` (type `ROLLBACK-PRODUCTION-OPEN`) restores the allow-list.
+  - Consequences: queued and future emails go to real recipients. Held backlog stays held until `PRD_EMAIL_HOLD.sh restore`. Emails the sweep generated during the allow-list period for off-list recipients were recorded as permanently failed and are NOT recovered by restore. Sent mail cannot be recalled. Bounces/complaints are suppressed automatically (migration 0134).
+  - Tested: 16 tests in `infra/aws/test/production-email-release.test.ts` on real synthesized templates (accepts the exact delta, refuses variants, sender also on the allow-list); real `cdk synth` with the script's own config edit plus `open-delta`. Nothing touched AWS.
 - SES reputation alarms have no alarm actions; nothing pages anyone. Un-suppress screen: not built. Live tests of queued-email skip, signing-link refusal, staff notice and a complaint event: not done on TEST.
 - The planner refuses a template whose Handler code is not the code deployed on TEST (commit `6a945974…`, hash from the TEST capture), so you must record `OGEVIA_EXPECT_JS_SHA256` from that capture before step 4.
 

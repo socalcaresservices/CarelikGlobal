@@ -7,6 +7,8 @@
 #     bash production-email-release.sh preflight          read-only: account, stacks settled, SES state, nothing already created. Changes nothing.
 #     bash production-email-release.sh egress             step 1: the shared Lambda VPC endpoint policy admits Ogevia-prd-NotificationEmail (TEST-owned stack Ogevia-prod-NetworkEgress; in-place policy change only)
 #     bash production-email-release.sh email              step 2: the Handler code accepted on TEST, the email function, the bounce path and three Handler variables (Ogevia-prd-ServiceVerificationApi)
+#     bash production-email-release.sh open               step 3 (later, after AWS production access AND the domain is verified): remove the recipient allow-list so any address can receive mail
+#     bash production-email-release.sh rollback-open      put the allow-list back (template captured just before `open`)
 #     bash production-email-release.sh rollback-email     put the API template captured just before step 2 back
 #     bash production-email-release.sh rollback-egress    put the egress template captured just before step 1 back
 # Order: database 0134 on production first (PRD_PENDING_LEDGER.sh, with a snapshot), THEN preflight, egress, email. `egress` and `email` need node 22 and the installed dependencies in REPO (they synthesize from the release commit).
@@ -16,7 +18,7 @@ umask 077
 export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AUTO_PROMPT=off
 A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
 stop() { echo "STOP: $*" >&2; exit 2; }
-MODE="${1:-}"; case "$MODE" in preflight|egress|email|rollback-email|rollback-egress) ;; *) stop "usage: preflight | egress | email | rollback-email | rollback-egress";; esac
+MODE="${1:-}"; case "$MODE" in preflight|egress|email|open|rollback-open|rollback-email|rollback-egress) ;; *) stop "usage: preflight | egress | email | open | rollback-open | rollback-email | rollback-egress";; esac
 : "${REPO:?}" "${WORK:?}" "${OGEVIA_RELEASE_COMMIT:?}" "${OGEVIA_DEPLOY_APPROVAL:?}"
 [[ "$OGEVIA_DEPLOY_APPROVAL" =~ ^[A-Za-z0-9._-]{6,64}$ ]] || stop "OGEVIA_DEPLOY_APPROVAL must be 6 to 64 characters of A-Za-z0-9._-"
 [[ "$WORK" == /tmp/* ]] || stop "WORK must be under /tmp (the CloudShell home disk is small)"
@@ -70,7 +72,7 @@ CONFIG="$REPO/infra/aws/lib/config.ts"
 edit_config() { python3 -I - "$CONFIG" "$1" "$OGEVIA_EMAIL_FROM" "$OGEVIA_EMAIL_REPLY_TO" "$OGEVIA_EMAIL_SES_IDENTITY_ARN" "$OGEVIA_EMAIL_ALLOWLIST" <<'PY'
 import re, sys
 p, on, sender, reply, arn, allow = sys.argv[1:]
-assert on in ("on", "off"), "the second argument must be on or off"
+assert on in ("on", "off", "open"), "the second argument must be on, off or open"
 s = open(p).read()
 m = re.search(r'(envName: "prd",\n  features: \{[^}]*)\}', s); assert m, 'the production features line was not found exactly once'
 add = ", notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true, homeLabels: true, authorizationWorklist: true, signatureEmail: true, serviceAddresses: true, caregiverSignIn: true, coverageReadiness: true, seriesDecisions: true, importRollback: true, operationsReadiness: true"
@@ -78,13 +80,15 @@ assert s.count(m.group(0)) == 1
 head = m.group(1).replace("bulkImport: false", "bulkImport: true").replace("staffDuplicates: false", "staffDuplicates: true")
 assert "bulkImport: true" in head and "staffDuplicates: true" in head
 s = s.replace(m.group(0), head + add + " }")
-if on == "on":
+if on in ("on", "open"):
     anchor = '  egress: { ...PROD.egress, sharedWith: "prod" },\n'
     assert s.count(anchor) == 1, 'the production egress line was not found exactly once'
     addrs = allow.split(",")
     q = lambda x: '"' + x + '"'
     block = '  notificationEmail: { from: %s, replyTo: %s, sesIdentityArn: %s, allowedRecipients: [%s], recipientIdentityArns: [%s], bounceHandling: true },\n' % (
         q(sender), q(reply), q(arn), ", ".join(q(a) for a in addrs), ", ".join(q("arn:aws:ses:us-west-2:300094796789:identity/" + a) for a in addrs))
+    if on == "open":   # production access granted: no recipient allow-list and no recipient identity ARNs (only the sender identity and the configuration set stay in the send permission)
+        block = '  notificationEmail: { from: %s, replyTo: %s, sesIdentityArn: %s, bounceHandling: true },\n' % (q(sender), q(reply), q(arn))
     s = s.replace(anchor, anchor + block)
 open(p, "w").write(s)
 PY
@@ -119,7 +123,7 @@ change_set() {   # <stack> <dir> <name> <candidate-url-name> <check-command>
   A cloudformation execute-change-set --stack-name "$1" --change-set-name "$CHANGE"
   A cloudformation wait stack-update-complete --stack-name "$1"
 }
-EG="$WORK/egress"; EM="$WORK/email"
+EG="$WORK/egress"; EM="$WORK/email"; OP="$WORK/open"
 case "$MODE" in
 preflight)
   check_inputs; settled "$STACK"; settled "$EGRESS"; settled "$TESTSTACK"; snapshot_gate; priv_check; none_exist; ses_report
@@ -172,6 +176,32 @@ email)
   A sesv2 get-configuration-set-event-destinations --configuration-set-name "$SETNAME" --query 'EventDestinations[0].{enabled:Enabled,types:MatchingEventTypes}' --output json | jq -e '.enabled and ((.types|sort)==["BOUNCE","COMPLAINT","REJECT"])' >/dev/null || stop "the bounce event destination is not as reviewed"
   python3 -I "$PLAN" equal "$EM/test.template.json" <(A cloudformation get-template --stack-name "$TESTSTACK" --template-stage Original --query TemplateBody --output json) || stop "the TEST stack changed during the production step"
   echo "PRODUCTION EMAIL STAGE DONE (allow-listed): $FNAME exists and sends only to the allow-list; bounce handling is live. Rollback: rollback-email (WORK=$WORK). Next: the owner's smoke test, then the later open-recipients step after AWS approves production access." ;;
+open)
+  check_inputs; [[ "${OGEVIA_LEDGER_ATTESTED:-}" == 0134 ]] || stop "set OGEVIA_LEDGER_ATTESTED=0134"
+  [[ -x "$REPO/infra/aws/node_modules/.bin/cdk" ]] || stop "install the dependencies in REPO first"
+  [[ "$(A sesv2 get-account --query ProductionAccessEnabled --output text)" == True ]] || stop "SES production access is not enabled; recipients cannot be opened"
+  DOM="${OGEVIA_EMAIL_SES_IDENTITY_ARN##*/}"; DOM="${DOM#*@}"
+  [[ "$(A sesv2 get-email-identity --email-identity "$DOM" --query VerifiedForSendingStatus --output text 2>/dev/null || echo False)" == True || "${OGEVIA_ACCEPT_UNVERIFIED_DOMAIN:-}" == yes ]] || stop "the domain $DOM is not verified in SES yet (mail would show as unverified). Wait for DKIM SUCCESS, or set OGEVIA_ACCEPT_UNVERIFIED_DOMAIN=yes to accept that"
+  A lambda get-function-configuration --function-name "$FNAME" --query 'Environment.Variables.SES_ALLOWED_RECIPIENTS' --output text | grep -qx "$OGEVIA_EMAIL_ALLOWLIST" || stop "the live email function allow-list is not the expected list (already opened?)"
+  snapshot_gate; priv_check; settled "$STACK"; mkdir -p "$OP"
+  synth_to "$OP/base" on "$STACK" prd; synth_to "$OP/all" open "$STACK" prd
+  capture_stack "$STACK" "$OP"
+  python3 -I "$PLAN" open-delta "$OP/live.template.json" "$OP/base/$STACK.template.json" "$OP/all/$STACK.template.json" "$OP/candidate.template.json" "$OGEVIA_EMAIL_ALLOWLIST"
+  backup "$OP" open
+  typed "OPEN-PRODUCTION-EMAIL" "PRODUCTION CHANGE (owner GO $OGEVIA_DEPLOY_APPROVAL): in $STACK remove the recipient allow-list from $FNAME. From now on production email can reach ANY address the system holds: staff, caregivers and the other recipients of cover alerts, from $OGEVIA_EMAIL_FROM. Addresses that hard-bounce or complain are suppressed automatically. Only the email function environment and its send permission change; no code, route or database change. Emails to real people cannot be recalled once sent."
+  python3 -I "$PLAN" equal "$OP/live.template.json" <(A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json) || stop "the live template changed since the capture"
+  change_set "$STACK" "$OP" open open-candidate.template.json open-changes
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$OP/after.template.json"
+  python3 -I "$PLAN" equal "$OP/candidate.template.json" "$OP/after.template.json"
+  [[ "$(A lambda get-function-configuration --function-name "$FNAME" --query 'Environment.Variables.SES_ALLOWED_RECIPIENTS' --output text)" == None ]] || stop "the allow-list variable is still on the email function"
+  echo "PRODUCTION EMAIL OPEN: $FNAME has no recipient allow-list. Rollback: rollback-open (WORK=$WORK)." ;;
+rollback-open)
+  [[ -f "$OP/live.template.json" && -f "$OP/previous-parameters.json" ]] || stop "no open capture in $WORK"
+  typed "ROLLBACK-PRODUCTION-OPEN" "Restores the production API template captured just before the open step: the recipient allow-list returns. Messages already sent cannot be recalled."
+  A cloudformation update-stack --stack-name "$STACK" --template-url "$PUBURL/open-rollback.template.json" --parameters "file://$OP/previous-parameters.json" --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM
+  A cloudformation wait stack-update-complete --stack-name "$STACK"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$OP/rollback-after.template.json"
+  python3 -I "$PLAN" equal "$OP/live.template.json" "$OP/rollback-after.template.json"; echo "ROLLBACK-OPEN OK: the allow-list is back." ;;
 rollback-email)
   [[ -f "$EM/live.template.json" && -f "$EM/previous-parameters.json" ]] || stop "no email capture in $WORK"
   typed "ROLLBACK-PRODUCTION-EMAIL" "Restores the production API template captured just before the email step: removes the email function, the bounce path and the three Handler variables, and puts the previous Handler code back. Database rows and migration 0134 are retained (harmless without the Handler variable). Messages already sent cannot be recalled."
