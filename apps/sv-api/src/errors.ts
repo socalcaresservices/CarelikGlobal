@@ -34,6 +34,8 @@ const OGEVIA_SQLSTATES: Record<string, { status: number; code: string }> = {
   // 0042: the commit-time gate refused because a required check failed; the message lists exactly which.
   OGR30: { status: 422, code: "not_ready" },
   OGI09: { status: 409, code: "idempotency_key_reused" },
+  // 0133: a shift (or repeating shift) longer than 12 hours was sent without the explicit confirmation (confirmLongShift: true).
+  OGS12: { status: 422, code: "shift_too_long" },
 };
 
 /** PostgreSQL SQLSTATEs that represent bad input rather than server faults. */

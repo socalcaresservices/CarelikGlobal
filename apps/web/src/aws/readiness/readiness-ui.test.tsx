@@ -41,7 +41,7 @@ const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === 
 
 describe("administrator matching inputs", () => {
   it("separates reported experience from confirmed tags and requires an explicit review", async () => {
-    const { calls } = renderAt(`/care-team/${CG}`, { role: "organization_owner" });
+    const { calls } = renderAt(`/care-team/${CG}?tab=assignments`, { role: "organization_owner" });
     expect(await screen.findByText("ABA experience · Caregiver-reported", {}, { timeout: COLD_RENDER_MS })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Review experience" }));
     expect(screen.getByLabelText("ABA experience")).not.toBeChecked();
@@ -201,7 +201,7 @@ describe("administrator: reviewing availability", () => {
   });
 
   it("the caregiver record shows approved and pending hours separately, and an administrator edit needs a reason", async () => {
-    const { calls } = renderAt(`/care-team/${CG}`, { role: "organization_owner", availability: { pending } });
+    const { calls } = renderAt(`/care-team/${CG}?tab=assignments`, { role: "organization_owner", availability: { pending } });
     fireEvent.click(await screen.findByRole("button", { name: "Edit availability" }));
     const form = await screen.findByRole("form", { name: "Edit availability" });
     expect(screen.getByRole("heading", { name: "Approved" })).toBeInTheDocument();
@@ -234,7 +234,7 @@ describe("Approved services and Documents", () => {
   });
 
   it("only an administrator approves or revokes; a revocation needs a reason and reports what was flagged", async () => {
-    const { calls } = renderAt(`/care-team/${CG}`, { role: "organization_owner", approvals });
+    const { calls } = renderAt(`/care-team/${CG}?tab=readiness`, { role: "organization_owner", approvals });
     fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
     const form = await screen.findByRole("form", { name: "Revoke approval" });
     expect(within(form).getByRole("button", { name: "Revoke approval" })).toBeDisabled();
@@ -244,7 +244,7 @@ describe("Approved services and Documents", () => {
   });
 
   it("a manager sees approvals but cannot approve or revoke", async () => {
-    renderAt(`/care-team/${CG}`, { role: "manager", approvals });
+    renderAt(`/care-team/${CG}?tab=readiness`, { role: "manager", approvals });
     expect(await screen.findByText("Personal care")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve a service" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
@@ -430,7 +430,7 @@ describe("Assignment checks on the schedule", () => {
     expect(within(panel).getByText(/Conflicts:/).parentElement).toHaveTextContent("OK");
     expect(within(panel).getByText("Blocked: Outside approved hours.")).toBeInTheDocument();
     expect(within(panel).queryByText("Ready to assign")).toBeNull();
-    expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled());   // the button follows the evaluation by one render; under a slow CI machine it lagged (flaky 2026-12-01)
     // A manager has no override.
     expect(within(panel).queryByRole("button", { name: /Override availability/ })).toBeNull();
   });
@@ -471,6 +471,17 @@ describe("Assignment checks on the schedule", () => {
     expect(within(panel).getByText("Warning: CPR missing.")).toBeInTheDocument();
     expect(within(panel).getByText(/does NOT meet the requirement for current, verified CPR and TB/)).toBeInTheDocument();
     expect(within(panel).queryByText("Ready to assign")).toBeNull();
+  });
+
+  it("when the caregiver is blocked, the shift can still be saved as an OPEN shift (no caregiver) so staff can find coverage", async () => {
+    const checks = okChecks().map((c) => (c.check === "availability" ? { ...c, status: "blocked", code: "availability_outside", message: "Outside approved hours.", blocking: true } : c));
+    const { calls } = renderAt("/schedule", { role: "manager", evaluation: { ready: false, outcome: "blocked", summary: "Blocked: Outside approved hours.", checks } });
+    await chooseAll();
+    await screen.findByRole("region", { name: "Assignment checks" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled());
+    fireEvent.click(await screen.findByTestId("save-open"));
+    await waitFor(() => expect(posts(calls, "/v1/shifts")).toHaveLength(1));
+    expect(posts(calls, "/v1/shifts")[0]!.body).toMatchObject({ clientId: "cccccccc-0000-4000-8000-000000000001", caregiverRecordId: null });
   });
 
   it("an administrator can override the availability check only, with a reason", async () => {

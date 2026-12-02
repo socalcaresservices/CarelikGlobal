@@ -6,11 +6,11 @@ import { Link } from "react-router-dom";
 import { formatClockTime } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { coverageTone, freshness, REFRESH_MS, type AttentionOverview } from "./attention";
-import { useAwsApi } from "./aws-workspace";
+import { useAvailabilityAttention, useAwsApi } from "./aws-workspace";
 import { useAgencyClock } from "./agency-clock";
 import { REASON_SHORT, shiftIssueLabel, todaysVisits, useHomeIssues, useNow } from "./home-data";
 import type { Shift } from "./schedule-page";
-import { issueDestination, issueSubject, KIND_LABEL, SEVERITY_TONE } from "./action-issues";
+import { issueDestination, issueSubject, KIND_LABEL, QUEUE_GROUPS, SEVERITY_TONE } from "./action-issues";
 import { StatusChip } from "./ui/status-chip";
 import { linkClass } from "./ui-classes";
 
@@ -116,40 +116,61 @@ export function RefreshStatus({ overview, loading, failed, refreshing, onRefresh
  * A compact Critical-then-Urgent list: severity, what and why, when it is due, and ONE action link; View all opens the full list.
  * Rows line up as a table from 768px up and stack as two short lines on a phone. Routine queues are not listed here.
  */
-/** The filter chips of the work queue: each lists the issue categories (from the server) it covers. */
-const QUEUE_GROUPS = [
-  { key: "unfilled", label: "Unfilled", categories: ["coverage", "staffing"] },
-  { key: "visits", label: "Visits", categories: ["visits"] },
-  { key: "documents", label: "Documents", categories: ["documents", "compliance"] },
-  { key: "authorization", label: "Authorization", categories: ["authorization"] },
-];
+
+/** 0130: pending availability requests, for people who may review them. Its own count (it is not Critical or Urgent, so it is not in the headline number). It rises when a request is submitted and falls when one is approved, declined or withdrawn; reading its notification never changes it. */
+export const AVAILABILITY_REQUESTS_PATH = "/care-team/availability-requests";
+export function AvailabilityRequestsRow() {
+  const q = useAvailabilityAttention();
+  if (!q.data) return null;   // null: this person may not review availability (or the agency has not got it yet). Never shown as zero.
+  const n = q.data.pending;
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-0 border-t border-og-line px-3 py-1 text-sm first:border-t-0 md:grid md:min-h-[32px] md:grid-cols-[5.5rem_minmax(0,1fr)_8rem_11rem]" data-testid="availability-requests-row">
+      <span><StatusChip tone={n > 0 ? "amber" : "neutral"}>{n > 0 ? "Review" : "Clear"}</StatusChip></span>
+      <span className="min-w-0 flex-1 basis-[10rem] break-words text-og-ink">
+        <span className="font-semibold">Availability requests · <span className="font-og-mono tabular-nums" data-testid="availability-count">{n}</span> pending</span>
+        <span className="text-og-sub"> · {n > 0 ? "caregivers asked to change their availability" : "nothing waiting for a decision"}</span>
+      </span>
+      <span className="basis-full text-xs text-og-sub md:basis-auto md:text-sm">{n > 0 && q.data.oldestRequestedAt ? `Oldest ${formatClockTime(q.data.oldestRequestedAt)}` : ""}</span>
+      <Link className="inline-flex min-h-[44px] items-center whitespace-nowrap font-semibold text-og-link underline md:min-h-[28px] md:justify-self-end" to={AVAILABILITY_REQUESTS_PATH}>{n > 0 ? "Review requests" : "Open requests"}</Link>
+    </li>
+  );
+}
 
 export function TopIssues() {
   const q = useHomeIssues();
   const [chip, setChip] = useState("all");
+  // The Availability chip (the mockup's sixth tab) exists only for people who may review availability: the server answers null for everyone else, and null is never shown as zero.
+  const avail = useAvailabilityAttention();
+  const availPending: number | null = avail.data ? avail.data.pending : null;
   if (q.isLoading || (!q.data && !q.isError)) return null;
   if (q.isError) return <p role="alert" className="text-sm text-red-700" data-testid="top-issues-error">The list of items that need action could not be loaded. It is not shown as empty. Use Refresh to try again.</p>;
   const urgent = (q.data?.issues ?? []).filter((i) => i.severity !== "routine");
   const total = q.data?.counts?.actionNeeded ?? urgent.length;
-  const inGroup = (i: (typeof urgent)[number]) => QUEUE_GROUPS.find((g) => g.key === chip)?.categories.includes(i.category) ?? true;
-  const matching = chip === "all" ? urgent : urgent.filter(inGroup);
+  const inGroup = (i: (typeof urgent)[number]) => (QUEUE_GROUPS.find((g) => g.key === chip)?.categories as readonly string[] | undefined)?.includes(i.category) ?? true;
+  const matching = chip === "all" ? urgent : chip === "availability" ? [] : urgent.filter(inGroup);
+  // The list is one request of at most `limit` items. When the server has more than it sent, a group's own count is "at least" what is loaded, never a smaller number shown as exact.
+  const partial = (q.data?.matching ?? 0) > (q.data?.issues ?? []).length;
+  const groupCount = (categories: readonly string[]) => urgent.filter((i) => categories.includes(i.category)).length;
+  const shownTotal = chip === "all" ? total : chip === "availability" ? (availPending ?? 0) : matching.length;
+  const showAvail = chip === "all" || chip === "availability";
+  const more = partial ? "+" : "";
   // One queue, most urgent first. Five rows when everything is shown; a chosen group shows up to eight of its own rows.
   const shown = matching.slice(0, chip === "all" ? 5 : 8);
   return (
     <section aria-labelledby="top-issues-heading" className="space-y-1" data-testid="top-issues">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="top-issues-heading" className="text-sm font-semibold text-og-ink">Needs action first <span className="font-og-mono tabular-nums" data-testid="headline-count">· {total}</span></h2>
-        <Link className={linkClass} to="/action-needed">View all{total > shown.length ? ` (${total})` : ""}</Link>
+        <h2 id="top-issues-heading" className="text-sm font-semibold text-og-ink">Needs action first <span className="font-og-mono tabular-nums" data-testid="headline-count">· {shownTotal}{chip === "all" ? "" : more}</span></h2>
+        <Link className={linkClass} to={chip === "all" ? "/action-needed" : chip === "availability" ? AVAILABILITY_REQUESTS_PATH : `/action-needed?group=${chip}`}>View all{shownTotal > shown.length ? ` (${shownTotal}${chip === "all" || chip === "availability" ? "" : more})` : ""}</Link>
       </div>
-      {urgent.length > 0 ? (
+      {urgent.length > 0 || availPending !== null ? (
         <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
-          {[{ key: "all", label: "All", categories: [] as string[] }, ...QUEUE_GROUPS].map((g) => (
+          {[{ key: "all", label: "All", categories: [] as readonly string[] }, ...QUEUE_GROUPS, ...(availPending !== null ? [{ key: "availability", label: "Availability", categories: [] as readonly string[] }] : [])].map((g) => (
             <button key={g.key} type="button" aria-pressed={chip === g.key} onClick={() => setChip(g.key)}
-              className={`min-h-[44px] rounded-full border px-3 text-sm md:min-h-[32px] ${chip === g.key ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{g.label}</button>
+              className={`min-h-[44px] rounded-full border px-3 text-sm md:min-h-[32px] ${chip === g.key ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{g.label} <span className="font-og-mono tabular-nums" data-testid={`chip-count-${g.key}`}>{g.key === "all" ? total : g.key === "availability" ? availPending : `${groupCount(g.categories)}${more}`}</span></button>
           ))}
         </div>
       ) : null}
-      {shown.length === 0 ? <p className="text-sm text-og-sub">{urgent.length > 0 ? "Nothing in this group is critical or urgent." : "Nothing is critical or urgent right now."}</p> : (
+      {shown.length === 0 ? <>{chip === "availability" ? null : <p className="text-sm text-og-sub">{urgent.length > 0 ? "Nothing in this group is critical or urgent." : "Nothing is critical or urgent right now."}</p>}<ul className="rounded-og border border-og-line bg-og-card empty:hidden">{showAvail ? <AvailabilityRequestsRow /> : null}</ul></> : (
         <ul className="divide-y divide-og-line rounded-og border border-og-line bg-og-card">
                     {shown.map((i) => {
             const dest = issueDestination(i);
@@ -167,6 +188,7 @@ export function TopIssues() {
               </li>
             );
           })}
+          {showAvail ? <AvailabilityRequestsRow /> : null}
         </ul>
       )}
     </section>

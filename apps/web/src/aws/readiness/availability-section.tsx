@@ -274,6 +274,7 @@ export function MyAvailability() {
     try {
       await api.post(`/v1/availability/requests/${encodeURIComponent(id)}/withdraw`, { organizationId: activeOrganizationId });
       await qc.invalidateQueries({ queryKey: ["availability"] });
+      await qc.invalidateQueries({ queryKey: ["aws-attention"] });
     } catch (e) { setError(actionError(e, "The request could not be withdrawn.")); } finally { setBusy(null); }
   };
   return (

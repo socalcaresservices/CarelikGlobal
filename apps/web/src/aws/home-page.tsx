@@ -3,7 +3,8 @@ import { HOURS_DEFINITIONS, HOURS_EQUATION_TEXT, HOURS_TOTAL_NOTE } from "@/lib/
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useDashboardAppearance, type DashboardChartStyle } from "./appearance/appearance-hooks";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { useOffices } from "./offices-data";
 import { ContinuityStatusCard } from "./continuity-page";
 import { useOrganization } from "@/providers/organization-provider";
 import { streams, TONE, useAttentionOverview, type Stream } from "./attention";
@@ -181,7 +182,12 @@ export function AwsHomePage() {
   const issues = useHomeIssues();
   const [hoursFolded, toggleHours] = useCollapsed("hours", true);
   const [financeFolded, toggleFinance] = useCollapsed("finance", true);
-  const utilisation = useUtilisation(`${month}-01`);
+  // "All locations" (0132): the hours and money figures are cut by the client's office on the server. Kept in the address (?office=) so a reload and a shared link open the same view.
+  const [search, setSearch] = useSearchParams();
+  const office = search.get("office") ?? "";
+  const { offices, available: officesOn } = useOffices(true);
+  const chooseOffice = (v: string) => { const next = new URLSearchParams(search); if (v) next.set("office", v); else next.delete("office"); setSearch(next, { replace: true }); };
+  const utilisation = useUtilisation(`${month}-01`, office);
   const queryClient = useQueryClient();
   // Refresh is the same refresh a shift change triggers (shift-refresh.ts), so the dashboard, schedule lists and request lists never disagree.
   const refresh = () => { void refreshAfterShiftChange(queryClient); }; // it covers the attention overview and utilisation too: one fetch each, not two
@@ -219,12 +225,21 @@ export function AwsHomePage() {
       <PageHeader
         title="Dashboard"
         action={
+          <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">
             Month
             <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="block min-h-[44px] md:min-h-[32px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink [@media(pointer:coarse)]:min-h-[44px]" />
           </label>
+            {officesOn && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
+              <select value={office} onChange={(e) => chooseOffice(e.target.value)} className="block min-h-[44px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[32px]" data-testid="dashboard-location">
+                <option value="">All locations</option>
+                {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}
+                <option value="none">No office</option>
+              </select></label> : null}
+          </div>
         }
       />
+      {office ? <p role="note" className="text-xs text-og-sub" data-testid="location-note">The location applies to the hours and money figures. Needs action, Today's visits and Hours ending soon show all locations.</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0">
         <QuickActions />
         <RefreshStatus overview={overview.data} loading={overview.isLoading} failed={overview.isError || issues.isError} refreshing={overview.isFetching || utilisation.isFetching} onRefresh={refresh} />
@@ -243,6 +258,7 @@ export function AwsHomePage() {
       <TopIssues />
       <BusinessComplianceTile />
       <TodaysVisits />
+      {rows.length > 0 ? <HoursSummaryCards authorizedMinutes={sum(rows, "authorizedMinutes")} workedMinutes={sum(rows, "workedMinutes")} availableMinutes={availableMinutes} office={office} colors={colors} /> : null}
       <ExpiringHours showMoney={isOwnerFinance} />
 
       {rows.length > 0 ? <section aria-label="Hours and money to watch" className={`grid gap-3 lg:grid-cols-2 ${isOwnerFinance ? "xl:grid-cols-3" : ""}`}>
@@ -250,6 +266,7 @@ export function AwsHomePage() {
         <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4">
           <h2 className="text-lg font-bold text-og-ink">Hours available to schedule</h2>
           <p className="text-2xl font-bold tabular-nums text-og-ink">{hoursLabel(availableMinutes)}</p>
+          <Link className={linkClass} to="/reporting?tab=hours&rows=left" data-testid="drill-available">See the authorization rows behind this</Link>
           <InfoTip label="About these figures">Hours still available in the selected month. Pending and reserved hours are already accounted for.</InfoTip>
           {remainingByService.length > 0 ? <DashboardVisual title="Unused hours by service" style={chartStyle} colors={colors} current="segmented"
             data={remainingByService.map((row) => ({ ...row, display: hoursLabel(row.value) }))} /> : null}
@@ -262,11 +279,13 @@ export function AwsHomePage() {
             data={moneyBars.map(({ label, cents }) => ({ label, value: cents, display: moneyLabel(cents) ?? "Unavailable" }))} />
           {moneyBars.length < 2 ? <p className="text-sm text-og-sub">Only available dollar amounts are shown.</p> : null}
           <InfoTip label="About these figures">Unused value is an estimate based on recorded rates. Approved billing does not show payment received.</InfoTip>
+          <Link className={linkClass} to="/reporting?tab=hours&rows=left" data-testid="drill-unused-value">See the rows behind the unused value (hours left × rate)</Link>
           {finance.missingRates > 0 ? <p className="text-sm text-amber-900">{finance.missingRates} authorizations lack a rate. The estimate may be incomplete.</p> : null}
         </article> : null}
         <article className="space-y-3 rounded-og border border-og-line bg-og-card p-4">
           <h2 className="text-lg font-bold text-og-ink">Worked vs authorized hours</h2>
           <p className="text-sm font-semibold tabular-nums text-og-ink">{workedLabel} worked · {hoursLabel(sum(rows, "authorizedMinutes"))} authorized</p>
+          <Link className={linkClass} to="/reporting?tab=hours&rows=worked" data-testid="drill-worked">See the rows behind worked and authorized</Link>
           <InfoTip label="About these figures">Compare services for the selected month. Hours not yet worked may already be reserved for upcoming shifts.</InfoTip>
           <figure aria-label="Worked and authorized hours by service">
             <ul className="space-y-3">
@@ -391,6 +410,30 @@ export function AwsHomePage() {
         </div>
       </details>
     </div>
+  );
+}
+
+/** The mockup's three hours cards: Authorized, Worked and Available to schedule, each with a "View breakdown" link to the authorization rows behind it (same office/location choice). */
+function HoursSummaryCards({ authorizedMinutes, workedMinutes, availableMinutes, office, colors }: { authorizedMinutes: number; workedMinutes: number; availableMinutes: number; office: string; colors: readonly string[] }) {
+  const link = (metric: string) => `/reporting?tab=hours&rows=${metric}${office ? `&office=${encodeURIComponent(office)}` : ""}`;
+  const pct = (part: number) => (authorizedMinutes > 0 ? Math.min(100, Math.max(0, Math.round((part / authorizedMinutes) * 100))) : 0);
+  const cards = [
+    { key: "authorized", title: "Authorized hours", minutes: authorizedMinutes, share: 100, metric: "authorized", color: colors[0] },
+    { key: "worked", title: "Worked hours", minutes: workedMinutes, share: pct(workedMinutes), metric: "worked", color: colors[1] },
+    { key: "available", title: "Available to schedule", minutes: availableMinutes, share: pct(availableMinutes), metric: "left", color: colors[2] },
+  ] as const;
+  return (
+    <section aria-label="Hours summary" className="grid gap-3 sm:grid-cols-3" data-testid="hours-summary-cards">
+      {cards.map((c) => (
+        <article key={c.key} className="space-y-2 rounded-og border border-og-line bg-og-card p-4" data-testid={`summary-${c.key}`}>
+          <h2 className="text-sm font-bold text-og-ink">{c.title}</h2>
+          <p className="font-og-mono text-2xl font-bold tabular-nums text-og-ink">{hoursLabel(c.minutes)}</p>
+          <div className="h-2 overflow-hidden rounded-full bg-og-line" aria-hidden="true"><div className="h-full rounded-full" style={{ width: `${c.share}%`, backgroundColor: c.color }} /></div>
+          <p className="text-xs text-og-sub">{c.key === "authorized" ? "All authorizations this month" : `${c.share}% of authorized`}</p>
+          <Link className={linkClass} to={link(c.metric)} aria-label={`View breakdown: ${c.title} ${hoursLabel(c.minutes)}`}>View breakdown</Link>
+        </article>
+      ))}
+    </section>
   );
 }
 

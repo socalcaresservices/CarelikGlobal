@@ -4,7 +4,7 @@
     "switchOff": 259,
     "switchOn": 262
   },
-  "applicationCommit": "507d0185a48bf4750fdc1ec52cd65549169a6041",
+  "applicationCommit": "65a046a3956d3c8b54a6da0d9e69f02f92af53f4",
   "expectedLedger": {
     "after": "109/0110",
     "before": "108/0109"
@@ -21,7 +21,7 @@
     "count": 5,
     "setSha256": "ef7535f15a5caf6d9f315b1d91f44f59d915e1155a0d276a67484d2a1df8ee1e"
   },
-  "pnpmLockSha256": "34e9822042c95a9e85ca3cb63b0d9ebc4433bf478ab97833228ae748d6c2e980",
+  "pnpmLockSha256": "d4eb56abfbb25b1b4b4b8a1b0d3e74fb4f10dd2760eb9cee751e411f5bd55213",
   "release": "0110",
   "releasedMigrations": {
     "count": 88,
@@ -32,7 +32,7 @@
     "TEST_DB_SESSION.sh": "7bc6c91e5f54cca3d559b5c8d716c16b40ffed95d44bc2f233a2bb69aa4ad585",
     "TEST_H3_OFFICES.sh": "8f68b110039002be0427fad8a984982e627d49502d585fde7730fd6917bfde2e",
     "TEST_H6_CLEANUP.sh": "155e593a4f0ab639fec485756b02c12e46f3843119ed4c64ffe9118d2d97d1b4",
-    "TEST_WEB_FIX.sh": "535522571926a81e7fce495539390ecdbdfb699512ffaebad03bd96799adb746",
+    "TEST_WEB_FIX.sh": "1ef1a308986fd2d8a1c0f8da159b08bb461e511cfe18cb0ac67a6ff74432281b",
     "VERIFY_0110.sql": "54dbcc0c7998b311427412c128e869a8927023dc9dba96b111aabb17dc9fe859",
     "diff_gate_0110.py": "2144db1cb94fb5b847b0d2246529d242be8fb49d4a2dca941a1f4f241d240e51",
     "release_pins.py": "30ebe38ff891ddad18864b0cdef124fb50ea27a9f6246eaced45d08ad6fdbfdc"

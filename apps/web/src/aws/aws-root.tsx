@@ -1,5 +1,11 @@
 import { AwsProtectedRoute } from "./aws-auth-pages";
 import { ClientQrCheckin, QrSignInGate } from "./client-qr";
+import { LabelPunchGate, LabelPunchPage } from "./label-punch-page";
+import { VerifySigninEmailGate, VerifySigninEmailPage } from "./verify-signin-email-page";
+import { CoverageReadinessPage } from "./coverage-readiness-page";
+import { AvailabilityRequestsPage } from "./availability-requests-page";
+import { HomeStickersPage, VerificationReportsPage } from "./verification-reports-page";
+import { AuthorizationWorklistPage } from "./authorization-worklist-page";
 // AWS build root (VITE_AUTH_PROVIDER=cognito): Cognito managed login (code +
 // PKCE) -> Ogevia AWS API. Nothing in this tree creates a Supabase client.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -40,6 +46,8 @@ import { MyShiftsPage, SchedulePage } from "./schedule-page";
 import { ServicesPage } from "./services-page";
 import { BrandingSettingsPage, ProfilePage } from "./workspace-settings-pages";
 import { OfficesPage } from "./offices";
+import { NotificationCenterPage } from "./notification-center";
+import { OperationsReadinessPage } from "./operations-readiness";
 import { PublicCareOfferPage, PublicCareRequestPage } from "./care-public-pages";
 import { ConfirmVisitPage } from "./confirm-visit-page";
 import { EnvironmentProvider } from "./environment-marker";
@@ -80,7 +88,7 @@ const queryClient = new QueryClient({
 
 export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: AwsApiClient }) {
   const location = useLocation();
-  const ProtectedRoute = location.pathname === "/checkin" ? QrSignInGate : AwsProtectedRoute;
+  const ProtectedRoute = location.pathname === "/checkin" ? QrSignInGate : location.pathname === "/l" ? LabelPunchGate : location.pathname === "/verify-signin-email" ? VerifySigninEmailGate : AwsProtectedRoute;
   return (
     <Routes>
       <Route path="/login" element={<AwsLoginPage />} />
@@ -92,13 +100,19 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
       <Route
         path="*"
         element={
-          <ProtectedRoute key={location.pathname === "/checkin" ? location.key : "protected"}>
+          <ProtectedRoute key={location.pathname === "/checkin" || location.pathname === "/l" || location.pathname === "/verify-signin-email" ? location.key : "protected"}>
             <AwsOrganizationProvider api={api}>
               <AwsBackendProvider api={api}>
                 <AwsShell>
                   <Routes>
                     <Route path="/" element={<AwsLanding home={<AwsHomePage />} />} />
                     <Route path="/checkin" element={<ClientQrCheckin />} />
+                    <Route path="/l" element={<LabelPunchPage />} />
+                    <Route path="/verify-signin-email" element={<VerifySigninEmailPage />} />
+                    <Route path="/coverage-readiness" element={<CoverageReadinessPage />} />
+                    <Route path="/verification" element={<VerificationReportsPage />} />
+                    <Route path="/home-stickers" element={<HomeStickersPage />} />
+                    <Route path="/authorizations/worklist" element={<AuthorizationWorklistPage />} />
                     <Route path="/service-verification" element={<ServiceVerificationPage />} />
                     <Route path="/service-verification/reports" element={<ServiceVerificationReportsPage />} />
                     <Route path="/billing-review" element={<BillingReviewPage />} />
@@ -118,6 +132,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/compliance" element={<ComplianceHoldsPage />} />
                     <Route path="/care-team" element={<CareTeamPage />} />
                     <Route path="/care-team/services-review" element={<ServicesReviewPage />} />
+                    <Route path="/care-team/availability-requests" element={<AvailabilityRequestsPage />} />
                     <Route path="/care-team/recruiting" element={<RecruitingPage />} />
                     <Route path="/care-team/:caregiverRecordId" element={<CaregiverDetailPage />} />
                     <Route path={SERVICES_PATH} element={<ServicesPage />} />
@@ -136,6 +151,8 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/settings/appearance" element={<AppearancePage />} />
                     <Route path="/settings/branding" element={<BrandingSettingsPage />} />
                     <Route path="/settings/offices" element={<OfficesPage />} />
+                    <Route path="/notifications" element={<NotificationCenterPage />} />
+                    <Route path="/operations-readiness" element={<OperationsReadinessPage />} />
                     <Route path="/settings/billing-rounding" element={<BillingRoundingSettingsPage />} />
                     <Route path="/settings/visit-rules" element={<VisitRulesPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />

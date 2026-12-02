@@ -155,6 +155,31 @@ describe("Schedule (staff)", () => {
     });
   });
 
+  it("a shift longer than 12 hours (an end time at or before the start is the next day) shows its length and needs one confirmation", async () => {
+    const api = renderAt("/schedule", "manager");
+    fireEvent.click(await screen.findByRole("button", { name: "Add shift" }));
+    await screen.findByRole("option", { name: /Synthetic Client Alpha/ });
+    fireEvent.change(screen.getByLabelText("Client"), { target: { value: CLIENT } });
+    await screen.findByRole("option", { name: "Personal care (PCS)" });
+    fireEvent.change(screen.getByLabelText("Service"), { target: { value: SVC } });
+    fireEvent.change(screen.getByLabelText("Start time"), { target: { value: "04:50" } });
+    fireEvent.change(screen.getByLabelText("End time"), { target: { value: "03:00" } });   // 3:00 AM, probably meant 3:00 PM
+    const box = await screen.findByTestId("long-shift");
+    expect(box).toHaveTextContent("22 hr 10 min long and ends the next day");
+    expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled();
+    expect(api.calls.some((c) => c.method === "POST" && c.path === "/v1/shifts")).toBe(false);
+    // correcting the time removes the warning; a 12-hour-or-shorter shift needs nothing
+    fireEvent.change(screen.getByLabelText("End time"), { target: { value: "15:00" } });
+    expect(screen.queryByTestId("long-shift")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Schedule shift" })).toBeEnabled();
+    // entering the long shift again and confirming it is allowed (it is the agency's decision)
+    fireEvent.change(screen.getByLabelText("End time"), { target: { value: "03:00" } });
+    fireEvent.click(within(await screen.findByTestId("long-shift")).getByRole("checkbox"));
+    expect(screen.getByRole("button", { name: "Schedule shift" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Schedule shift" }));
+    await waitFor(() => expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/shifts")!.body).toMatchObject({ startTime: "04:50", endTime: "03:00", confirmLongShift: true }));
+  });
+
   it("opens a shift's change forms in a side drawer that names the shift, and closes with Escape or Close without moving the list", async () => {
     renderAt("/schedule", "manager");
     const coveredRow = (await screen.findByText(/Synthetic Caregiver One/)).closest("tbody")!;
