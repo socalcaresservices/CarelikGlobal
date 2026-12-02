@@ -31,7 +31,7 @@ const psql = (file: string, vars: Record<string, string> = {}) => {
   const r = spawnSync("psql", [...a, "-f", file], { encoding: "utf8", env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? "postgres" } });
   return { status: r.status, out: (r.stdout ?? "") + (r.stderr ?? "") };
 };
-const purge = (mode: "dryrun" | "run", extra: Record<string, string> = {}) => psql(SQL, { mode, skip_blocked: "0", keep_user_rows: "0", allow_local: "1", ...extra });
+const purge = (mode: "dryrun" | "run", extra: Record<string, string> = {}) => psql(SQL, { mode, scope: "all", skip_blocked: "0", keep_user_rows: "0", allow_local: "1", ...extra });
 const one = async (sql: string, p: unknown[] = []) => Number((await db.admin.query(sql, p)).rows[0].n);
 const counts = async () => ({
   shifts: await one("select count(*) n from ogevia.shifts"), series: await one("select count(*) n from ogevia.shift_series"),
@@ -110,6 +110,18 @@ describe("production purge (synthetic data, local)", () => {
       const run = purge("run"); expect(run.status).not.toBe(0); expect(run.out).toContain("BLOCKED");   // a blocked purge changes nothing
       const rep = psql(REPORT); expect(rep.status, rep.out).toBe(0); expect(rep.out).toContain("== PRIVILEGE GAPS"); expect(rep.out).toContain("missing_visit_reason_labels");
     } finally { await db.admin.query("grant all on ogevia.missing_visit_reason_labels to ogevia_owner"); }
+  });
+  it("scope=each: shifts and series with protected records are kept and counted, everything else is deleted, and the run commits", async () => {
+    await purge("run");
+    const cg = await newCaregiver("active"); const keep = await aShift(cg); const gone = await aShift(null); await reserve(keep); await reserve(gone);
+    const rec = await db.admin.query(`insert into ogevia.shift_reconciliations (organization_id, shift_id, reservation_id, outcome, note, reserved_minutes, decided_by) values ($1, $2, gen_random_uuid(), 'no_service_delivered', 'Synthetic reconciliation record for the purge test', 120, $3)`, [w.orgA, keep, w.managerA.userId]).then((x) => x.rowCount, (e) => { throw e; });
+    expect(rec, "fixture: a reconciliation record must be insertable").toBe(1);
+    const all = purge("run"); expect(all.status).not.toBe(0); expect(all.out).toContain("shift_reconciliations");   // all-or-nothing is blocked by the protected record
+    const r = purge("run", { scope: "each", skip_blocked: "1" });   // an earlier test left one blocked caregiver; skip_blocked lets the run commit around it
+    expect(r.status, r.out).toBe(0); expect(r.out).toContain("COMMITTED"); expect(r.out).toContain("kept (protected records)"); expect(r.out).toContain("shift_reconciliations");
+    expect(await one("select count(*) n from ogevia.shifts where id = $1", [keep])).toBe(1);
+    expect(await one("select count(*) n from ogevia.shifts where id = $1", [gone])).toBe(0);
+    expect(await one("select count(*) n from ogevia.authorization_reservations where shift_id = $1", [gone])).toBe(0);
   });
   it("refuses any database that is not ogevia_prd unless the local-test switch is set", () => {
     const r = purge("run", { allow_local: "0" });

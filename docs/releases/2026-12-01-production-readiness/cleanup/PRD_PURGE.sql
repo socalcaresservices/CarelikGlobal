@@ -1,7 +1,7 @@
 -- ONE-TIME production test-data purge (owner GO 2026-12-01, approval reference OWNER-GO-PRD-SHIFT-PURGE-2026-12-01): hard delete ALL shifts, then every INACTIVE caregiver, with everything that depends on them.
 -- Runs in ONE transaction as the table owner (ogevia_owner, the same role the migrations use). It NEVER disables a trigger, RLS, an append-only guard or audit logging: where a guard refuses a delete, that is reported
 -- as a BLOCKER (table and message) and, in run mode, the whole transaction is rolled back (nothing changes). audit_events is never touched: audit rows stay as history.
--- Variables (set by PRD_DELETE_SHIFTS.sh with -v): mode=dryrun|run, skip_blocked=0|1 (1 = a caregiver whose delete is blocked is skipped and reported; the shift purge is always all-or-nothing),
+-- Variables (set by PRD_DELETE_SHIFTS.sh with -v): mode=dryrun|run, scope=all|each (all = every shift and series in one all-or-nothing step; each = one shift / one series at a time, protected ones kept and counted by reason), skip_blocked=0|1 (1 = a caregiver whose delete is blocked is skipped and reported; the shift purge is always all-or-nothing),
 --   keep_user_rows=0|1 (1 = if a caregiver's sign-in row is referenced by audit history, keep that row, disabled, with no membership), allow_local=0|1 (local tests only).
 -- How dependents are found: from the database's own foreign keys (pg_constraint), children first, so nothing is hard-coded from a stale schema; every statement is printed.
 \set ON_ERROR_STOP on
@@ -11,13 +11,14 @@ begin;
 set local lock_timeout = '15s';
 set local statement_timeout = '900s';
 set local role ogevia_owner;
-select set_config('purge.mode', :'mode', true) as m1, set_config('purge.skip_blocked', :'skip_blocked', true) as m2, set_config('purge.keep_user_rows', :'keep_user_rows', true) as m3, set_config('purge.allow_local', :'allow_local', true) as m4 \gset
+select set_config('purge.mode', :'mode', true) as m1, set_config('purge.skip_blocked', :'skip_blocked', true) as m2, set_config('purge.keep_user_rows', :'keep_user_rows', true) as m3, set_config('purge.allow_local', :'allow_local', true) as m4, set_config('purge.scope', :'scope', true) as m5 \gset
 do $guard$
 begin
   if current_database() <> 'ogevia_prd' and not (current_setting('purge.allow_local') = '1' and current_database() ~ '^ogevia_test_[0-9a-f]{12}$') then
     raise exception 'Refused: this script runs only on ogevia_prd (got %)', current_database();
   end if;
   if current_setting('purge.mode') not in ('dryrun', 'run') then raise exception 'mode must be dryrun or run'; end if;
+  if current_setting('purge.scope') not in ('all', 'each') then raise exception 'scope must be all or each'; end if;
 end
 $guard$;
 
@@ -31,17 +32,19 @@ do $purge$
 declare
   r record; fk record; tbls regclass[]; preds text[]; paths text[]; i int; j int; ccols text; pcols text; failures text[]; n bigint;
   v_msg text; v_table text; v_con text; v_state text; v_det text;
-  blockers text[] := '{}'; ok int := 0; skipped int := 0;
+  blockers text[] := '{}'; ok int := 0; skipped int := 0; each_ok int := 0; each_skipped int := 0; agg jsonb := '{}'::jsonb; ln text; v_scope text := current_setting('purge.scope');
   v_mode text := current_setting('purge.mode'); v_skip boolean := current_setting('purge.skip_blocked') = '1'; v_keep boolean := current_setting('purge.keep_user_rows') = '1';
 begin
   for r in
-    select 1 as ord, 'shifts' as label, 'ogevia.shifts'::regclass as root, 'true' as pred, null::uuid as user_id, null::uuid as org_id, 'all' as kind
-    union all select 2, 'shift series', 'ogevia.shift_series'::regclass, 'true', null::uuid, null::uuid, 'all'
+    select 1 as ord, 'shifts' as label, 'ogevia.shifts'::regclass as root, 'true' as pred, null::uuid as user_id, null::uuid as org_id, 'all' as kind where v_scope = 'all'
+    union all select 1, 'shift ' || sh.id::text, 'ogevia.shifts'::regclass, format('id = %L', sh.id), null::uuid, null::uuid, 'each' from ogevia.shifts sh where v_scope = 'each'
+    union all select 2, 'shift series', 'ogevia.shift_series'::regclass, 'true', null::uuid, null::uuid, 'all' where v_scope = 'all'
+    union all select 2, 'series ' || se.id::text, 'ogevia.shift_series'::regclass, format('id = %L', se.id), null::uuid, null::uuid, 'each' from ogevia.shift_series se where v_scope = 'each'
     union all select 3, c.caregiver_code, 'ogevia.caregiver_records'::regclass, format('id = %L', c.id), c.linked_user_id, c.organization_id, 'caregiver'
       from ogevia.caregiver_records c where c.status = 'inactive'
     order by 1, 2
   loop
-    raise notice '--- %', r.label;
+    if r.kind <> 'each' then raise notice '--- %', r.label; end if;
     begin
       -- the plan: the root, then its dependents breadth-first (tbls/preds/paths are parallel arrays)
       tbls := array[r.root]; preds := array[r.pred]; paths := array['|' || r.root::oid::text || '|']; failures := '{}'; i := 1;
@@ -94,17 +97,27 @@ begin
           end;
         end if;
       end if;
-      if r.kind = 'caregiver' then ok := ok + 1; end if;
+      if r.kind = 'caregiver' then ok := ok + 1; elsif r.kind = 'each' then each_ok := each_ok + 1; end if;
     exception when others then
       get stacked diagnostics v_msg = message_text, v_det = pg_exception_detail;
-      blockers := blockers || format('%s BLOCKED: %s%s', upper(r.label), v_msg, case when v_det is not null then E'\n    ' || replace(v_det, E'\n', E'\n    ') else '' end);
-      if r.kind = 'caregiver' then skipped := skipped + 1; end if;
-      -- run mode: a blocked shift/series purge, or a blocked caregiver unless skip_blocked is set, stops everything (the whole transaction rolls back, nothing changes)
-      if v_mode = 'run' and (r.kind = 'all' or not v_skip) then
-        raise exception E'BLOCKED, nothing was changed:\n%', array_to_string(blockers, E'\n') using errcode = 'P0001';
+      if r.kind = 'each' then                                            -- one shift / one series: keep it, count the reasons instead of listing every row
+        each_skipped := each_skipped + 1;
+        for ln in select distinct trim(x) from unnest(string_to_array(coalesce(v_det, v_msg), E'\n')) x where trim(x) <> '' loop
+          agg := jsonb_set(agg, array[left(ln, 300)], to_jsonb(coalesce((agg ->> left(ln, 300))::int, 0) + 1), true);
+        end loop;
+      else
+        blockers := blockers || format('%s BLOCKED: %s%s', upper(r.label), v_msg, case when v_det is not null then E'\n    ' || replace(v_det, E'\n', E'\n    ') else '' end);
+        if r.kind = 'caregiver' then skipped := skipped + 1; end if;
+        -- run mode: a blocked all-or-nothing purge, or a blocked caregiver unless skip_blocked is set, stops everything (the whole transaction rolls back, nothing changes)
+        if v_mode = 'run' and (r.kind = 'all' or not v_skip) then
+          raise exception E'BLOCKED, nothing was changed:\n%', array_to_string(blockers, E'\n') using errcode = 'P0001';
+        end if;
       end if;
     end;
   end loop;
+  if v_scope = 'each' then
+    raise notice 'shifts and series one at a time: % deleted, % kept (protected records). Reasons and how many each blocked: %', each_ok, each_skipped, agg;
+  end if;
   raise notice 'inactive caregivers deleted: %, skipped (blocked): %', ok, skipped;
   if array_length(blockers, 1) is not null then raise notice E'BLOCKERS AND SKIPPED CAREGIVERS (kept, with the reason):\n%', array_to_string(blockers, E'\n'); end if;
 end
