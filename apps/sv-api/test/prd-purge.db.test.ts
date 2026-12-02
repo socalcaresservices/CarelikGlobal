@@ -102,13 +102,15 @@ describe("production purge (synthetic data, local)", () => {
     expect(r.status).not.toBe(0); expect(r.out).toContain("BLOCKED"); expect(r.out).toContain("shift_pickup_requests");
     expect(await counts()).toEqual(before);
   });
-  it("a dependent table the owner role cannot even read is reported in plain words, never as a bare 'permission denied'; the report lists the gap", async () => {
+  it("a dependent table the owner role cannot read is skipped when its parent has no rows (provably empty) and reported in plain words when the parent has rows", async () => {
     await db.admin.query("revoke all on ogevia.missing_visit_reason_labels from ogevia_owner");   // no SELECT and no DELETE, as the owner role has in production
     try {
-      const r = purge("dryrun"); expect(r.status, r.out).toBe(0);
-      expect(r.out).toContain("NO read permission on ogevia.missing_visit_reason_labels"); expect(r.out).not.toContain("permission denied for table");
-      const run = purge("run"); expect(run.status).not.toBe(0); expect(run.out).toContain("BLOCKED");   // a blocked purge changes nothing
+      const cg = await newCaregiver("active"); const mine = await aShift(cg);                            // a shift, but NO service visit: the label table cannot have rows for it
+      const ok = purge("dryrun"); expect(ok.status, ok.out).toBe(0); expect(ok.out).not.toContain("permission denied for table"); expect(ok.out).not.toContain("NO read permission");
       const rep = psql(REPORT); expect(rep.status, rep.out).toBe(0); expect(rep.out).toContain("== PRIVILEGE GAPS"); expect(rep.out).toContain("missing_visit_reason_labels");
+      const before = await one("select count(*) n from ogevia.shifts");
+      const real = purge("run", { scope: "each", skip_blocked: "1" });   // the real run, one at a time: the unreadable but provably empty table must not stop the shifts
+      expect(real.status, real.out).toBe(0); expect(real.out).toContain("COMMITTED"); expect(before).toBeGreaterThan(0); expect(await one("select count(*) n from ogevia.shifts where id = $1", [mine])).toBe(0);   // (the shift with a protected reconciliation record from the previous test is kept)
     } finally { await db.admin.query("grant all on ogevia.missing_visit_reason_labels to ogevia_owner"); }
   });
   it("scope=each: shifts and series with protected records are kept and counted, everything else is deleted, and the run commits", async () => {

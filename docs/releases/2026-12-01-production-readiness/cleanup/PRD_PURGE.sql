@@ -30,7 +30,7 @@ select 'shifts' as item, count(*) as n from ogevia.shifts union all select 'inac
 -- Each statement runs in its own sub-transaction so one blocker does not hide the others; a root whose delete is blocked is rolled back as a whole.
 do $purge$
 declare
-  r record; fk record; tbls regclass[]; preds text[]; paths text[]; i int; j int; ccols text; pcols text; failures text[]; n bigint;
+  r record; fk record; tbls regclass[]; preds text[]; paths text[]; pidx int[]; cnts bigint[]; i int; j int; ccols text; pcols text; failures text[]; n bigint;
   v_msg text; v_table text; v_con text; v_state text; v_det text;
   blockers text[] := '{}'; ok int := 0; skipped int := 0; each_ok int := 0; each_skipped int := 0; agg jsonb := '{}'::jsonb; ln text; v_scope text := current_setting('purge.scope');
   v_mode text := current_setting('purge.mode'); v_skip boolean := current_setting('purge.skip_blocked') = '1'; v_keep boolean := current_setting('purge.keep_user_rows') = '1';
@@ -47,7 +47,7 @@ begin
     if r.kind <> 'each' then raise notice '--- %', r.label; end if;
     begin
       -- the plan: the root, then its dependents breadth-first (tbls/preds/paths are parallel arrays)
-      tbls := array[r.root]; preds := array[r.pred]; paths := array['|' || r.root::oid::text || '|']; failures := '{}'; i := 1;
+      tbls := array[r.root]; preds := array[r.pred]; paths := array['|' || r.root::oid::text || '|']; pidx := array[0]; failures := '{}'; i := 1;
       while i <= coalesce(array_length(tbls, 1), 0) loop
         for fk in select c.conrelid, c.confrelid, c.conkey, c.confkey from pg_constraint c
                    where c.contype = 'f' and c.confrelid = tbls[i] and c.connamespace = 'ogevia'::regnamespace order by c.conrelid::regclass::text, c.conname loop
@@ -56,25 +56,35 @@ begin
           continue when position('|' || fk.conrelid::oid::text || '|' in paths[i]) > 0;      -- no cycles
           select string_agg(quote_ident(a.attname), ', ' order by k.ord) into ccols from unnest(fk.conkey) with ordinality k(attnum, ord) join pg_attribute a on a.attrelid = fk.conrelid and a.attnum = k.attnum;
           select string_agg(quote_ident(a.attname), ', ' order by k.ord) into pcols from unnest(fk.confkey) with ordinality k(attnum, ord) join pg_attribute a on a.attrelid = fk.confrelid and a.attnum = k.attnum;
-          tbls := tbls || fk.conrelid::regclass; paths := paths || (paths[i] || fk.conrelid::oid::text || '|');
+          tbls := tbls || fk.conrelid::regclass; paths := paths || (paths[i] || fk.conrelid::oid::text || '|'); pidx := pidx || i;
           preds := preds || format('(%s) in (select %s from %s where %s)', ccols, pcols, tbls[i], preds[i]);
         end loop;
         i := i + 1;
       end loop;
+      -- how many rows each table has to lose, computed BEFORE anything is deleted (parents first). A table the purge role may not read is still known to be empty when the table it depends on has no matching rows:
+      -- a row cannot reference a parent row that does not exist (production has no service visits, so the visit-label table owned by ogevia_admin is provably empty without reading it).
+      cnts := array_fill(0::bigint, array[coalesce(array_length(tbls, 1), 1)]);
+      for j in 1..coalesce(array_length(tbls, 1), 0) loop
+        if has_table_privilege(current_user, tbls[j], 'SELECT') then
+          execute format('select count(*) from %s where %s', tbls[j], preds[j]) into n; cnts[j] := n;
+        elsif j > 1 and cnts[pidx[j]] = 0 then
+          cnts[j] := 0;
+        else
+          cnts[j] := -1;                                                                   -- unknown: no read permission and the parent has rows
+        end if;
+      end loop;
       for j in reverse coalesce(array_length(tbls, 1), 0)..1 loop                       -- deepest dependents first
         begin
-          if not has_table_privilege(current_user, tbls[j], 'SELECT') then
-            raise exception 'the purge role has NO read permission on % (owner %), so it cannot even check whether rows exist', tbls[j]::text, (select relowner::regrole::text from pg_class where oid = tbls[j]) using errcode = '42501';
+          if cnts[j] = 0 then continue; end if;                                          -- nothing to delete (checked or provably empty)
+          if cnts[j] < 0 then
+            raise exception 'the purge role has NO read permission on % (owner %), so it cannot check whether rows exist, and the table it depends on has rows', tbls[j]::text, (select relowner::regrole::text from pg_class where oid = tbls[j]) using errcode = '42501';
           end if;
-          execute format('select count(*) from %s where %s', tbls[j], preds[j]) into n;   -- a table with nothing to delete is skipped: production gives the owner role no DELETE on some empty tables, and the database refuses even a zero-row delete without it
-          if n > 0 then
-            if not has_table_privilege(current_user, tbls[j], 'DELETE') then
-              raise exception 'the purge role has NO delete permission on % (owner %) and % row(s) need deleting', tbls[j]::text, (select relowner::regrole::text from pg_class where oid = tbls[j]), n using errcode = '42501';
-            end if;
-            execute format('delete from %s where %s', tbls[j], preds[j]);
-            get diagnostics n = row_count;
-            raise notice '[%] deleted % row(s) from %', r.label, n, tbls[j];
+          if not has_table_privilege(current_user, tbls[j], 'DELETE') then
+            raise exception 'the purge role has NO delete permission on % (owner %) and % row(s) need deleting', tbls[j]::text, (select relowner::regrole::text from pg_class where oid = tbls[j]), cnts[j] using errcode = '42501';
           end if;
+          execute format('delete from %s where %s', tbls[j], preds[j]);
+          get diagnostics n = row_count;
+          raise notice '[%] deleted % row(s) from %', r.label, n, tbls[j];
         exception when others then
           get stacked diagnostics v_msg = message_text, v_con = constraint_name;
           v_state := sqlstate;
