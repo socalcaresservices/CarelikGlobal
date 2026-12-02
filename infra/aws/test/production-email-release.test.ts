@@ -1,7 +1,7 @@
 // production-email-release.py against REAL synthesized templates: the reviewed email delta (function, bounce path, three Handler variables, accepted Handler code) and the egress endpoint-policy
 // delta are accepted; anything wider is refused. Nothing touches AWS.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -107,4 +107,21 @@ describe("production email egress delta (TEST-owned endpoint policy)", () => {
     expect(run("egress-changes", file("c.json", one({ Details: [{ Target: { Attribute: "Properties", Name: "SubnetIds" } }] }))).code).toBe(1);
     expect(run("egress-changes", file("c.json", { Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: [] })).code).toBe(1);
   });
+});
+
+describe("production-email-release.sh config edit (the script's own synthesis step)", () => {
+  const script = readFileSync(join(ROOT, "infra/aws/scripts/production-email-release.sh"), "utf8");
+  const py = /edit_config\(\) \{ python3 -I - [^\n]*<<'PY'\n([\s\S]*?)\nPY\n/.exec(script)![1]!;
+  const edit = (on: string): { code: number | null; text: string } => {
+    const cfg = join(mkdtempSync(join(tmpdir(), "prd-edit-")), "config.ts"); copyFileSync(join(ROOT, "infra/aws/lib/config.ts"), cfg);
+    const r = spawnSync("python3", ["-I", "-", cfg, on, "SoCal Care Services <admin@socalcareservices.com>", "admin@socalcareservices.com", "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", "admin@socalcareservices.com,socalcaresservices@gmail.com"], { input: py, encoding: "utf8" });
+    return { code: r.status, text: readFileSync(cfg, "utf8") };
+  };
+  it("the words the script passes to synth_to (on, off) are the words the edit understands: ON adds the email block and bounce handling, OFF adds none", () => {
+    const passed = [...script.matchAll(/synth_to "\$E[GM]\/(base|all)" (on|off) /g)].map((m) => `${m[1]}:${m[2]}`);
+    expect(new Set(passed)).toEqual(new Set(["base:off", "all:on"]));
+    const on = edit("on"); expect(on.code).toBe(0); expect(on.text).toContain("bounceHandling: true"); expect(on.text).toContain('allowedRecipients: ["admin@socalcareservices.com", "socalcaresservices@gmail.com"]');
+    const off = edit("off"); expect(off.code).toBe(0); expect(off.text).not.toContain("bounceHandling: true"); expect(off.text).toContain("operationsReadiness: true");
+  });
+  it("refuses any other word instead of silently doing nothing", () => { expect(edit("true").code).not.toBe(0); expect(edit("").code).not.toBe(0); });
 });

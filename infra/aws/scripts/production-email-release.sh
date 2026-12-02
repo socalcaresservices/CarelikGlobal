@@ -70,6 +70,7 @@ CONFIG="$REPO/infra/aws/lib/config.ts"
 edit_config() { python3 -I - "$CONFIG" "$1" "$OGEVIA_EMAIL_FROM" "$OGEVIA_EMAIL_REPLY_TO" "$OGEVIA_EMAIL_SES_IDENTITY_ARN" "$OGEVIA_EMAIL_ALLOWLIST" <<'PY'
 import re, sys
 p, on, sender, reply, arn, allow = sys.argv[1:]
+assert on in ("on", "off"), "the second argument must be on or off"
 s = open(p).read()
 m = re.search(r'(envName: "prd",\n  features: \{[^}]*)\}', s); assert m, 'the production features line was not found exactly once'
 add = ", notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true, homeLabels: true, authorizationWorklist: true, signatureEmail: true, serviceAddresses: true, caregiverSignIn: true, coverageReadiness: true, seriesDecisions: true, importRollback: true, operationsReadiness: true"
@@ -77,7 +78,7 @@ assert s.count(m.group(0)) == 1
 head = m.group(1).replace("bulkImport: false", "bulkImport: true").replace("staffDuplicates: false", "staffDuplicates: true")
 assert "bulkImport: true" in head and "staffDuplicates: true" in head
 s = s.replace(m.group(0), head + add + " }")
-if on == "true":
+if on == "on":
     anchor = '  egress: { ...PROD.egress, sharedWith: "prod" },\n'
     assert s.count(anchor) == 1, 'the production egress line was not found exactly once'
     addrs = allow.split(",")
