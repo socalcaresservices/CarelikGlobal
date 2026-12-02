@@ -3,6 +3,11 @@
 Prepared 2026-12-02. Status words: everything here is **proposed**. Nothing has been submitted, built or deployed by this document. This is not legal advice.
 AWS account `300094796789`, region `us-west-2`. AWS BAA accepted 2026-09-28 (per owner; evidence is in AWS Artifact, not in this repo).
 
+## Status update 2026-12-02 (OWNER-REPORTED; Claude has not seen the AWS console or the AWS page)
+- **SES production-access request: SUBMITTED 2026-12-02. AWS status: Under review (AWS states up to 96 hours).** The request tells AWS that bounce and complaint handling will be in place before production sending. **Production email stays OFF** until that handling is built, deployed and tested, AND AWS approves.
+- **HIPAA eligibility: CONFIRMED by the owner on 2026-12-02** against AWS's HIPAA Eligible Services list (https://aws.amazon.com/compliance/hipaa-eligible-services-reference/): **Amazon SES**, and **"Amazon Pinpoint and End User Messaging"** (voice and WhatsApp excluded; Ogevia uses neither). Section 1's table below was written before this and still says UNVERIFIED for those two rows; this paragraph supersedes it for SES and SMS. The other services in that table (Cognito, API Gateway, Lambda, RDS, S3, KMS and the rest) were not part of this confirmation and stay as written. Being HIPAA-eligible does not make the application compliant; counsel decides what may be sent by email and text.
+- **Section 2.4 (bounce and complaint handling): build started 2026-12-02 (owner approved the cost).** Build record: `BOUNCE_HANDLING.md`. Not deployed.
+
 ## 0. What I could and could not verify (read first)
 
 | Item | Result |
@@ -162,10 +167,10 @@ AWS has not been re-fetched today. The only AWS statement saved in the repo (202
 
 | # | Do this | Expect | Who approves |
 |---|---|---|---|
-| 1 | Open the AWS HIPAA Eligible Services page and tick every service in section 1 (or allow aws.amazon.com for a re-run). Save a PDF/screenshot with the date outside the repo. | 15 minutes. | Owner; counsel for the email/text content question. |
+| 1 | **DONE for SES and End User Messaging SMS (owner-reported 2026-12-02).** Open the AWS HIPAA Eligible Services page and tick every service in section 1 (or allow aws.amazon.com for a re-run). Save a PDF/screenshot with the date outside the repo. | 15 minutes. | Owner; counsel for the email/text content question. |
 | 2 | Run the read-only checks in 2.3 (or ask the person with AWS access). Fix DKIM/SPF/DMARC gaps first. | Pass/fail list. | Owner. |
 | 3 | Decide: From/Reply-To address, expected volume, whether to wait for the bounce build (2.4) before submitting. Fill all `[OWNER: ...]` items. | Decision recorded in the release checklist. | Owner. |
-| 4 | Submit the SES production access request (section 2.1). | AWS usually answers within about a day; it may ask follow-up questions (not verified today). | AWS. |
+| 4 | **DONE: submitted 2026-12-02, Under review (up to 96 hours; owner-reported).** Submit the SES production access request (section 2.1). | AWS usually answers within about a day; it may ask follow-up questions (not verified today). | AWS. |
 | 5 | Ask engineering for: bounce/complaint build (2.4), a production email stage and diff gate (PDE E), a public page with SMS terms/flow URL. | Separate approved changes; nothing deploys without the release checklist and owner GO. | Owner (cost and IAM changes are yellow). |
 | 6 | Only if live texting is in scope at launch (the plan lists it as not at launch): decide toll-free versus 10DLC, then request the toll-free number and submit the registration (section 3.2). A number can cost a small monthly fee `[OWNER: confirm price in console before clicking]`. | Review takes days or weeks; texting still will not work until engineering builds 3.1. | AWS (registration); owner (spend); counsel (consent wording). |
 | 7 | Record every submission date, reference number and outcome in the release checklist. | Evidence for the release record. | Owner. |
