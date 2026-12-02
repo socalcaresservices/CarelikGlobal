@@ -37,6 +37,18 @@ STAGES = {
         "routes": {"POST /v1/visits/{visitId}/signature-link-email"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
+    "stage8n": {   # Release 2, operationsReadiness (no migration; composes existing functions): 1 route and new Handler code; no schedule, permission, variable or resource
+        "routes": {"GET /v1/operations-readiness"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
+    "stage8m": {   # Release 2, importRollback (migration 0115): 2 routes and new Handler code
+        "routes": {"GET /v1/imports", "POST /v1/imports/{batchId}/rollback"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
+    "stage8l": {   # Release 2, staffDuplicates (migrations 0106 and 0116): 5 routes and new Handler code
+        "routes": {"GET /v1/staff/duplicates", "GET /v1/staff/merge-preview", "GET /v1/staff-merges", "POST /v1/staff-merges/{linkId}/undo", "POST /v1/staff/{profileId}/merge"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
     "stage8k": {   # Release 2, shiftLength (migration 0133): CODE ONLY (five routes accept confirmLongShift; the web sends it); no route, schedule, permission, variable or resource
         "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
