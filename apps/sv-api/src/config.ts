@@ -29,6 +29,8 @@ export interface ApiConfig {
   readonly smsMode: "mock" | undefined;
   /** The web address used in notification links (https origin); required only when emailFunctionName is set. */
   readonly appOrigin: string | undefined;
+  /** SNS topic that SES publishes bounce, complaint and reject events to (0134); only notifications from exactly this topic are accepted. Unset = bounce handling is not set up. */
+  readonly emailEventsTopicArn: string | undefined;
 }
 
 export class ConfigError extends Error {
@@ -92,6 +94,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const appOrigin = env.APP_ORIGIN?.trim() || undefined;
   if (appOrigin && !/^https:\/\/[a-z0-9.-]+$/i.test(appOrigin)) throw new ConfigError("APP_ORIGIN must be a bare https origin");
   if (emailFunctionName && !appOrigin) throw new ConfigError("APP_ORIGIN is required when EMAIL_FUNCTION_NAME is set");
+  const emailEventsTopicArn = env.EMAIL_EVENTS_TOPIC_ARN?.trim() || undefined;
+  if (emailEventsTopicArn && !/^arn:aws:sns:[a-z0-9-]+:\d{12}:[A-Za-z0-9_-]{1,256}$/.test(emailEventsTopicArn)) throw new ConfigError("EMAIL_EVENTS_TOPIC_ARN is malformed");
   const smsRaw = env.SMS_MODE?.trim() || undefined;
   if (smsRaw !== undefined && smsRaw !== "mock") throw new ConfigError("SMS_MODE must be mock (a live sender is not enabled)");
   return {
@@ -101,6 +105,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     emailFunctionName,
     smsMode: smsRaw,
     appOrigin,
+    emailEventsTopicArn,
     userPoolId,
     appClientIds,
     forbiddenUserPoolIds,

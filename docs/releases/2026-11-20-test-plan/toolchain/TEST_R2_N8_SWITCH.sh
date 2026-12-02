@@ -7,7 +7,7 @@
 #   3 TWO assemblies are synthesized and gated BEFORE anything changes ("off": only the code assets differ from live; "on": exactly this switch's routes). Every switch that is ON on TEST today, and the email configuration, stay as they are.
 #   4 typed confirmation; cdk deploy of the ONE API stack and post-deploy checks (the routes answer 401 without a token; the earlier routes, the Handler variables and the email function are untouched)
 #   5 web: build for TEST stamped with the commit, upload (no delete), invalidate CloudFront, verify what the site serves
-#   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|availabilityAttention|dashboardOffice|shiftLength|seriesDecisions|staffDuplicates|importRollback|operationsReadiness|emailRecipient> [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
+#   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|availabilityAttention|dashboardOffice|shiftLength|seriesDecisions|staffDuplicates|importRollback|operationsReadiness|emailBounce|emailRecipient> [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
 #   REPO=<checkout at the release commit> OGEVIA_RELEASE_COMMIT=<full sha> OGEVIA_APP_BASE=<the same sha> WORK=<work dir> OGEVIA_DEPLOY_APPROVAL=<owner TEST authorization reference> bash TEST_R2_N8_SWITCH.sh [deploy]
 #   OGEVIA_NO_CONFIRM=1 skips the typed confirmation (automated test only).
 # Rollback modes (typed confirmation each; run in this order):  rollback-web | rollback-routes | rollback-api   (the database is rolled back separately with TEST_PENDING_LEDGER.sh rollback 0125 / 0124)
@@ -40,7 +40,7 @@ for d in "$WORK"/node-v22.*-linux-*/bin; do [[ -d "$d" ]] && export PATH="$d:$PA
 TC="$REPO/docs/releases/2026-11-20-test-plan/toolchain"
 STACK=Ogevia-prod-ServiceVerificationApi
 ZERO=00000000-0000-0000-0000-000000000000
-SW="${OGEVIA_SWITCH:?set OGEVIA_SWITCH to homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn, coverageReadiness, availabilityAttention, dashboardOffice, shiftLength, seriesDecisions, staffDuplicates, importRollback, operationsReadiness or emailRecipient}"
+SW="${OGEVIA_SWITCH:?set OGEVIA_SWITCH to homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn, coverageReadiness, availabilityAttention, dashboardOffice, shiftLength, seriesDecisions, staffDuplicates, importRollback, operationsReadiness, emailBounce or emailRecipient}"
 case "$SW" in
   homeLabels)            STAGE=stage8a; NEW_ROUTES=29; MIGS="0124"
     OFFICE_ROUTES_GET="/v1/home-labels /v1/verification-settings /v1/visit-exceptions"
@@ -72,13 +72,15 @@ case "$SW" in
     OFFICE_ROUTES_GET="/v1/imports"; OFFICE_ROUTES_POST="/v1/imports/$ZERO/rollback";;
   operationsReadiness)   STAGE=stage8n; NEW_ROUTES=1;  MIGS=""      # no migration: the route composes existing functions
     OFFICE_ROUTES_GET="/v1/operations-readiness"; OFFICE_ROUTES_POST="";;
+  emailBounce)           STAGE=stage8o; NEW_ROUTES=0;  MIGS="0134"   # bounce and complaint handling: new Handler code, the SES configuration set + encrypted SNS topic + subscription + alarms; the web shows the bounced notice; no route
+    OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
   emailRecipient)        STAGE=stage8f; NEW_ROUTES=0;  MIGS="0127"
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST=""
     : "${OGEVIA_NEW_RECIPIENT:?set OGEVIA_NEW_RECIPIENT to the ONE address being added (it is not stored in Git)}";;
   *) stop "OGEVIA_SWITCH must be homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn or emailRecipient";;
 esac
 SWITCHES_ON="${OGEVIA_SWITCHES_ON:-}"
-for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|seriesDecisions|staffDuplicates|importRollback|operationsReadiness)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
+for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|seriesDecisions|staffDuplicates|importRollback|operationsReadiness|emailBounce)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
 IDENTITY=ogevia.com
 RECIPIENT=admin.ogevia@gmail.com
 : "${OGEVIA_EXTRA_RECIPIENT:?set OGEVIA_EXTRA_RECIPIENT to the caregiver test address (it is not stored in Git; the live TEST email function already allows it)}"
@@ -116,14 +118,16 @@ addrs = [rcpt] + [x for x in extras.split(",") if x] + ([newr] if (newr and sw =
 arns = [rarn] + ["arn:aws:ses:us-west-2:300094796789:identity/" + x for x in addrs[1:]]
 s = open(p).read()
 assert s.count(old) == 1, "the TEST features line was not found exactly once"
-names = earlier.replace(",", " ").split() + ([sw] if (on == "true" and sw not in ("emailRecipient", "availabilityAttention", "dashboardOffice", "shiftLength")) else [])
+names = earlier.replace(",", " ").split() + ([sw] if (on == "true" and sw not in ("emailRecipient", "emailBounce", "availabilityAttention", "dashboardOffice", "shiftLength")) else [])
+bounce = (sw == "emailBounce" and on == "true") or "emailBounce" in names   # bounce handling stays ON once deployed; it is a notificationEmail setting, not a release switch
+names = [x for x in names if x != "emailBounce"]
 flip = "staffDuplicates" in names                      # an EXISTING key on TEST (false): flip it, never add a duplicate key
 add = ", requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true" + "".join(", %s: true" % x for x in names if x != "staffDuplicates")
 new = old[:-3] + add + " },"
 if flip:
     assert new.count("staffDuplicates: false") == 1, "expected the TEST staffDuplicates flag exactly once"
     new = new.replace("staffDuplicates: false", "staffDuplicates: true")
-new += ' notificationEmail: { from: "Ogevia <scheduling@ogevia.com>", replyTo: "' + rcpt + '", sesIdentityArn: "' + arn + '", allowedRecipients: [' + ", ".join('"' + x + '"' for x in addrs) + '], recipientIdentityArns: [' + ", ".join('"' + x + '"' for x in arns) + '] },'
+new += ' notificationEmail: { from: "Ogevia <scheduling@ogevia.com>", replyTo: "' + rcpt + '", sesIdentityArn: "' + arn + '", allowedRecipients: [' + ", ".join('"' + x + '"' for x in addrs) + '], recipientIdentityArns: [' + ", ".join('"' + x + '"' for x in arns) + ']' + (', bounceHandling: true' if bounce else '') + ' },'
 open(p, "w").write(s.replace(old, new))
 PY
 }
@@ -245,6 +249,12 @@ if [[ "$SW" == emailRecipient ]]; then
   [[ "$v" == True ]] || stop "the new address is not a verified SES identity yet (status: $v). Verify it in SES first (open the link SES emails to it). Nothing was changed."
   echo "PASS the new address is a verified SES identity"
 fi
+if [[ "$SW" == emailBounce ]]; then
+  echo "--- SES (read-only): the configuration set Ogevia-prod-Email must not exist yet, and the email function must exist"
+  if A sesv2 get-configuration-set --configuration-set-name Ogevia-prod-Email >/dev/null 2>&1; then stop "the SES configuration set Ogevia-prod-Email already exists. Nothing was changed."; fi
+  A lambda get-function --function-name Ogevia-prod-NotificationEmail >/dev/null 2>&1 || stop "the email function does not exist: stage 4 must be deployed first. Nothing was changed."
+  echo "PASS the configuration set is absent and the email function exists"
+fi
 echo; echo "=== 2. two assemblies, checked before anything is changed ==="
 synth "$B/deploy-off" false
 python3 "$TC/diff_gate_rt2.py" --stage "$STAGE" --live "$B/live-api.template.json" --new "$B/deploy-off/$STACK.template.json" --expect off | tee "$B/gate-off.txt" || stop "the switch-OFF assembly differs from the live TEST API in more than the Handler code. Nothing was changed."
@@ -277,6 +287,17 @@ envs="$(A lambda get-function-configuration --function-name "$FN" --query 'Envir
 [[ "$(jq -r .SMS_MODE <<<"$envs")" == mock && "$(jq -r .SERVICE_LOCATION <<<"$envs")" == on ]] && echo "PASS Handler still has SMS_MODE=mock and SERVICE_LOCATION=on" || stop "the Handler environment is not as expected"
 [[ -n "$(jq -r '.EMAIL_FUNCTION_NAME // empty' <<<"$envs")" ]] && echo "PASS the Handler still points at the email function" || stop "the Handler lost its email function setting"
 if A lambda get-function --function-name Ogevia-prod-NotificationEmail >/dev/null 2>&1; then echo "PASS the NotificationEmail function is still there"; else stop "the email function is gone: this stage must not remove it"; fi
+if [[ "$SW" == emailBounce ]]; then
+  echo "--- bounce handling (read-only checks of what was just created)"
+  CS="$(A sesv2 get-configuration-set-event-destinations --configuration-set-name Ogevia-prod-Email --output json)" || stop "the SES configuration set was not created"
+  jq -e '.EventDestinations | length == 1 and (.[0].Enabled == true) and ((.[0].MatchingEventTypes | sort) == ["BOUNCE","COMPLAINT","REJECT"]) and (.[0].SnsDestination.TopicArn | test(":Ogevia-prod-EmailEvents$"))' <<<"$CS" >/dev/null && echo "PASS the configuration set sends BOUNCE, COMPLAINT and REJECT to the encrypted events topic" || stop "the event destination is not as approved"
+  TARN="$(jq -r '.EventDestinations[0].SnsDestination.TopicArn' <<<"$CS")"
+  [[ -n "$(A sns get-topic-attributes --topic-arn "$TARN" --query 'Attributes.KmsMasterKeyId' --output text | grep -v '^None$')" ]] && echo "PASS the topic is encrypted with a customer-managed key" || stop "the topic is not encrypted"
+  [[ "$(jq -r .EMAIL_EVENTS_TOPIC_ARN <<<"$envs")" == "$TARN" ]] && echo "PASS the API Handler accepts events from exactly this topic" || stop "the Handler topic setting does not match"
+  [[ "$(A lambda get-function-configuration --function-name Ogevia-prod-NotificationEmail --query 'Environment.Variables.SES_CONFIGURATION_SET' --output text)" == Ogevia-prod-Email ]] && echo "PASS the email function sends through the configuration set" || stop "the email function has no configuration set"
+  n="$(A sns list-subscriptions-by-topic --topic-arn "$TARN" --query 'length(Subscriptions[?Protocol==`lambda`])' --output text)"; [[ "$n" == 1 ]] && echo "PASS one Lambda subscription on the topic" || stop "expected one Lambda subscription, found $n"
+  [[ "$(A cloudwatch describe-alarms --alarm-name-prefix Ogevia-prod-Ses- --query 'length(MetricAlarms)' --output text)" == 2 ]] && echo "PASS the two SES reputation alarms exist" || stop "the SES alarms are missing"
+fi
 echo "API OK: new Handler code live, $((ROUTES_BEFORE + NEW_ROUTES)) routes, $SW ON"
 
 echo; echo "=== 4. web ==="

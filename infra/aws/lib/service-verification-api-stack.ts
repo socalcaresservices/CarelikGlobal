@@ -14,7 +14,12 @@ import { HttpJwtAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
+import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
 import * as iam from "aws-cdk-lib/aws-iam";
+import * as snsLib from "aws-cdk-lib/aws-sns";
+import * as snsSubs from "aws-cdk-lib/aws-sns-subscriptions";
+import * as sesLib from "aws-cdk-lib/aws-ses";
+import * as kmsLib from "aws-cdk-lib/aws-kms";
 import type * as kms from "aws-cdk-lib/aws-kms";
 import type * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import * as lambda from "aws-cdk-lib/aws-lambda";
@@ -77,6 +82,11 @@ export function identityFunctionName(config: Pick<OgeviaEnvironmentConfig, "envN
 }
 
 /** Release Train 2: the notification email function (exists only when the environment names a sender). Fixed name so the Lambda endpoint policy can name it. */
+/** The SES configuration set created for bounce handling (0134). */
+export function emailConfigurationSetName(config: Pick<OgeviaEnvironmentConfig, "envName">): string {
+  return `Ogevia-${config.envName}-Email`;
+}
+
 export function emailFunctionName(config: Pick<OgeviaEnvironmentConfig, "envName">): string {
   return `Ogevia-${config.envName}-NotificationEmail`;
 }
@@ -776,13 +786,17 @@ export class ServiceVerificationApiStack extends Stack {
     // identity function; no database, S3, KMS or secret access. Its role may call ses:SendEmail only on the one verified identity (and its configuration set).
     const notificationEmail = notificationEmailOf(config);
     let emailHandler: lambda.Function | undefined;
+    const bounceHandling = notificationEmail?.bounceHandling === true;
+    const configSetName = bounceHandling ? emailConfigurationSetName(config) : notificationEmail?.configurationSet;
+    const configSetArn = bounceHandling ? `arn:aws:ses:${config.region}:${config.account}:configuration-set/${configSetName}` : notificationEmail?.configurationSetArn;
+    let emailEventsTopic: snsLib.Topic | undefined;
     if (notificationEmail) {
       const emailLogGroup = new logs.LogGroup(this, "EmailLogGroup", { retention: config.logRetention, removalPolicy: RemovalPolicy.RETAIN });
       const emailRole = new iam.Role(this, "EmailRole", { assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"), description: "Ogevia notification email function (SES send on one identity)" });
       const emailPolicy = new iam.ManagedPolicy(this, "EmailPolicy", { description: "Ogevia notification email: own logs + ses:SendEmail on the one identity", roles: [emailRole] });
       emailPolicy.addStatements(
         new iam.PolicyStatement({ sid: "WriteOwnLogGroup", actions: ["logs:CreateLogStream", "logs:PutLogEvents"], resources: [emailLogGroup.logGroupArn] }),
-        new iam.PolicyStatement({ sid: "SendFromOneIdentity", actions: ["ses:SendEmail"], resources: [notificationEmail.sesIdentityArn, ...(notificationEmail.recipientIdentityArns ?? []), ...(notificationEmail.configurationSetArn ? [notificationEmail.configurationSetArn] : [])] }),
+        new iam.PolicyStatement({ sid: "SendFromOneIdentity", actions: ["ses:SendEmail"], resources: [notificationEmail.sesIdentityArn, ...(notificationEmail.recipientIdentityArns ?? []), ...(configSetArn ? [configSetArn] : [])] }),
       );
       emailHandler = new nodejs.NodejsFunction(this, "EmailHandler", {
         functionName: emailFunctionName(config),
@@ -798,7 +812,7 @@ export class ServiceVerificationApiStack extends Stack {
         timeout: Duration.seconds(10),
         role: emailRole,
         logGroup: emailLogGroup,
-        environment: { SES_FROM: notificationEmail.from, ...(notificationEmail.replyTo ? { SES_REPLY_TO: notificationEmail.replyTo } : {}), ...(notificationEmail.configurationSet ? { SES_CONFIGURATION_SET: notificationEmail.configurationSet } : {}), ...(notificationEmail.allowedRecipients ? { SES_ALLOWED_RECIPIENTS: notificationEmail.allowedRecipients.join(",") } : {}) },
+        environment: { SES_FROM: notificationEmail.from, ...(notificationEmail.replyTo ? { SES_REPLY_TO: notificationEmail.replyTo } : {}), ...(configSetName ? { SES_CONFIGURATION_SET: configSetName } : {}), ...(notificationEmail.allowedRecipients ? { SES_ALLOWED_RECIPIENTS: notificationEmail.allowedRecipients.join(",") } : {}) },
       });
       emailHandler.node.addDependency(emailPolicy);
       Validations.of(emailHandler).acknowledge({
@@ -806,6 +820,21 @@ export class ServiceVerificationApiStack extends Stack {
         reason: "Deliberately outside the VPC: the API Lambda has no internet route and NAT is deferred. The function has no database, S3, KMS or secret access; it only calls ses:SendEmail on one verified identity and logs outcome codes, never an address or a body.",
       });
       policy.addStatements(new iam.PolicyStatement({ sid: "InvokeNotificationEmail", actions: ["lambda:InvokeFunction"], resources: [emailHandler.functionArn] }));
+    }
+
+    // 0134: bounce and complaint handling. SES -> SNS (customer-managed key) -> the API handler, which records the event in the database. Only when notificationEmail.bounceHandling is true.
+    if (notificationEmail && bounceHandling) {
+      const eventsKey = new kmsLib.Key(this, "EmailEventsKey", { alias: `alias/ogevia/${config.envName}/email-events`, description: `Ogevia ${config.envName} - encrypts SES bounce and complaint events`, enableKeyRotation: true, removalPolicy: RemovalPolicy.RETAIN });
+      eventsKey.addToResourcePolicy(new iam.PolicyStatement({ sid: "SesPublishesEvents", principals: [new iam.ServicePrincipal("ses.amazonaws.com")], actions: ["kms:GenerateDataKey*", "kms:Decrypt"], resources: ["*"], conditions: { StringEquals: { "aws:SourceAccount": config.account }, ArnLike: { "aws:SourceArn": `arn:aws:ses:${config.region}:${config.account}:configuration-set/${configSetName}` } } }));
+      emailEventsTopic = new snsLib.Topic(this, "EmailEventsTopic", { topicName: `Ogevia-${config.envName}-EmailEvents`, masterKey: eventsKey, enforceSSL: true });
+      emailEventsTopic.addToResourcePolicy(new iam.PolicyStatement({ sid: "SesPublishesEvents", principals: [new iam.ServicePrincipal("ses.amazonaws.com")], actions: ["sns:Publish"], resources: [emailEventsTopic.topicArn], conditions: { StringEquals: { "aws:SourceAccount": config.account }, ArnLike: { "aws:SourceArn": `arn:aws:ses:${config.region}:${config.account}:configuration-set/${configSetName}` } } }));
+      const configSet = new sesLib.CfnConfigurationSet(this, "EmailConfigurationSet", { name: configSetName! });
+      const destination = new sesLib.CfnConfigurationSetEventDestination(this, "EmailEventDestination", { configurationSetName: configSetName!, eventDestination: { name: "bounces-complaints", enabled: true, matchingEventTypes: ["bounce", "complaint", "reject"], snsDestination: { topicArn: emailEventsTopic.topicArn } } });
+      destination.addDependency(configSet);
+      // Account-level reputation: AWS reviews an account near 5% bounce and 0.1% complaint rates.
+      for (const [id, metric, threshold] of [["BounceRate", "Reputation.BounceRate", 0.04], ["ComplaintRate", "Reputation.ComplaintRate", 0.0008]] as const) {
+        new cloudwatch.Alarm(this, `Ses${id}Alarm`, { alarmName: `Ogevia-${config.envName}-Ses-${id}`, alarmDescription: `SES ${metric} is high; AWS may pause sending. Metric and threshold only; no recipient is named.`, metric: new cloudwatch.Metric({ namespace: "AWS/SES", metricName: metric, statistic: "Maximum", period: Duration.hours(1) }), threshold, evaluationPeriods: 1, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING });
+      }
     }
 
     this.handler = new nodejs.NodejsFunction(this, "Handler", {
@@ -860,6 +889,7 @@ export class ServiceVerificationApiStack extends Stack {
         ...(config.features.openShiftSms ? { SMS_MODE: "mock" } : {}),
         ...(config.features.serviceLocation ? { SERVICE_LOCATION: "on" } : {}),   // the mock sender only: nothing is ever sent
         ...(notificationEmail ? { EMAIL_FUNCTION_NAME: emailFunctionName(config), APP_ORIGIN: customOriginsFor(config)[0] ?? "https://app.invalid" } : {}),
+        ...(emailEventsTopic ? { EMAIL_EVENTS_TOPIC_ARN: emailEventsTopic.topicArn } : {}),
       },
     });
 
@@ -870,6 +900,7 @@ export class ServiceVerificationApiStack extends Stack {
     // in parallel and the create fails ("...does not have permissions to call
     // CreateNetworkInterface on EC2"), as seen on the first test-slice deploy.
     this.handler.node.addDependency(policy);
+    if (emailEventsTopic) emailEventsTopic.addSubscription(new snsSubs.LambdaSubscription(this.handler));
     const rawTags = this.node.tryGetContext("liveTestHandlerTags") as unknown;
     const liveTags = typeof rawTags === "string" ? JSON.parse(rawTags) : rawTags;
     if (liveTags !== undefined) {

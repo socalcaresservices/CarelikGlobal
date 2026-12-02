@@ -55,3 +55,8 @@ Expected: `Type exactly  PRODUCTION-READ-PREFLIGHT  to continue:`, then rows lab
 
 ## F. Snapshot record (OWNER-REPORTED CloudShell output, 2026-12-02)
 Manual snapshot of `ogevia-prod-postgres`: **`ogevia-r2-prd-202612020916`**, status `available`, encrypted `True`, type `manual` (created about 09:16 UTC 2026-12-02). Gates: the purge accepts it only until about 11:16 UTC (2 hours); the migrations, code, switches and web accept it for 24 hours (about 09:16 UTC 2026-12-03). After that, take a fresh one. This snapshot is of the production instance as it stands before any release step; nothing has been changed since.
+
+## G. Launch 2 status, 2026-12-02 (OWNER-REPORTED)
+- **Item 2 (Launch 2 decisions): DONE.** SES production-access request submitted 2026-12-02, Under review (AWS: up to 96 hours). HIPAA eligibility of Amazon SES and "Amazon Pinpoint and End User Messaging" (voice and WhatsApp excluded) confirmed on AWS's list, checked 2026-12-02.
+- **Bounce and complaint handling:** the owner approved the cost and asked for it to be built now (`BOUNCE_HANDLING.md`). **Production email stays off** until it is deployed and tested AND AWS approves. Each deployment step (the migration, the CDK change, the TEST stage, the production stage) needs its own explicit approval.
+- Still open: retention periods (counsel); a physical NFC tag (R52); the toll-free number request (only if live texting is wanted: it does not enable texting by itself).

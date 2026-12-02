@@ -4966,7 +4966,10 @@ export const ROUTES: Record<string, Route> = {
       const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
       const org = orgParam(event);
       const [summary] = await tx((db) => rows(db, "select * from ogevia_api.get_caregiver_signin_summary($1, $2)", [org, record]));
-      return { summary };
+      // 0134: whether the contact address bounced (never the address itself). Absent when the migration is not applied, so the summary still loads.
+      let emailStatus: unknown = null;
+      try { emailStatus = (await tx((db) => first(db, "select ogevia_api.get_caregiver_email_status($1, $2) as r", [org, record]))).r; } catch { emailStatus = null; }
+      return { summary, emailStatus };
     },
   },
 
@@ -5021,6 +5024,7 @@ export const ROUTES: Record<string, Route> = {
       const org = uuid(body.organizationId, "organizationId");
       const to = text(body.email, "email", 254, { required: true })!;
       if (!mailer) throw new ApiError(503, "email_unavailable", "Email is not set up for this agency yet, so the new address cannot be verified. Nothing was changed.");
+      if ((await tx((db) => first(db, "select ogevia_api.email_is_suppressed($1) as s", [to]))).s === true) throw new ApiError(409, "email_suppressed", "Email to this address bounced or was reported earlier, so it cannot be used to verify. Nothing was changed. Check the address or use another one.");
       const token = newOpaqueToken();
       const [made] = await tx((db) => rows(db, "select * from ogevia_api.request_signin_email_change($1, $2, $3, $4)", [org, record, to, hashOpaqueToken(token)])) as { newEmail: string; expiresAt: string }[];
       const [branding] = await tx((db) => rows(db, "select * from ogevia_api.get_organization_branding($1)", [org]));
@@ -5154,6 +5158,8 @@ export const ROUTES: Record<string, Route> = {
       if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 30) throw new ApiError(400, "bad_request", "expiresInDays must be a whole number from 1 to 30.");
       // Checked before anything is created, so an unavailable sender leaves no orphan link.
       if (!email) throw new ApiError(503, "email_unavailable", "Email is not set up for this agency yet. Make a link and copy it instead.");
+      // 0134: an address that bounced permanently or complained is never mailed again. Checked before a link is made, so nothing is left over; staff copy the link instead.
+      if ((await tx((db) => first(db, "select ogevia_api.email_is_suppressed($1) as s", [to]))).s === true) throw new ApiError(409, "email_suppressed", "Email to this address bounced or was reported earlier, so it is not used. Make a link and copy it instead, or check the address.");
 
       // One open link per visit: revoke the earlier one (its reason is recorded; the history keeps it).
       const existing = await tx((db) => rows(db, "select * from ogevia_api.list_visit_confirmation_requests($1)", [visit]));

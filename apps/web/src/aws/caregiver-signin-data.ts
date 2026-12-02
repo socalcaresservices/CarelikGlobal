@@ -3,7 +3,11 @@ import { ApiRequestError } from "@/lib/aws-api";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 
+/** 0134: whether mail to an address bounced permanently or was reported as spam. Never the address itself. Absent when the server does not report it. */
+export interface EmailAddressStatus { suppressed: boolean; reason: "hard_bounce" | "complaint" | null }
+export interface EmailStatus { contactEmail: EmailAddressStatus; signinEmail: EmailAddressStatus }
 export interface SigninSummary {
+  emailStatus?: EmailStatus | null;
   contactEmail: string | null;
   signinEmail: string | null;
   signinState: "none" | "pending" | "active" | "removed";
@@ -24,14 +28,14 @@ export function useSigninSummary(caregiverRecordId: string, enabled: boolean): S
   const { activeOrganizationId } = useOrganization();
   const q = useQuery({
     queryKey: ["aws-signin-summary", activeOrganizationId, caregiverRecordId],
-    queryFn: () => api.get<{ summary: SigninSummary }>(`/v1/caregivers/${encodeURIComponent(caregiverRecordId)}/signin-summary`, { organizationId: activeOrganizationId }),
+    queryFn: () => api.get<{ summary: SigninSummary; emailStatus?: EmailStatus | null }>(`/v1/caregivers/${encodeURIComponent(caregiverRecordId)}/signin-summary`, { organizationId: activeOrganizationId }),
     enabled: enabled && !!activeOrganizationId,
     retry: false,
   });
   if (!enabled) return { status: "unavailable" };
   if (q.isError) return q.error instanceof ApiRequestError && q.error.code === "not_available" ? { status: "unavailable" } : { status: "error", message: message(q.error, "The saved contact could not be loaded.") };
   if (!q.data) return { status: "loading" };
-  return { status: "ready", summary: q.data.summary };
+  return { status: "ready", summary: { ...q.data.summary, emailStatus: q.data.emailStatus ?? null } };
 }
 
 /** Where shift alerts will go, in plain words. Mirrors the server rule: contact email first, then the sign-in email. */
