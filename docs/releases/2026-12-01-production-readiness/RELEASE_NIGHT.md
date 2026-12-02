@@ -1,6 +1,15 @@
 # Release night command sheet: Release 2 to production
 
-**Nothing here has been run. Do not start until (a) PR #125 is merged and I have verified the merged commit's CI and given you its full SHA, (b) you have typed the GO (GO_TEXT.md) back to me, and (c) the TEST batch (TEST_BATCH.md) passed.** You only run commands, type the confirmation words (never paste them), and tell me what printed. After every step: if the output matches "Expect", go on; if it differs, **stop, paste the whole output, do not retry**. Every step has its own undo (section R).
+> **This sheet was used on 2026-12-02 (see `RELEASE_NIGHT_RECORD.md`). Corrections learned on the night; where they differ from the text below, these win:**
+> 1. **Pre-flight read:** `PRD_READONLY_SQL.sh` asks for `READ-PRODUCTION-LEDGER`, not `PRODUCTION-READ-PREFLIGHT`. `PRD_READONLY_SQL.sh PRD_OWNERSHIP_AUDIT.sql` lists objects not owned by `ogevia_owner`.
+> 2. **Tools block (section 0):** run `mkdir -p /tmp/prdwork/bin` before `corepack enable`, set `COREPACK_HOME`, `XDG_CACHE_HOME` and `npm_config_cache` under `/tmp/prdwork`, and run `pnpm --version` from `/tmp/cg` (the CloudShell home disk is small).
+> 3. **Snapshots are automatic:** paste the `snap` helper (`snap <max-age-minutes> && <command>`), which reuses a young manual snapshot or takes a fresh one. Use `snap 90` before the purge and `snap 1440` for the migrations, code, switches and web.
+> 4. **Purge:** the shipped files were fixed three times on the night (no temporary objects; a failed dry run is a failure; a table the purge role cannot read is provably empty when its parent has no rows). Run with `OGEVIA_PURGE_SCOPE=each OGEVIA_PURGE_SKIP_BLOCKED=1`; protected records (reconciliations, skipped dates, CPR/TB and background-check history) are kept and counted. Always dry-run first and read the output before the real run.
+> 5. **Migration 0123** needs `OGEVIA_ALIGN_OWNER=action_issue_rows` in production, because `ogevia.action_issue_rows` was created under the admin login (an explicit owner decision; it runs in the same transaction as 0123). No other migration needed it.
+> 6. **Web prompt:** the confirmation text for `PUBLISH-PRODUCTION-WEB` says "every switch stays OFF"; that is stale once the switches step has run.
+> 7. **Typed words are typed in full** (`PUBLISH-PRODUCTION-WEB`, not `UBLISH-...`); a wrong word stops the script before anything changes.
+
+**This sheet was written before it was run. Do not start until (a) PR #125 is merged and I have verified the merged commit's CI and given you its full SHA, (b) you have typed the GO (GO_TEXT.md) back to me, and (c) the TEST batch (TEST_BATCH.md) passed.** You only run commands, type the confirmation words (never paste them), and tell me what printed. After every step: if the output matches "Expect", go on; if it differs, **stop, paste the whole output, do not retry**. Every step has its own undo (section R).
 
 Conventions: `$REL` = the merged commit SHA I give you. `$TC` = the toolchain folder. Approval reference for the migrations, code, switches and web = `OWNER-GO-PRD-R2-2026-12-02` (write this once in section 0). The purge keeps its own reference `OWNER-GO-PRD-SHIFT-PURGE-2026-12-01`.
 

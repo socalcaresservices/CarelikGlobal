@@ -7,7 +7,8 @@
 #   bash PRD_DELETE_SHIFTS.sh dry-run    does everything inside the transaction, prints counts and every blocker, then ROLLS BACK. Changes nothing. You type PRODUCTION-DRYRUN-DELETE.
 #   bash PRD_DELETE_SHIFTS.sh run        needs OGEVIA_PRD_SNAPSHOT=<manual snapshot id of ogevia-prod-postgres, available, under 2 hours old>. Prints the report, the caregiver list (masked), the Cognito and file lists,
 #                                        THEN you type PRODUCTION-DELETE-SHIFTS. After the commit it deletes the matching Cognito users and files and prints the after-report.
-# Optional (off unless you set them): OGEVIA_PURGE_SKIP_BLOCKED=1 (a caregiver whose delete is blocked is kept and listed; the shift purge stays all-or-nothing),
+# Optional (off unless you set them): OGEVIA_PURGE_SCOPE=each (delete shifts and series one at a time; any that have protected records are KEPT and counted by reason; the default 'all' is one all-or-nothing step),
+#                                     OGEVIA_PURGE_SKIP_BLOCKED=1 (a caregiver whose delete is blocked is kept and listed; the shift purge stays all-or-nothing),
 #                                     OGEVIA_PURGE_KEEP_USER_ROWS=1 (a sign-in row referenced by audit history is kept, disabled and without access; the Cognito user is still deleted).
 set -euo pipefail
 set +x +H
@@ -19,7 +20,7 @@ MODE="${1:-}"; case "$MODE" in dry-run|run) ;; *) stop "usage: dry-run | run";; 
 [[ "${OGEVIA_DEPLOY_APPROVAL:-}" == OWNER-GO-PRD-SHIFT-PURGE-2026-12-01 ]] || stop "set OGEVIA_DEPLOY_APPROVAL=OWNER-GO-PRD-SHIFT-PURGE-2026-12-01 exactly"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SQL="$HERE/PRD_PURGE.sql"; REPORT="$HERE/PRD_PURGE_REPORT.sql"; [[ -f "$SQL" && -f "$REPORT" ]] || stop "missing PRD_PURGE.sql or PRD_PURGE_REPORT.sql beside this script"
-SKIP="${OGEVIA_PURGE_SKIP_BLOCKED:-0}"; KEEP="${OGEVIA_PURGE_KEEP_USER_ROWS:-0}"; [[ "$SKIP" =~ ^[01]$ && "$KEEP" =~ ^[01]$ ]] || stop "OGEVIA_PURGE_SKIP_BLOCKED and OGEVIA_PURGE_KEEP_USER_ROWS must be 0 or 1"
+SKIP="${OGEVIA_PURGE_SKIP_BLOCKED:-0}"; KEEP="${OGEVIA_PURGE_KEEP_USER_ROWS:-0}"; SCOPE="${OGEVIA_PURGE_SCOPE:-all}"; [[ "$SKIP" =~ ^[01]$ && "$KEEP" =~ ^[01]$ && "$SCOPE" =~ ^(all|each)$ ]] || stop "OGEVIA_PURGE_SKIP_BLOCKED and OGEVIA_PURGE_KEEP_USER_ROWS must be 0 or 1; OGEVIA_PURGE_SCOPE must be all or each"
 [[ "$(A sts get-caller-identity --query Account --output text)" == 300094796789 ]] || stop "wrong account"
 POOL=us-west-2_FHJoX71ca
 [[ "$(A cloudformation describe-stacks --stack-name Ogevia-prd-Auth --query 'Stacks[0].Outputs[?OutputKey==`UserPoolId`].OutputValue' --output text)" == "$POOL" ]] || stop "the production user pool differs from the reviewed one"
@@ -89,14 +90,20 @@ echo "  total sign-ins listed: ${#SIGNINS[@]}"
 echo; echo "######## FILES (S3) THAT WOULD BE DELETED ########"; echo "  bucket $BUCKET; document files of inactive caregivers listed: ${#FILES[@]} (they are removed only for caregivers that are actually deleted)"
 
 echo; echo "######## DRY RUN OF THE PURGE (always first; rolled back) ########"
-psql -X -A --no-password -F ' | ' -v ON_ERROR_STOP=1 -v mode=dryrun -v skip_blocked="$SKIP" -v keep_user_rows="$KEEP" -v allow_local=0 -f "$SQL" 2>&1 | tee "$WORK/purge.dryrun.txt" || true
-if grep -q "BLOCKED\|SKIPPED\|BLOCKERS" "$WORK/purge.dryrun.txt"; then BLOCKED=1; else BLOCKED=0; fi
+set +e
+psql -X -A --no-password -F ' | ' -v ON_ERROR_STOP=1 -v mode=dryrun -v scope="$SCOPE" -v skip_blocked="$SKIP" -v keep_user_rows="$KEEP" -v allow_local=0 -f "$SQL" 2>&1 | tee "$WORK/purge.dryrun.txt"
+DRC=${PIPESTATUS[0]}; set -e
+# The dry run only counts as done if psql exited 0, printed no ERROR, and reached the rollback line. A failure here is NEVER read as "no blockers".
+if [[ "$DRC" != 0 ]] || grep -q "ERROR" "$WORK/purge.dryrun.txt" || ! grep -q "DRY RUN: everything above was rolled back" "$WORK/purge.dryrun.txt"; then
+  echo; stop "the dry run did NOT complete (psql exit $DRC; see the ERROR above). Nothing was changed. This is not 'no blockers': do not continue."
+fi
+if grep -q "BLOCKED\|BLOCKERS" "$WORK/purge.dryrun.txt"; then BLOCKED=1; else BLOCKED=0; fi
 if [[ "$MODE" == dry-run ]]; then echo; echo "DRY RUN COMPLETE: nothing was changed. Blockers found: $([[ $BLOCKED == 1 ]] && echo YES, listed above || echo none)"; exit 0; fi
 if [[ "$BLOCKED" == 1 && "$SKIP" != 1 ]]; then echo; stop "the dry run found BLOCKERS (above). Nothing was changed. Decide with the owner; do not rerun with skip/keep flags without that decision."; fi
 echo; echo "Snapshot: $SNAPINFO. Approval: $OGEVIA_DEPLOY_APPROVAL. Script checksum: $SQLSUM."
 typed "PRODUCTION-DELETE-SHIFTS" "PRODUCTION DELETE (owner GO): hard delete ALL shifts and their dependents, and every INACTIVE caregiver listed above with their dependents, in ONE transaction. Then delete the listed Cognito users and document files of the caregivers actually deleted. Audit rows stay. Active caregivers are not touched. This cannot be undone except from the snapshot."
 echo; echo "######## THE PURGE (committing) ########"
-psql -X -A --no-password -F ' | ' -v ON_ERROR_STOP=1 -v mode=run -v skip_blocked="$SKIP" -v keep_user_rows="$KEEP" -v allow_local=0 -f "$SQL" 2>&1 | tee "$WORK/purge.run.txt"
+psql -X -A --no-password -F ' | ' -v ON_ERROR_STOP=1 -v mode=run -v scope="$SCOPE" -v skip_blocked="$SKIP" -v keep_user_rows="$KEEP" -v allow_local=0 -f "$SQL" 2>&1 | tee "$WORK/purge.run.txt"
 grep -q "^COMMITTED" "$WORK/purge.run.txt" || stop "the purge did not commit: nothing was changed (see above)"
 
 echo; echo "######## COGNITO USERS: deleting those whose caregiver record is gone ########"

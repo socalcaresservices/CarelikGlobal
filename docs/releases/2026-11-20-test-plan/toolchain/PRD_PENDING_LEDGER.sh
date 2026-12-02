@@ -113,10 +113,18 @@ case "$MODE" in
   apply)
     [[ -z "$MISSING" && -z "$GAPS" && "$HAS_ROW" == 0 && "$NEWER" == 0 ]] || stop "order/prerequisite check failed; run probe"
     verify_sql absent || stop "pre-check failed"
+    # Production-only difference (found 2026-12-02): ogevia.action_issue_rows was created by hand under the admin login, so ogevia_owner cannot rename/replace it ("must be owner of function").
+    # With OGEVIA_ALIGN_OWNER=action_issue_rows (an explicit owner decision) migration 0123 first hands that ONE function to ogevia_owner, INSIDE the same transaction: if 0123 fails, the ownership change rolls back with it.
+    PRE=()
+    if [[ "$MIG" == 0123 && "${OGEVIA_ALIGN_OWNER:-}" == action_issue_rows ]]; then
+      echo "OWNER ALIGNMENT (explicit owner decision): ogevia.action_issue_rows(...) -> owner ogevia_owner, in the same transaction as 0123"
+      PRE=(-c "do \$\$ begin if (select p.proowner::regrole::text from pg_proc p where p.oid = 'ogevia.action_issue_rows(uuid,boolean,boolean,boolean,boolean,boolean,integer)'::regprocedure) <> 'ogevia_owner' then alter function ogevia.action_issue_rows(uuid,boolean,boolean,boolean,boolean,boolean,integer) owner to ogevia_owner; raise notice 'ownership of ogevia.action_issue_rows aligned to ogevia_owner'; end if; end \$\$")
+    fi
     set +e
     psql -X --no-password -v ON_ERROR_STOP=1 -1 \
       -c "select pg_advisory_xact_lock($LOCK)" \
       -c "do \$\$ begin if exists (select 1 from ogevia_meta.schema_migrations where version = '$MIG') then raise exception 'Migration already recorded; do not reapply'; end if; end \$\$" \
+      ${PRE[@]+"${PRE[@]}"} \
       -c "set local role ogevia_owner" -f "$UP" -c "reset role" \
       -c "insert into ogevia_meta.schema_migrations(version,name,checksum) values ('$MIG','$STEM.sql','$UP_SHA')" 2>&1 | sed -E 's#postgres://[^ ]*#postgres://<redacted>#g'
     rc=${PIPESTATUS[0]}; set -e

@@ -25,6 +25,17 @@ union all select 'inactive caregivers with an app sign-in', count(*) from ogevia
 union all select 'documents (requests) of inactive caregivers', count(*) from ogevia.staff_documents d join ogevia.caregiver_records c on c.id = d.caregiver_record_id where c.status = 'inactive'
 union all select 'uploaded files (versions) of inactive caregivers', count(*) from ogevia.document_versions v join ogevia.staff_documents d on d.id = v.document_id join ogevia.caregiver_records c on c.id = d.caregiver_record_id where c.status = 'inactive'
 union all select 'audit events (stay as history)', count(*) from ogevia.audit_events;
+\echo == PROTECTED RECORDS that stop a hard delete (these tables never allow deletes; the purge keeps what depends on them)
+select 'shifts with a reconciliation record' as item, count(distinct shift_id) as n from ogevia.shift_reconciliations
+union all select 'shift series with skipped-date records', count(distinct series_id) from ogevia.shift_series_skipped_dates
+union all select 'inactive caregivers with CPR/TB extension records', count(distinct e.caregiver_record_id) from ogevia.caregiver_cpr_tb_extensions e join ogevia.caregiver_records c on c.id = e.caregiver_record_id where c.status = 'inactive'
+union all select 'inactive caregivers with background-check events', count(distinct e.caregiver_record_id) from ogevia.caregiver_background_check_events e join ogevia.caregiver_records c on c.id = e.caregiver_record_id where c.status = 'inactive'
+union all select 'inactive caregivers with work-approval history', count(distinct w.caregiver_record_id) from ogevia.caregiver_work_approvals w join ogevia.caregiver_records c on c.id = w.caregiver_record_id where c.status = 'inactive'
+union all select 'inactive caregivers with compliance holds', count(distinct h.caregiver_record_id) from ogevia.caregiver_compliance_holds h join ogevia.caregiver_records c on c.id = h.caregiver_record_id where c.status = 'inactive';
+\echo == PRIVILEGE GAPS of the purge role (ogevia_owner) in schema ogevia: table | table owner | can read | can delete   (empty = no gaps)
+select c.relname as table_name, c.relowner::regrole::text as table_owner, has_table_privilege('ogevia_owner', c.oid, 'SELECT') as can_read, has_table_privilege('ogevia_owner', c.oid, 'DELETE') as can_delete
+  from pg_class c where c.relnamespace = 'ogevia'::regnamespace and c.relkind = 'r'
+   and not (has_table_privilege('ogevia_owner', c.oid, 'SELECT') and has_table_privilege('ogevia_owner', c.oid, 'DELETE')) order by 1;
 \echo == AUTHORIZATIONS (current): authorized vs held vs used. Remaining = authorized - held - used; it equals authorized when held = 0 and used = 0.
 select count(*) as current_authorizations,
        coalesce(sum(a.monthly_authorized_minutes), 0) as monthly_authorized_minutes_total,
