@@ -217,11 +217,17 @@ def open_delta(live, base, opened, allow):
 
 def check_open_changes(d):
     assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
-    seen = []
+    seen = []; dep = 0
     for ch in d['Changes']:
         r = ch['ResourceChange']
         assert r['Action'] == 'Modify', 'only modifications are allowed, got %s %s' % (r['Action'], r['LogicalResourceId'])
         assert r.get('Replacement') in ('False', 'Conditional'), 'replacement of %s' % r['LogicalResourceId']
+        if r['ResourceType'] == 'AWS::IAM::ManagedPolicy' and r['LogicalResourceId'].startswith('HandlerPolicy'):
+            # the API function's policy refers to the email function (invoke permission), so CloudFormation re-evaluates it when the function changes; its text is
+            # unchanged because the candidate is the live template with only the email function and email policy edited (open_delta). Accept ONLY that re-evaluation.
+            assert r['Scope'] == ['Properties'] and r.get('Details') and all(x['Target'].get('Attribute') == 'Properties' and x['Target'].get('Name') == 'PolicyDocument' and x.get('Evaluation') == 'Dynamic' and x.get('ChangeSource') == 'ResourceAttribute' for x in r['Details']), 'unreviewed change: %s' % r['LogicalResourceId']
+            dep += 1; assert dep == 1, 'more than one dependent policy re-evaluation'
+            continue
         seen.append((r['ResourceType'], r['LogicalResourceId'].startswith('EmailHandler') or r['LogicalResourceId'].startswith('EmailPolicy')))
         assert seen[-1][1] and r['ResourceType'] in ('AWS::Lambda::Function', 'AWS::IAM::ManagedPolicy'), 'unreviewed change: %s' % r['LogicalResourceId']
         if r['ResourceType'] == 'AWS::Lambda::Function':
