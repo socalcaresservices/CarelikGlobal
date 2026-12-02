@@ -89,8 +89,14 @@ echo "  total sign-ins listed: ${#SIGNINS[@]}"
 echo; echo "######## FILES (S3) THAT WOULD BE DELETED ########"; echo "  bucket $BUCKET; document files of inactive caregivers listed: ${#FILES[@]} (they are removed only for caregivers that are actually deleted)"
 
 echo; echo "######## DRY RUN OF THE PURGE (always first; rolled back) ########"
-psql -X -A --no-password -F ' | ' -v ON_ERROR_STOP=1 -v mode=dryrun -v skip_blocked="$SKIP" -v keep_user_rows="$KEEP" -v allow_local=0 -f "$SQL" 2>&1 | tee "$WORK/purge.dryrun.txt" || true
-if grep -q "BLOCKED\|SKIPPED\|BLOCKERS" "$WORK/purge.dryrun.txt"; then BLOCKED=1; else BLOCKED=0; fi
+set +e
+psql -X -A --no-password -F ' | ' -v ON_ERROR_STOP=1 -v mode=dryrun -v skip_blocked="$SKIP" -v keep_user_rows="$KEEP" -v allow_local=0 -f "$SQL" 2>&1 | tee "$WORK/purge.dryrun.txt"
+DRC=${PIPESTATUS[0]}; set -e
+# The dry run only counts as done if psql exited 0, printed no ERROR, and reached the rollback line. A failure here is NEVER read as "no blockers".
+if [[ "$DRC" != 0 ]] || grep -q "ERROR" "$WORK/purge.dryrun.txt" || ! grep -q "DRY RUN: everything above was rolled back" "$WORK/purge.dryrun.txt"; then
+  echo; stop "the dry run did NOT complete (psql exit $DRC; see the ERROR above). Nothing was changed. This is not 'no blockers': do not continue."
+fi
+if grep -q "BLOCKED\|BLOCKERS" "$WORK/purge.dryrun.txt"; then BLOCKED=1; else BLOCKED=0; fi
 if [[ "$MODE" == dry-run ]]; then echo; echo "DRY RUN COMPLETE: nothing was changed. Blockers found: $([[ $BLOCKED == 1 ]] && echo YES, listed above || echo none)"; exit 0; fi
 if [[ "$BLOCKED" == 1 && "$SKIP" != 1 ]]; then echo; stop "the dry run found BLOCKERS (above). Nothing was changed. Decide with the owner; do not rerun with skip/keep flags without that decision."; fi
 echo; echo "Snapshot: $SNAPINFO. Approval: $OGEVIA_DEPLOY_APPROVAL. Script checksum: $SQLSUM."

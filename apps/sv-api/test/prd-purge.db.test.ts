@@ -18,6 +18,9 @@ beforeAll(async () => {
   const dir = new URL("../../../infra/aws/db/pending/migrations/", import.meta.url);
   const c = await db.admin.connect();
   try { for (const f of readdirSync(dir).filter((x) => x.slice(0, 4) <= "0112" && x.endsWith(".sql")).sort()) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(f, dir), "utf8")); await c.query("commit"); } } finally { c.release(); }
+  // Production does not let the owner role create temporary objects (found on 2026-12-02: "permission denied to create temporary tables"). Reproduce that for every test here.
+  await db.admin.query(`revoke temporary on database "${db.name}" from public`);
+  await db.admin.query(`revoke temporary on database "${db.name}" from ogevia_owner`);
 }, 240_000);
 afterAll(async () => { await db?.drop(); });
 
@@ -102,6 +105,18 @@ describe("production purge (synthetic data, local)", () => {
   it("refuses any database that is not ogevia_prd unless the local-test switch is set", () => {
     const r = purge("run", { allow_local: "0" });
     expect(r.status).not.toBe(0); expect(r.out).toContain("Refused");
+  });
+  it("works with TEMP revoked, as in production, and creates no temporary object", async () => {
+    // a NEW session (a pooled one may already own its temp schema): the owner role must be refused, exactly as production did
+    const probe = spawnSync("psql", ["-X", "-q", "-d", url(), "-c", "set role ogevia_owner", "-c", "create temp table t_probe (a int)"], { encoding: "utf8", env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? "postgres" } });
+    expect(probe.stderr + probe.stdout).toMatch(/permission denied to create temporary tables/);
+    const sql = readFileSync(SQL, "utf8").split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
+    expect(sql).not.toMatch(/pg_temp|create\s+(or\s+replace\s+)?function|create\s+temp/i);
+    const r = purge("dryrun"); expect(r.status, r.out).toBe(0); expect(r.out).toContain("DRY RUN"); expect(r.out).not.toContain("ERROR");
+  });
+  it("the shell treats a failed dry run as a failure, never as 'no blockers'", () => {
+    const sh = readFileSync(SQL.replace("PRD_PURGE.sql", "PRD_DELETE_SHIFTS.sh"), "utf8");
+    expect(sh).toContain("the dry run did NOT complete"); expect(sh).toContain("PIPESTATUS[0]"); expect(sh).not.toMatch(/dryrun\.txt"\s*\|\|\s*true/);
   });
   it("the report script is read-only and runs", () => {
     const r = psql(REPORT);
