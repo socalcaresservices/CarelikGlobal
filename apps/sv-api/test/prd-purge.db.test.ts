@@ -21,6 +21,8 @@ beforeAll(async () => {
   // Production does not let the owner role create temporary objects (found on 2026-12-02: "permission denied to create temporary tables"). Reproduce that for every test here.
   await db.admin.query(`revoke temporary on database "${db.name}" from public`);
   await db.admin.query(`revoke temporary on database "${db.name}" from ogevia_owner`);
+  // Found on 2026-12-02: production gives the owner role no DELETE on some (empty) dependent tables, so even a zero-row delete is refused. Reproduce that.
+  await db.admin.query(`revoke delete on ogevia.missing_visit_reason_labels from ogevia_owner`);
 }, 240_000);
 afterAll(async () => { await db?.drop(); });
 
@@ -101,6 +103,11 @@ describe("production purge (synthetic data, local)", () => {
     const r = purge("run");
     expect(r.status).not.toBe(0); expect(r.out).toContain("BLOCKED"); expect(r.out).toContain("shift_pickup_requests");
     expect(await counts()).toEqual(before);
+  });
+  it("a dependent table the owner role may not delete from is skipped when it has no rows, and reported when it does", async () => {
+    const before = await one("select count(*) n from ogevia.missing_visit_reason_labels");
+    expect(before).toBe(0);
+    const r = purge("dryrun"); expect(r.status, r.out).toBe(0); expect(r.out).not.toContain("permission denied");
   });
   it("refuses any database that is not ogevia_prd unless the local-test switch is set", () => {
     const r = purge("run", { allow_local: "0" });

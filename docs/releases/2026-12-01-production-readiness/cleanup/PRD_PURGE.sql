@@ -60,9 +60,12 @@ begin
       end loop;
       for j in reverse coalesce(array_length(tbls, 1), 0)..1 loop                       -- deepest dependents first
         begin
-          execute format('delete from %s where %s', tbls[j], preds[j]);
-          get diagnostics n = row_count;
-          if n > 0 then raise notice '[%] deleted % row(s) from %', r.label, n, tbls[j]; end if;
+          execute format('select count(*) from %s where %s', tbls[j], preds[j]) into n;   -- a table with nothing to delete is skipped: production gives the owner role no DELETE on some empty tables, and the database refuses even a zero-row delete without it
+          if n > 0 then
+            execute format('delete from %s where %s', tbls[j], preds[j]);
+            get diagnostics n = row_count;
+            raise notice '[%] deleted % row(s) from %', r.label, n, tbls[j];
+          end if;
         exception when others then
           get stacked diagnostics v_msg = message_text, v_con = constraint_name;
           v_state := sqlstate;
