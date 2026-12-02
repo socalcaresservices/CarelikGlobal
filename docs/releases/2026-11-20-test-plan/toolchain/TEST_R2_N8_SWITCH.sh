@@ -66,9 +66,9 @@ case "$SW" in
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
   dashboardOffice)       STAGE=stage8j; NEW_ROUTES=0;  MIGS="0132"   # code only: the utilisation route takes an optional location; the web Dashboard gets its Location choice
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
-  staffDuplicates)       STAGE=stage8l; NEW_ROUTES=5;  MIGS="0106 0116"
+  staffDuplicates)       STAGE=stage8l; NEW_ROUTES=5;  MIGS="0116"
     OFFICE_ROUTES_GET="/v1/staff/duplicates /v1/staff/merge-preview /v1/staff-merges"; OFFICE_ROUTES_POST="/v1/staff-merges/$ZERO/undo /v1/staff/$ZERO/merge";;
-  importRollback)        STAGE=stage8m; NEW_ROUTES=2;  MIGS="0105 0115"
+  importRollback)        STAGE=stage8m; NEW_ROUTES=2;  MIGS="0115"
     OFFICE_ROUTES_GET="/v1/imports"; OFFICE_ROUTES_POST="/v1/imports/$ZERO/rollback";;
   operationsReadiness)   STAGE=stage8n; NEW_ROUTES=1;  MIGS=""      # no migration: the route composes existing functions
     OFFICE_ROUTES_GET="/v1/operations-readiness"; OFFICE_ROUTES_POST="";;
