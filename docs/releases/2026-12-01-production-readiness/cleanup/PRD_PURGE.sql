@@ -60,8 +60,14 @@ begin
       end loop;
       for j in reverse coalesce(array_length(tbls, 1), 0)..1 loop                       -- deepest dependents first
         begin
+          if not has_table_privilege(current_user, tbls[j], 'SELECT') then
+            raise exception 'the purge role has NO read permission on % (owner %), so it cannot even check whether rows exist', tbls[j]::text, (select relowner::regrole::text from pg_class where oid = tbls[j]) using errcode = '42501';
+          end if;
           execute format('select count(*) from %s where %s', tbls[j], preds[j]) into n;   -- a table with nothing to delete is skipped: production gives the owner role no DELETE on some empty tables, and the database refuses even a zero-row delete without it
           if n > 0 then
+            if not has_table_privilege(current_user, tbls[j], 'DELETE') then
+              raise exception 'the purge role has NO delete permission on % (owner %) and % row(s) need deleting', tbls[j]::text, (select relowner::regrole::text from pg_class where oid = tbls[j]), n using errcode = '42501';
+            end if;
             execute format('delete from %s where %s', tbls[j], preds[j]);
             get diagnostics n = row_count;
             raise notice '[%] deleted % row(s) from %', r.label, n, tbls[j];

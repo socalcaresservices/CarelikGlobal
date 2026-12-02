@@ -21,8 +21,6 @@ beforeAll(async () => {
   // Production does not let the owner role create temporary objects (found on 2026-12-02: "permission denied to create temporary tables"). Reproduce that for every test here.
   await db.admin.query(`revoke temporary on database "${db.name}" from public`);
   await db.admin.query(`revoke temporary on database "${db.name}" from ogevia_owner`);
-  // Found on 2026-12-02: production gives the owner role no DELETE on some (empty) dependent tables, so even a zero-row delete is refused. Reproduce that.
-  await db.admin.query(`revoke delete on ogevia.missing_visit_reason_labels from ogevia_owner`);
 }, 240_000);
 afterAll(async () => { await db?.drop(); });
 
@@ -104,10 +102,14 @@ describe("production purge (synthetic data, local)", () => {
     expect(r.status).not.toBe(0); expect(r.out).toContain("BLOCKED"); expect(r.out).toContain("shift_pickup_requests");
     expect(await counts()).toEqual(before);
   });
-  it("a dependent table the owner role may not delete from is skipped when it has no rows, and reported when it does", async () => {
-    const before = await one("select count(*) n from ogevia.missing_visit_reason_labels");
-    expect(before).toBe(0);
-    const r = purge("dryrun"); expect(r.status, r.out).toBe(0); expect(r.out).not.toContain("permission denied");
+  it("a dependent table the owner role cannot even read is reported in plain words, never as a bare 'permission denied'; the report lists the gap", async () => {
+    await db.admin.query("revoke all on ogevia.missing_visit_reason_labels from ogevia_owner");   // no SELECT and no DELETE, as the owner role has in production
+    try {
+      const r = purge("dryrun"); expect(r.status, r.out).toBe(0);
+      expect(r.out).toContain("NO read permission on ogevia.missing_visit_reason_labels"); expect(r.out).not.toContain("permission denied for table");
+      const run = purge("run"); expect(run.status).not.toBe(0); expect(run.out).toContain("BLOCKED");   // a blocked purge changes nothing
+      const rep = psql(REPORT); expect(rep.status, rep.out).toBe(0); expect(rep.out).toContain("== PRIVILEGE GAPS"); expect(rep.out).toContain("missing_visit_reason_labels");
+    } finally { await db.admin.query("grant all on ogevia.missing_visit_reason_labels to ogevia_owner"); }
   });
   it("refuses any database that is not ogevia_prd unless the local-test switch is set", () => {
     const r = purge("run", { allow_local: "0" });
