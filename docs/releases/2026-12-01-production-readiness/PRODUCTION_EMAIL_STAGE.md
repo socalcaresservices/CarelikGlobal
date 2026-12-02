@@ -31,7 +31,7 @@ To release the held backlog later (only if you decide to): `bash PRD_EMAIL_HOLD.
 Rollbacks: `rollback-email` (type `ROLLBACK-PRODUCTION-EMAIL`), then `rollback-egress` (type `ROLLBACK-PRODUCTION-EGRESS`). Each restores the captured template; a private backup is in the assets bucket under `ogevia-production-release/`. Sent mail cannot be recalled.
 
 ## Not built / not done (stated plainly)
-- **Open-recipients step** (`production-email-release.sh open`): PREPARED, NOT RUN. Removes the allow-list so production emails real staff and caregivers. AWS production access is already granted; wait until the `socalcareservices.com` domain shows DKIM `SUCCESS` (the script refuses otherwise unless `OGEVIA_ACCEPT_UNVERIFIED_DOMAIN=yes`).
+- **Open-recipients step** (`production-email-release.sh open`): DEPLOYED 2026-12-02 (see Production evidence, open step). Original description: Removes the allow-list so production emails real staff and caregivers. AWS production access is already granted; wait until the `socalcareservices.com` domain shows DKIM `SUCCESS` (the script refuses otherwise unless `OGEVIA_ACCEPT_UNVERIFIED_DOMAIN=yes`).
   - Change: ONE in-place edit to `Ogevia-prd-ServiceVerificationApi`: the email function loses the `SES_ALLOWED_RECIPIENTS` variable, and its send policy loses the two recipient identity ARNs (the sender identity stays). No new resource, no cost, no replacement. The planner (`open-delta`/`open-changes`) refuses any other difference, and the change set is deleted if its shape differs.
   - Type `OPEN-PRODUCTION-EMAIL` to execute; `rollback-open` (type `ROLLBACK-PRODUCTION-OPEN`) restores the allow-list.
   - Consequences: queued and future emails go to real recipients. Held backlog stays held until `PRD_EMAIL_HOLD.sh restore`. Emails the sweep generated during the allow-list period for off-list recipients were recorded as permanently failed and are NOT recovered by restore. Sent mail cannot be recalled. Bounces/complaints are suppressed automatically (migration 0134).
@@ -52,3 +52,13 @@ Rollbacks: `rollback-email` (type `ROLLBACK-PRODUCTION-EMAIL`), then `rollback-e
 | Smoke 5a | two allow-listed addresses `ok:true` (message ids returned); an off-list address refused `recipient_not_allowed` |
 | Smoke 5b | simulator bounce through `Ogevia-prd-Email`: Handler logged `email_event records 1, processed 1, suppressed 1` |
 NOT VERIFIED: the two inboxes (sender name, delivery, reply address of the function-sent messages); complaint event; queued-email skip and signing-link refusals on production; any message to real staff.
+
+## Production evidence, open step (2026-12-02, owner-run in CloudShell, GO `OWNER-GO-PRD-EMAIL-OPEN-2026-12-02`)
+| Step | Result |
+|---|---|
+| Domain | `socalcareservices.com` DKIM SUCCESS / verified (owner-reported); two fresh test emails to the allow-listed inboxes arrived and a reply was received (owner-reported; sender name and DKIM/SPF `PASS` lines not itemised) |
+| Release commit | `6aa1987a77672f58e13700c98e349ac818808dba` (PR 134). First attempt at `4bc25969` stopped at the planner: the real change set also listed the API function's `HandlerPolicy` as `Dynamic/ResourceAttribute`; change set deleted, nothing changed. PR 134 accepts exactly that shape |
+| Snapshot | manual `ogevia-prd-open-202612022036` (79 min old at the run) |
+| Backlog hold | ran twice; 0 held, 0 queued rows; the backlog stays held (empty) |
+| `open` | planner `PASS` (delta and change-set shape); private backup `s3://cdk-hnb659fds-assets-300094796789-us-west-2/ogevia-production-release/open-202612022154/open-before.tgz`; after-check: `Ogevia-prd-NotificationEmail` has no recipient allow-list |
+NOT VERIFIED: a send to an address that was not on the allow-list (simulator check pending); first real notification email; bounce/complaint handling on real mail. Rollback: `rollback-open` (type `ROLLBACK-PRODUCTION-OPEN`, `WORK=/tmp/prdwork/open-202612022154`, same variables).
