@@ -20,7 +20,8 @@ Migration `0134_email_bounce_handling.sql` and rollback (class DATA-LOSS: drops 
 - The SNS topic invokes the API Lambda directly; a poison message is ignored, a database failure makes SNS retry. No dead-letter queue.
 - Not verified against real SES events: sandbox test with the SES simulator addresses (`bounce@simulator.amazonses.com`, `complaint@simulator.amazonses.com`) is required on TEST after deployment.
 
-## To deploy (each step needs its own owner approval; none has happened)
-1. Apply migration 0134 to TEST (`TEST_PENDING_LEDGER.sh`, needs 0113, 0117, 0128), run its verify, then production later.
-2. Set `notificationEmail.bounceHandling: true` on the environment, run the CDK diff gate, deploy to TEST, send to the SES simulator addresses and confirm a suppression row, a skipped queued email and the staff notice.
+## To deploy (each step needs its own owner approval)
+**TEST** uses the existing stage tool `TEST_R2_N8_SWITCH.sh` with the switch `emailBounce` (gate `diff_gate_rt2.py --stage stage8o`, tested on real synthesis). It changes ONLY: the new Handler code, the SES configuration set `Ogevia-prod-Email`, its BOUNCE/COMPLAINT/REJECT event destination, one KMS-encrypted SNS topic, the API's subscription and invoke permission, two SES alarms, the email function's configuration-set variable and send permission, and `EMAIL_EVENTS_TOPIC_ARN` on the Handler. No route, no switch, no recipient change. It then publishes the web (the bounced notice). Rollbacks: `rollback-web`, `rollback-routes` (removes the bounce infrastructure), `rollback-api`; the database is rolled back separately (`TEST_PENDING_LEDGER.sh rollback 0134`).
+1. Migration 0134 applied and verified on TEST first (`TEST_PENDING_LEDGER.sh`; the stage script verifies it and refuses otherwise).
+2. Run the stage (commands in the session that prepared it); then send to the SES simulator addresses and confirm a suppression row, a skipped queued email and the staff notice.
 3. Production: only after TEST passes, SES is approved, and a production email stage with its own diff gate exists.

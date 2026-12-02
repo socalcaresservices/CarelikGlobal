@@ -25,6 +25,9 @@ ASSET_BUCKET = "cdk-hnb659fds-assets-300094796789-us-west-2"
 SECTIONS = ["AWSTemplateFormatVersion", "Description", "Parameters", "Outputs", "Conditions", "Mappings", "Rules", "Transform"]
 CODE_ONLY_PREFIXES = ("Handler", "IdentityHandler")
 STAGES = {
+    "stage8o": {   # Release 2, bounce and complaint handling (migration 0134): NO route; new Handler code; the SES configuration set, its event destination, an encrypted SNS topic (key, alias, policy), the API's subscription and invoke permission, two SES reputation alarms; the email function gains its configuration-set variable and send permission; the Handler gains EMAIL_EVENTS_TOPIC_ARN. Nothing else.
+        "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {}, "bounce": True,
+    },
     "stage8a": {   # Release 2, homeLabels (NFC/QR visit verification, migration 0124): 29 routes and new Handler code; no schedule, permission or environment variable is added
         "routes": {"GET /v1/clients/{clientId}/service-locations", "GET /v1/home-labels", "GET /v1/home-labels/{labelId}/history", "GET /v1/shifts/{shiftId}/expected-locations", "GET /v1/verification-reports/{report}", "GET /v1/verification-settings", "GET /v1/visit-exceptions", "GET /v1/visit-exceptions/{exceptionId}/history", "POST /v1/clients/{clientId}/service-locations", "POST /v1/home-labels", "POST /v1/home-labels/assign", "POST /v1/home-labels/resolve", "POST /v1/home-labels/{labelId}/deactivate", "POST /v1/home-labels/{labelId}/link", "POST /v1/home-labels/{labelId}/replace", "POST /v1/label-punch", "POST /v1/label-punch/preview", "POST /v1/punch-corrections/{requestId}/decide", "POST /v1/services/{serviceId}/location-rule", "POST /v1/shifts/{shiftId}/location-override", "POST /v1/verification-settings", "POST /v1/visit-exceptions/{exceptionId}/resolve", "POST /v1/visit-punch", "POST /v1/visits/{visitId}/punch-corrections", "POST /v1/visits/{visitId}/sign", "POST /v1/visits/{visitId}/sign-later", "POST /v1/visits/{visitId}/signature-followup/delivery", "POST /v1/visits/{visitId}/signature-followup/owner", "POST /v1/visits/{visitId}/signature-session"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
@@ -192,6 +195,61 @@ def email_recipient_policy_ok(live, new):
     return grew == 1 and norm(same) == norm(live)
 
 
+BOUNCE_ADDED = {"AWS::KMS::Key": 1, "AWS::KMS::Alias": 1, "AWS::SNS::Topic": 1, "AWS::SNS::TopicPolicy": 1, "AWS::SNS::Subscription": 1, "AWS::SES::ConfigurationSet": 1,
+                "AWS::SES::ConfigurationSetEventDestination": 1, "AWS::CloudWatch::Alarm": 2, "AWS::Lambda::Permission": 1}
+CONFIG_SET_ARN_RE = re.compile(r"^arn:aws:ses:[a-z0-9-]+:\d{12}:configuration-set/Ogevia-[a-z]+-Email$")
+
+
+def bounce_added_ok(r):
+    """Detail checks on a resource added by the bounce stage (the type counts are checked by the caller)."""
+    t = r.get("Type"); p = r.get("Properties") or {}
+    if t == "AWS::SNS::Topic":
+        return "KmsMasterKeyId" in p
+    if t == "AWS::KMS::Key":
+        return p.get("EnableKeyRotation") is True
+    if t == "AWS::SNS::Subscription":
+        return p.get("Protocol") == "lambda"
+    if t == "AWS::Lambda::Permission":
+        return p.get("Principal") == "sns.amazonaws.com" and p.get("Action") == "lambda:InvokeFunction"
+    if t == "AWS::SES::ConfigurationSetEventDestination":
+        d = p.get("EventDestination") or {}
+        return d.get("Enabled") is True and sorted(d.get("MatchingEventTypes") or []) == ["bounce", "complaint", "reject"] and set(d) <= {"Name", "Enabled", "MatchingEventTypes", "SnsDestination"} and "SnsDestination" in d
+    if t == "AWS::CloudWatch::Alarm":
+        return p.get("Namespace") == "AWS/SES" and str(p.get("MetricName", "")).startswith("Reputation.") and not p.get("AlarmActions")
+    return True
+
+
+def bounce_function_ok(live, new):
+    """EmailHandler: gains exactly SES_CONFIGURATION_SET (a name, no ARN); nothing else."""
+    lv = ((live.get("Properties") or {}).get("Environment") or {}).get("Variables", {}); nv = ((new.get("Properties") or {}).get("Environment") or {}).get("Variables", {})
+    if not (set(nv) - set(lv) == {"SES_CONFIGURATION_SET"} and set(lv) <= set(nv) and all(nv[a] == lv[a] for a in lv)):
+        return False
+    if not re.match(r"^Ogevia-[a-z]+-Email$", str(nv["SES_CONFIGURATION_SET"])):
+        return False
+    same = json.loads(json.dumps(new)); del same["Properties"]["Environment"]["Variables"]["SES_CONFIGURATION_SET"]
+    return norm(same) == norm(live)
+
+
+def bounce_policy_ok(live, new):
+    """EmailPolicy: its single SES send statement gains exactly ONE configuration-set ARN (any order); nothing else."""
+    ls = live["Properties"]["PolicyDocument"]["Statement"]; ns = new["Properties"]["PolicyDocument"]["Statement"]
+    if len(ls) != len(ns):
+        return False
+    grew = 0
+    for a, b in zip(ls, ns):
+        if a.get("Sid") == "SendFromOneIdentity" and b.get("Sid") == "SendFromOneIdentity":
+            ra = a["Resource"] if isinstance(a["Resource"], list) else [a["Resource"]]; rb = b["Resource"] if isinstance(b["Resource"], list) else [b["Resource"]]
+            gained = [x for x in rb if x not in ra]
+            a_ = json.loads(json.dumps(a)); b_ = json.loads(json.dumps(b)); a_.pop("Resource"); b_.pop("Resource")
+            if not (len(rb) == len(ra) + 1 and all(x in rb for x in ra) and len(gained) == 1 and isinstance(gained[0], str) and CONFIG_SET_ARN_RE.match(gained[0]) and a_ == b_ and a.get("Action") == "ses:SendEmail"):
+                return False
+            grew += 1
+        elif a != b:
+            return False
+    same = json.loads(json.dumps(new)); same["Properties"]["PolicyDocument"]["Statement"] = ls
+    return grew == 1 and norm(same) == norm(live)
+
+
 def compare(live, new, expect, stage):
     st = STAGES[stage]
     bad = []
@@ -203,9 +261,14 @@ def compare(live, new, expect, stage):
     for k in sorted(set(lr) - set(nr)):
         bad.append("REMOVED resource %s (%s)" % (k, lr[k].get("Type")))
     routes, rules, perms = set(), set(), []
+    bounce_got = {}; topic_keys = []
     for k in sorted(set(nr) - set(lr)):
         r = nr[k]; p = r.get("Properties") or {}; t = r.get("Type")
-        if expect == "on" and t == "AWS::ApiGatewayV2::Route" and p.get("RouteKey") in st["routes"]:
+        if expect == "on" and st.get("bounce") and t in BOUNCE_ADDED and k.startswith(("Email", "SesBounce", "SesComplaint", "HandlerAllowInvoke", "HandlerEmailEvents")) and bounce_added_ok(r):
+            bounce_got[t] = bounce_got.get(t, 0) + 1
+            if t == "AWS::SNS::Topic":
+                topic_keys.append(k)
+        elif expect == "on" and t == "AWS::ApiGatewayV2::Route" and p.get("RouteKey") in st["routes"]:
             routes.add(p["RouteKey"])
         elif expect == "on" and t == "AWS::Events::Rule" and p.get("ScheduleExpression") in st["schedules"]:
             rules.add(p["ScheduleExpression"])
@@ -232,6 +295,11 @@ def compare(live, new, expect, stage):
                 email_seen.add("allow-list"); continue
             if lr[k].get("Type") == "AWS::IAM::ManagedPolicy" and k.startswith("EmailPolicy") and email_recipient_policy_ok(lr[k], nr[k]):
                 email_seen.add("permission"); continue
+        if expect == "on" and st.get("bounce"):
+            if lr[k].get("Type") == "AWS::Lambda::Function" and k.startswith("EmailHandler") and bounce_function_ok(lr[k], nr[k]):
+                email_seen.add("config-set variable"); continue
+            if lr[k].get("Type") == "AWS::IAM::ManagedPolicy" and k.startswith("EmailPolicy") and bounce_policy_ok(lr[k], nr[k]):
+                email_seen.add("config-set permission"); continue
         if expect == "on" and st.get("identity_statement") and lr[k].get("Type") == "AWS::IAM::ManagedPolicy" and k.startswith("IdentityPolicy"):
             if identity_policy_only_adds(lr[k], nr[k], st["identity_statement"]):
                 changed.append(k)
@@ -242,7 +310,14 @@ def compare(live, new, expect, stage):
                 lv = (l2.get("Properties", {}).get("Environment") or {}).get("Variables", {})
                 nv = (n2.get("Properties", {}).get("Environment") or {}).get("Variables", {})
                 added = {a: nv[a] for a in nv if a not in lv}
-                if added == st["handler_env"] and all(nv.get(a) == lv.get(a) for a in lv) and len(nv) == len(lv) + len(added):
+                if st.get("bounce"):   # exactly one new variable: the topic's ARN, as a reference to the topic added in this change
+                    ok_b = set(added) == {"EMAIL_EVENTS_TOPIC_ARN"} and len(topic_keys) == 1 and added["EMAIL_EVENTS_TOPIC_ARN"] == {"Ref": topic_keys[0]}
+                    added = {} if ok_b else {"?": "unexpected"}
+                    if ok_b:
+                        added = {"EMAIL_EVENTS_TOPIC_ARN": "(topic)"}
+                        n2["Properties"]["Environment"]["Variables"] = {a: nv[a] for a in nv if a != "EMAIL_EVENTS_TOPIC_ARN"}
+                        env_added[k] = added
+                elif added == st["handler_env"] and all(nv.get(a) == lv.get(a) for a in lv) and len(nv) == len(lv) + len(added):
                     env_added[k] = added
                     n2["Properties"]["Environment"]["Variables"] = lv
             if l2 == n2 and nr[k].get("Properties", {}).get("Code", {}).get("S3Bucket") == ASSET_BUCKET:
@@ -252,6 +327,11 @@ def compare(live, new, expect, stage):
     # the Handler environment is checked whenever the Handler differs from live (or this stage adds variables); a Handler identical to live (an earlier switch of the same release already deployed this code) has nothing to check
     if expect == "on" and (st["handler_env"] or changed) and not env_added:
         bad.append("expected the Handler environment to gain exactly %s" % st["handler_env"])
+    if expect == "on" and st.get("bounce"):
+        if bounce_got != BOUNCE_ADDED:
+            bad.append("expected exactly the bounce-handling resources %s; found %s" % (BOUNCE_ADDED, bounce_got))
+        if email_seen != {"config-set variable", "config-set permission"}:
+            bad.append("expected BOTH the email function's configuration-set variable and send permission to be added; saw %s" % sorted(email_seen))
     if expect == "on" and st.get("email_recipient") and email_seen != {"allow-list", "permission"}:
         bad.append("expected BOTH the allow-list address and the send-permission identity to be added; saw %s" % sorted(email_seen))
     if expect == "post" and (changed or set(nr) - set(lr)):
