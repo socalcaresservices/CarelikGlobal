@@ -120,7 +120,9 @@ export interface OgeviaEnvironmentConfig {
      * Bounce and complaint handling (0134). When true the stack creates the SES configuration set (it replaces `configurationSet`/`configurationSetArn`), an SNS topic encrypted with a customer-managed key,
      * the SES event destination (BOUNCE, COMPLAINT, REJECT), the API's subscription to that topic, and two reputation alarms. Needs migration 0134 applied BEFORE this is turned on. OFF by default.
      */
-    readonly bounceHandling?: boolean };
+    readonly bounceHandling?: boolean;
+    /** Address that receives the two SES reputation alarms (needs bounceHandling). Creates one small SNS topic with an email subscription that the recipient must confirm. Absent = the alarms have no action. */
+    readonly alarmEmail?: string };
   readonly auth: {
     /**
      * Existing Cognito app client the API's JWT authorizer accepts (audience).
@@ -535,6 +537,7 @@ export function notificationEmailOf(config: OgeviaEnvironmentConfig): NonNullabl
   if (n.replyTo !== undefined && !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(n.replyTo)) throw new Error("notificationEmail.replyTo must be an email address");
   if (n.allowedRecipients !== undefined && (n.allowedRecipients.length === 0 || n.allowedRecipients.length > 10 || n.allowedRecipients.some((a) => !/^[^\s<>@,]+@[^\s<>@,]+\.[^\s<>@,]+$/.test(a)))) throw new Error("notificationEmail.allowedRecipients must be 1 to 10 email addresses");
   if (n.recipientIdentityArns !== undefined && (n.recipientIdentityArns.length === 0 || n.recipientIdentityArns.length > 10 || n.recipientIdentityArns.some((a) => !/^arn:aws:ses:[a-z0-9-]+:\d{12}:identity\/[^/\s]+$/.test(a)))) throw new Error("notificationEmail.recipientIdentityArns must be 1 to 10 SES identity ARNs");
+  if (n.alarmEmail !== undefined && (!n.bounceHandling || !/^[^\s<>@,]+@[^\s<>@,]+\.[^\s<>@,]+$/.test(n.alarmEmail))) throw new Error("notificationEmail.alarmEmail must be an email address and needs bounceHandling");
   if (n.configurationSetArn && !/^arn:aws:ses:[a-z0-9-]+:\d{12}:configuration-set\/[A-Za-z0-9_-]+$/.test(n.configurationSetArn)) throw new Error("notificationEmail.configurationSetArn must be an SES configuration-set ARN");
   return n;
 }

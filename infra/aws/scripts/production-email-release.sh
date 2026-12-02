@@ -11,6 +11,8 @@
 #     bash production-email-release.sh rollback-open      put the allow-list back (template captured just before `open`)
 #     bash production-email-release.sh rollback-email     put the API template captured just before step 2 back
 #     bash production-email-release.sh rollback-egress    put the egress template captured just before step 1 back
+#     bash production-email-release.sh alarms             step 4 (optional, after open): the two SES reputation alarms notify OGEVIA_ALARM_EMAIL through one small SNS topic (the recipient must confirm the subscription email)
+#     bash production-email-release.sh rollback-alarms    take the alarm topic and actions out again (template captured just before `alarms`)
 # Order: database 0134 on production first (PRD_PENDING_LEDGER.sh, with a snapshot), THEN preflight, egress, email. `egress` and `email` need node 22 and the installed dependencies in REPO (they synthesize from the release commit).
 set -euo pipefail
 set +x +H
@@ -18,7 +20,7 @@ umask 077
 export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AUTO_PROMPT=off
 A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
 stop() { echo "STOP: $*" >&2; exit 2; }
-MODE="${1:-}"; case "$MODE" in preflight|egress|email|open|rollback-open|rollback-email|rollback-egress) ;; *) stop "usage: preflight | egress | email | open | rollback-open | rollback-email | rollback-egress";; esac
+MODE="${1:-}"; case "$MODE" in preflight|egress|email|open|alarms|rollback-open|rollback-alarms|rollback-email|rollback-egress) ;; *) stop "usage: preflight | egress | email | open | alarms | rollback-open | rollback-alarms | rollback-email | rollback-egress";; esac
 : "${REPO:?}" "${WORK:?}" "${OGEVIA_RELEASE_COMMIT:?}" "${OGEVIA_DEPLOY_APPROVAL:?}"
 [[ "$OGEVIA_DEPLOY_APPROVAL" =~ ^[A-Za-z0-9._-]{6,64}$ ]] || stop "OGEVIA_DEPLOY_APPROVAL must be 6 to 64 characters of A-Za-z0-9._-"
 [[ "$WORK" == /tmp/* ]] || stop "WORK must be under /tmp (the CloudShell home disk is small)"
@@ -69,10 +71,10 @@ none_exist() {   # nothing from this stage may exist yet
 }
 # Synthesis (from the release commit): the production features exactly as live (every Release 2 switch ON), with or without the email block.
 CONFIG="$REPO/infra/aws/lib/config.ts"
-edit_config() { python3 -I - "$CONFIG" "$1" "$OGEVIA_EMAIL_FROM" "$OGEVIA_EMAIL_REPLY_TO" "$OGEVIA_EMAIL_SES_IDENTITY_ARN" "$OGEVIA_EMAIL_ALLOWLIST" <<'PY'
+edit_config() { python3 -I - "$CONFIG" "$1" "$OGEVIA_EMAIL_FROM" "$OGEVIA_EMAIL_REPLY_TO" "$OGEVIA_EMAIL_SES_IDENTITY_ARN" "$OGEVIA_EMAIL_ALLOWLIST" "${OGEVIA_ALARM_EMAIL:-}" <<'PY'
 import re, sys
-p, on, sender, reply, arn, allow = sys.argv[1:]
-assert on in ("on", "off", "open"), "the second argument must be on, off or open"
+p, on, sender, reply, arn, allow, alarm = sys.argv[1:]
+assert on in ("on", "off", "open", "alarms"), "the second argument must be on, off, open or alarms"
 s = open(p).read()
 m = re.search(r'(envName: "prd",\n  features: \{[^}]*)\}', s); assert m, 'the production features line was not found exactly once'
 add = ", notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true, homeLabels: true, authorizationWorklist: true, signatureEmail: true, serviceAddresses: true, caregiverSignIn: true, coverageReadiness: true, seriesDecisions: true, importRollback: true, operationsReadiness: true"
@@ -80,15 +82,16 @@ assert s.count(m.group(0)) == 1
 head = m.group(1).replace("bulkImport: false", "bulkImport: true").replace("staffDuplicates: false", "staffDuplicates: true")
 assert "bulkImport: true" in head and "staffDuplicates: true" in head
 s = s.replace(m.group(0), head + add + " }")
-if on in ("on", "open"):
+if on in ("on", "open", "alarms"):
     anchor = '  egress: { ...PROD.egress, sharedWith: "prod" },\n'
     assert s.count(anchor) == 1, 'the production egress line was not found exactly once'
     addrs = allow.split(",")
     q = lambda x: '"' + x + '"'
     block = '  notificationEmail: { from: %s, replyTo: %s, sesIdentityArn: %s, allowedRecipients: [%s], recipientIdentityArns: [%s], bounceHandling: true },\n' % (
         q(sender), q(reply), q(arn), ", ".join(q(a) for a in addrs), ", ".join(q("arn:aws:ses:us-west-2:300094796789:identity/" + a) for a in addrs))
-    if on == "open":   # production access granted: no recipient allow-list and no recipient identity ARNs (only the sender identity and the configuration set stay in the send permission)
-        block = '  notificationEmail: { from: %s, replyTo: %s, sesIdentityArn: %s, bounceHandling: true },\n' % (q(sender), q(reply), q(arn))
+    if on in ("open", "alarms"):   # production access granted: no recipient allow-list and no recipient identity ARNs (only the sender identity and the configuration set stay in the send permission)
+        block = '  notificationEmail: { from: %s, replyTo: %s, sesIdentityArn: %s, bounceHandling: true%s },\n' % (q(sender), q(reply), q(arn), (", alarmEmail: " + q(alarm)) if on == "alarms" else "")
+        assert on != "alarms" or re.fullmatch(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', alarm), "OGEVIA_ALARM_EMAIL must be an email address"
     s = s.replace(anchor, anchor + block)
 open(p, "w").write(s)
 PY
@@ -123,7 +126,7 @@ change_set() {   # <stack> <dir> <name> <candidate-url-name> <check-command>
   A cloudformation execute-change-set --stack-name "$1" --change-set-name "$CHANGE"
   A cloudformation wait stack-update-complete --stack-name "$1"
 }
-EG="$WORK/egress"; EM="$WORK/email"; OP="$WORK/open"
+EG="$WORK/egress"; EM="$WORK/email"; OP="$WORK/open"; AL="$WORK/alarms"
 case "$MODE" in
 preflight)
   check_inputs; settled "$STACK"; settled "$EGRESS"; settled "$TESTSTACK"; snapshot_gate; priv_check; none_exist; ses_report
@@ -195,6 +198,31 @@ open)
   python3 -I "$PLAN" equal "$OP/candidate.template.json" "$OP/after.template.json"
   [[ "$(A lambda get-function-configuration --function-name "$FNAME" --query 'Environment.Variables.SES_ALLOWED_RECIPIENTS' --output text)" == None ]] || stop "the allow-list variable is still on the email function"
   echo "PRODUCTION EMAIL OPEN: $FNAME has no recipient allow-list. Rollback: rollback-open (WORK=$WORK)." ;;
+alarms)
+  check_inputs; : "${OGEVIA_ALARM_EMAIL:?set OGEVIA_ALARM_EMAIL to the address that should receive the SES alarms}"
+  [[ "$OGEVIA_ALARM_EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || stop "OGEVIA_ALARM_EMAIL must be an email address"
+  [[ "${OGEVIA_LEDGER_ATTESTED:-}" == 0134 ]] || stop "set OGEVIA_LEDGER_ATTESTED=0134"
+  [[ -x "$REPO/infra/aws/node_modules/.bin/cdk" ]] || stop "install the dependencies in REPO first"
+  A cloudformation describe-stack-resources --stack-name "$STACK" --query "StackResources[?starts_with(LogicalResourceId,'SesAlarmTopic')].LogicalResourceId" --output text | grep -q . && stop "the alarm topic already exists"
+  priv_check; settled "$STACK"; mkdir -p "$AL"
+  synth_to "$AL/base" open "$STACK" prd; synth_to "$AL/all" alarms "$STACK" prd
+  capture_stack "$STACK" "$AL"
+  python3 -I "$PLAN" alarms-delta "$AL/live.template.json" "$AL/base/$STACK.template.json" "$AL/all/$STACK.template.json" "$AL/candidate.template.json" "$OGEVIA_ALARM_EMAIL"
+  backup "$AL" alarms
+  typed "APPLY-PRODUCTION-SES-ALARMS" "PRODUCTION CHANGE (owner GO $OGEVIA_DEPLOY_APPROVAL): in $STACK add one SNS topic Ogevia-prd-SesAlarms with ONE email subscription to $OGEVIA_ALARM_EMAIL, and make the two SES reputation alarms (bounce rate, complaint rate) notify it when they alarm and when they recover. Nothing is deleted, no email, code, route or database change. AWS emails $OGEVIA_ALARM_EMAIL a confirmation link that must be clicked before alarm emails arrive. Cost: about zero."
+  python3 -I "$PLAN" equal "$AL/live.template.json" <(A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json) || stop "the live template changed since the capture"
+  change_set "$STACK" "$AL" alarms alarms-candidate.template.json alarms-changes
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$AL/after.template.json"
+  python3 -I "$PLAN" equal "$AL/candidate.template.json" "$AL/after.template.json"
+  A cloudwatch describe-alarms --alarm-names Ogevia-prd-Ses-BounceRate Ogevia-prd-Ses-ComplaintRate --query 'MetricAlarms[].[AlarmName,length(AlarmActions),length(OKActions)]' --output text | awk '$2!=1||$3!=1{bad=1} END{exit bad||NR!=2}' || stop "the two SES alarms do not both have one alarm action and one OK action"
+  echo "SES ALARMS WIRED. Now open the confirmation email sent to $OGEVIA_ALARM_EMAIL (from AWS Notifications) and click Confirm subscription. Rollback: rollback-alarms (WORK=$WORK)." ;;
+rollback-alarms)
+  [[ -f "$AL/live.template.json" && -f "$AL/previous-parameters.json" ]] || stop "no alarms capture in $WORK"
+  typed "ROLLBACK-PRODUCTION-SES-ALARMS" "Restores the production API template captured just before the alarms step: the alarm topic, its subscription and the alarm actions go away. Nothing else changes."
+  A cloudformation update-stack --stack-name "$STACK" --template-url "$PUBURL/alarms-rollback.template.json" --parameters "file://$AL/previous-parameters.json" --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM
+  A cloudformation wait stack-update-complete --stack-name "$STACK"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$AL/rollback-after.template.json"
+  python3 -I "$PLAN" equal "$AL/live.template.json" "$AL/rollback-after.template.json"; echo "ROLLBACK-ALARMS OK: the template from before the alarms step is live again." ;;
 rollback-open)
   [[ -f "$OP/live.template.json" && -f "$OP/previous-parameters.json" ]] || stop "no open capture in $WORK"
   typed "ROLLBACK-PRODUCTION-OPEN" "Restores the production API template captured just before the open step: the recipient allow-list returns. Messages already sent cannot be recalled."

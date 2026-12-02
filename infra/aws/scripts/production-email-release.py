@@ -12,6 +12,8 @@ Two CloudFormation changes, each a reviewed change set, executed by production-e
   egress-changes FILE                                  egress change set: one in-place modification of the Lambda VPC endpoint policy
   open-delta LIVE BASE OPEN OUT ALLOWLIST              open recipients: BASE (allow-list) and OPEN (no allow-list) differ only by the email function's SES_ALLOWED_RECIPIENTS variable and the recipient identity ARNs in its one send statement; apply onto LIVE
   open-changes FILE                                    open change set: only the email function environment and the email policy are modified; nothing added or removed
+  alarms-delta LIVE BASE ALARMED OUT EMAIL             SES alarm actions: BASE (open, no alarm email) and ALARMED differ only by one SNS topic, its policy, one email subscription and the two SES alarms' actions
+  alarms-changes FILE                                  alarms change set: three additions (topic, policy, subscription) and two in-place alarm modifications; nothing else
   assets DIR EXPECT_JS_SHA256 | deployed ZIP EXPECT_JS_SHA256 | routes TEMPLATE N | equal A B
 Requires OGEVIA_UX_SOURCE_ROOT=<checkout at the release commit> (reuses the reviewed helpers of production-ux-release.py).
 """
@@ -235,6 +237,58 @@ def check_open_changes(d):
     assert sorted(t for t, _ in seen) == ['AWS::IAM::ManagedPolicy', 'AWS::Lambda::Function'], 'expected exactly the email function and the email policy'
 
 
+def alarms_delta(live, base, alarmed, email):
+    base, alarmed = strip(base), strip(alarmed)
+    B, O = base['Resources'], alarmed['Resources']
+    assert base.get('Outputs') == alarmed.get('Outputs') and base.get('Parameters') == alarmed.get('Parameters'), 'the alarm synthesis changes outputs or parameters'
+    assert not (set(B) - set(O)), 'the alarm synthesis removes resources'
+    added = {k: O[k] for k in O if k not in B}
+    assert counts(added) == {'AWS::SNS::Topic': 1, 'AWS::SNS::TopicPolicy': 1, 'AWS::SNS::Subscription': 1} and all(k.startswith('SesAlarm') for k in added), 'the alarm synthesis must add exactly one topic, its policy and one subscription'
+    changed = sorted(k for k in B if B[k] != O[k])
+    assert len(changed) == 2 and all(B[k]['Type'] == 'AWS::CloudWatch::Alarm' and k.startswith('Ses') for k in changed), 'only the two SES alarms may change: %s' % changed
+    topic = next(k for k, v in added.items() if v['Type'] == 'AWS::SNS::Topic')
+    tprops = added[topic]['Properties']
+    assert set(tprops) <= {'TopicName', 'DisplayName', 'Tags'} and tprops.get('TopicName') == 'Ogevia-prd-SesAlarms', 'the alarm topic has unreviewed properties'
+    sub = next(v for v in added.values() if v['Type'] == 'AWS::SNS::Subscription')['Properties']
+    assert sub == {'Protocol': 'email', 'Endpoint': email.strip().lower(), 'TopicArn': {'Ref': topic}}, 'the subscription is not exactly one email subscription to the alarm topic'
+    pol = next(v for v in added.values() if v['Type'] == 'AWS::SNS::TopicPolicy')['Properties']
+    assert pol['Topics'] == [{'Ref': topic}], 'the topic policy must apply to the alarm topic only'
+    sts = pol['PolicyDocument']['Statement']
+    assert any(x['Effect'] == 'Allow' and x.get('Principal') == {'Service': 'cloudwatch.amazonaws.com'} for x in sts), 'the topic policy must let CloudWatch publish (it replaces the default policy)'
+    for st in sts:
+        ssl = st['Effect'] == 'Deny' and st.get('Condition') == {'Bool': {'aws:SecureTransport': 'false'}}
+        cw = (st['Effect'] == 'Allow' and st.get('Principal') == {'Service': 'cloudwatch.amazonaws.com'} and st['Action'] == 'sns:Publish' and st['Resource'] == {'Ref': topic}
+              and st.get('Condition') == {'StringEquals': {'aws:SourceAccount': '300094796789'}, 'ArnLike': {'aws:SourceArn': 'arn:aws:cloudwatch:us-west-2:300094796789:alarm:Ogevia-prd-Ses-*'}})
+        assert ssl or cw, 'unreviewed topic policy statement'
+    ref = [{'Ref': topic}]
+    new = copy.deepcopy(live)
+    for k in added:
+        assert k not in new['Resources'], 'the live template already has %s' % k
+        new['Resources'][k] = copy.deepcopy(added[k])
+    for k in changed:
+        b, o = copy.deepcopy(B[k]), copy.deepcopy(O[k])
+        assert o['Properties'].pop('AlarmActions', None) == ref and o['Properties'].pop('OKActions', None) == ref, 'the alarm must notify the alarm topic only (alarm and ok)'
+        assert 'AlarmActions' not in b['Properties'] and 'OKActions' not in b['Properties'] and b == o, 'the alarm differs in more than its actions'
+        assert k in live['Resources'] and live['Resources'][k] == B[k], 'the live alarm %s is not the expected one' % k
+        new['Resources'][k] = copy.deepcopy(O[k])
+    return new
+
+
+def check_alarms_changes(d):
+    assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
+    adds, mods = [], []
+    for ch in d['Changes']:
+        r = ch['ResourceChange']
+        assert r.get('Replacement') in (None, 'False'), 'replacement of %s' % r['LogicalResourceId']
+        if r['Action'] == 'Add':
+            adds.append(r['ResourceType']); assert r['LogicalResourceId'].startswith('SesAlarm'), 'unreviewed addition: %s' % r['LogicalResourceId']
+        else:
+            assert r['Action'] == 'Modify' and r['ResourceType'] == 'AWS::CloudWatch::Alarm' and r['LogicalResourceId'].startswith('Ses'), 'unreviewed change: %s %s' % (r['Action'], r['LogicalResourceId'])
+            assert r['Scope'] == ['Properties'] and r.get('Details') and all(x['Target']['Attribute'] == 'Properties' and x['Target']['Name'] in ('AlarmActions', 'OKActions') for x in r['Details']), 'only the alarm actions may change'
+            mods.append(r['LogicalResourceId'])
+    assert sorted(adds) == ['AWS::SNS::Subscription', 'AWS::SNS::Topic', 'AWS::SNS::TopicPolicy'] and len(mods) == 2, 'expected three additions and two alarm modifications'
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
     rd = lambda p: json.loads(pathlib.Path(p).read_text())
@@ -254,6 +308,11 @@ if __name__ == '__main__':
         print('PASS: the open delta removes only the allow-list variable and the recipient identity ARNs')
     elif cmd == 'open-changes':
         check_open_changes(rd(sys.argv[2])); print('PASS: only the email function environment and the email policy are modified')
+    elif cmd == 'alarms-delta':
+        pathlib.Path(sys.argv[5]).write_text(json.dumps(alarms_delta(rd(sys.argv[2]), rd(sys.argv[3]), rd(sys.argv[4]), sys.argv[6]), indent=2) + '\n')
+        print('PASS: the alarm delta adds one topic, its policy and one email subscription, and sets the actions of the two SES alarms')
+    elif cmd == 'alarms-changes':
+        check_alarms_changes(rd(sys.argv[2])); print('PASS: three additions and two in-place alarm modifications')
     elif cmd == 'assets':
         d = pathlib.Path(sys.argv[2]); expected = json.loads((d / 'handler.before.json').read_text())['CodeSha256']
         assert base64.b64encode(hashlib.sha256((d / 'handler.before.zip').read_bytes()).digest()).decode() == expected, 'the rollback ZIP is not the live production code'
@@ -267,4 +326,4 @@ if __name__ == '__main__':
     elif cmd == 'equal':
         assert rd(sys.argv[2]) == rd(sys.argv[3]), 'templates differ'
     else:
-        raise SystemExit('usage: delta | changes | open-delta | open-changes | egress-delta | egress-changes | assets | deployed | routes | equal')
+        raise SystemExit('usage: delta | changes | open-delta | open-changes | alarms-delta | alarms-changes | egress-delta | egress-changes | assets | deployed | routes | equal')
