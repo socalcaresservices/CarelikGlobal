@@ -162,6 +162,15 @@ describe("production open recipients (the later step)", () => {
     expect(run("open-changes", file("c.json", cs([fn, pol]))).code).toBe(0);
     expect(run("open-changes", file("c.json", cs([fn]))).code).toBe(1);
     expect(run("open-changes", file("c.json", cs([fn, pol, { ResourceChange: { ...pol.ResourceChange, LogicalResourceId: "HandlerPolicy1" } }]))).code).toBe(1);
+    // the shape the real production change set had: the API function's policy is only re-evaluated because it refers to the email function
+    const dep = { ResourceChange: { Action: "Modify", ResourceType: "AWS::IAM::ManagedPolicy", LogicalResourceId: "HandlerPolicy7544C855", Replacement: "False", Scope: ["Properties"], Details: [{ Target: { Attribute: "Properties", Name: "PolicyDocument" }, Evaluation: "Dynamic", ChangeSource: "ResourceAttribute" }] } };
+    const withDep = (o: object) => ({ ResourceChange: { ...dep.ResourceChange, ...o } });
+    expect(run("open-changes", file("c.json", cs([fn, pol, dep]))).code).toBe(0);
+    expect(run("open-changes", file("c.json", cs([fn, pol, withDep({ Details: [{ Target: { Attribute: "Properties", Name: "PolicyDocument" }, Evaluation: "Static", ChangeSource: "DirectModification" }] })]))).code).toBe(1);
+    expect(run("open-changes", file("c.json", cs([fn, pol, withDep({ Details: [{ Target: { Attribute: "Properties", Name: "Roles" }, Evaluation: "Dynamic", ChangeSource: "ResourceAttribute" }] })]))).code).toBe(1);
+    expect(run("open-changes", file("c.json", cs([fn, pol, withDep({ Replacement: "True" })]))).code).toBe(1);
+    expect(run("open-changes", file("c.json", cs([fn, pol, dep, withDep({ LogicalResourceId: "HandlerPolicy9" })]))).code).toBe(1);
+    expect(run("open-changes", file("c.json", cs([fn, dep]))).code).toBe(1);
     expect(run("open-changes", file("c.json", cs([fn, pol, { ResourceChange: { Action: "Add", ResourceType: "AWS::SNS::Topic", LogicalResourceId: "T" } }]))).code).toBe(1);
     expect(run("open-changes", file("c.json", cs([{ ResourceChange: { ...fn.ResourceChange, Details: [{ Target: { Attribute: "Properties", Name: "Code" } }] } }, pol]))).code).toBe(1);
   });
