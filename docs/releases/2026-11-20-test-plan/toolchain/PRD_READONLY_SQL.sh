@@ -14,7 +14,7 @@ HOST=ogevia-prod-postgres.c50cageec7mv.us-west-2.rds.amazonaws.com
 IID=i-0ce8db2d7e5839dd5; ADMIN=sg-00e01e2ca80442c1f; APP=sg-064ffce3bcbe8eb3b
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SQLFILE="$HERE/$(basename "${1:-PRD_PREFLIGHT.sql}")"
-case "$(basename "$SQLFILE")" in PRD_PREFLIGHT.sql|PRD_OWNERSHIP_AUDIT.sql) ;; *) echo "STOP: only the reviewed PRD_PREFLIGHT.sql or PRD_OWNERSHIP_AUDIT.sql may be run" >&2; exit 2;; esac
+case "$(basename "$SQLFILE")" in PRD_PREFLIGHT.sql|PRD_OWNERSHIP_AUDIT.sql|PRD_EMAIL_BACKLOG.sql) ;; *) echo "STOP: only the reviewed PRD_PREFLIGHT.sql, PRD_OWNERSHIP_AUDIT.sql or PRD_EMAIL_BACKLOG.sql may be run" >&2; exit 2;; esac
 [[ -f "$SQLFILE" ]] || { echo "STOP: missing $SQLFILE" >&2; exit 2; }
 grep -Eiq "^[[:space:]]*begin read only;" "$SQLFILE" && tail -n 1 "$SQLFILE" | grep -Eiq "^rollback;" || { echo "STOP: the SQL file must run inside begin read only ... rollback" >&2; exit 2; }
 if grep -Eiv "^[[:space:]]*--" "$SQLFILE" | grep -Eiq "\\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|copy)\\b"; then echo "STOP: the SQL file contains a write keyword" >&2; exit 2; fi

@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Production email stage (Release Train 2, section 2.4): reviewed template deltas and change-set checks. NO AWS calls. NOT RUN.
+
+Two CloudFormation changes, each a reviewed change set, executed by production-email-release.sh (`egress` first, then `email`):
+  EGRESS (the TEST-owned shared stack Ogevia-prod-NetworkEgress): the Lambda VPC endpoint policy gains exactly one invokable function, Ogevia-prd-NotificationEmail. Nothing else.
+  EMAIL  (Ogevia-prd-ServiceVerificationApi): the accepted Handler code (the code deployed and verified on TEST, hash recorded by the owner); the notification email function, its role, policy
+         and log group; the bounce and complaint path (key, topic, subscription, SES configuration set, event destination, two alarms); and three Handler variables. The function carries a
+         recipient ALLOW-LIST, so production can send only to the owner-listed addresses until a separate, later step removes it.
+  delta LIVE BASE ALL TEST OUT ALLOWLIST [ROUTES]      email: the reviewed delta (ALL minus BASE, both synthesized from the release commit) onto the LIVE production template; ALLOWLIST = comma list
+  changes FILE                                         email change set: only the reviewed additions; modifies only the Handler (environment and code), the Handler policy and the reviewed dependents
+  egress-delta LIVE BASE ALL OUT ARN                   egress: BASE and ALL (TEST egress stack, production with and without email) differ only by ARN in the Lambda endpoint policy; apply onto LIVE
+  egress-changes FILE                                  egress change set: one in-place modification of the Lambda VPC endpoint policy
+  assets DIR EXPECT_JS_SHA256 | deployed ZIP EXPECT_JS_SHA256 | routes TEMPLATE N | equal A B
+Requires OGEVIA_UX_SOURCE_ROOT=<checkout at the release commit> (reuses the reviewed helpers of production-ux-release.py).
+"""
+import base64, copy, hashlib, json, os, pathlib, runpy, sys
+
+ROOT = pathlib.Path(os.environ['OGEVIA_UX_SOURCE_ROOT'])
+UX = runpy.run_path(str(ROOT / 'infra/aws/scripts/production-ux-release.py'))
+R2 = runpy.run_path(str(ROOT / 'infra/aws/scripts/production-r2-release.py'))
+js_hash, handler_id, route_keys = UX['js_hash'], R2['handler_id'], R2['route_keys']
+ASSETS = 'cdk-hnb659fds-assets-300094796789-us-west-2'
+FN = 'Ogevia-prd-NotificationEmail'
+SET = 'Ogevia-prd-Email'
+ORIGIN = 'https://app.ogevia.com'
+ENV_ADDED = {'EMAIL_FUNCTION_NAME', 'APP_ORIGIN', 'EMAIL_EVENTS_TOPIC_ARN'}
+ADDED_COUNTS = {'AWS::Logs::LogGroup': 1, 'AWS::IAM::Role': 1, 'AWS::IAM::ManagedPolicy': 1, 'AWS::Lambda::Function': 1, 'AWS::KMS::Key': 1, 'AWS::KMS::Alias': 1, 'AWS::SNS::Topic': 1,
+                'AWS::SNS::TopicPolicy': 1, 'AWS::SES::ConfigurationSet': 1, 'AWS::SES::ConfigurationSetEventDestination': 1, 'AWS::CloudWatch::Alarm': 2, 'AWS::Lambda::Permission': 1, 'AWS::SNS::Subscription': 1}
+REVIEWED_DEPENDENTS = {'ComplianceSweep51D1109D', 'ApiGETv1meHandlerCDA9441F'}
+
+
+def strip(t):
+    """A real `cdk synth` adds a CDKMetadata resource (construct analytics) that is never part of the reviewed change; drop it from the synthesized pair before comparing."""
+    t = copy.deepcopy(t); t['Resources'].pop('CDKMetadata', None); return t
+
+
+def counts(added):
+    out = {}
+    for v in added.values():
+        out[v['Type']] = out.get(v['Type'], 0) + 1
+    return out
+
+
+def email_delta(base, allon, allow):
+    base, allon = strip(base), strip(allon)
+    B, A = base['Resources'], allon['Resources']
+    assert not (set(B) - set(A)), 'the email synthesis removes resources'
+    assert base.get('Parameters') == allon.get('Parameters') and base.get('Outputs') == allon.get('Outputs'), 'parameters or outputs differ'
+    added = {k: A[k] for k in A if k not in B}
+    assert counts(added) == ADDED_COUNTS, 'the added resources are not exactly the reviewed email and bounce set: %s' % counts(added)
+    hid, pid = handler_id(base), policy_id_of(base)
+    changed = [k for k in B if B[k] != A[k]]
+    assert sorted(changed) == sorted([hid, pid]), 'unexpected changed resources: %s' % changed
+    bh, ah = copy.deepcopy(B[hid]), copy.deepcopy(A[hid])
+    be, ae = bh['Properties']['Environment']['Variables'], ah['Properties']['Environment']['Variables']
+    new_env = {k: ae[k] for k in ae if k not in be}
+    assert set(new_env) == ENV_ADDED and all(ae[k] == be[k] for k in be), 'the Handler environment delta is not exactly %s' % sorted(ENV_ADDED)
+    topic = [k for k, v in added.items() if v['Type'] == 'AWS::SNS::Topic'][0]
+    assert new_env['EMAIL_FUNCTION_NAME'] == FN and new_env['APP_ORIGIN'] == ORIGIN and new_env['EMAIL_EVENTS_TOPIC_ARN'] == {'Ref': topic}, 'the new Handler variables are not the reviewed ones'
+    for k in ENV_ADDED:
+        del ae[k]
+    assert ah == bh, 'the Handler differs in more than the three environment variables'
+    bp, ap = B[pid]['Properties']['PolicyDocument']['Statement'], A[pid]['Properties']['PolicyDocument']['Statement']
+    extra = [x for x in ap if x not in bp]
+    fn_id = [k for k, v in added.items() if v['Type'] == 'AWS::Lambda::Function'][0]
+    assert all(x in ap for x in bp) and extra == [{'Action': 'lambda:InvokeFunction', 'Effect': 'Allow', 'Resource': {'Fn::GetAtt': [fn_id, 'Arn']}, 'Sid': 'InvokeNotificationEmail'}], 'the Handler policy must gain exactly the one invoke statement'
+    f = added[fn_id]['Properties']; v = f['Environment']['Variables']
+    assert f['FunctionName'] == FN and f['Runtime'] == 'nodejs24.x' and set(v) == {'SES_FROM', 'SES_REPLY_TO', 'SES_CONFIGURATION_SET', 'SES_ALLOWED_RECIPIENTS'}, 'the email function is not the reviewed one'
+    assert v['SES_CONFIGURATION_SET'] == SET, 'wrong configuration set'
+    assert v['SES_ALLOWED_RECIPIENTS'] == allow and 1 <= len(allow.split(',')) <= 10 and '*' not in allow, 'the recipient allow-list is not exactly the owner-approved list'
+    assert f.get('Code', {}).get('S3Bucket') == ASSETS, 'the email function code is not a CDK asset'
+    ep = [x for x in added.values() if x['Type'] == 'AWS::IAM::ManagedPolicy'][0]['Properties']['PolicyDocument']['Statement']
+    for st in ep:
+        acts, res = st['Action'] if isinstance(st['Action'], list) else [st['Action']], st['Resource'] if isinstance(st['Resource'], list) else [st['Resource']]
+        assert st['Effect'] == 'Allow' and not any(a == '*' or a.endswith(':*') for a in acts) and not any(r == '*' for r in res if isinstance(r, str)), 'the email policy is wider than reviewed: %s' % st
+    for d in [x for x in added.values() if x['Type'] == 'AWS::CloudWatch::Alarm']:
+        assert not d['Properties'].get('AlarmActions'), 'the SES alarms must not carry actions'
+    topic_p = added[topic]['Properties']
+    assert topic_p.get('KmsMasterKeyId'), 'the bounce topic is not encrypted'
+    return added, new_env, extra[0], hid, pid, ah['Properties']['Code']
+
+
+def patch_email(live, base, allon, test, allow, expected_routes=None):
+    added, new_env, st, hid, pid, code = email_delta(base, allon, allow)
+    L = live['Resources']
+    assert not (set(added) & set(L)), 'a resource of the delta already exists in production; inspect before retrying'
+    lp = L[handler_id(live)]['Properties']; le = lp['Environment']['Variables']
+    assert le['DB_NAME'] == 'ogevia_prd' and le['OGEVIA_ENV'] == 'prd', 'not the production Handler'
+    assert not (ENV_ADDED & set(le)), 'the production Handler already has an email variable'
+    assert not [k for k, r in L.items() if r['Type'] == 'AWS::Lambda::Function' and r['Properties'].get('FunctionName') == FN], 'the production email function already exists'
+    tcode = test['Resources'][handler_id(test)]['Properties']['Code']
+    assert code == tcode and set(code) == {'S3Bucket', 'S3Key'} and code['S3Bucket'] == ASSETS, 'the release Handler code is not the code deployed on TEST'
+    if expected_routes is not None:
+        assert len(route_keys(live)) == expected_routes, 'the live production route count is not the expected %s' % expected_routes
+    new = copy.deepcopy(live)
+    for k, v in added.items():
+        new['Resources'][k] = copy.deepcopy(v)
+    nh = new['Resources'][hid]['Properties']; nh['Environment']['Variables'].update(new_env); nh['Code'] = {'S3Bucket': code['S3Bucket'], 'S3Key': code['S3Key']}
+    pol = new['Resources'][policy_id_of(live)]['Properties']['PolicyDocument']['Statement']
+    assert not any(x.get('Sid') == 'InvokeNotificationEmail' for x in pol), 'the Handler policy already has the statement'
+    pol.append(st)
+    assert route_keys(new) == route_keys(live), 'routes changed'
+    return new, code['S3Key']
+
+
+def policy_id_of(t):
+    ids = [k for k, r in t['Resources'].items() if r['Type'] == 'AWS::IAM::ManagedPolicy' and k.startswith('HandlerPolicy')]
+    assert len(ids) == 1, 'expected exactly one Handler policy'
+    return ids[0]
+
+
+def check_email_changes(d):
+    assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
+    adds, mods, fn_mods = {}, [], []
+    for ch in d['Changes']:
+        r = ch['ResourceChange']; typ, act, rid = r['ResourceType'], r['Action'], r['LogicalResourceId']
+        assert act in ('Add', 'Modify'), 'a resource would be %s: %s' % (act, rid)
+        if act == 'Add':
+            adds[typ] = adds.get(typ, 0) + 1
+        else:
+            mods.append(rid)
+            assert r.get('Replacement') in ('False', 'Conditional'), 'replacement of %s' % rid
+            assert typ in ('AWS::Lambda::Function', 'AWS::IAM::ManagedPolicy', 'AWS::Lambda::Permission', 'AWS::ApiGatewayV2::Integration', 'AWS::Events::Rule') or rid in REVIEWED_DEPENDENTS, 'unreviewed modified resource: %s' % rid
+            if typ == 'AWS::Lambda::Function':
+                fn_mods.append(rid)
+                assert rid.startswith('Handler') and r['Scope'] == ['Properties'] and all(x['Target']['Attribute'] == 'Properties' and x['Target']['Name'] in ('Environment', 'Code') for x in r['Details']), 'only the Handler environment and code may change'
+    assert adds == ADDED_COUNTS, 'the added resources are not exactly the reviewed set: %s' % adds
+    assert len(fn_mods) == 1 and any(x.startswith('HandlerPolicy') for x in mods), 'expected the Handler function and Handler-policy modifications'
+
+
+def lambda_endpoint(t):
+    ids = [k for k, r in t['Resources'].items() if r['Type'] == 'AWS::EC2::VPCEndpoint' and str(r['Properties'].get('ServiceName', '')).endswith('.lambda')]
+    assert len(ids) == 1, 'expected exactly one Lambda VPC endpoint'
+    return ids[0]
+
+
+def egress_patch(live, base, allon, arn):
+    base, allon = strip(base), strip(allon)
+    B, A = base['Resources'], allon['Resources']
+    assert set(B) == set(A) and base.get('Outputs') == allon.get('Outputs') and base.get('Parameters') == allon.get('Parameters'), 'the egress synthesis adds or removes resources'
+    changed = [k for k in B if B[k] != A[k]]; eid = lambda_endpoint(base)
+    assert changed == [eid], 'unexpected changed egress resources: %s' % changed
+    bs, as_ = B[eid]['Properties']['PolicyDocument']['Statement'], A[eid]['Properties']['PolicyDocument']['Statement']
+    assert len(bs) == len(as_) == 1 and bs[0]['Action'] == as_[0]['Action'] == 'lambda:InvokeFunction' and bs[0]['Effect'] == as_[0]['Effect'] == 'Allow', 'unexpected endpoint policy shape'
+    br = bs[0]['Resource'] if isinstance(bs[0]['Resource'], list) else [bs[0]['Resource']]; ar = as_[0]['Resource'] if isinstance(as_[0]['Resource'], list) else [as_[0]['Resource']]
+    assert sorted(set(ar) - set(br)) == [arn] and not (set(br) - set(ar)), 'the endpoint policy must gain exactly %s' % arn
+    other = copy.deepcopy(B[eid]); other['Properties']['PolicyDocument'] = A[eid]['Properties']['PolicyDocument']
+    assert other == A[eid], 'the endpoint changes in more than its policy'
+    new = copy.deepcopy(live); lid = lambda_endpoint(live)
+    st = new['Resources'][lid]['Properties']['PolicyDocument']['Statement']
+    assert len(st) == 1 and st[0]['Action'] == 'lambda:InvokeFunction', 'the live endpoint policy is not the reviewed shape'
+    res = st[0]['Resource'] if isinstance(st[0]['Resource'], list) else [st[0]['Resource']]
+    assert arn not in res and all(isinstance(x, str) and x != '*' for x in res), 'the production email function is already admitted, or the policy is not an ARN list'
+    st[0]['Resource'] = res + [arn]
+    return new
+
+
+def check_egress_changes(d):
+    assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
+    ch = d['Changes']; assert len(ch) == 1, 'expected exactly one change, got %d' % len(ch)
+    r = ch[0]['ResourceChange']
+    assert r['Action'] == 'Modify' and r['ResourceType'] == 'AWS::EC2::VPCEndpoint' and r.get('Replacement') == 'False', 'the change must be an in-place modification of one VPC endpoint'
+    assert r['Scope'] == ['Properties'] and all(x['Target']['Name'] == 'PolicyDocument' for x in r['Details']), 'only the endpoint policy may change'
+
+
+if __name__ == '__main__':
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ''
+    rd = lambda p: json.loads(pathlib.Path(p).read_text())
+    if cmd == 'delta':
+        new, key = patch_email(rd(sys.argv[2]), rd(sys.argv[3]), rd(sys.argv[4]), rd(sys.argv[5]), sys.argv[7], int(sys.argv[8]) if len(sys.argv) > 8 else None)
+        pathlib.Path(sys.argv[6]).write_text(json.dumps(new, indent=2) + '\n')
+        print('PASS: the email delta adds the email function, the bounce path and three Handler variables, replaces the Handler code with the TEST-accepted asset %s, and nothing else' % key)
+    elif cmd == 'changes':
+        check_email_changes(rd(sys.argv[2])); print('PASS: the change set adds only the reviewed email and bounce resources and modifies only the Handler, its policy and reviewed dependents')
+    elif cmd == 'egress-delta':
+        pathlib.Path(sys.argv[5]).write_text(json.dumps(egress_patch(rd(sys.argv[2]), rd(sys.argv[3]), rd(sys.argv[4]), sys.argv[6]), indent=2) + '\n')
+        print('PASS: the Lambda endpoint policy gains exactly %s' % sys.argv[6])
+    elif cmd == 'egress-changes':
+        check_egress_changes(rd(sys.argv[2])); print('PASS: one in-place change to the Lambda VPC endpoint policy')
+    elif cmd == 'assets':
+        d = pathlib.Path(sys.argv[2]); expected = json.loads((d / 'handler.before.json').read_text())['CodeSha256']
+        assert base64.b64encode(hashlib.sha256((d / 'handler.before.zip').read_bytes()).digest()).decode() == expected, 'the rollback ZIP is not the live production code'
+        got = js_hash(d / 'handler.release.zip'); print('release index.js sha256: %s' % got)
+        assert got == sys.argv[3], 'the release code differs from the hash the owner recorded from the TEST capture'
+        print('PASS: rollback ZIP is the live production code; release code equals the code accepted on TEST')
+    elif cmd == 'deployed':
+        assert js_hash(sys.argv[2]) == sys.argv[3], 'the deployed production Handler is not the accepted code'; print('PASS: deployed production Handler matches the accepted code')
+    elif cmd == 'routes':
+        n = len(route_keys(rd(sys.argv[2]))); assert n == int(sys.argv[3]), 'route count %d, expected %s' % (n, sys.argv[3]); print('PASS: %d routes' % n)
+    elif cmd == 'equal':
+        assert rd(sys.argv[2]) == rd(sys.argv[3]), 'templates differ'
+    else:
+        raise SystemExit('usage: delta | changes | egress-delta | egress-changes | assets | deployed | routes | equal')
