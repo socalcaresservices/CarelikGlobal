@@ -1,6 +1,6 @@
 # Email bounce and complaint handling (section 2.4 of LAUNCH2_AWS_REQUESTS.md)
 
-**Status 2026-12-02: DEPLOYED and VERIFIED on TEST (owner-run, pasted output); NOT in production.** Owner approved the cost. Production email stays OFF until a production email stage exists AND AWS approves the SES production-access request (under review).
+**Status 2026-12-02: DEPLOYED and VERIFIED on TEST (owner-run, pasted output); DEPLOYED to production 2026-12-02 (allow-listed, see PRODUCTION_EMAIL_STAGE.md).** Owner approved the cost. Production email stays OFF until a production email stage exists AND AWS approves the SES production-access request (under review).
 
 ## What it does
 1. SES publishes BOUNCE, COMPLAINT and REJECT events for the Ogevia configuration set to an SNS topic (encrypted with a customer-managed key; only SES from this account and this configuration set may publish).

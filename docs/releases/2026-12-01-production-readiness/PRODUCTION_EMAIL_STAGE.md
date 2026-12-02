@@ -1,6 +1,6 @@
 # Production email stage (Release Train 2, section 2.4) — PREPARED, NOT RUN
 
-**Status 2026-12-02: PREPARED and tested locally. NOT applied, NOT deployed.** Production is unchanged and production email is OFF. Nothing here runs without the owner's separate, explicit GO for each step.
+**Status 2026-12-02: DEPLOYED to production, allow-listed, owner-run (pasted output); SMOKE TEST PASSED except the inbox check (owner to confirm).** Release commit `e76deb82c8fff753b97de6319a34676f9c3407fd` (PR 131 fixed a script bug the stage's own safety check caught before any AWS change; PR 130 first release candidate cc999457 was not used for the deploy). Production email is limited to the two allow-listed addresses; real staff do not receive email.
 Tooling: `infra/aws/scripts/production-email-release.sh` + `.py` (modeled on `production-r2-release.sh/.py`), read-only SQL `docs/releases/2026-11-20-test-plan/toolchain/PRD_EMAIL_BACKLOG.sql`,
 tests `infra/aws/test/production-email-release.test.ts` (9, real synthesized templates). What was run: local synthesis with the script's own config edit (`cdk synth`), the planner on that output, unit tests, lint, typecheck. Nothing touched AWS.
 
@@ -34,3 +34,16 @@ Rollbacks: `rollback-email` (type `ROLLBACK-PRODUCTION-EMAIL`), then `rollback-e
 - **Open-recipients step** (removing the allow-list so production emails real staff): NOT BUILT. It needs AWS to approve production access first (request under review since 2026-12-02, up to 96 h; `ProductionAccessEnabled` must be true) and your separate GO. I will build it when you ask; it is a one-variable change on the email function.
 - SES reputation alarms have no alarm actions; nothing pages anyone. Un-suppress screen: not built. Live tests of queued-email skip, signing-link refusal, staff notice and a complaint event: not done on TEST.
 - The planner refuses a template whose Handler code is not the code deployed on TEST (commit `6a945974…`, hash from the TEST capture), so you must record `OGEVIA_EXPECT_JS_SHA256` from that capture before step 4.
+
+## Production evidence (2026-12-02, owner-run in CloudShell, GO `OWNER-GO-PRD-EMAIL-2026-12-02`)
+| Step | Result |
+|---|---|
+| SES | account out of the sandbox (`ProductionAccessEnabled` true, review GRANTED, case 179621741700759); sender `admin@socalcareservices.com` and the Gmail test address verified; domain `socalcareservices.com` still PENDING (DNS), so mail shows "via amazonses.com / unverified" until the DKIM records are added |
+| Snapshot | manual `ogevia-prd-email-202612021753` of `ogevia-prod-postgres` |
+| Migration 0134 | applied on production, ledger 132 to 133 rows, 16 checks 0 failing, checksum `c8519f27...` equals TEST |
+| `egress` | endpoint policy now admits `Ogevia-prd-NotificationEmail` (one in-place change). A first attempt stopped before any change on a script bug (fixed in PR 131); a second run of the step stopped on "already admitted" (safe) |
+| Backlog hold | ran; 0 queued, retrying or stuck email deliveries existed, 0 held |
+| `email` | change set matched the reviewed shape; Handler code equals the TEST-accepted code; 357 routes unchanged |
+| Smoke 5a | two allow-listed addresses `ok:true` (message ids returned); an off-list address refused `recipient_not_allowed` |
+| Smoke 5b | simulator bounce through `Ogevia-prd-Email`: Handler logged `email_event records 1, processed 1, suppressed 1` |
+NOT VERIFIED: the two inboxes (sender name, delivery, reply address of the function-sent messages); complaint event; queued-email skip and signing-link refusals on production; any message to real staff.
