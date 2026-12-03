@@ -13,7 +13,7 @@ import { formatDateOnly, formatDuration, formatWeekdayDate } from "@/lib/service
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
-import { buildPattern, describePattern, hhmm, monthLabel, OUTCOME_LABEL, patternText, PLAIN_PATTERN, summarizeOccurrences, WEEKDAY_SHORT, type Occurrence, type PatternForm, type SeriesRow, type RejectedDate } from "./recurring-format";
+import { ALL_WEEKDAYS, buildPattern, describePattern, ordinalDay, hhmm, monthLabel, OUTCOME_LABEL, patternText, PLAIN_PATTERN, summarizeOccurrences, WEEKDAY_SHORT, type Occurrence, type PatternForm, type SeriesRow, type RejectedDate } from "./recurring-format";
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
 const message = schedulingRefusal;
@@ -72,7 +72,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
   const [seriesLongOk, setSeriesLongOk] = useState(false);
   const [rule, setRule] = useState<PatternForm>(() => {
     const p = series?.pattern;
-    return p ? { everyWeeks: p.every_weeks ?? 1, weekOffset: 0, dates: p.nth?.length ? "only" : p.except_nth?.length ? "except" : "all", nth: p.nth ?? p.except_nth ?? [], excludeDates: p.exclude_dates ?? [] } : PLAIN_PATTERN;
+    return p ? { everyWeeks: p.every_weeks ?? 1, weekOffset: 0, dates: p.day_of_month?.length ? "days" : p.last_weekday ? "last" : p.nth?.length ? "only" : p.except_nth?.length ? "except" : "all", nth: p.nth ?? p.except_nth ?? [], days: p.day_of_month ?? [], excludeDates: p.exclude_dates ?? [] } : PLAIN_PATTERN;
   });
   const [skipDate, setSkipDate] = useState("");
   const [preview, setPreview] = useState<Occurrence[] | null>(null);
@@ -84,19 +84,22 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
   const pattern = () => (series?.pattern && rule.everyWeeks === (series.pattern.every_weeks ?? 1) && rule.weekOffset === 0 && rule.everyWeeks > 1
     ? buildPattern({ ...rule, weekOffset: 0 }, series.pattern.anchor ?? form.startsOn)
     : buildPattern(rule, form.startsOn));
+  /** "Specific days of the month" ignores the weekday boxes: every weekday is allowed and the days decide (0135). */
+  const weekdays = rule.dates === "days" ? ALL_WEEKDAYS : form.weekdays;
   const flagged = (preview ?? []).filter((r) => r.outcome !== "ok");
   const serviceId = series ? null : form.serviceId;
 
   async function runPreview() {
     if (!series && (!form.clientId || !form.serviceId)) return setState({ busy: false, error: "Choose the client and the service." });
-    if (form.weekdays.length === 0) return setState({ busy: false, error: "Choose at least one weekday." });
+    if (rule.dates === "days" && rule.days.length === 0) return setState({ busy: false, error: "Choose at least one day of the month." });
+    if (weekdays.length === 0) return setState({ busy: false, error: "Choose at least one weekday." });
     if (series && reason.trim().length < 3) return setState({ busy: false, error: "Give the reason for the change." });
     setState({ busy: true, error: null });
     try {
       const params = {
         organizationId: activeOrganizationId, clientId: series ? series.clientId : form.clientId,
         serviceId: series ? series.serviceId : serviceId,
-        caregiverRecordId: form.caregiverRecordId || null, weekdays: form.weekdays.join(","), startTime: form.startTime, endTime: form.endTime,
+        caregiverRecordId: form.caregiverRecordId || null, weekdays: weekdays.join(","), startTime: form.startTime, endTime: form.endTime,
         startsOn: form.startsOn, endsOn: form.endsOn || null, pattern: pattern() ? JSON.stringify(pattern()) : null,
       };
       const r = await api.get<{ occurrences: Occurrence[] }>("/v1/shift-series/preview", params);
@@ -113,7 +116,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
       if (series) {
         const r = await api.post<{ result: { cancelled: number; created: number; skipped: number; kept: number; rejected?: RejectedDate[] } }>(
           `/v1/shift-series/${encodeURIComponent(series.seriesId)}/change`,
-          { organizationId: activeOrganizationId, fromDate: form.startsOn, caregiverRecordId: form.caregiverRecordId || null, weekdays: form.weekdays,
+          { organizationId: activeOrganizationId, fromDate: form.startsOn, caregiverRecordId: form.caregiverRecordId || null, weekdays,
             startTime: form.startTime, endTime: form.endTime, endsOn: form.endsOn || null, onConflict, reason: reason.trim(), pattern: pattern(), clearPattern: pattern() === null,
             ...(isLongShift(form.startTime, form.endTime) && seriesLongOk ? { confirmLongShift: true } : {}) },
           { idempotencyKey: key.current });
@@ -121,7 +124,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
       } else {
         const r = await api.post<{ series: { seriesId: string | null; created: number; skipped: number; reservedMinutes: number; generatedThrough: string; rejected?: RejectedDate[] } }>("/v1/shift-series",
           { organizationId: activeOrganizationId, clientId: form.clientId, serviceId: form.serviceId, caregiverRecordId: form.caregiverRecordId || null,
-            weekdays: form.weekdays, startTime: form.startTime, endTime: form.endTime, startsOn: form.startsOn, endsOn: form.endsOn || null, onConflict, pattern: pattern(),
+            weekdays, startTime: form.startTime, endTime: form.endTime, startsOn: form.startsOn, endsOn: form.endsOn || null, onConflict, pattern: pattern(),
             ...(isLongShift(form.startTime, form.endTime) && seriesLongOk ? { confirmLongShift: true } : {}) },
           { idempotencyKey: key.current });
         onDone(r.series.created === 0
@@ -168,7 +171,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
           ))}
         </select>
       </div>
-      <fieldset className="sm:col-span-2">
+      {rule.dates === "days" ? null : <fieldset className="sm:col-span-2">
         <legend className="text-sm font-medium text-slate-700">Repeats every</legend>
         <div className="mt-1 flex flex-wrap gap-2">
           {WEEKDAY_SHORT.map((label, d) => (
@@ -179,7 +182,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
             </label>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
       <fieldset className="grid gap-2 sm:col-span-2 sm:grid-cols-2">
         <legend className="text-sm font-medium text-slate-700">Which weeks and dates</legend>
         <div>
@@ -199,10 +202,21 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
         <div>
           <label htmlFor={`${id}-dates`} className="block text-xs font-medium text-slate-600">Dates in the month</label>
           <select id={`${id}-dates`} value={rule.dates} onChange={(e) => setRuleField("dates", e.target.value as PatternForm["dates"])} className={inputClass}>
-            <option value="all">Every matching day</option><option value="only">Only certain ones (1st, 2nd…)</option><option value="except">Every one except certain ones</option>
+            <option value="all">Every matching day</option><option value="only">Only certain ones (1st, 2nd…)</option><option value="except">Every one except certain ones</option><option value="last">Only the last one of the month</option><option value="days">Specific days of the month (1st and 15th…)</option>
           </select>
         </div>
-        {rule.dates !== "all" ? (
+        {rule.dates === "days" ? (
+          <div className="flex flex-wrap items-end gap-1 sm:col-span-2" role="group" aria-label="Days of the month">
+            {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
+              <label key={n} className="flex min-h-[40px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-slate-200 bg-og-card px-1.5 text-sm">
+                <input type="checkbox" className="h-4 w-4" aria-label={ordinalDay(n)} checked={rule.days.includes(n)} onChange={(e) => setRuleField("days", e.target.checked ? [...rule.days, n] : rule.days.filter((x) => x !== n))} />
+                {n}
+              </label>
+            ))}
+            <p className="w-full text-xs text-slate-600">A month without that day has no visit (the 31st skips April). The preview lists every date that will exist.</p>
+          </div>
+        ) : null}
+        {rule.dates === "only" || rule.dates === "except" ? (
           <div className="flex flex-wrap items-end gap-2" role="group" aria-label="Which of the month's matching days">
             {[1, 2, 3, 4, 5].map((n) => (
               <label key={n} className="flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-200 bg-og-card px-2 text-sm">
@@ -296,7 +310,7 @@ function SeriesItem({ s, today, onDone }: { s: SeriesRow; today: string; onDone:
   return (
     <li className="rounded-xl border border-slate-200 bg-og-card p-3 text-sm">
       <p className="font-semibold text-slate-950">{s.clientName ?? s.clientCode} · {s.serviceName}</p>
-      <p className="text-slate-800">{patternText(s.weekdays, s.startTime, s.endTime)}{describePattern(s.pattern) ? ` · ${describePattern(s.pattern)}` : ""} · {s.caregiverName ?? "Open — no caregiver"}</p>
+      <p className="text-slate-800">{patternText(s.weekdays, s.startTime, s.endTime, s.pattern)}{describePattern(s.pattern) ? ` · ${describePattern(s.pattern)}` : ""} · {s.caregiverName ?? "Open — no caregiver"}</p>
       <p className="text-xs text-slate-600">
         From {formatDateOnly(s.startsOn)}{s.endsOn ? ` to ${formatDateOnly(s.endsOn)}` : " (no end date)"} · scheduled through {formatDateOnly(s.generatedThrough)} · {s.upcomingOccurrences} upcoming
         {s.status === "ended" ? " · ended" : ""}

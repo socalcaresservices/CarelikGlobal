@@ -246,7 +246,7 @@ describe("Staff", () => {
     expect(await screen.findByText("Only an administrator can manage staff.")).toBeInTheDocument();
     expect(api.calls.some((c) => c.path === "/v1/staff")).toBe(false);   // nothing is even requested
     const nav = screen.getByRole("navigation", { name: "Main" });
-    fireEvent.click(within(nav).getByRole("button", { name: /^Staff/ }));
+    fireEvent.click(within(nav).getByRole("button", { name: /^Caregivers/ }));
     expect(within(nav).getByRole("link", { name: "Caregivers" })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Staff" })).toBeNull();
     expect(within(nav).queryByRole("link", { name: "Staff Types" })).toBeNull();
@@ -257,7 +257,6 @@ describe("Staff", () => {
     const nav = await screen.findByRole("navigation", { name: "Main" });
     expect(within(nav).getByRole("link", { name: "Staff" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Staff Types" }).getAttribute("href")).toBe("/settings/staff-types");
-    fireEvent.click(within(nav).getByRole("button", { name: /^Settings/ }));
     expect(within(nav).getByRole("link", { name: "Roles & Permissions" }).getAttribute("href")).toBe("/settings/roles");
     expect(within(nav).getByRole("link", { name: "Agency Settings" }).getAttribute("href")).toBe("/settings/branding");
     cleanup();

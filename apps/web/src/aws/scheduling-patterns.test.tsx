@@ -7,7 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAwsApiClient } from "@/lib/aws-api";
 import { AwsRoutes } from "./aws-root";
-import { buildPattern, describePattern, PLAIN_PATTERN } from "./recurring-format";
+import { ALL_WEEKDAYS, buildPattern, describePattern, ordinalDay, patternText, PLAIN_PATTERN } from "./recurring-format";
 
 const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
 const CLIENT = "cccccccc-0000-4000-8000-000000000001";
@@ -18,6 +18,23 @@ const SERIES = "52525252-0000-4000-8000-000000000001";
 type Call = { method: string; path: string; body: Record<string, unknown> | null; search: string };
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
 const later = (hours: number) => new Date(Date.now() + hours * 3600e3).toISOString();
+
+describe("monthly patterns (0135)", () => {
+  it("builds and describes specific days of the month and the last weekday of the month", () => {
+    expect(buildPattern({ ...PLAIN_PATTERN, dates: "days", days: [15, 1] }, "2026-11-02")).toEqual({ day_of_month: [1, 15] });
+    expect(buildPattern({ ...PLAIN_PATTERN, dates: "days", days: [] }, "2026-11-02")).toBeNull();
+    expect(buildPattern({ ...PLAIN_PATTERN, dates: "last" }, "2026-11-02")).toEqual({ last_weekday: true });
+    expect(buildPattern({ ...PLAIN_PATTERN, dates: "last", excludeDates: ["2026-11-27"] }, "2026-11-02")).toEqual({ last_weekday: true, exclude_dates: ["2026-11-27"] });
+    expect(describePattern({ day_of_month: [1, 15, 31] })).toBe("on the 1st, 15th and 31st of the month");
+    expect(describePattern({ last_weekday: true })).toBe("only the last one of the month");
+    expect(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "30th"].every((t) => ordinalDay(parseInt(t, 10)) === t)).toBe(true);
+    expect(ALL_WEEKDAYS).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+  it("a series on days of the month reads Monthly, not a list of all seven weekdays", () => {
+    expect(patternText(ALL_WEEKDAYS, "09:00:00", "11:00:00", { day_of_month: [1, 15] })).toMatch(/^Monthly · /);
+    expect(patternText([6], "09:00:00", "11:00:00", { last_weekday: true })).toMatch(/^Every Sat · /);
+  });
+});
 
 describe("pattern helpers", () => {
   it("builds nothing for a plain weekly series and describes the rest in plain words", () => {

@@ -1,3 +1,5 @@
+import { hybridClientIds } from "./visit-kind";
+import { VisitKindChips } from "./visit-kind-chips";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { nameWithCode } from "./name-label";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -309,7 +311,7 @@ const ACTION_TITLE: Record<Exclude<Action, null>, string> = {
   assign: "Assign caregiver", callout: "Record call-out", cancel: "Cancel shift", reschedule: "Change time", makeup: "Schedule make-up", history: "Shift history",
 };
 
-function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false, withDate = true }: { s: Shift; canManage: boolean; onDone: (text: string) => void; highlight?: boolean; autoAssign?: boolean; withDate?: boolean }) {
+function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false, withDate = true, hybrid = false }: { s: Shift; canManage: boolean; onDone: (text: string) => void; highlight?: boolean; autoAssign?: boolean; withDate?: boolean; hybrid?: boolean }) {
   const [action, setAction] = useState<Action>(null);
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
@@ -438,6 +440,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
           <div className="space-y-1 px-3 pb-3 text-sm text-slate-800">
             <p>{time(s.startsAt)}–{time(s.endsAt)} · <Link className="inline-flex min-h-6 items-center underline [@media(pointer:coarse)]:min-h-[44px]" to={`/clients/${s.clientId}`}>Open client<span className="sr-only"> {clientText}</span></Link></p>
             <p>{s.serviceName ?? "Service"} · {who}</p>
+            <p><VisitKindChips shift={s} hybrid={hybrid} /></p>
             {calledOut ? <p><strong>Call-out reason:</strong> {s.lastCalloutReason ?? "Not recorded"}</p> : null}
             {hasNotes ? <div className="space-y-0.5 text-xs">{notes}</div> : null}
             {rowActions}
@@ -453,7 +456,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
       <tr className={`border-t border-slate-200 align-top ${tone}`}>
         {withDate ? clientCell : timeCell}
         {withDate ? timeCell : clientCell}
-        <td className="py-1 pr-3 text-slate-800">{s.serviceName ?? "Service"}</td>
+        <td className="py-1 pr-3 text-slate-800">{s.serviceName ?? "Service"} <VisitKindChips shift={s} hybrid={hybrid} /></td>
         <td className="py-1 pr-3 text-slate-800">{who}</td>
         {withDate ? <td className="py-1 pr-3 text-slate-800">{calledOut ? s.lastCalloutReason ?? "Not recorded" : "—"}</td> : null}
         <td className="py-1 pr-3">{chip}</td>
@@ -484,7 +487,8 @@ function ShiftList({ shifts, canManage, onDone, focusShift, autoAssign, withDate
     const column = override ?? fallback;
     return hideHeader ? <th scope="col" className={cls}>{text}</th> : <SortTh sort={sort} column={column} {...(kind ? { kind } : {})} className={cls}>{text}</SortTh>;
   };
-  const rows = ordered.map((s) => <ShiftRow key={s.shiftId} s={s} canManage={canManage} onDone={onDone} highlight={s.shiftId === focusShift} autoAssign={s.shiftId === focusShift && autoAssign} withDate={withDate} />);
+  const hybrid = hybridClientIds(shifts);
+  const rows = ordered.map((s) => <ShiftRow key={s.shiftId} s={s} canManage={canManage} onDone={onDone} highlight={s.shiftId === focusShift} autoAssign={s.shiftId === focusShift && autoAssign} withDate={withDate} hybrid={hybrid.has(s.clientId)} />);
   if (narrow) return (
     <>
       {!hideHeader && shifts.length > 1 ? <div className="mb-1 flex flex-wrap items-center gap-3 text-xs text-slate-600" role="group" aria-label={`Sort ${label} by`}><span>Sort by</span><SortButton sort={sort} column="time" kind="date">Time</SortButton><SortButton sort={sort} column="client">Client</SortButton><SortButton sort={sort} column="status">Status</SortButton></div> : null}

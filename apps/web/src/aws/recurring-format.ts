@@ -19,7 +19,7 @@ export interface Occurrence {
 /** 0061: a date that was not saved, and why. Every such date is returned (there is no cut-off). */
 export interface RejectedDate { localDate: string; reason: string; minutes: number }
 /** 0053: how a series repeats beyond "these weekdays". Absent = every selected weekday, every week. */
-export interface RepeatPattern { every_weeks?: number; anchor?: string; nth?: number[]; except_nth?: number[]; exclude_dates?: string[] }
+export interface RepeatPattern { every_weeks?: number; anchor?: string; nth?: number[]; except_nth?: number[]; exclude_dates?: string[]; /** 0135: monthly */ day_of_month?: number[]; last_weekday?: boolean }
 export interface SeriesRow {
   seriesId: string;
   status: "active" | "ended";
@@ -89,9 +89,13 @@ export function summarizeOccurrences(rows: Occurrence[]): MonthSummary[] {
   }));
 }
 
-export function patternText(weekdays: number[], start: string, end: string) {
-  return `Every ${weekdays.map((d) => WEEKDAY_SHORT[d]).join(", ")} · ${formatWallClock(hhmm(start))}–${formatWallClock(hhmm(end))}`;
+export function patternText(weekdays: number[], start: string, end: string, pattern?: RepeatPattern | null) {
+  const when = `${formatWallClock(hhmm(start))}–${formatWallClock(hhmm(end))}`;
+  if (pattern?.day_of_month?.length) return `Monthly · ${when}`;   // the days are spelled out by describePattern
+  return `Every ${weekdays.map((d) => WEEKDAY_SHORT[d]).join(", ")} · ${when}`;
 }
+/** 1 → "1st", 22 → "22nd", 11 → "11th". */
+export const ordinalDay = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
 
 
 const ORDINAL = ["", "first", "second", "third", "fourth", "fifth"];
@@ -102,14 +106,18 @@ export function describePattern(p: RepeatPattern | null | undefined): string {
   if (!p) return "";
   const out: string[] = [];
   if (p.every_weeks && p.every_weeks > 1) out.push(p.every_weeks === 2 ? "every other week" : `every ${p.every_weeks}${p.every_weeks === 3 ? "rd" : "th"} week`);
+  if (p.day_of_month?.length) out.push(`on the ${listOf(p.day_of_month.map(ordinalDay))} of the month`);
+  if (p.last_weekday) out.push("only the last one of the month");
   if (p.nth?.length) out.push(`only the ${listOf(p.nth.map((n) => ORDINAL[n] ?? String(n)))} of the month`);
   if (p.except_nth?.length) out.push(`except the ${listOf(p.except_nth.map((n) => ORDINAL[n] ?? String(n)))} of the month`);
   if (p.exclude_dates?.length) out.push(`skips ${p.exclude_dates.length} ${p.exclude_dates.length === 1 ? "date" : "dates"}`);
   return out.join(" · ");
 }
 
-export interface PatternForm { everyWeeks: number; weekOffset: 0 | 1; dates: "all" | "only" | "except"; nth: number[]; excludeDates: string[] }
-export const PLAIN_PATTERN: PatternForm = { everyWeeks: 1, weekOffset: 0, dates: "all", nth: [], excludeDates: [] };
+/** dates: every matching day; only / except the 1st..5th matching day; only the last one of the month (0135); or specific days of the month, whatever the weekday (0135). */
+export interface PatternForm { everyWeeks: number; weekOffset: 0 | 1; dates: "all" | "only" | "except" | "last" | "days"; nth: number[]; days: number[]; excludeDates: string[] }
+export const PLAIN_PATTERN: PatternForm = { everyWeeks: 1, weekOffset: 0, dates: "all", nth: [], days: [], excludeDates: [] };
+export const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 const addDaysIso = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 /** The pattern to send, or null when the form says "every week, every date". `startsOn` fixes which week is week 1. */
@@ -118,6 +126,8 @@ export function buildPattern(f: PatternForm, startsOn: string): RepeatPattern | 
   if (f.everyWeeks > 1) { out.every_weeks = f.everyWeeks; out.anchor = addDaysIso(startsOn, f.weekOffset * 7); }
   if (f.dates === "only" && f.nth.length) out.nth = [...f.nth].sort();
   if (f.dates === "except" && f.nth.length) out.except_nth = [...f.nth].sort();
+  if (f.dates === "last") out.last_weekday = true;
+  if (f.dates === "days" && f.days.length) out.day_of_month = [...f.days].sort((a, b) => a - b);
   if (f.excludeDates.length) out.exclude_dates = [...f.excludeDates].sort();
   return Object.keys(out).length ? out : null;
 }

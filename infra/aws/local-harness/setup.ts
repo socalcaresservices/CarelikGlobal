@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // LOCAL DEVELOPMENT HARNESS: creates (or recreates) a database on THIS computer, applies every migration with
 // the real runner, and seeds clearly synthetic demo data through the real API functions.
 //   pnpm --filter @carelik/infra-aws harness:setup
@@ -35,6 +36,12 @@ async function main() {
   await c.connect();
   const applied = await migrate(c, () => {}, { includePendingUx: true });
   console.log(`migrations applied: ${applied.applied.length}`);
+  // Pending scheduling migration (monthly repeat patterns, 0135): applied here for the harness only, exactly as its DB test applies it.
+  await c.query("begin");
+  await c.query("set local role ogevia_owner");
+  await c.query(readFileSync(new URL("../db/pending/migrations/0135_monthly_patterns.sql", import.meta.url), "utf8"));
+  await c.query("reset role");
+  await c.query("commit");
 
   const q = async (sql: string, params: unknown[] = []): Promise<Row[]> => (await c.query(sql, params)).rows as Row[];
   const id = async (sql: string, params: unknown[] = []): Promise<string> => String((await q(sql, params))[0]?.id);
@@ -210,6 +217,9 @@ async function main() {
   await series(okafor, personal, alexRec, [1, 3], "14:00", "16:00", monday, await day(60), { every_weeks: 2, anchor: monday });
   await series(okafor, personal, blairRec, [2, 4], "14:00", "16:00", await day(Math.round((Date.parse(`${monday}T12:00:00Z`) - Date.parse(`${await day(0)}T12:00:00Z`)) / 864e5) + 1), await day(60),
     { every_weeks: 2, anchor: await day(Math.round((Date.parse(`${monday}T12:00:00Z`) - Date.parse(`${await day(0)}T12:00:00Z`)) / 864e5) + 7) });
+  // Monthly patterns (0135): Okafor on the 1st and 15th with Alex; Lindqvist on the last Friday of the month with Blair.
+  await series(okafor, personal, alexRec, [0, 1, 2, 3, 4, 5, 6], "18:00", "19:00", await day(1), await day(120), { day_of_month: [1, 15] });
+  await series(lindqvist, respite, blairRec, [5], "15:00", "16:00", await day(1), await day(120), { last_weekday: true });
   // Two caregivers for one client at the same time (Lindqvist, Fridays).
   const friday = await firstOn(5, 7);
   await series(lindqvist, respite, alexRec, [5], "10:00", "12:00", friday, await day(45), null);
