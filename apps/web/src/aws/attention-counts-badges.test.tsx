@@ -92,7 +92,7 @@ describe("sidebar badges are the server's counts", () => {
   it("a closed group with work waiting in two places shows a dot, never a sum of unlike counts", async () => {
     renderAt("/schedule", BILL, COUNTS);
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    const operations = await waitFor(() => { const s = within(nav).getAllByTestId("nav-section").find((e) => e.querySelector("button")?.textContent?.startsWith("Operations")); if (!s || !s.querySelector('[data-testid="nav-badge"]')) throw new Error("no badge yet"); return s; });
+    const operations = await waitFor(() => { const s = within(nav).getAllByTestId("nav-section").find((e) => e.querySelector("button")?.textContent?.startsWith("Approvals")); if (!s || !s.querySelector('[data-testid="nav-badge"]')) throw new Error("no badge yet"); return s; });
     const badge = operations.querySelector('[data-testid="nav-badge"]')!;
     expect(badge.textContent).toBe("•");
     expect(badge).toHaveAttribute("aria-label", "Items waiting");
