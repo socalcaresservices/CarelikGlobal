@@ -237,6 +237,14 @@ def check_open_changes(d):
     assert sorted(t for t, _ in seen) == ['AWS::IAM::ManagedPolicy', 'AWS::Lambda::Function'], 'expected exactly the email function and the email policy'
 
 
+def _no_stamp(r):
+    """The `ogevia:deployment-status` tag embeds the GO reference of the run that stamped the resource, so live and a new synthesis legitimately differ in that ONE tag. Compare everything else."""
+    r = copy.deepcopy(r)
+    if isinstance(r.get('Properties', {}).get('Tags'), list):
+        r['Properties']['Tags'] = [t for t in r['Properties']['Tags'] if t.get('Key') != 'ogevia:deployment-status']
+    return r
+
+
 def alarms_delta(live, base, alarmed, email):
     base, alarmed = strip(base), strip(alarmed)
     B, O = base['Resources'], alarmed['Resources']
@@ -269,8 +277,10 @@ def alarms_delta(live, base, alarmed, email):
         b, o = copy.deepcopy(B[k]), copy.deepcopy(O[k])
         assert o['Properties'].pop('AlarmActions', None) == ref and o['Properties'].pop('OKActions', None) == ref, 'the alarm must notify the alarm topic only (alarm and ok)'
         assert 'AlarmActions' not in b['Properties'] and 'OKActions' not in b['Properties'] and b == o, 'the alarm differs in more than its actions'
-        assert k in live['Resources'] and live['Resources'][k] == B[k], 'the live alarm %s is not the expected one' % k
-        new['Resources'][k] = copy.deepcopy(O[k])
+        assert k in live['Resources'] and _no_stamp(live['Resources'][k]) == _no_stamp(B[k]), 'the live alarm %s is not the expected one' % k
+        keep = copy.deepcopy(live['Resources'][k])   # the live alarm keeps its own tags; only its two actions are added
+        keep['Properties']['AlarmActions'] = copy.deepcopy(ref); keep['Properties']['OKActions'] = copy.deepcopy(ref)
+        new['Resources'][k] = keep
     return new
 
 

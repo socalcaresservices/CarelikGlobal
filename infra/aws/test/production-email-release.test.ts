@@ -208,6 +208,15 @@ describe("production SES alarm actions (optional step after open)", () => {
     const nocw = clone(ALARMED); const stm = nocw.Resources[keyOf(nocw, "AWS::SNS::TopicPolicy", "SesAlarm")].Properties.PolicyDocument.Statement; stm.splice(stm.findIndex((x: any) => x.Effect === "Allow"), 1); expect(run2(OPEN, OPEN, nocw).code).toBe(1);
     const wide = clone(ALARMED); wide.Resources[keyOf(wide, "AWS::SNS::TopicPolicy", "SesAlarm")].Properties.PolicyDocument.Statement.push({ Effect: "Allow", Principal: { AWS: "*" }, Action: "sns:Publish", Resource: "*" }); expect(run2(OPEN, OPEN, wide).code).toBe(1);
   });
+  it("accepts live alarms stamped with an earlier GO reference (only that tag differs) and keeps the live tags", () => {
+    const stamp = (t: T, v: string) => { for (const [k, x] of Object.entries<any>(t.Resources)) if (x.Type === "AWS::CloudWatch::Alarm" && k.startsWith("Ses") && Array.isArray(x.Properties.Tags)) x.Properties.Tags = x.Properties.Tags.map((g: any) => g.Key === "ogevia:deployment-status" ? { ...g, Value: v } : g); return t; };
+    const live = stamp(clone(OPEN), "approved-OWNER-GO-EARLIER");
+    const hadTag = Object.values<any>(live.Resources).some((x) => x.Type === "AWS::CloudWatch::Alarm" && JSON.stringify(x.Properties.Tags ?? []).includes("approved-OWNER-GO-EARLIER"));
+    const r = run2(live, OPEN, ALARMED); expect(r.code, r.out).toBe(0);
+    const out = JSON.parse(readFileSync(join(dir, "aout.json"), "utf8")) as T;
+    if (hadTag) expect(JSON.stringify(out.Resources[keyOf(out, "AWS::CloudWatch::Alarm", "SesBounce")].Properties.Tags)).toContain("approved-OWNER-GO-EARLIER");   // the live tag is kept
+    const drift = clone(live); drift.Resources[keyOf(drift, "AWS::CloudWatch::Alarm", "SesBounce")].Properties.Threshold = 0.5; expect(run2(drift, OPEN, ALARMED).code).toBe(1);   // any other difference is still refused
+  });
   it("change set: three additions and two in-place alarm modifications only", () => {
     const cs = (c: unknown[]) => ({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: c });
     const add = (t: string, id: string) => ({ ResourceChange: { Action: "Add", ResourceType: t, LogicalResourceId: id } });
