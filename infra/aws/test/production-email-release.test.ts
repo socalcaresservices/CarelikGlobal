@@ -18,9 +18,9 @@ const ADDRS = ["a.example@example.test", "b.example@example.test"];
 const ALLOW = ADDRS.join(",");
 const PRD_FN = "arn:aws:lambda:us-west-2:300094796789:function:Ogevia-prd-NotificationEmail";
 type T = { Resources: Record<string, any>; [k: string]: any };
-const prdWith = (email: boolean, open = false, senderIsRecipient = false): OgeviaEnvironmentConfig => ({ ...ENVIRONMENTS.prd,
+const prdWith = (email: boolean, open = false, senderIsRecipient = false, alarmEmail?: string): OgeviaEnvironmentConfig => ({ ...ENVIRONMENTS.prd,
   features: { ...ENVIRONMENTS.prd.features, bulkImport: true, staffDuplicates: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true, homeLabels: true, authorizationWorklist: true, signatureEmail: true, serviceAddresses: true, caregiverSignIn: true, coverageReadiness: true, seriesDecisions: true, importRollback: true, operationsReadiness: true },
-  ...(email ? { notificationEmail: { from: "Ogevia <scheduling@ogevia.example>", replyTo: ADDRS[0], sesIdentityArn: ACC + (senderIsRecipient ? ADDRS[0] : "ogevia.example"), ...(open ? {} : { allowedRecipients: ADDRS, recipientIdentityArns: ADDRS.map((a) => ACC + a) }), bounceHandling: true } } : {}) }) as unknown as OgeviaEnvironmentConfig;
+  ...(email ? { notificationEmail: { from: "Ogevia <scheduling@ogevia.example>", replyTo: ADDRS[0], sesIdentityArn: ACC + (senderIsRecipient ? ADDRS[0] : "ogevia.example"), ...(open ? {} : { allowedRecipients: ADDRS, recipientIdentityArns: ADDRS.map((a) => ACC + a) }), bounceHandling: true, ...(alarmEmail ? { alarmEmail } : {}) } } : {}) }) as unknown as OgeviaEnvironmentConfig;
 const synthAll = (cfg: OgeviaEnvironmentConfig): Record<string, T> => Object.fromEntries(buildOgeviaApp(newApp(), cfg, "plan").map((p) => [p.stack.stackName, JSON.parse(JSON.stringify(Template.fromStack(p.stack).toJSON())) as T]));
 const synthEgress = (email: boolean): T => {   // the TEST-owned shared stack, with production's config edited as the script's synthesis does
   const real = ENVIRONMENTS.prd; (ENVIRONMENTS as any).prd = prdWith(email);
@@ -115,7 +115,7 @@ describe("production-email-release.sh config edit (the script's own synthesis st
   const py = /edit_config\(\) \{ python3 -I - [^\n]*<<'PY'\n([\s\S]*?)\nPY\n/.exec(script)![1]!;
   const edit = (on: string): { code: number | null; text: string } => {
     const cfg = join(mkdtempSync(join(tmpdir(), "prd-edit-")), "config.ts"); copyFileSync(join(ROOT, "infra/aws/lib/config.ts"), cfg);
-    const r = spawnSync("python3", ["-I", "-", cfg, on, "SoCal Care Services <admin@socalcareservices.com>", "admin@socalcareservices.com", "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", "admin@socalcareservices.com,socalcaresservices@gmail.com"], { input: py, encoding: "utf8" });
+    const r = spawnSync("python3", ["-I", "-", cfg, on, "SoCal Care Services <admin@socalcareservices.com>", "admin@socalcareservices.com", "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", "admin@socalcareservices.com,socalcaresservices@gmail.com", "admin@socalcareservices.com"], { input: py, encoding: "utf8" });
     return { code: r.status, text: readFileSync(cfg, "utf8") };
   };
   it("the words the script passes to synth_to (on, off) are the words the edit understands: ON adds the email block and bounce handling, OFF adds none", () => {
@@ -178,9 +178,53 @@ describe("production open recipients (the later step)", () => {
     const script = readFileSync(join(ROOT, "infra/aws/scripts/production-email-release.sh"), "utf8");
     const py = /edit_config\(\) \{ python3 -I - [^\n]*<<'PY'\n([\s\S]*?)\nPY\n/.exec(script)![1]!;
     const cfg = join(mkdtempSync(join(tmpdir(), "prd-open-")), "config.ts"); copyFileSync(join(ROOT, "infra/aws/lib/config.ts"), cfg);
-    const r = spawnSync("python3", ["-I", "-", cfg, "open", "SoCal Care Services <admin@socalcareservices.com>", "admin@socalcareservices.com", "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", "a@example.test,b@example.test"], { input: py, encoding: "utf8" });
+    const r = spawnSync("python3", ["-I", "-", cfg, "open", "SoCal Care Services <admin@socalcareservices.com>", "admin@socalcareservices.com", "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", "a@example.test,b@example.test", ""], { input: py, encoding: "utf8" });
     expect(r.status, r.stderr).toBe(0); const t = readFileSync(cfg, "utf8");
     expect(t).toContain("bounceHandling: true"); expect(t).not.toContain("allowedRecipients: ["); expect(t).not.toContain("recipientIdentityArns: [");
     expect(/synth_to "\$OP\/all" open /.test(script) && /synth_to "\$OP\/base" on /.test(script)).toBe(true);
+  });
+});
+
+describe("production SES alarm actions (optional step after open)", () => {
+  const AL_EMAIL = "alarms@example.test";
+  let ALARMED: T;
+  const run2 = (live: T, base: T, alarmed: T, email = AL_EMAIL) => run("alarms-delta", file("al.json", live), file("ab.json", base), file("aa.json", alarmed), join(dir, "aout.json"), email);
+  beforeAll(() => { ALARMED = synthAll(prdWith(true, true, false, AL_EMAIL))["Ogevia-prd-ServiceVerificationApi"]!; }, 300_000);
+  it("accepts exactly: one topic, its policy, one email subscription and the actions of the two SES alarms", () => {
+    const r = run2(OPEN, OPEN, ALARMED); expect(r.code, r.out).toBe(0);
+    const out = JSON.parse(readFileSync(join(dir, "aout.json"), "utf8")) as T;
+    expect(Object.keys(out.Resources).length).toBe(Object.keys(OPEN.Resources).length + 3);
+    const alarms = Object.values(out.Resources).filter((x: any) => x.Type === "AWS::CloudWatch::Alarm" && String(x.Properties.AlarmName).includes("-Ses-")) as any[];
+    expect(alarms.length).toBe(2); for (const a of alarms) { expect(a.Properties.AlarmActions.length).toBe(1); expect(a.Properties.OKActions.length).toBe(1); }
+    const sub = Object.entries(out.Resources).find(([k, x]: [string, any]) => x.Type === "AWS::SNS::Subscription" && k.startsWith("SesAlarm"))![1] as any; expect(sub.Properties.Endpoint).toBe(AL_EMAIL);
+    const tp = Object.values(out.Resources).find((x: any) => x.Type === "AWS::SNS::TopicPolicy" && JSON.stringify(x).includes("SesAlarm")) as any;
+    expect(JSON.stringify(tp.Properties.PolicyDocument.Statement)).toContain("cloudwatch.amazonaws.com");   // without this allow CloudWatch is refused and no alarm email arrives
+  });
+  it("refuses another address, a live template that already has the topic, and any extra change", () => {
+    expect(run2(OPEN, OPEN, ALARMED, "someone.else@example.test").code).toBe(1);
+    expect(run2(ALARMED, OPEN, ALARMED).code).toBe(1);
+    const more = clone(ALARMED); more.Resources[keyOf(more, "AWS::Lambda::Function", "Handler")].Properties.Description = "x"; expect(run2(OPEN, OPEN, more).code).toBe(1);
+    const enc = clone(ALARMED); enc.Resources[keyOf(enc, "AWS::SNS::Topic", "SesAlarm")].Properties.KmsMasterKeyId = "x"; expect(run2(OPEN, OPEN, enc).code).toBe(1);
+    const nocw = clone(ALARMED); const stm = nocw.Resources[keyOf(nocw, "AWS::SNS::TopicPolicy", "SesAlarm")].Properties.PolicyDocument.Statement; stm.splice(stm.findIndex((x: any) => x.Effect === "Allow"), 1); expect(run2(OPEN, OPEN, nocw).code).toBe(1);
+    const wide = clone(ALARMED); wide.Resources[keyOf(wide, "AWS::SNS::TopicPolicy", "SesAlarm")].Properties.PolicyDocument.Statement.push({ Effect: "Allow", Principal: { AWS: "*" }, Action: "sns:Publish", Resource: "*" }); expect(run2(OPEN, OPEN, wide).code).toBe(1);
+  });
+  it("change set: three additions and two in-place alarm modifications only", () => {
+    const cs = (c: unknown[]) => ({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: c });
+    const add = (t: string, id: string) => ({ ResourceChange: { Action: "Add", ResourceType: t, LogicalResourceId: id } });
+    const mod = (id: string, names = ["AlarmActions", "OKActions"]) => ({ ResourceChange: { Action: "Modify", ResourceType: "AWS::CloudWatch::Alarm", LogicalResourceId: id, Replacement: "False", Scope: ["Properties"], Details: names.map((n) => ({ Target: { Attribute: "Properties", Name: n } })) } });
+    const good = [add("AWS::SNS::Topic", "SesAlarmTopic1"), add("AWS::SNS::TopicPolicy", "SesAlarmTopicPolicy1"), add("AWS::SNS::Subscription", "SesAlarmEmail1"), mod("SesBounceRateAlarm1"), mod("SesComplaintRateAlarm1")];
+    expect(run("alarms-changes", file("c.json", cs(good))).code).toBe(0);
+    expect(run("alarms-changes", file("c.json", cs(good.slice(0, 4)))).code).toBe(1);
+    expect(run("alarms-changes", file("c.json", cs([...good, add("AWS::SNS::Topic", "Other")]))).code).toBe(1);
+    expect(run("alarms-changes", file("c.json", cs([...good.slice(0, 3), mod("SesBounceRateAlarm1", ["Threshold"]), mod("SesComplaintRateAlarm1")]))).code).toBe(1);
+    expect(run("alarms-changes", file("c.json", cs([...good.slice(0, 4), { ResourceChange: { ...mod("X1").ResourceChange, ResourceType: "AWS::Lambda::Function" } }]))).code).toBe(1);
+  });
+  it("the script's own edit understands the word alarms: the open block plus alarmEmail", () => {
+    const script = readFileSync(join(ROOT, "infra/aws/scripts/production-email-release.sh"), "utf8");
+    const py = /edit_config\(\) \{ python3 -I - [^\n]*<<'PY'\n([\s\S]*?)\nPY\n/.exec(script)![1]!;
+    const cfg = join(mkdtempSync(join(tmpdir(), "prd-edit-")), "config.ts"); copyFileSync(join(ROOT, "infra/aws/lib/config.ts"), cfg);
+    const r = spawnSync("python3", ["-I", "-", cfg, "alarms", "SoCal Care Services <admin@socalcareservices.com>", "admin@socalcareservices.com", "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", "admin@socalcareservices.com,socalcaresservices@gmail.com", "admin@socalcareservices.com"], { input: py, encoding: "utf8" });
+    expect(r.status, r.stderr).toBe(0); const t = readFileSync(cfg, "utf8");
+    expect(t).toContain('bounceHandling: true, alarmEmail: "admin@socalcareservices.com"'); expect(t).not.toContain("allowedRecipients: [\"");
   });
 });

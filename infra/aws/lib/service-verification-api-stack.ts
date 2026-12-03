@@ -15,6 +15,7 @@ import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations
 import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
+import * as cwActions from "aws-cdk-lib/aws-cloudwatch-actions";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as snsLib from "aws-cdk-lib/aws-sns";
 import * as snsSubs from "aws-cdk-lib/aws-sns-subscriptions";
@@ -832,8 +833,19 @@ export class ServiceVerificationApiStack extends Stack {
       const destination = new sesLib.CfnConfigurationSetEventDestination(this, "EmailEventDestination", { configurationSetName: configSetName!, eventDestination: { name: "bounces-complaints", enabled: true, matchingEventTypes: ["bounce", "complaint", "reject"], snsDestination: { topicArn: emailEventsTopic.topicArn } } });
       destination.addDependency(configSet);
       // Account-level reputation: AWS reviews an account near 5% bounce and 0.1% complaint rates.
+      // Optional: the alarms notify one confirmed email address. The topic carries metric names and thresholds only (CloudWatch cannot publish to the AWS-managed SNS key, so it is not KMS-encrypted).
+      let alarmAction: cwActions.SnsAction | undefined;
+      if (notificationEmail.alarmEmail) {
+        const alarmTopic = new snsLib.Topic(this, "SesAlarmTopic", { topicName: `Ogevia-${config.envName}-SesAlarms`, displayName: `Ogevia ${config.envName} SES alarms`, enforceSSL: true });
+        Validations.of(alarmTopic).acknowledge({ id: "HIPAA.Security-SNSEncryptedKMS", reason: "SES reputation alarm messages carry a metric name and threshold only, never PHI or a recipient. CloudWatch cannot publish to a topic that uses the AWS-managed SNS key." });
+        // A CloudFormation topic policy REPLACES the topic's default policy, and CDK adds no CloudWatch statement for a same-account alarm: without this allow, CloudWatch would be refused and no alarm email would ever arrive.
+        alarmTopic.addToResourcePolicy(new iam.PolicyStatement({ sid: "CloudWatchSesAlarmsPublish", principals: [new iam.ServicePrincipal("cloudwatch.amazonaws.com")], actions: ["sns:Publish"], resources: [alarmTopic.topicArn], conditions: { StringEquals: { "aws:SourceAccount": config.account }, ArnLike: { "aws:SourceArn": `arn:aws:cloudwatch:${config.region}:${config.account}:alarm:Ogevia-${config.envName}-Ses-*` } } }));
+        new snsLib.Subscription(this, "SesAlarmEmail", { topic: alarmTopic, protocol: snsLib.SubscriptionProtocol.EMAIL, endpoint: notificationEmail.alarmEmail.trim().toLowerCase() });
+        alarmAction = new cwActions.SnsAction(alarmTopic);
+      }
       for (const [id, metric, threshold] of [["BounceRate", "Reputation.BounceRate", 0.04], ["ComplaintRate", "Reputation.ComplaintRate", 0.0008]] as const) {
-        new cloudwatch.Alarm(this, `Ses${id}Alarm`, { alarmName: `Ogevia-${config.envName}-Ses-${id}`, alarmDescription: `SES ${metric} is high; AWS may pause sending. Metric and threshold only; no recipient is named.`, metric: new cloudwatch.Metric({ namespace: "AWS/SES", metricName: metric, statistic: "Maximum", period: Duration.hours(1) }), threshold, evaluationPeriods: 1, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING });
+        const alarm = new cloudwatch.Alarm(this, `Ses${id}Alarm`, { alarmName: `Ogevia-${config.envName}-Ses-${id}`, alarmDescription: `SES ${metric} is high; AWS may pause sending. Metric and threshold only; no recipient is named.`, metric: new cloudwatch.Metric({ namespace: "AWS/SES", metricName: metric, statistic: "Maximum", period: Duration.hours(1) }), threshold, evaluationPeriods: 1, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING });
+        if (alarmAction) { alarm.addAlarmAction(alarmAction); alarm.addOkAction(alarmAction); }
       }
     }
 
