@@ -94,6 +94,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
       <Route path="/login" element={<AwsLoginPage />} />
       <Route path="/auth/callback" element={<AuthCallbackPage />} />
       {/* Token links: the token is in the URL fragment (#...), never the path. */}
+      <Route path="/family" element={<PublicCareRequestPage api={publicApi} />} />
       <Route path="/care" element={<PublicCareRequestPage api={publicApi} />} />
       <Route path="/care-offer" element={<PublicCareOfferPage api={publicApi} />} />
       <Route path="/confirm-visit" element={<ConfirmVisitPage api={publicApi} />} />

@@ -122,7 +122,7 @@ describe("public link actions never fail silently", () => {
 
 const PORTAL = { services: [{ organizationName: "Synthetic Care Co", clientCode: "TEST-C01", serviceId: "s1", serviceCode: "RSP", serviceName: "Respite", periodEnd: "2026-12-31" }] };
 const REQ = (requestId: string, status: string, extra: Record<string, unknown> = {}) =>
-  ({ requestId, status, serviceCode: "RSP", serviceName: "Respite", startsAt: "2026-10-20T18:00:00Z", endsAt: "2026-10-20T22:00:00Z", shortNotice: false, caregiverName: null, ...extra });
+  ({ requestId, status, serviceCode: "RSP", serviceName: "Respite", startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 4 * 3_600_000).toISOString(), shortNotice: false, caregiverName: null, ...extra });
 
 describe("reusable client link: returning to the link shows its requests", () => {
   it("a reopened link lists existing requests with status and caregiver, without knowing any request id", async () => {
@@ -162,7 +162,7 @@ describe("reusable client link: returning to the link shows its requests", () =>
       return json(PORTAL);
     });
     renderAt("/care#" + TOKEN, <PublicCareRequestPage api={createAwsPublicApiClient("https://api.example.test", h.fetchImpl)} />, "/care");
-    expect(await screen.findByText("No upcoming requests from this link yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No requests yet.")).toBeInTheDocument();
     fireEvent.change(screen.getByDisplayValue("Select service"), { target: { value: "s1" } });
     const [start, end] = document.querySelectorAll('input[type="datetime-local"]');
     fireEvent.change(start!, { target: { value: "2026-10-20T11:00" } });
@@ -175,10 +175,10 @@ describe("reusable client link: returning to the link shows its requests", () =>
 });
 
 describe("staff care-request page link handling", () => {
-  it("creates fragment links and can revoke a client's links", async () => {
+  it("shows the one family link (never a second) and can revoke a client's links", async () => {
     const h = harness((url, init) => {
       if (url.pathname === "/v1/care-portals/clients") return json({ clients: [{ clientId: "c1", clientCode: "TEST-C01" }] });
-      if (url.pathname === "/v1/care-portals" && init.method === "POST") return json({ portal: { portalId: "p1", token: TOKEN } }, 201);
+      if (url.pathname === "/v1/care-portals" && init.method === "POST") return json({ portal: { portalId: "p1", token: TOKEN, created: true, needsReplace: false } });
       if (url.pathname === "/v1/care-portals/revoke") return json({ revoked: 1 });
       if (url.pathname === "/v1/care-requests") return json({ requests: [] });
       if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
@@ -190,11 +190,151 @@ describe("staff care-request page link handling", () => {
     const select = await screen.findByDisplayValue("Select client");
     await screen.findByRole("option", { name: "TEST-C01" });
     fireEvent.change(select, { target: { value: "c1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create request link" }));
-    await waitFor(() => expect(screen.getByDisplayValue(window.location.origin + "/care#" + TOKEN)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Show family link" }));
+    await waitFor(() => expect(screen.getByDisplayValue(window.location.origin + "/family#" + TOKEN)).toBeInTheDocument());
+    const asked = h.calls.find((c) => c.url.pathname === "/v1/care-portals" && c.init.method === "POST")!;
+    expect(JSON.parse(String(asked.init.body))).toEqual({ organizationId: "aaaaaaaa-0000-4000-8000-000000000001", clientId: "c1", replace: false });
     fireEvent.click(screen.getByRole("button", { name: "Revoke this client's links" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("1 link(s) revoked");
+    expect(await screen.findByText(/1 link\(s\) revoked/)).toBeInTheDocument();
     const revoke = h.calls.find((c) => c.url.pathname === "/v1/care-portals/revoke")!;
     expect(JSON.parse(String(revoke.init.body))).toEqual({ organizationId: "aaaaaaaa-0000-4000-8000-000000000001", clientId: "c1" });
+  });
+});
+
+describe("staff: the family link is permanent", () => {
+  const staffApi = (portal: Record<string, unknown>, calls: Array<{ url: URL; init: RequestInit }>) => {
+    const h = harness((url, init) => {
+      if (url.pathname === "/v1/care-portals/clients") return json({ clients: [{ clientId: "c1", clientCode: "TEST-C01" }] });
+      if (url.pathname === "/v1/care-portals" && init.method === "POST") return json({ portal });
+      if (url.pathname === "/v1/care-requests") return json({ requests: [{ requestId: "q1", clientCode: "TEST-C01", serviceCode: "RSP", serviceName: "Respite", startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 36e6).toISOString(), requestedMinutes: 600, status: "requested", shortNotice: false, availableCount: 0, awaitingCount: 0, assignedCaregiverName: null, officeReviewFlag: "Duration exceeds 8-hour policy" }] });
+      if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
+      if (url.pathname === "/v1/care-alert-staff") return json({ staff: [] });
+      return json({});
+    });
+    calls.push(...h.calls);
+    return { api: createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl }), h };
+  };
+  it("an existing link is shown again with a plain explanation, and a legacy link says it must be replaced once", async () => {
+    const { api } = staffApi({ portalId: "p1", token: TOKEN, created: false, needsReplace: false }, []);
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    const select = await screen.findByDisplayValue("Select client");
+    await screen.findByRole("option", { name: "TEST-C01" });
+    fireEvent.change(select, { target: { value: "c1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show family link" }));
+    expect(await screen.findByText(/already has a family link/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue(window.location.origin + "/family#" + TOKEN)).toBeInTheDocument();
+  });
+  it("a link made before permanent links cannot be shown and says to replace it", async () => {
+    const { api } = staffApi({ portalId: "p1", token: null, created: false, needsReplace: true }, []);
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    const select = await screen.findByDisplayValue("Select client");
+    await screen.findByRole("option", { name: "TEST-C01" });
+    fireEvent.change(select, { target: { value: "c1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show family link" }));
+    expect(await screen.findByText(/Replace it once/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Family link")).toBeNull();
+  });
+  it("Replace sends replace: true only after the administrator confirms", async () => {
+    const { api, h } = staffApi({ portalId: "p2", token: TOKEN, created: true, needsReplace: false }, []);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    const select = await screen.findByDisplayValue("Select client");
+    await screen.findByRole("option", { name: "TEST-C01" });
+    fireEvent.change(select, { target: { value: "c1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Replace link" }));
+    expect(h.calls.some((c) => c.url.pathname === "/v1/care-portals" && c.init.method === "POST")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Replace link" }));
+    await waitFor(() => expect(h.calls.find((c) => c.url.pathname === "/v1/care-portals" && c.init.method === "POST")).toBeTruthy());
+    expect(JSON.parse(String(h.calls.find((c) => c.url.pathname === "/v1/care-portals" && c.init.method === "POST")!.init.body)).replace).toBe(true);
+    confirm.mockRestore();
+  });
+  it("a request that exceeds the 8-hour policy is flagged for the office", async () => {
+    const { api } = staffApi({ portalId: "p1", token: TOKEN, created: false, needsReplace: false }, []);
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    expect(await screen.findByTestId("office-review-flag")).toHaveTextContent("Duration exceeds 8-hour policy");
+  });
+});
+
+const hrs = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+const visit = (coverage: string, startH: number, name: string | null = null) => ({ startsAt: hrs(startH), endsAt: hrs(startH + 4), coverage, caregiverFirstName: name });
+const FAMILY = (schedule: unknown[]) => ({ ...PORTAL, family: { organizationName: "Synthetic Care Co", clientName: "William Zohlmann", schedule } });
+
+describe("Family Portal: schedule and coverage beside requests", () => {
+  const open = (body: unknown) => {
+    const h = harness((url) => url.pathname.endsWith("/requests") ? json({ requests: [] }) : json(body));
+    renderAt("/family#" + TOKEN, <PublicCareRequestPage api={createAwsPublicApiClient("https://api.example.test", h.fetchImpl)} />, "/family");
+    return h;
+  };
+  it("shows the client, the agency, the next-7-days coverage and each visit's status with the caregiver's first name", async () => {
+    open(FAMILY([visit("covered", 30, "Maria"), visit("covered", 80, "Maria"), visit("cancelled", 100), visit("covered", 24 * 6, "Ana"), visit("covered", 24 * 6.5, "Ana"), visit("covered", 24 * 9, "Ana")]));
+    expect(await screen.findByText("William Zohlmann")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Synthetic Care Co" })).toBeInTheDocument();
+    expect(screen.getByTestId("coverage-summary")).toHaveTextContent("Next 7 Days: 4 of 4 visits covered");   // cancelled and day-9 visits are not in the 7-day count
+    expect(screen.getAllByText(/Covered by Maria/)).toHaveLength(2);
+    expect(screen.getByText(/Cancelled/)).toBeInTheDocument();
+    expect(screen.queryByTestId("urgent-banner")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Request care" })).toBeInTheDocument();   // requests live on the same page
+    expect(screen.queryByRole("link")).toBeNull();                                       // no second menu or link
+  });
+  it("an uncovered visit within 48 hours is announced, highlighted and listed first; a later uncovered visit is not", async () => {
+    open(FAMILY([visit("covered", 5, "Maria"), visit("not_covered", 40), visit("not_covered", 100)]));
+    expect(await screen.findByTestId("urgent-banner")).toHaveTextContent("A visit in the next 48 hours has no caregiver yet.");
+    const items = screen.getAllByRole("listitem").filter((li) => li.hasAttribute("data-coverage"));
+    expect(items.map((li) => li.getAttribute("data-coverage"))).toEqual(["not_covered", "covered", "not_covered"]);
+    expect(items[0]).toHaveAttribute("data-urgent", "true");
+    expect(items[2]).not.toHaveAttribute("data-urgent");
+    expect(screen.getByTestId("coverage-summary")).toHaveTextContent("1 of 3 visits covered");
+    expect(screen.getAllByText(/Not Covered Yet/)).toHaveLength(2);
+  });
+  it("with nothing scheduled it says so, and it still works without the schedule fields (migration not applied yet)", async () => {
+    const { unmount } = render(<div />);
+    unmount();
+    open(FAMILY([]));
+    expect(await screen.findByText("Next 7 Days: no visits scheduled")).toBeInTheDocument();
+    expect(screen.getByText("No upcoming visits are scheduled.")).toBeInTheDocument();
+  });
+  it("an older response without the family fields still shows the request form and history", async () => {
+    open(PORTAL);
+    expect(await screen.findByRole("heading", { name: "Request care" })).toBeInTheDocument();
+    expect(screen.queryByTestId("coverage-summary")).toBeNull();
+  });
+});
+
+describe("Family Portal: the 8-hour maximum", () => {
+  const form = async (post: () => Response = () => json({ request: { requestId: "r9" } }, 201)) => {
+    const h = harness((url, init) => url.pathname.endsWith("/requests") ? (init.method === "POST" ? post() : json({ requests: [] })) : json(FAMILY([])));
+    renderAt("/family#" + TOKEN, <PublicCareRequestPage api={createAwsPublicApiClient("https://api.example.test", h.fetchImpl)} />, "/family");
+    await screen.findByRole("heading", { name: "Request care" });
+    fireEvent.change(screen.getByDisplayValue("Select service"), { target: { value: "s1" } });
+    const [start, end] = Array.from(document.querySelectorAll('input[type="datetime-local"]')) as HTMLInputElement[];
+    return { h, start: start!, end: end! };
+  };
+  it("the end picker is capped at 8 hours after the start", async () => {
+    const { start, end } = await form();
+    fireEvent.change(start, { target: { value: "2030-01-10T09:00" } });
+    expect(end.min).toBe("2030-01-10T09:00");
+    expect(end.max).toBe("2030-01-10T17:00");
+  });
+  it("9 hours (or 147 hours) shows the message, blocks the button and sends nothing; exactly 8 hours is allowed", async () => {
+    const { h, start, end } = await form();
+    fireEvent.change(start, { target: { value: "2030-01-10T09:00" } });
+    fireEvent.change(end, { target: { value: "2030-01-10T18:00" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Maximum request length is 8 hours.");
+    const button = screen.getByRole("button", { name: "Request care" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    fireEvent.change(end, { target: { value: "2030-01-16T12:00" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Maximum request length is 8 hours.");
+    expect(h.calls.some((c) => c.init.method === "POST")).toBe(false);
+    fireEvent.change(end, { target: { value: "2030-01-10T17:00" } });
+    expect(screen.queryByText("Maximum request length is 8 hours.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Request care" })).toBeEnabled();
+  });
+  it("a refusal from the server (the rule enforced there too) is shown, not swallowed", async () => {
+    const { start, end } = await form(() => json({ error: { code: "validation_failed", message: "Maximum request length is 8 hours." } }, 422));
+    fireEvent.change(start, { target: { value: "2030-01-10T09:00" } });
+    fireEvent.change(end, { target: { value: "2030-01-10T17:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Request care" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Maximum request length is 8 hours.");
   });
 });
