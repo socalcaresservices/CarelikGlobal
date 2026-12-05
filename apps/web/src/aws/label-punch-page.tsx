@@ -110,6 +110,14 @@ export function LabelPunchPage() {
     queryFn: () => api.post<Preview>("/v1/label-punch/preview", { token }),
   });
   const p = preview.data;
+  // The client's name for the caregiver, from the endpoint that already limits names to clients this caregiver is assigned to (first name and last initial).
+  // No new server call shape; if it fails the code still shows.
+  const nameQuery = useQuery({
+    queryKey: ["label-client-name", p?.organizationId, p?.clientCode], enabled: !!p?.clientCode && !!p?.organizationId, retry: false, staleTime: 60_000,
+    queryFn: () => api.get<{ clients: Array<{ client_code?: string; client_name?: string | null; display_label?: string | null }> }>("/v1/clients/assigned", { organizationId: p!.organizationId! }),
+  });
+  const clientName = nameQuery.data?.clients.find((c) => c.client_code === p?.clientCode);
+  const shownName = clientName?.client_name || clientName?.display_label || null;
   useEffect(() => { if (p?.organizationId) setActiveOrganizationId(p.organizationId); }, [p?.organizationId, setActiveOrganizationId]);
 
   async function punch(intent: "arrival" | "departure", extra: { shiftId?: string; confirm?: boolean } = {}) {
@@ -157,7 +165,10 @@ export function LabelPunchPage() {
   const chooseShifts = result?.outcome === "needs_choice" ? result.choices : p.action === "choose" ? p.shifts : undefined;
   return <Card>
     <h1 className="text-xl font-semibold">Visit check-in</h1>
-    {p.clientCode ? <p>Client {p.clientCode}{p.city ? ` · ${p.city}` : ""}</p> : null}
+    {p.clientCode ? <>
+      {shownName ? <p className="text-lg font-semibold" data-testid="client-name">{shownName}</p> : null}
+      <p className={shownName ? "text-sm text-slate-600" : ""}>Client {p.clientCode}{p.city ? ` · ${p.city}` : ""}</p>
+    </> : null}
     {p.state === "blocked" ? <>
       <p role="status">{p.reason === "previous_visit_not_finished" ? "Finish the signature on your last visit first." : "You have another visit open. Finish it first."}</p>
       <Button type="button" className="mt-3 min-h-12" onClick={() => navigate("/service-verification")}>Go to your open visit</Button>
