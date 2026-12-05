@@ -43,3 +43,7 @@ bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0137
 ```
 Expected: probe `prerequisites missing: none` and target absent; verify prints every line true (including "a started shift with no visit can be changed applied").
 **Acceptance on TEST (database only; the TEST web is not republished, so use the API/SQL result, or publish the web change to TEST separately):** pick a TEST shift in progress (or create one starting now) with no visit and (1) change its end time: expect success and an audit row `shift.rescheduled` with `changed_after_start = true`; (2) clock a visit in for another shift and try to change that shift: expect "A visit is linked to this shift; it cannot be moved"; (3) try a new end time in the past: expect "The new end time is in the past"; (4) try a change that exceeds the authorized balance: expect the shortfall message. Rollback if anything fails: `... TEST_PENDING_LEDGER.sh rollback 0137`.
+
+### 5a. TEST result so far
+- **VERIFIED (owner's paste, 2026-12-05):** probe OK (ledger 134 rows, last 0135, prerequisites none, 0137 absent); apply recorded 0137; `verify 0137`: "recorded with the checksum of this checkout's file, object checks pass" (VERIFY_PENDING 0137 present: 2 checks, 0 failing). Restore point: snapshot `ogevia-test-pre0137-20261205`.
+- **Acceptance script:** `TEST_ACCEPTANCE_0137.sql` (one transaction, ROLLED BACK, nothing saved). Tried locally against PostgreSQL 16 first: checks 1-4 PASS, check 5 skipped (no visit in the local data). Not yet run on TEST.
