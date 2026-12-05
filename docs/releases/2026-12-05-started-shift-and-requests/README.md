@@ -1,5 +1,8 @@
 # Started-shift change, sticker client name, care-request controls (2026-12-05)
 
+> **SUPERSEDED (2026-12-05, same day): the started-shift migration on `main` is canonical.** While this branch was in review, PR 144 merged a second implementation of the same rule as `0137_started_shift_time_edit.sql` (same function, same rules; audit key `shift_already_started` instead of `changed_after_start`). Two competing 0137 files cannot both exist, so this branch's `0137_started_shift_change.sql`, its rollback, its database test and its menu test were REMOVED; `main`'s versions are the ones to test and release. Sections 1, 5 and 6 below describe the removed file and are kept as history. **TEST** recorded the removed file under the ledger name `0137_started_shift_change.sql`: it must be rolled back and `main`'s file applied before `verify 0137` can pass (see the release plan). `TEST_ACCEPTANCE_0137.sql` is kept and now checks `shift_already_started`.
+
+
 **Status: PREPARED. NOT MERGED, NOT APPLIED TO TEST OR PRODUCTION, NOT DEPLOYED.** Synthetic data only.
 
 ## 1. Change a shift that has started (migration 0137, pending)

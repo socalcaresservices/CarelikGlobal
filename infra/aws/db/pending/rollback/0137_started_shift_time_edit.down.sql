@@ -1,5 +1,4 @@
--- Restores ogevia_api.reschedule_shift to its 0057 text (a started shift cannot be changed). No data change.
-
+-- Rollback 0137: restore the 0057 reschedule_shift (a started shift can no longer be edited).
 create or replace function ogevia_api.reschedule_shift(
   p_organization_id uuid, p_shift_id uuid, p_local_date date, p_start time, p_end time, p_reason text, p_idempotency_key uuid default null
 )

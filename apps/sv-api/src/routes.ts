@@ -3779,6 +3779,26 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  /**
+   * Approve or Reject a care request (0138). Approve = the agency accepts and will work on coverage (assigns nobody, reserves nothing).
+   * Reject = a reason is required, is stored, and is shown to the family as written; the request closes. The database decides who may (care_requests.manage)
+   * and from which statuses; repeating the same decision is a no-op. Before 0138 is applied the route answers 409 and nothing else changes.
+   */
+  "POST /v1/care-requests/{requestId}/decision": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const decision = oneOf(body.decision, "decision", ["approve", "reject"] as const);
+      const reason = decision === "reject" ? text(body.reason, "reason", 300, { required: true }) : null;
+      const org = uuid(body.organizationId, "organizationId");
+      const request = uuid(p(event).requestId, "requestId");
+      const result = await tx((db) => ifFamilyPortalMigrated(db, async () =>
+        (await rows(db, "select * from ogevia_api.decide_care_request($1,$2,$3,$4)", [org, request, decision === "approve" ? "approved" : "rejected", reason]))[0]));
+      if (!result) throw new ApiError(409, "not_available", "Approve and Reject are not available yet.");
+      return { request: result };
+    },
+  },
+
   "GET /v1/care-portals/clients": {
     mutating: false,
     handle: async ({ event, tx }) => ({

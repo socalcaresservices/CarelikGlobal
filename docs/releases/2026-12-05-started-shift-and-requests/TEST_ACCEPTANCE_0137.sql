@@ -30,12 +30,12 @@ begin
   update ogevia.shifts set starts_at = v_now - interval '30 minutes', ends_at = v_now + interval '2 hours' where id = v_shift;
   v_day := ((v_now - interval '30 minutes') at time zone v_tz)::date;
 
-  -- A. started shift, no visit, new end in the future: expect SUCCESS and audit changed_after_start = true
+  -- A. started shift, no visit, new end in the future: expect SUCCESS and audit shift_already_started = true
   begin
     perform * from ogevia_api.reschedule_shift(v_org, v_shift, v_day, ((v_now - interval '30 minutes') at time zone v_tz)::time, ((v_now + interval '90 minutes') at time zone v_tz)::time, 'TEST acceptance 0137', null);
     select after_state into v_audit from ogevia.audit_events where entity_id = v_shift and action = 'shift.rescheduled' order by id desc limit 1;
     insert into acc values (1, 'started shift, no visit: end time changed', 'saved', 'saved', 'PASS');
-    insert into acc values (2, 'audit event records changed_after_start', 'true', coalesce(v_audit ->> 'changed_after_start', 'missing'), case when v_audit ->> 'changed_after_start' = 'true' then 'PASS' else 'FAIL' end);
+    insert into acc values (2, 'audit event records shift_already_started', 'true', coalesce(v_audit ->> 'shift_already_started', 'missing'), case when v_audit ->> 'shift_already_started' = 'true' then 'PASS' else 'FAIL' end);
   exception when others then
     get stacked diagnostics v_msg = message_text;
     insert into acc values (1, 'started shift, no visit: end time changed', 'saved', v_msg, 'FAIL (or INCONCLUSIVE if the message is about authorization or balance)');

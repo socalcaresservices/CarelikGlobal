@@ -1,11 +1,12 @@
--- 0137 (PENDING) - Change the start and end time of a shift that has already started, while no visit exists for it.
--- Owner request 2026-12-05. Before: ogevia_api.reschedule_shift refused any shift whose start had passed ('This shift has started; record the visit instead'),
--- so a started shift could only be cancelled. After: allowed when (1) the shift has not ended, (2) no visit that is not voided/corrected is linked to it (unchanged check),
--- (3) the new END is in the future. The new START may be earlier than now only for a shift that had already started. A shift that had NOT started still needs a future start.
--- Unchanged and still enforced: shift_admin_guard (shifts.manage and agency scope), reason of 3-500 characters, clear local times (DST), 15 minutes to 24 hours,
--- a current authorization covering the client and service on the new date, monthly authorized balance (used + reserved + this shift), caregiver conflict/readiness check,
--- row and lineage locks, idempotency, reservation moved with the shift, audit event shift.rescheduled (now with changed_after_start in the new values).
--- Only this function changes; signature, grants and result columns are the 0057 ones. Rollback: 0137_started_shift_change.down.sql restores the 0057 text.
+-- 0137_started_shift_time_edit: authorized staff may change the start and end time of a shift that has already STARTED when no visit exists for it.
+-- WHY: a caregiver arrives, the office agreed a different time, and nobody has clocked in; the shift could not be corrected ("This shift has started").
+-- RULES KEPT (unchanged from 0057): once ANY visit is linked to the shift the times cannot change (the check follows the shift row lock that visit start also
+--   takes, so a visit starting at the same moment cannot slip past); the current authorization must cover the new date; the month balance is re-checked
+--   against everything else reserved; the caregiver's work limits and readiness are re-checked; the reservation moves with the shift; a reason is required;
+--   every change is audited (audit values now also say shift_already_started).
+-- NEW: a started shift may be given a new start in the past, but the new END must be in the future; a shift that has already ended with no visit is still refused
+--   (record the visit instead). A shift that has not started keeps the old rule (new start must be in the future).
+-- Only ogevia_api.reschedule_shift is replaced (same signature and grants). Rollback restores the 0057 body. NOT applied to TEST or production.
 
 create or replace function ogevia_api.reschedule_shift(
   p_organization_id uuid, p_shift_id uuid, p_local_date date, p_start time, p_end time, p_reason text, p_idempotency_key uuid default null
@@ -30,7 +31,7 @@ declare
   v_res ogevia.authorization_reservations%rowtype;
   v_used bigint;
   v_reserved bigint;
-  v_was_started boolean := false;
+  v_started boolean;
 begin
   v_prior := ogevia.idempotency_begin('reschedule_shift', p_idempotency_key, p_organization_id, v_fp);
   if v_prior is not null then
@@ -43,10 +44,10 @@ begin
     raise exception 'Enter the date, start time and end time' using errcode = 'OGV22';
   end if;
   v_s := ogevia.lock_staff_shift(p_organization_id, p_shift_id);
-  -- 0137: a shift that has started but not ended may still be changed while NO visit exists for it (checked next). Once a visit exists it is frozen.
-  -- A shift that has already ended is history: record the visit instead.
-  if v_s.ends_at <= now() then raise exception 'This shift has ended; record the visit instead' using errcode = 'OGC09'; end if;
-  v_was_started := v_s.starts_at <= now();
+  -- 0137: a shift that has STARTED may still be edited while no visit exists for it (staff correcting a start or end time). Once a visit exists
+  -- (checked next, under the shift row lock that visit start also takes) the times are frozen. A shift with no visit that has already ENDED stays closed.
+  v_started := v_s.starts_at <= now();
+  if v_started and v_s.ends_at <= now() then raise exception 'This shift has ended; record the visit instead' using errcode = 'OGC09'; end if;
   if exists (select 1 from ogevia.service_visits v where v.scheduled_shift_id = v_s.id and v.status not in ('voided', 'corrected')) then
     raise exception 'A visit is linked to this shift; it cannot be moved' using errcode = 'OGC09';
   end if;
@@ -58,7 +59,7 @@ begin
   if v_minutes < 15 or v_minutes > 1440 then
     raise exception 'A shift must be between 15 minutes and 24 hours' using errcode = 'OGV22';
   end if;
-  if v_was_started then
+  if v_started then
     if v_ends <= now() then raise exception 'The new end time is in the past' using errcode = 'OGV22'; end if;
   elsif v_starts <= now() then raise exception 'The new time is in the past' using errcode = 'OGV22'; end if;
   select * into v_auth from ogevia.client_authorizations a
@@ -94,7 +95,7 @@ begin
   perform ogevia.write_audit(p_organization_id, 'shift.rescheduled', 'shifts', v_s.id,
     jsonb_build_object('starts_at', v_s.starts_at, 'ends_at', v_s.ends_at, 'reserved_minutes', v_res.reserved_minutes,
       'service_date', v_res.service_date, 'series_id', v_s.series_id),
-    jsonb_build_object('starts_at', v_starts, 'ends_at', v_ends, 'reserved_minutes', v_minutes, 'service_date', p_local_date, 'changed_after_start', v_was_started), v_reason);
+    jsonb_build_object('starts_at', v_starts, 'ends_at', v_ends, 'reserved_minutes', v_minutes, 'service_date', p_local_date, 'shift_already_started', v_started), v_reason);
   perform ogevia.idempotency_finish('reschedule_shift', p_idempotency_key, p_organization_id, v_fp,
     jsonb_build_object('shift_id', v_s.id, 'starts_at', v_starts, 'ends_at', v_ends, 'reserved_minutes', v_minutes,
       'remaining_minutes', v_auth.monthly_authorized_minutes - v_used - v_reserved - v_minutes));

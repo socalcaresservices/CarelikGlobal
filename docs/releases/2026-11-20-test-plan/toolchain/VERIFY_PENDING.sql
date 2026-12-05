@@ -1,4 +1,4 @@
--- READ-ONLY verification of pending migrations 0113-0137. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0138. Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
@@ -14,6 +14,7 @@ with t(mig, rel) as (values
   ('0117','ogevia.sms_settings'),('0117','ogevia.sms_contacts'),('0117','ogevia.sms_oncall'),('0117','ogevia.sms_messages'),('0117','ogevia.sms_inbound_log'),('0118','ogevia.zip_county_reference'),('0123','ogevia.caregiver_readiness_overrides'),('0126','ogevia.service_location_events'),('0127','ogevia.signin_email_changes'),('0134','ogevia.email_suppressions'),('0134','ogevia.email_events'),('0128','ogevia.coverage_readiness_settings'),('0131','ogevia.shift_series_date_decisions'),('0128','ogevia.coverage_readiness_issues'),('0128','ogevia.coverage_exception_reports'),('0128','ogevia.coverage_report_deliveries'),
   ('0124','ogevia.visit_verification_settings'),('0124','ogevia.client_service_locations'),('0124','ogevia.service_location_rules'),('0124','ogevia.shift_location_overrides'),('0124','ogevia.home_labels'),('0124','ogevia.home_label_events'),('0124','ogevia.visit_punches'),('0124','ogevia.visit_exceptions'),('0124','ogevia.visit_exception_events'),('0124','ogevia.visit_signature_followups'),('0124','ogevia.visit_signature_events'),('0124','ogevia.visit_signature_sessions'),('0124','ogevia.punch_correction_requests')
 ), f(mig, sch, fn) as (values
+  ('0138','ogevia_api','decide_care_request'),
   ('0135','ogevia_api','get_or_create_client_family_link'),('0135','ogevia_api','get_family_header'),('0135','ogevia_api','get_family_schedule'),
   ('0113','ogevia_api','get_cover_notification_settings'),('0113','ogevia_api','set_cover_notification_settings'),('0113','ogevia_api','set_cover_office_audience'),
   ('0113','ogevia_api','list_cover_office_audiences'),('0113','ogevia_api','notify_cover_shift'),('0113','ogevia_api','system_cover_notify_orgs'),
@@ -89,9 +90,16 @@ select 'new-request alerts follow the role, not the saved recipient list ' || :'
             else coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.public_create_care_request(text,uuid,timestamptz,timestamptz,text,uuid)')) not like '%care_request_alert_recipients%', false)
              and coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.public_cancel_care_request(text,uuid,text)')) not like '%care_request_alert_recipients%', false) end, '' where :'mig' = '0136'
 union all
-select 'a started shift with no visit can be changed ' || :'expect',
-       case when :'expect' = 'absent' then true
-            else coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.reschedule_shift(uuid,uuid,date,time,time,text,uuid)')) like '%changed_after_start%', false) end, '' where :'mig' = '0137'
+select 'a started shift with no visit can be re-timed ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.reschedule_shift(uuid,uuid,date,time,time,text,uuid)')) like '%shift_already_started%', false)
+            else coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.reschedule_shift(uuid,uuid,date,time,time,text,uuid)')) like '%shift_already_started%', false) end, '' where :'mig' = '0137'
+union all
+select 'care request decision columns and family/staff functions ' || :'expect',
+       case when :'expect' = 'absent' then not exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'care_requests' and column_name = 'decision')
+            else exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'care_requests' and column_name = 'decision_reason')
+             and coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.public_list_care_requests(text)')) like '%decision_reason%', false)
+             and coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.list_care_requests(uuid,ogevia.care_request_status)')) like '%decision_reason%', false)
+             and not has_function_privilege('public', 'ogevia_api.decide_care_request(uuid,uuid,text,text)', 'execute') end, '' where :'mig' = '0138'
 union all
 select 'function ogevia.cover_key exists', to_regprocedure('ogevia.cover_key(ogevia.shifts)') is not null, '' where :'mig' = '0119'
 union all

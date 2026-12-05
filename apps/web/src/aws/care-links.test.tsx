@@ -1,13 +1,16 @@
 // Token links: the token lives in the URL fragment (never sent to the web
 // server / CloudFront logs) and public calls carry no Authorization header.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { createAwsApiClient, createAwsPublicApiClient } from "@/lib/aws-api";
 import { PublicCareOfferPage, PublicCareRequestPage } from "./care-public-pages";
 
-vi.mock("@/providers/organization-provider", () => ({ useOrganization: () => ({ activeOrganizationId: "aaaaaaaa-0000-4000-8000-000000000001" }) }));
+// Staff permissions for the page under test: everything by default; a test can narrow them.
+let grants: string[] | "all" = "all";
+vi.mock("@/providers/organization-provider", () => ({ useOrganization: () => ({ activeOrganizationId: "aaaaaaaa-0000-4000-8000-000000000001", hasPermission: (key: string) => grants === "all" || grants.includes(key) }) }));
+vi.mock("./readiness/matching-panel", () => ({ MatchingPanel: () => null }));   // opening a request renders the matcher, which needs the full app provider
 import { CareRequestsPage } from "./care-requests-page";
 
 const TOKEN = "cd".repeat(32);
@@ -380,5 +383,98 @@ describe("staff: new-request alerts follow the role", () => {
     expect(list).toHaveTextContent("Oge"); expect(list).toHaveTextContent("Sam Scheduler");
     expect(screen.queryByRole("button", { name: "Save alert recipients" })).toBeNull();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+});
+
+describe("staff: Approve and Reject (0138)", () => {
+  const req = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ requestId: id, clientCode: "TEST-C01", serviceCode: "RSP", serviceName: "Respite", startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 108e5).toISOString(), requestedMinutes: 180, status, shortNotice: false, availableCount: 0, awaitingCount: 0, assignedCaregiverName: null, ...extra });
+  function staff(list: unknown[], onDecision: (body: Record<string, unknown>, id: string) => Response = () => json({ request: { decision: "approved" } })) {
+    const h = harness((url, init) => {
+      if (url.pathname === "/v1/care-requests") return json({ requests: list });
+      if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
+      if (url.pathname === "/v1/care-alert-staff") return json({ staff: [] });
+      if (url.pathname === "/v1/care-portals/clients") return json({ clients: [] });
+      if (url.pathname.endsWith("/decision")) return onDecision(JSON.parse(String(init.body)), url.pathname.split("/")[3]!);
+      return json({});
+    });
+    const api = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl });
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    return h;
+  }
+  const rowOf = async (testClient: string) => (await screen.findByText(new RegExp(testClient))).closest("tr")!;
+
+  it("Approve and Reject show on a New request and on Caregiver available, needs assignment, and on nothing else", async () => {
+    staff([req("new", "requested", { clientCode: "NEW-1" }), req("avail", "accepted_pending_assignment", { clientCode: "AVL-1" }), req("off", "offering", { clientCode: "OFF-1" }), req("asg", "assigned", { clientCode: "ASG-1" }), req("can", "client_cancelled", { clientCode: "CAN-1" })]);
+    fireEvent.click(await screen.findByRole("button", { name: /^All 5/ }));
+    for (const code of ["NEW-1", "AVL-1"]) { const row = await rowOf(code); expect(within(row).getByRole("button", { name: "Approve" })).toBeInTheDocument(); expect(within(row).getByRole("button", { name: "Reject" })).toBeInTheDocument(); }
+    for (const code of ["OFF-1", "ASG-1", "CAN-1"]) { const row = await rowOf(code); expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull(); expect(within(row).queryByRole("button", { name: "Reject" })).toBeNull(); }
+  });
+  it("a person without care-request manage access sees neither button", async () => {
+    grants = ["care_requests.read"];
+    try { staff([req("new", "requested", { clientCode: "NEW-1" })]); const row = await rowOf("NEW-1"); expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull(); expect(within(row).queryByRole("button", { name: "Reject" })).toBeNull(); expect(within(row).getByRole("button", { name: "Open" })).toBeInTheDocument(); }
+    finally { grants = "all"; }
+  });
+  it("Approve sends the decision, shows the plain result, and an approved New request reads 'Approved, finding coverage' with only Reject left", async () => {
+    let approved = false; const sent: Array<Record<string, unknown>> = [];
+    const h = harness((url, init) => {
+      if (url.pathname === "/v1/care-requests") return json({ requests: [req("new", "requested", { clientCode: "NEW-1", decision: approved ? "approved" : null })] });
+      if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
+      if (url.pathname === "/v1/care-alert-staff") return json({ staff: [] });
+      if (url.pathname === "/v1/care-portals/clients") return json({ clients: [] });
+      if (url.pathname === "/v1/care-requests/new/decision") { sent.push(JSON.parse(String(init.body))); approved = true; return json({ request: { decision: "approved" } }); }
+      return json({});
+    });
+    renderAt("/care-requests", <CareRequestsPage api={createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl })} />, "/care-requests");
+    fireEvent.click(within(await rowOf("NEW-1")).getByRole("button", { name: "Approve" }));
+    expect(await screen.findByTestId("decision-note")).toHaveTextContent("Approved. Nobody is assigned yet");
+    expect(sent).toEqual([{ organizationId: "aaaaaaaa-0000-4000-8000-000000000001", decision: "approve" }]);
+    await waitFor(() => expect(screen.getByTestId("request-status")).toHaveTextContent("Approved, finding coverage"));
+    const row = await rowOf("NEW-1");
+    expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(row).getByRole("button", { name: "Reject" })).toBeInTheDocument();
+  });
+  it("Reject needs a reason: the button stays off until one is typed, then sends it", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    staff([req("new", "requested", { clientCode: "NEW-1" })], (body) => { sent.push(body); return json({ request: { decision: "rejected" } }); });
+    fireEvent.click(within(await rowOf("NEW-1")).getByRole("button", { name: "Reject" }));
+    const confirm = await screen.findByRole("button", { name: "Reject request" });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Reason \(shown to the family\)/), { target: { value: "ab" } });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Reason \(shown to the family\)/), { target: { value: "We cannot cover that evening." } });
+    expect(confirm).toBeEnabled(); fireEvent.click(confirm);
+    expect(await screen.findByTestId("decision-note")).toHaveTextContent("Rejected. The request is closed and the family can see your reason.");
+    expect(sent).toEqual([{ organizationId: "aaaaaaaa-0000-4000-8000-000000000001", decision: "reject", reason: "We cannot cover that evening." }]);
+  });
+  it("a refused decision is shown, not swallowed (a request that changed; the route not deployed yet)", async () => {
+    staff([req("new", "requested", { clientCode: "NEW-1" })], () => json({ error: { code: "conflict", message: "This request can no longer be approved or rejected" } }, 409));
+    fireEvent.click(within(await rowOf("NEW-1")).getByRole("button", { name: "Approve" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("can no longer be approved or rejected");
+    cleanup();
+    staff([req("new", "requested", { clientCode: "NEW-1" })], () => json({ error: { code: "not_available", message: "Approve and Reject are not available yet." } }, 409));
+    fireEvent.click(within(await rowOf("NEW-1")).getByRole("button", { name: "Approve" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("not available in this environment yet");
+  });
+  it("a rejected request reads Rejected, is filterable, and shows the reason the family sees", async () => {
+    staff([req("rej", "closed", { clientCode: "REJ-1", decision: "rejected", decisionReason: "Outside the hours we cover." })]);
+    fireEvent.click(await screen.findByRole("button", { name: /^All 1/ }));
+    expect(await screen.findByTestId("request-status")).toHaveTextContent("Rejected");
+    const select = screen.getByLabelText("Filter by status") as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toContain("Rejected (1)");
+    fireEvent.click(within(await rowOf("REJ-1")).getByRole("button", { name: "Open" }));
+    expect(await screen.findByTestId("rejected-reason")).toHaveTextContent("Outside the hours we cover.");
+  });
+});
+
+describe("family: Approved and Not approved", () => {
+  it("shows Approved with a plain note, and Not approved with the reason as written and no Cancel button", async () => {
+    const h = harness((url) => url.pathname.endsWith("/requests")
+      ? json({ requests: [REQ("r1", "requested", { decision: "approved" }), REQ("r2", "closed", { decision: "rejected", decisionReason: "We do not have a caregiver for that evening." })] })
+      : json(PORTAL));
+    renderAt("/care#" + TOKEN, <PublicCareRequestPage api={createAwsPublicApiClient("https://api.example.test", h.fetchImpl)} />, "/care");
+    expect(await screen.findByTestId("family-approved-note")).toHaveTextContent("The agency accepted your request and is finding a caregiver.");
+    expect(screen.getAllByTestId("family-request-status").map((e) => e.textContent)).toEqual(["Approved", "Not approved"]);
+    expect(screen.getByTestId("family-rejected-reason")).toHaveTextContent("We do not have a caregiver for that evening.");
+    expect(screen.getAllByRole("button", { name: "Cancel request" })).toHaveLength(1);
   });
 });
