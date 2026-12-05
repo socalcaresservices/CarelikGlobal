@@ -127,3 +127,45 @@ it("the shell script's switches step names the IAM permission in its confirmatio
   const s = readFileSync(sh, "utf8");
   for (const needle of ["ENABLE-PRODUCTION-RELEASE-2", "ROLLBACK-PRODUCTION-SWITCHES", "cognito-idp:AdminDeleteUser", "restore_config", "not restored to the release commit", "outside the reviewed shape"]) expect(s, needle).toContain(needle);
 });
+
+// ---- the careDecisions step: exactly ONE added API route ----
+const DEC = "POST /v1/care-requests/{requestId}/decision";
+function dec(mutate?: (on: any, live: any) => void, expected = "1") {
+  const base: any = tpl("old.zip"); const on: any = JSON.parse(JSON.stringify(base)); const live: any = JSON.parse(JSON.stringify(base));
+  on.Resources.DecisionRoute1 = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: DEC } };
+  mutate?.(on, live);
+  const d = mkdtempSync(join(tmpdir(), "r2dec-"));
+  for (const [n, t] of Object.entries({ live, base, on })) writeFileSync(join(d, `${n}.json`), JSON.stringify(t));
+  const r = py(["route-switch", join(d, "live.json"), join(d, "base.json"), join(d, "on.json"), join(d, "out.json"), expected]);
+  const out = r.status === 0 ? JSON.parse(readFileSync(join(d, "out.json"), "utf8")) : null; rmSync(d, { recursive: true, force: true }); return { r, out };
+}
+it("route-switch adds exactly the one decision route to the live production template", () => {
+  const { r, out } = dec(); expect(r.status, r.stderr).toBe(0);
+  expect(out.Resources.DecisionRoute1.Properties.RouteKey).toBe(DEC);
+  expect(Object.keys(out.Resources)).toHaveLength(Object.keys(tpl("x").Resources).length + 1);
+});
+it("route-switch refuses: another route, two routes, a changed resource, a wrong live count, a route already live", () => {
+  expect(dec((on) => { on.Resources.DecisionRoute1.Properties.RouteKey = "GET /v1/other"; }).r.stderr).toContain("not the reviewed decision route");
+  expect(dec((on) => { on.Resources.Extra = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: "GET /v1/x" } }; }).r.stderr).toContain("exactly one API route");
+  expect(dec((on) => { on.Resources.Bucket1 = { Type: "AWS::S3::Bucket", Properties: {} }; }).r.stderr).toContain("exactly one API route");
+  expect(dec((on) => { on.Resources.Handler886CB40B.Properties.Environment.Variables.EXTRA = "x"; }).r.stderr).toContain("changes an existing resource");
+  expect(dec(undefined, "5").r.stderr).toContain("route count");
+  expect(dec((_o, live) => { live.Resources.Old = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: DEC } }; }, "2").r.stderr).toContain("already exists");
+});
+it("route-switch-changes accepts one added route only", () => {
+  const d = mkdtempSync(join(tmpdir(), "r2dcs-"));
+  try {
+    const add = { ResourceChange: { LogicalResourceId: "DecisionRoute1", ResourceType: "AWS::ApiGatewayV2::Route", Action: "Add" } };
+    const run = (changes: unknown[]) => { writeFileSync(join(d, "cs.json"), JSON.stringify({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: changes })); return py(["route-switch-changes", join(d, "cs.json")]); };
+    expect(run([add]).status).toBe(0);
+    expect(run([add, { ResourceChange: { LogicalResourceId: "Handler886CB40B", ResourceType: "AWS::Lambda::Function", Action: "Modify" } }]).status).not.toBe(0);
+    expect(run([{ ResourceChange: { ...add.ResourceChange, Action: "Remove" } }]).status).not.toBe(0);
+    expect(run([]).status).not.toBe(0);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+it("the shell script's decisions step: attests 0138, one typed word each way, restores the config, outside-shape change set is deleted", () => {
+  const s = readFileSync(sh, "utf8");
+  for (const needle of ["ENABLE-PRODUCTION-CARE-DECISIONS", "ROLLBACK-PRODUCTION-CARE-DECISIONS", "OGEVIA_LEDGER_ATTESTED:-}\" == 0138", "route-switch-changes", "decisions-rollback.template.json", "the checkout was not restored to the release commit"]) expect(s, needle).toContain(needle);
+  const r = spawnSync("bash", [sh, "decisions"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
+  expect(r.status).not.toBe(0);
+});

@@ -6,6 +6,8 @@
 #   OGEVIA_PRD_SNAPSHOT=<manual snapshot id of ogevia-prod-postgres, < 24 h> OGEVIA_EXPECT_ROUTES=<live production route count, 276 today> REPO=<checkout at the release commit> WORK=<work dir under /tmp>
 #     bash production-r2-release.sh code            patch the production Handler code only (reviewed change set), verify, keep every route as is
 #     bash production-r2-release.sh switches        turn on ALL Release 2 switches in one reviewed change set (81 routes, the 5-minute rule, one identity-policy statement, three Handler variables); needs `code` done first
+#     bash production-r2-release.sh decisions       turn on the careDecisions switch ONLY (Approve/Reject: exactly ONE API route, nothing else); needs migration 0138 verified on production and `code` + `switches` done first
+#     bash production-r2-release.sh rollback-decisions  put the template captured just before `decisions` back
 #     bash production-r2-release.sh web             publish the production web (capture first; existing deploy-production.sh web mode)
 #     bash production-r2-release.sh rollback-code   put the captured previous template/code back (CloudFormation update from the saved template)
 #     bash production-r2-release.sh rollback-switches  put the template captured just before `switches` back
@@ -18,7 +20,7 @@ umask 077
 export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AUTO_PROMPT=off
 A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
 stop() { echo "STOP: $*" >&2; exit 2; }
-MODE="${1:-}"; case "$MODE" in code|switches|web|rollback-code|rollback-switches|rollback-web) ;; *) stop "usage: code | switches | web | rollback-code | rollback-switches | rollback-web";; esac
+MODE="${1:-}"; case "$MODE" in code|switches|decisions|web|rollback-code|rollback-switches|rollback-decisions|rollback-web) ;; *) stop "usage: code | switches | decisions | web | rollback-code | rollback-switches | rollback-decisions | rollback-web";; esac
 : "${REPO:?}" "${WORK:?}" "${OGEVIA_RELEASE_COMMIT:?}" "${OGEVIA_DEPLOY_APPROVAL:?}"
 [[ "$OGEVIA_DEPLOY_APPROVAL" =~ ^[A-Za-z0-9._-]{6,64}$ ]] || stop "OGEVIA_DEPLOY_APPROVAL must be 6 to 64 characters of A-Za-z0-9._-"
 [[ "$WORK" == /tmp/* ]] || stop "WORK must be under /tmp (the CloudShell home disk is small)"
@@ -142,6 +144,59 @@ PY
     c=""; for n in 1 2 3 4 5 6 7 8 9 10 11 12; do c="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}$r")"; [[ "$c" == 401 ]] && break; sleep 5; done
     echo "GET $r without a token: $c"; [[ "$c" == 401 ]] || stop "expected 401: the route must exist and require a sign-in"; done
   echo "PRODUCTION RELEASE 2 SWITCHES ON: $((OGEVIA_EXPECT_ROUTES + 81)) routes; the 5-minute run exists; all earlier routes unchanged. Rollback: rollback-switches (WORK=$WORK). Next: the web publish, then the acceptance checks." ;;
+decisions)
+  : "${OGEVIA_EXPECT_ROUTES:?set OGEVIA_EXPECT_ROUTES to the live production route count BEFORE this step}"
+  [[ -x "$REPO/infra/aws/node_modules/.bin/cdk" ]] || stop "install the dependencies in REPO first (pnpm install --frozen-lockfile --store-dir under WORK)"
+  [[ "${OGEVIA_LEDGER_ATTESTED:-}" == 0138 ]] || stop "set OGEVIA_LEDGER_ATTESTED=0138 only after PRD_PENDING_LEDGER.sh verify 0138 passed on production (the route calls ogevia_api.decide_care_request)"
+  snapshot_gate; priv_check; settled "$STACK"; DC="$WORK/decisions"; mkdir -p "$DC"
+  CONFIG="$REPO/infra/aws/lib/config.ts"
+  edit_config() { python3 -I - "$CONFIG" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+m = re.search(r'(envName: "prd",\n  features: \{[^}]*)\}', s); assert m, 'the production features line was not found exactly once'
+assert s.count(m.group(0)) == 1 and 'careDecisions' not in m.group(1), 'careDecisions is already present in the production features line'
+open(p, "w").write(s.replace(m.group(0), m.group(1) + ", careDecisions: true }"))
+PY
+  }
+  restore_config() { git -C "$REPO" checkout -- infra/aws/lib/config.ts 2>/dev/null || true; }
+  synth_to() { (cd "$REPO" && pnpm --dir infra/aws exec cdk synth "$STACK" --quiet --lookups=false -c env=prd -c mode=deploy --output "$1" >/dev/null) || { restore_config; stop "synthesis failed; nothing was changed"; }; }
+  export OGEVIA_DEPLOY_APPROVAL
+  trap restore_config EXIT
+  synth_to "$DC/base"; edit_config; synth_to "$DC/on"; restore_config; trap - EXIT
+  [[ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]] || stop "the checkout was not restored to the release commit"
+  A cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].{Status:StackStatus,Outputs:Outputs,Parameters:Parameters[].{ParameterKey:ParameterKey,UsePreviousValue:`true`}}' --output json > "$DC/stack.json"
+  jq '.Parameters' "$DC/stack.json" > "$DC/previous-parameters.json"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$DC/live.template.json"
+  python3 -I "$PLAN" route-switch "$DC/live.template.json" "$DC/base/$STACK.template.json" "$DC/on/$STACK.template.json" "$DC/candidate.template.json" "$OGEVIA_EXPECT_ROUTES"
+  python3 -I "$PLAN" routes "$DC/candidate.template.json" "$((OGEVIA_EXPECT_ROUTES + 1))"
+  cp "$REPO/infra/aws/scripts/production-r2-release.sh" "$PLAN" "$DC/"
+  (cd "$WORK" && tar -czf decisions-before.tgz decisions/live.template.json decisions/previous-parameters.json decisions/stack.json) && A s3 cp "$WORK/decisions-before.tgz" "$PREFIX/decisions-before.tgz" --only-show-errors
+  A s3 cp "$DC/candidate.template.json" "$PREFIX/decisions-candidate.template.json" --only-show-errors
+  A s3 cp "$DC/live.template.json" "$PREFIX/decisions-rollback.template.json" --only-show-errors
+  A s3api head-object --bucket "$ASSETS" --key "ogevia-production-release/$(basename "$WORK")/decisions-before.tgz" --query ContentLength --output text | grep -Eq '^[1-9][0-9]*$'
+  typed "ENABLE-PRODUCTION-CARE-DECISIONS" "PRODUCTION CHANGE (owner GO $OGEVIA_DEPLOY_APPROVAL): turn on the careDecisions switch in $STACK: ONE new API route, POST /v1/care-requests/{requestId}/decision (staff sign-in required). No Handler, IAM, schedule or setting change."
+  python3 -I "$PLAN" equal "$DC/live.template.json" <(A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json) || stop "the live template changed since the capture"
+  CHANGE="ogevia-r2dec-$(date -u +%Y%m%dT%H%M%SZ)"
+  A cloudformation create-change-set --stack-name "$STACK" --change-set-name "$CHANGE" --change-set-type UPDATE --template-url "https://$ASSETS.s3.us-west-2.amazonaws.com/ogevia-production-release/$(basename "$WORK")/decisions-candidate.template.json" --parameters "file://$DC/previous-parameters.json" --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM >/dev/null
+  A cloudformation wait change-set-create-complete --stack-name "$STACK" --change-set-name "$CHANGE"
+  A cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$CHANGE" --output json > "$DC/change-set.json"
+  python3 -I "$PLAN" route-switch-changes "$DC/change-set.json" || { A cloudformation delete-change-set --stack-name "$STACK" --change-set-name "$CHANGE"; stop "the change set is outside the reviewed shape; it was deleted and nothing changed"; }
+  A cloudformation execute-change-set --stack-name "$STACK" --change-set-name "$CHANGE"
+  A cloudformation wait stack-update-complete --stack-name "$STACK"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$DC/after.template.json"
+  python3 -I "$PLAN" equal "$DC/candidate.template.json" "$DC/after.template.json"
+  API="$(jq -er '.Outputs[]|select(.OutputKey=="ApiUrl")|.OutputValue' "$DC/stack.json")"
+  [[ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}/v1/me")" == 401 ]] || stop "anonymous check failed (expected 401)"
+  c=""; for n in 1 2 3 4 5 6 7 8 9 10 11 12; do c="$(curl -sS --max-time 30 -X POST -H 'content-type: application/json' -d '{}' -o /dev/null -w '%{http_code}' "${API%/}/v1/care-requests/00000000-0000-0000-0000-000000000000/decision")"; [[ "$c" == 401 ]] && break; sleep 5; done
+  echo "POST decision without a token: $c"; [[ "$c" == 401 ]] || stop "expected 401: the route must exist and require a sign-in"
+  echo "PRODUCTION careDecisions ON: $((OGEVIA_EXPECT_ROUTES + 1)) routes; Handler and every other route unchanged. Rollback: rollback-decisions (WORK=$WORK)." ;;
+rollback-decisions)
+  DC="$WORK/decisions"; [[ -f "$DC/live.template.json" && -f "$DC/previous-parameters.json" ]] || stop "no decisions capture in $WORK"
+  typed "ROLLBACK-PRODUCTION-CARE-DECISIONS" "Restores the production API template captured just before the decisions step: removes the one decision route. The Handler code stays. Decisions already recorded stay in the database."
+  A cloudformation update-stack --stack-name "$STACK" --template-url "https://$ASSETS.s3.us-west-2.amazonaws.com/ogevia-production-release/$(basename "$WORK")/decisions-rollback.template.json" --parameters "file://$DC/previous-parameters.json" --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM
+  A cloudformation wait stack-update-complete --stack-name "$STACK"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$DC/rollback-after.template.json"
+  python3 -I "$PLAN" equal "$DC/live.template.json" "$DC/rollback-after.template.json"; echo "ROLLBACK-DECISIONS OK: the template from before the decisions step is live again." ;;
 rollback-switches)
   SW="$WORK/switches"; [[ -f "$SW/live.template.json" && -f "$SW/previous-parameters.json" ]] || stop "no switches capture in $WORK"
   typed "ROLLBACK-PRODUCTION-SWITCHES" "Restores the production API template captured just before the switches step: removes the 81 routes, the 5-minute run, the identity-policy statement and the three Handler variables. The Handler code stays as it is. Database rows and additive migrations are retained."
