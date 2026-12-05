@@ -59,3 +59,29 @@ Expected: probe `prerequisites missing: none` and target absent; verify prints e
 | 6 | Balance on a long started shift | accepted (authorization large enough) | INCONCLUSIVE on TEST; refusal VERIFIED only locally |
 
 NOT verified on TEST: the web menu (TEST web is not republished with this change), a real phone, a real visit clock-in followed by a change attempt. Production: NOT applied, NOT approved.
+
+## 6. PRODUCTION steps for 0137 (PREPARED, NOT RUN, NOT APPROVED FOR EXECUTION; owner approval 2026-12-05 was to PREPARE only)
+**Blocker found while preparing (VERIFIED from `PRD_PENDING_LEDGER.sh`):** the Production tool applies strictly in numeric order and refuses a migration when any lower one (0113..N-1) is missing or any higher one is already recorded. Production was last attested at 0133/0134; **0135 (Family Portal) and 0136 (alerts by role) are not applied there and have their own unmet plan** (`docs/releases/2026-12-05-family-portal-production/PRODUCTION_PLAN.md`, TEST acceptance for 0135 is PARTIAL). So `probe 0137` on Production will stop with "lower migrations not applied yet: 0135 0136" (read-only, safe to run, changes nothing). 0137 itself needs only 0057 and is independent of 0135/0136.
+**Decision needed from the owner (one of):**
+1. **Apply in order (recommended):** run 0135 and 0136 under their existing plan first, then 0137 as the third step with the commands below. Nothing in the tool is weakened.
+2. **Hold 0137** until that release. Until then a started shift can only be cancelled in Production; the TEST result stands.
+3. Not recommended: change the Production tool to let 0137 skip the order rule. It would also make the tool refuse 0135/0136 afterwards (it refuses when a higher migration is recorded), so those two would need the same exception.
+
+**Commands, to run only after 0135 and 0136 are recorded in Production and PR 143 is merged** (checkout = the merged release commit; use your own approval reference; each apply asks you to type `PRODUCTION-APPLY-0137`):
+```bash
+cd ~ && rm -rf /tmp/cg && git clone -q https://github.com/socalcaresservices/CarelikGlobal.git /tmp/cg && cd /tmp/cg && git checkout -q MERGED_SHA_HERE && git rev-parse HEAD
+```
+```bash
+aws rds create-db-snapshot --db-instance-identifier ogevia-prod-postgres --db-snapshot-identifier ogevia-prd-pre0137-DATE_HERE --query 'DBSnapshot.Status' --output text && aws rds wait db-snapshot-available --db-snapshot-identifier ogevia-prd-pre0137-DATE_HERE && echo available
+```
+```bash
+cd /tmp/cg && export REPO=/tmp/cg OGEVIA_DEPLOY_APPROVAL=YOUR_REFERENCE_HERE OGEVIA_PRD_SNAPSHOT=ogevia-prd-pre0137-DATE_HERE && TC=docs/releases/2026-11-20-test-plan/toolchain && bash $TC/PRD_PENDING_LEDGER.sh probe 0137
+```
+```bash
+bash $TC/PRD_PENDING_LEDGER.sh apply 0137
+```
+```bash
+bash $TC/PRD_PENDING_LEDGER.sh verify 0137
+```
+Rollback (about a minute, nothing else touched; function only, no data): `bash $TC/PRD_PENDING_LEDGER.sh rollback 0137` (type `PRODUCTION-ROLLBACK-0137`); restore point is the snapshot above.
+**Web:** separate step and separate approval; publish only after 0137 is recorded in Production, from a commit whose web changes you have accepted (a publish from `main` also carries PR 140's unreleased public family pages).
