@@ -52,6 +52,9 @@ STAGES = {
         "routes": {"GET /v1/staff/duplicates", "GET /v1/staff/merge-preview", "GET /v1/staff-merges", "POST /v1/staff-merges/{linkId}/undo", "POST /v1/staff/{profileId}/merge"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
+    "stage8p": {   # Release 2, familyPortal (migration 0135): CODE ONLY (family page data, permanent link, 8-hour request limit); no route, schedule, permission, variable or resource
+        "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
     "stage8k": {   # Release 2, shiftLength (migration 0133): CODE ONLY (five routes accept confirmLongShift; the web sends it); no route, schedule, permission, variable or resource
         "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
