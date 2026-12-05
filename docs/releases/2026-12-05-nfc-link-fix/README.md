@@ -26,7 +26,7 @@ Shown by test: with the fix disabled, the `%23` and trailing-slash tests fail (n
 
 ## 3. What changed
 
-- `apps/web/src/aws/label-punch-page.tsx`: `normalizeLabelAddress()`; accepts ONLY `/l%23<64 hex>` (optional trailing slash) and `/l/`. A path-carried token goes into the same session storage as the fragment form (same 10 minute expiry) and the address becomes `/l`. Anything else is left alone (tested: extra characters, short token, `/l/<token>`, another path).
+- `apps/web/src/aws/label-address.ts`: `normalizeLabelAddress()`; accepts ONLY `/l%23<64 hex>` (optional trailing slash) and `/l/`. A path-carried token goes into the same session storage as the fragment form (same 10 minute expiry) and the address becomes `/l`. Anything else is left alone (tested: extra characters, short token, `/l/<token>`, another path).
 - `apps/web/src/aws/aws-root.tsx`: `AwsApp` calls it once before the router reads the address.
 - Not changed: sign-in, return path, preview and punch calls, labels, server code. The button stays "Clock in" (approved design in `docs/releases/2026-11-23-nfc-qr-visits/OWNER_BRIEF.md`); renaming it "Start visit" is a one-line change if you prefer.
 
