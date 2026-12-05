@@ -7,6 +7,7 @@ import { CoverageReadinessPage } from "./coverage-readiness-page";
 import { AvailabilityRequestsPage } from "./availability-requests-page";
 import { HomeStickersPage, VerificationReportsPage } from "./verification-reports-page";
 import { AuthorizationWorklistPage } from "./authorization-worklist-page";
+import { ClientScheduleReportPage } from "./client-schedule-report";
 // AWS build root (VITE_AUTH_PROVIDER=cognito): Cognito managed login (code +
 // PKCE) -> Ogevia AWS API. Nothing in this tree creates a Supabase client.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -115,6 +116,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/verification" element={<VerificationReportsPage />} />
                     <Route path="/home-stickers" element={<HomeStickersPage />} />
                     <Route path="/authorizations/worklist" element={<AuthorizationWorklistPage />} />
+                    <Route path="/reports/client-schedule" element={<ClientScheduleReportPage />} />
                     <Route path="/service-verification" element={<ServiceVerificationPage />} />
                     <Route path="/service-verification/reports" element={<ServiceVerificationReportsPage />} />
                     <Route path="/billing-review" element={<BillingReviewPage />} />

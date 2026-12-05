@@ -210,6 +210,7 @@ export function AwsShell({ children }: PropsWithChildren) {
     // Reports.
     { to: REPORTS_PATH, search: "?view=overview", label: "Overview", group: "Reports", show: canReadVisits, matchView: isReportView },
     { to: REPORTS_PATH, label: "Visits", group: "Reports", show: canReadVisits, matchView: isVisitListView },
+    { to: "/reports/client-schedule", label: "Client schedule", group: "Reports", show: hasPermission("shifts.manage") || canReadVisits },
     // Setup: administration, pinned to the bottom of the menu.
     { to: "/staff", label: "Staff", group: "Setup", show: staff && hasPermission("staff.read") },
     { to: "/settings/staff-types", label: "Staff Types", group: "Setup", show: staff && hasPermission("staff.read") },

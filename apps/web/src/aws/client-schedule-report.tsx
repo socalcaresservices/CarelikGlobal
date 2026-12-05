@@ -1,0 +1,93 @@
+// Client schedule report: every shift for ONE client in a date range, with coverage, printable and exportable (CSV / Excel).
+// Read only. It uses the same shifts the Schedule page shows (GET /v1/shifts with the client and range); nothing here changes a shift.
+// "Family copy" shows caregiver FIRST names only and no codes, so the page can be printed or sent to a family.
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Button, Card } from "@carelik/ui";
+import { useOrganization } from "@/providers/organization-provider";
+import { clientName, useClients } from "./client-admin";
+import { useAwsApi } from "./aws-workspace";
+import { exportRows } from "./report-export";
+import { nameWithCode } from "./name-label";
+import { dayLabel, hoursText, reportRows } from "./client-schedule-rows";
+import type { Shift } from "./schedule-page";
+
+const MAX_DAYS = 92;
+const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+export function ClientScheduleReportPage() {
+  const api = useAwsApi();
+  const { activeOrganizationId, hasPermission } = useOrganization();
+  const canRead = hasPermission("shifts.manage") || hasPermission("visits.read");
+  const clients = useClients();
+  const today = new Date();
+  const [clientId, setClientId] = useState("");
+  const [from, setFrom] = useState(isoDay(today));
+  const [to, setTo] = useState(isoDay(addDays(today, 27)));
+  const [family, setFamily] = useState(false);
+
+  const days = Math.round((new Date(`${to}T12:00:00`).getTime() - new Date(`${from}T12:00:00`).getTime()) / 86_400_000) + 1;
+  const rangeError = !from || !to ? "Choose both dates." : days < 1 ? "The end date is before the start date." : days > MAX_DAYS ? `Choose at most ${MAX_DAYS} days.` : "";
+  const enabled = canRead && !!activeOrganizationId && !!clientId && !rangeError;
+  const shifts = useQuery({
+    queryKey: ["client-schedule-report", activeOrganizationId, clientId, from, to], enabled, retry: false,
+    queryFn: async () => (await api.get<{ shifts: Shift[] }>("/v1/shifts", { organizationId: activeOrganizationId, clientId, from, to })).shifts,
+  });
+  const client = (clients.data ?? []).find((c) => c.clientId === clientId);
+  const rows = useMemo(() => reportRows((shifts.data ?? []).filter((s) => s.clientId === clientId), family), [shifts.data, clientId, family]);
+  const title = !client ? "" : family ? (client.legalFirstName?.trim() || client.clientCode) : (clientName(client) ?? client.clientCode);
+  const live = rows.filter((r) => !r.cancelled);
+  const totals = { shifts: live.length, hours: live.reduce((t, r) => t + r.hours, 0), covered: live.filter((r) => r.covered).length, open: live.filter((r) => !r.covered).length };
+  const COLUMNS = [["Date", "date"], ["Time", "time"], ["Hours", "hours", (v: unknown) => hoursText(Number(v))], ["Service", "service"], ["Caregiver", "caregiver"], ["Status", "status"]] as const;
+
+  if (!canRead) return <p className="text-sm text-slate-600">You do not have access to schedules.</p>;
+  return (
+    <div className="space-y-4">
+      <div className="print:hidden">
+        <h1 className="text-xl font-semibold text-slate-950">Client schedule</h1>
+        <p className="mt-1 text-sm text-slate-700">Every shift for one client in a date range, with who covers it. Print it or download it. Nothing here changes a shift.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-4">
+          <label className="block text-sm font-medium text-slate-700 sm:col-span-2">Client
+            <select className={input} value={clientId} onChange={(e) => setClientId(e.target.value)}>
+              <option value="">Select client</option>
+              {(clients.data ?? []).filter((c) => c.status === "active").map((c) => <option key={c.clientId} value={c.clientId}>{nameWithCode(clientName(c), c.clientCode, null)}</option>)}
+            </select>
+          </label>
+          <label className="block text-sm font-medium text-slate-700">From<input className={input} type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label className="block text-sm font-medium text-slate-700">To<input className={input} type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        </div>
+        <label className="mt-3 flex min-h-[44px] items-center gap-2 text-sm text-slate-800"><input type="checkbox" className="h-5 w-5" checked={family} onChange={(e) => setFamily(e.target.checked)} />Family copy (client and caregiver first names only, no codes)</label>
+        {rangeError ? <p role="alert" className="mt-2 text-sm text-red-700">{rangeError}</p> : null}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="secondary" disabled={rows.length === 0} onClick={() => window.print()}>Print</Button>
+          <Button variant="secondary" disabled={rows.length === 0} onClick={() => exportRows("csv", "client-schedule", "Client schedule", COLUMNS, rows)}>Download CSV</Button>
+          <Button variant="secondary" disabled={rows.length === 0} onClick={() => exportRows("xlsx", "client-schedule", "Client schedule", COLUMNS, rows)}>Download Excel</Button>
+        </div>
+      </div>
+
+      {!clientId ? <p className="text-sm text-slate-700">Choose a client to see their schedule.</p> : null}
+      {enabled && shifts.isLoading ? <p role="status" className="text-sm text-slate-700">Loading the schedule…</p> : null}
+      {shifts.isError ? <p role="alert" className="text-sm text-red-700">The schedule could not be loaded. Check your connection and try again.</p> : null}
+      {enabled && shifts.isSuccess && rows.length === 0 ? <p className="text-sm text-slate-700">No shifts for this client between these dates.</p> : null}
+      {rows.length > 0 ? (
+        <Card className="p-4">
+          <h2 className="text-lg font-semibold text-slate-950" data-testid="report-title">{title}: schedule</h2>
+          <p className="text-sm text-slate-700">{dayLabel(from)} to {dayLabel(to)}</p>
+          <p className="mt-1 text-sm text-slate-900" data-testid="report-totals">{totals.shifts} shift{totals.shifts === 1 ? "" : "s"} · {hoursText(totals.hours)} hours · {totals.covered} covered · {totals.open} not covered yet</p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="min-w-full text-left text-sm" aria-label="Client schedule">
+              <thead><tr>{["Date", "Time", "Hours", "Service", "Caregiver", "Status"].map((h) => <th key={h} scope="col" className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
+              <tbody>{rows.map((r, i) => (
+                <tr key={i} className="align-top odd:bg-slate-50" data-testid="report-row">
+                  <td className="px-2 py-1.5">{r.date}</td><td className="whitespace-nowrap px-2 py-1.5">{r.time}</td><td className="px-2 py-1.5">{hoursText(r.hours)}</td>
+                  <td className="px-2 py-1.5">{r.service}</td><td className="px-2 py-1.5">{r.caregiver || "Not covered yet"}</td><td className="px-2 py-1.5">{r.status}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
