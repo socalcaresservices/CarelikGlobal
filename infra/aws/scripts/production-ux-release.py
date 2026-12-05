@@ -142,11 +142,17 @@ def check_changes(d):
         # Release 2 added the bounce/complaint SNS subscription; its invoke permission names the Handler ARN the same way (dynamic, no replacement).
         'HandlerAllowInvokeOgeviaprdServiceVerificationApiEmailEventsTopic98397047CD293822':
             ('AWS::Lambda::Permission','Conditional',{'FunctionName':'Handler886CB40B.Arn'}),
+        # Release 2's bounce/complaint subscription: its Endpoint is the Handler ARN (dynamic; the ARN itself does not change).
+        'HandlerEmailEventsTopic66876120':
+            ('AWS::SNS::Subscription','Conditional',{'Endpoint':'Handler886CB40B.Arn'}),
         'ComplianceSweep51D1109D':
             ('AWS::Events::Rule','False',{'Targets':'Handler886CB40B.Arn'}),
         'ComplianceSweepAllowEventRuleOgeviaprdServiceVerificationApiHandlerB5423A9EE440EE04':
             ('AWS::Lambda::Permission','Conditional',{'SourceArn':'ComplianceSweep51D1109D.Arn','FunctionName':'Handler886CB40B.Arn'}),
     }
+    # List every unreviewed dependent at once (logical id, type, replacement, changed properties) so one run shows the whole picture.
+    unreviewed = [x['ResourceChange'] for x in changes if x['ResourceChange']['LogicalResourceId'] not in allowed and x['ResourceChange']['LogicalResourceId']!='Handler886CB40B']
+    assert not unreviewed, 'unreviewed dependent resources: '+'; '.join('%s [%s, action=%s, replacement=%s, %s]'%(r['LogicalResourceId'],r['ResourceType'],r.get('Action'),r.get('Replacement'),', '.join('%s<-%s(%s)'%(d['Target'].get('Name'),d.get('CausingEntity'),d.get('Evaluation')) for d in r.get('Details',[]))) for r in unreviewed)
     seen = set()
     for change in changes:
         r = change['ResourceChange']; rid = r['LogicalResourceId']
