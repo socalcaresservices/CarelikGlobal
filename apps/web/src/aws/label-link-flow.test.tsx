@@ -17,7 +17,7 @@ const json = (code: number, body: unknown) => new Response(JSON.stringify(body),
 const READY = { state: "ready", action: "arrival", organizationId: ORG, clientCode: "CL-TEST000001", city: "Synthetictown", shifts: [{ id: "s1", startsAt: "2026-11-23T17:00:00Z", endsAt: "2026-11-23T19:00:00Z" }] };
 
 type Req = { method: string; path: string; body: Record<string, unknown> };
-function mount(opts: { signedIn: boolean; preview?: () => Response; punch?: () => Response }) {
+function mount(opts: { signedIn: boolean; preview?: () => Response; punch?: () => Response; assigned?: () => Response }) {
   const requests: Req[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -26,6 +26,7 @@ function mount(opts: { signedIn: boolean; preview?: () => Response; punch?: () =
       case "/v1/me": return json(200, { memberships: [{ organizationId: ORG, organizationSlug: "a", organizationName: "Synthetic Care Co", organizationTimezone: "America/Los_Angeles", role: "caregiver", permissions: [] }], profile: { displayName: "Synthetic Caregiver" } });
       case "/v1/branding": return json(200, { branding: { organizationId: ORG, displayName: "Synthetic Care Co", accentColor: null, logoSha256: null } });
       case "/v1/label-punch/preview": return (opts.preview ?? (() => json(200, READY)))();
+      case "/v1/clients/assigned": return (opts.assigned ?? (() => json(200, { clients: [] })))();
       case "/v1/label-punch": return (opts.punch ?? (() => json(200, {})))();
       default: return json(404, { error: { code: "not_found", message: "No such endpoint." } });
     }
@@ -62,6 +63,22 @@ describe("sticker link, signed in", () => {
     expect(window.location.hash).toBe("");
     expect(window.location.pathname).toBe("/l");
     expect(requests.filter((r) => r.path === "/v1/label-punch")).toEqual([]);
+  }, 40000);
+});
+
+describe("sticker link, client name", () => {
+  it("shows the client's name (first name and last initial) above the code, taken from the assigned-clients answer", async () => {
+    window.history.pushState({}, "", `/l#${TOKEN}`);
+    mount({ signedIn: true, assigned: () => json(200, { clients: [{ client_code: "CL-TEST000001", client_name: "Sam T.", display_label: "Sam T." }, { client_code: "CL-OTHER", client_name: "Other O." }] }) });
+    expect(await screen.findByTestId("client-name", undefined, { timeout: 15000 })).toHaveTextContent("Sam T.");
+    expect(screen.getByText(/Client CL-TEST000001/)).toBeInTheDocument();
+    expect(screen.queryByText(/Other O\./)).toBeNull();
+  }, 40000);
+  it("without a name from the server the code still shows and nothing breaks", async () => {
+    window.history.pushState({}, "", `/l#${TOKEN}`);
+    mount({ signedIn: true });
+    expect(await screen.findByRole("button", { name: "Clock in" }, { timeout: 15000 })).toBeInTheDocument();
+    expect(screen.queryByTestId("client-name")).toBeNull();
   }, 40000);
 });
 
