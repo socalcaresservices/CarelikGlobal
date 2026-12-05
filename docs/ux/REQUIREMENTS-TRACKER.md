@@ -148,7 +148,7 @@ The image supplied is labelled sample data (Client A to E, synthetic respite); i
 | R67 | Potential Value moves from the dashboard to Reports, for billing-authorized users only (owner, 2026-12-05) | (a) The dashboard no longer shows Potential Value. (b) Reports shows it only to users with billing permission. (c) Tests for both. | NOT STARTED | | no |
 
 ### 2026-12-05 status notes (R60-R67)
-- R62: DONE in code and tests (verification report rows carry the client's name; web shows name as main label, code beside it). Not verified on screen in TEST.
+- R62: implemented in commit e54e4763 (report rows carry the client's name; web shows the name as the main label, code beside it) but REVERTED from this branch because it changes pinned application files (release-pins gate, pin e5f24f9c). Re-apply with `git cherry-pick e54e4763` on a branch that carries a new audited release pin. Not on screen anywhere.
 - R63: server rule verified locally by `apps/sv-api/test/shift-only-start.db.test.ts` (a current shift with zero usual-caregiver rows lets the caregiver start; a shift outside the 60-minute early window is refused). The Production "Start visit does nothing" failure is NOT reproduced. Candidates: the shift has neither caregiver_user_id nor a caregiver record linked to the login; shift outside the window or called out; the generic OGA03 message hides which. NOT VERIFIED on screen.
 - R66: five-tray Home prototyped but NOT merged: it breaks about 30 existing Home tests (attention chips, availability, Today's visits) that need a deliberate rewrite. NOT STARTED in the repo.
 - R61, R64, R67: NOT STARTED.
