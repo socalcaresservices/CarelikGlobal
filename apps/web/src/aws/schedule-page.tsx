@@ -1,3 +1,5 @@
+import { hybridClientIds } from "./visit-kind";
+import { VisitKindChips } from "./visit-kind-chips";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { nameWithCode } from "./name-label";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -309,7 +311,7 @@ const ACTION_TITLE: Record<Exclude<Action, null>, string> = {
   assign: "Assign caregiver", callout: "Record call-out", cancel: "Cancel shift", reschedule: "Change time", makeup: "Schedule make-up", history: "Shift history",
 };
 
-function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false, withDate = true }: { s: Shift; canManage: boolean; onDone: (text: string) => void; highlight?: boolean; autoAssign?: boolean; withDate?: boolean }) {
+function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false, withDate = true, hybrid = false }: { s: Shift; canManage: boolean; onDone: (text: string) => void; highlight?: boolean; autoAssign?: boolean; withDate?: boolean; hybrid?: boolean }) {
   const [action, setAction] = useState<Action>(null);
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
@@ -324,6 +326,16 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
   const { time, when } = useAgencyClock();
   const open = s.coverageState === "covered" || s.coverageState === "needs_coverage";
   const editable = canManage && open && !s.fromCareRequest && !s.hasVisit && new Date(s.endsAt).getTime() > Date.now();
+  async function copyCoverageText() {
+    const link = new URL("/my-shifts", window.location.origin).href;
+    const text = `Cover shift: ${when(s.startsAt)} to ${when(s.endsAt)}. Request in Ogevia: ${link}. Office approval required.`;
+    try {
+      await navigator.clipboard.writeText(text);
+      onDone("Shift text copied. Paste it into a message to an eligible caregiver.");
+    } catch {
+      onDone("Could not copy the shift text. Check your browser's clipboard permissions and try again.");
+    }
+  }
   const calledOut = s.coverageState === "needs_coverage" && !!s.caregiverRecordId;
   const future = new Date(s.startsAt).getTime() > Date.now();
   useEffect(() => { if (highlight && autoAssign && editable) setAction((a) => a ?? "assign"); }, [highlight, autoAssign, editable]);
@@ -371,6 +383,9 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
       {items.length === 1 && !primary ? <button type="button" className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-og-link underline underline-offset-2 md:min-h-8" onClick={() => pick(items[0]!.action)}>{items[0]!.label}</button> : (
         <QuickActionMenu label="More actions" className="[&>button]:min-h-11 [&>button]:min-w-11 md:[&>button]:min-h-7 md:[&>button]:min-w-7">
           {canNotify ? <button type="button" disabled={notifying} className="block min-h-11 w-full px-3 text-left text-slate-900 hover:bg-slate-50 md:min-h-10" onClick={() => void notifyCaregivers()}>Send open-shift alert</button> : null}
+          {editable && future && s.coverageState === "needs_coverage" ? (
+            <button type="button" className="block min-h-11 w-full px-3 text-left text-slate-900 hover:bg-slate-50 md:min-h-10" onClick={() => void copyCoverageText()}>Copy cover-shift text</button>
+          ) : null}
           {items.map((i) => <button key={i.action} type="button" className={`block min-h-11 w-full px-3 text-left hover:bg-slate-50 md:min-h-10 ${i.danger ? "text-red-800" : "text-slate-900"}`} onClick={() => pick(i.action)}>{i.label}</button>)}
         </QuickActionMenu>
       )}
@@ -438,6 +453,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
           <div className="space-y-1 px-3 pb-3 text-sm text-slate-800">
             <p>{time(s.startsAt)}–{time(s.endsAt)} · <Link className="inline-flex min-h-6 items-center underline [@media(pointer:coarse)]:min-h-[44px]" to={`/clients/${s.clientId}`}>Open client<span className="sr-only"> {clientText}</span></Link></p>
             <p>{s.serviceName ?? "Service"} · {who}</p>
+            <p><VisitKindChips shift={s} hybrid={hybrid} /></p>
             {calledOut ? <p><strong>Call-out reason:</strong> {s.lastCalloutReason ?? "Not recorded"}</p> : null}
             {hasNotes ? <div className="space-y-0.5 text-xs">{notes}</div> : null}
             {rowActions}
@@ -453,7 +469,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
       <tr className={`border-t border-slate-200 align-top ${tone}`}>
         {withDate ? clientCell : timeCell}
         {withDate ? timeCell : clientCell}
-        <td className="py-1 pr-3 text-slate-800">{s.serviceName ?? "Service"}</td>
+        <td className="py-1 pr-3 text-slate-800">{s.serviceName ?? "Service"} <VisitKindChips shift={s} hybrid={hybrid} /></td>
         <td className="py-1 pr-3 text-slate-800">{who}</td>
         {withDate ? <td className="py-1 pr-3 text-slate-800">{calledOut ? s.lastCalloutReason ?? "Not recorded" : "—"}</td> : null}
         <td className="py-1 pr-3">{chip}</td>
@@ -484,7 +500,8 @@ function ShiftList({ shifts, canManage, onDone, focusShift, autoAssign, withDate
     const column = override ?? fallback;
     return hideHeader ? <th scope="col" className={cls}>{text}</th> : <SortTh sort={sort} column={column} {...(kind ? { kind } : {})} className={cls}>{text}</SortTh>;
   };
-  const rows = ordered.map((s) => <ShiftRow key={s.shiftId} s={s} canManage={canManage} onDone={onDone} highlight={s.shiftId === focusShift} autoAssign={s.shiftId === focusShift && autoAssign} withDate={withDate} />);
+  const hybrid = hybridClientIds(shifts);
+  const rows = ordered.map((s) => <ShiftRow key={s.shiftId} s={s} canManage={canManage} onDone={onDone} highlight={s.shiftId === focusShift} autoAssign={s.shiftId === focusShift && autoAssign} withDate={withDate} hybrid={hybrid.has(s.clientId)} />);
   if (narrow) return (
     <>
       {!hideHeader && shifts.length > 1 ? <div className="mb-1 flex flex-wrap items-center gap-3 text-xs text-slate-600" role="group" aria-label={`Sort ${label} by`}><span>Sort by</span><SortButton sort={sort} column="time" kind="date">Time</SortButton><SortButton sort={sort} column="client">Client</SortButton><SortButton sort={sort} column="status">Status</SortButton></div> : null}

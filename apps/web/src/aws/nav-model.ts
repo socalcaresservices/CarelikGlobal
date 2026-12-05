@@ -5,7 +5,8 @@
 //
 // Each group lists the destinations shown in the sidebar and, in the strip of tabs above the page, the related pages that keep their place there (`tabOnly`).
 // A tab-only page is highlighted under the sidebar item it belongs to (`under`). Nothing is removed to make the menu shorter.
-export const NAV_GROUPS = ["Dashboard", "Clients", "Staff", "Scheduling", "Operations", "Settings", "My Work"] as const;
+// Owner, 2026-12-03: Clients, Caregivers, Scheduling, Approvals, Reports, with administration (Setup) last, pinned to the bottom.
+export const NAV_GROUPS = ["Dashboard", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup", "My Work"] as const;
 export type NavGroup = (typeof NAV_GROUPS)[number];
 
 export const REPORTS_PATH = "/service-verification/reports";

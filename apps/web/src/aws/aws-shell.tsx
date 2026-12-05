@@ -3,8 +3,9 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import {
   CalendarDays,
   ChevronDown,
+  ChartNoAxesColumn,
   ClipboardCheck,
-  IdCard,
+  HeartHandshake,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -40,7 +41,13 @@ export const EXCEPTIONS_PATH = EXCEPTIONS_ROUTE;
 const DEFAULT_ACCENT = "#0f172a"; // slate-900: the colour used before agency branding existed
 const COLLAPSE_KEY = "ogevia.sidebar.collapsed";
 /** The icon of each group (the only icons in the sidebar, all the same size). */
-const GROUP_ICON: Record<NavGroup, LucideIcon> = { Dashboard: LayoutDashboard, Clients: Users, Staff: IdCard, Scheduling: CalendarDays, Operations: ClipboardCheck, Settings, "My Work": PenLine };
+const GROUP_ICON: Record<NavGroup, LucideIcon> = { Dashboard: LayoutDashboard, Clients: Users, Caregivers: HeartHandshake, Scheduling: CalendarDays, Approvals: ClipboardCheck, Reports: ChartNoAxesColumn, Setup: Settings, "My Work": PenLine };
+/** Workflow colour per area (theme tokens `--og-area-*`, each at least 4.5:1 on the menu in every background). Status colour is separate: amber = waiting, red = blocking. */
+const AREA_TOKEN: Partial<Record<NavGroup, string>> = { Clients: "clients", Caregivers: "caregivers", Scheduling: "scheduling", Approvals: "approvals", Reports: "reports" };
+const areaColour = (group: NavGroup): string | undefined => (AREA_TOKEN[group] ? `rgb(var(--og-area-${AREA_TOKEN[group]}))` : undefined);
+const areaTint = (group: NavGroup): string | undefined => (AREA_TOKEN[group] ? `rgb(var(--og-area-${AREA_TOKEN[group]}) / 0.08)` : undefined);
+/** The side the menu sits on. Owner, 2026-12-03: right. (2026-10-18 checklist G02 had chosen left; the newer instruction wins. Change this one value to move it back.) */
+const MENU_SIDE: "right" | "left" = "right";
 const MOBILE_QUERY = "(max-width: 767px)";
 
 /** The remembered sidebar choice. Storage can be blocked (private windows), so every access is guarded. */
@@ -89,7 +96,7 @@ function initialsOf(name: string): string {
 /**
  * Shell for the AWS build: agency identity, the signed-in person and their view
  * (OWNER / ADMINISTRATOR / MANAGER / CAREGIVER VIEW), ACTION NEEDED, and role-appropriate
- * navigation in a collapsible left-hand sidebar (a drawer below 768px). Navigation only decides what is
+ * navigation in a collapsible right-hand menu (a drawer below 768px). Navigation only decides what is
  * shown; every screen's data is authorized again in PostgreSQL.
  */
 export function AwsShell({ children }: PropsWithChildren) {
@@ -172,45 +179,51 @@ export function AwsShell({ children }: PropsWithChildren) {
   const canContinuity = hasPermission("continuity.export");
   const agencyTo = canSettings ? "/settings/branding" : canServices ? SERVICES_PATH : "/continuity";
   const links: NavLinkDef[] = [
+    // Dashboard: the home page and what needs action today.
     { to: "/", label: "Dashboard", group: "Dashboard", show: staff },
     { to: "/action-needed", label: "Action Needed", group: "Dashboard", tabOnly: true, under: "Dashboard", show: staff && canSeeAttention },
+    { to: "/operations-readiness", label: "Operations readiness", group: "Dashboard", show: staff && opsReadiness },
+    // Release Train 2 (0113): the notification centre. Caregivers find it under My Work; staff reach it from the Dashboard group and the header bell.
+    { to: "/notifications", label: center.unread > 0 ? `Notifications (${center.unread})` : "Notifications", group: staff ? "Dashboard" : "My Work", show: center.available && (staff || hasCaregiverAccess) },
+    // Clients: people we serve, their authorizations and visit stickers.
     { to: "/clients", label: "Clients", group: "Clients", show: hasPermission("clients.names.read") },
     { to: "/authorizations/worklist", label: "Authorization worklist", group: "Clients", show: staff && hasPermission("authorizations.read") && worklistOn },
     // There is no Care Plans page: the closest existing screen is the review of authorization changes (see docs/releases/2026-10-26-redesign).
     { to: AUTHORIZATIONS_PATH, label: "Authorization changes", group: "Clients", show: hasPermission("authorizations.update") || hasPermission("shifts.manage") },
-    { to: "/care-team", label: "Caregivers", group: "Staff", show: hasPermission("caregivers.manage") || canManageVisits },
-    { to: "/staff", label: "Staff", group: "Staff", show: staff && hasPermission("staff.read") },
-    { to: "/settings/staff-types", label: "Staff Types", group: "Staff", show: staff && hasPermission("staff.read") },
-    { to: "/care-team/recruiting", label: "Recruiting", group: "Staff", show: hasPermission("caregivers.manage") },
-    { to: "/documents", label: "Documents", group: "Staff", show: staff && hasPermission("documents.read") },
+    { to: "/home-stickers", label: "Home stickers", group: "Clients", show: staff && hasPermission("clients.manage") && verificationOn },
+    // Caregivers: finding, onboarding, clearing and keeping caregivers.
+    { to: "/care-team", label: "Caregivers", group: "Caregivers", show: hasPermission("caregivers.manage") || canManageVisits },
+    { to: "/care-team/recruiting", label: "Recruiting", group: "Caregivers", show: hasPermission("caregivers.manage") },
+    { to: "/documents", label: "Documents", group: "Caregivers", show: staff && hasPermission("documents.read") },
+    // Compliance: caregivers on a hold AND the admin-approved exceptions (0123). Always listed for people who may read compliance, so it can be opened even when the action queue is empty.
+    { to: "/compliance", label: "Caregiver holds", group: "Caregivers", show: staff && hasPermission("readiness.read") },
+    // Scheduling: who works when.
     { to: "/schedule", label: "Schedule", group: "Scheduling", show: hasPermission("shifts.manage") || (staff && canManageVisits) },
     { to: "/coverage-readiness", label: coverage.data && coverage.data.summary.blocking > 0 ? `Coverage readiness (${coverage.data.summary.blocking})` : "Coverage readiness", group: "Scheduling", show: staff && hasPermission("shifts.manage") && coverage.available },
     { to: REPORTS_PATH, search: "?view=calendar", label: "Calendar", group: "Scheduling", show: canReadVisits, matchView: isCalendarView },
     { to: SHIFT_REQUESTS_PATH, label: "Requests", group: "Scheduling", show: hasPermission("care_requests.read") },
-    { to: REPORTS_PATH, search: "?view=overview", label: "Reports", group: "Operations", show: canReadVisits, matchView: isReportView },
-    // Billing opens Ready for Approval (a person approves; nothing is billed automatically). Visits to review is exception review; the two are never merged.
-    { to: "/billing-review", label: "Billing", group: "Operations", show: canBill },
-    { to: REPORTS_PATH, label: "Visits", group: "Operations", show: canReadVisits, matchView: isVisitListView },
-    { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits to review", group: "Operations", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
-    { to: "/outage-visits", label: "Outage records", group: "Operations", show: staff && canManageVisits },
-    { to: "/verification", label: "Visit verification", group: "Operations", show: staff && canReadVisits && verificationOn },
-    { to: "/home-stickers", label: "Home stickers", group: "Operations", show: staff && hasPermission("clients.manage") && verificationOn },
-    // Compliance: caregivers on a hold AND the admin-approved exceptions (0123). Always listed for people who may read compliance, so it can be opened even when the action queue is empty.
-    { to: "/compliance", label: "Caregiver holds", group: "Operations", show: staff && hasPermission("readiness.read") },
-    { to: "/settings/roles", label: "Roles & Permissions", group: "Settings", show: staff && hasPermission("staff.read") },
+    // Approvals: a person approves; nothing is billed automatically. Billing opens Ready for Approval; Visits to review is exception review; the two are never merged.
+    { to: "/billing-review", label: "Billing", group: "Approvals", show: canBill },
+    { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits to review", group: "Approvals", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
+    { to: "/outage-visits", label: "Outage records", group: "Approvals", show: staff && canManageVisits },
+    { to: "/verification", label: "Visit verification", group: "Approvals", show: staff && canReadVisits && verificationOn },
+    // Reports.
+    { to: REPORTS_PATH, search: "?view=overview", label: "Overview", group: "Reports", show: canReadVisits, matchView: isReportView },
+    { to: REPORTS_PATH, label: "Visits", group: "Reports", show: canReadVisits, matchView: isVisitListView },
+    // Setup: administration, pinned to the bottom of the menu.
+    { to: "/staff", label: "Staff", group: "Setup", show: staff && hasPermission("staff.read") },
+    { to: "/settings/staff-types", label: "Staff Types", group: "Setup", show: staff && hasPermission("staff.read") },
+    { to: "/settings/roles", label: "Roles & Permissions", group: "Setup", show: staff && hasPermission("staff.read") },
     // Agency Settings opens the first agency page the person may use (branding, then services, then continuity); the others are its tabs.
-    { to: agencyTo, label: "Agency Settings", group: "Settings", show: staff && (canSettings || canServices || canContinuity) },
-    { to: "/business-compliance", label: "Business Compliance", group: "Settings", show: staff && hasPermission("accounts.manage") },
-    { to: "/accounts", label: "Accounts", group: "Settings", show: staff && hasPermission("accounts.manage") },
-    { to: "/settings/offices", label: "Offices", group: "Settings", show: staff && canSettings && officesOn },
-    { to: "/settings/branding", label: "Branding", group: "Settings", show: staff && canSettings && agencyTo !== "/settings/branding" },
-    { to: SERVICES_PATH, label: "Services", group: "Settings", show: staff && canServices && agencyTo !== SERVICES_PATH },
-    { to: "/continuity", label: "Continuity", group: "Settings", show: staff && canContinuity && agencyTo !== "/continuity" },
+    { to: agencyTo, label: "Agency Settings", group: "Setup", show: staff && (canSettings || canServices || canContinuity) },
+    { to: "/business-compliance", label: "Business Compliance", group: "Setup", show: staff && hasPermission("accounts.manage") },
+    { to: "/accounts", label: "Accounts", group: "Setup", show: staff && hasPermission("accounts.manage") },
+    { to: "/settings/offices", label: "Offices", group: "Setup", show: staff && canSettings && officesOn },
+    { to: "/settings/branding", label: "Branding", group: "Setup", show: staff && canSettings && agencyTo !== "/settings/branding" },
+    { to: SERVICES_PATH, label: "Services", group: "Setup", show: staff && canServices && agencyTo !== SERVICES_PATH },
+    { to: "/continuity", label: "Continuity", group: "Setup", show: staff && canContinuity && agencyTo !== "/continuity" },
     // Appearance is everyone's; it is also in the menu footer next to Profile.
-    { to: "/operations-readiness", label: "Operations readiness", group: "Dashboard", show: staff && opsReadiness },
-    // Release Train 2 (0113): the notification centre. Caregivers find it under My Work; staff reach it from the Dashboard group and the header bell.
-    { to: "/notifications", label: center.unread > 0 ? `Notifications (${center.unread})` : "Notifications", group: staff ? "Dashboard" : "My Work", show: center.available && (staff || hasCaregiverAccess) },
-    { to: "/settings/appearance", label: "Appearance", group: "Settings", tabOnly: true, under: "Agency Settings", show: true },
+    { to: "/settings/appearance", label: "Appearance", group: "Setup", tabOnly: true, under: "Agency Settings", show: true },
     // The caregiver's own day. There is no separate tasks page: verifying a visit is the caregiver's task.
     { to: "/my-shifts", label: "My Schedule", group: "My Work", show: hasCaregiverAccess },
     { to: "/service-verification", label: "Verify Visit", group: "My Work", show: hasCaregiverAccess },
@@ -224,7 +237,7 @@ export function AwsShell({ children }: PropsWithChildren) {
   const countOf = (l: NavLinkDef): { count: number; critical: number } | null => {
     if (!counts) return null;
     if (l.label === "Visits to review") return counts.approvals.exceptions;
-    if (l.to === "/care-team" && l.group === "Staff") return counts.caregivers;
+    if (l.to === "/care-team" && l.group === "Caregivers") return counts.caregivers;
     if (l.to === "/schedule") return counts.scheduling;
     if (l.to === "/billing-review") return counts.approvals.readyForApproval === null ? null : { count: counts.approvals.readyForApproval, critical: 0 };
     return null;
@@ -297,7 +310,7 @@ export function AwsShell({ children }: PropsWithChildren) {
         aria-label="Menu"
         onKeyDown={trapFocus}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex-col border-r border-og-line bg-og-side print:hidden",
+          MENU_SIDE === "right" ? "fixed inset-y-0 right-0 z-50 flex-col border-l border-og-line bg-og-side print:hidden" : "fixed inset-y-0 left-0 z-50 flex-col border-r border-og-line bg-og-side print:hidden",
           sidebarHidden ? "hidden" : "flex",
           isMobile ? "w-[min(88vw,20rem)] shadow-2xl" : collapsed ? "w-[76px]" : "w-64",
         )}
@@ -352,6 +365,7 @@ export function AwsShell({ children }: PropsWithChildren) {
             const GroupIcon = GROUP_ICON[group];
             const isCurrentGroup = current?.group === group;
             const open = !collapsed && (openGroups[group] ?? group === "My Work");
+            const tone = areaColour(group);
             const landing = landingOf(links, group);
             const waiting = tabsOf(links, group).map(badgeOf).filter((b): b is { n: number; blocking: boolean } => b !== null);
             // A closed group shows what is waiting inside it: the count when one page has work waiting, or a bare dot when several do (counts of different things are never added together).
@@ -368,7 +382,7 @@ export function AwsShell({ children }: PropsWithChildren) {
             const single = group === "Dashboard" && items.length === 1 ? items[0]! : null;
             return (
               // Settings follows the other groups, set apart by a divider.
-              <div key={group} className={cn("first:mt-1", collapsed ? "mt-1.5" : "mt-1", group === "Settings" && !collapsed && "mt-2 border-t border-og-line pt-2")} data-testid="nav-section">
+              <div key={group} className={cn("first:mt-1", collapsed ? "mt-1.5" : "mt-1", group === "Setup" && (collapsed ? "mt-auto" : "mt-auto border-t border-og-line pt-2"))} data-testid="nav-section">
                 {collapsed || single ? (
                   // Icon-only menu: one icon per group, opening its first page. The Dashboard has one page, so it is a plain link.
                   landing ? (
@@ -382,8 +396,9 @@ export function AwsShell({ children }: PropsWithChildren) {
                       onBlur={() => setTip(null)}
                       data-nav-level={single ? "tab" : undefined}
                       className={itemClass(isCurrentGroup)}
+                      style={isCurrentGroup && tone ? { backgroundColor: areaTint(group), color: tone } : undefined}
                     >
-                      <GroupIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <GroupIcon className="h-4 w-4 shrink-0" aria-hidden="true" style={tone ? { color: tone } : undefined} />
                       <span className={cn(collapsed && "sr-only")}>{single ? single.label : group}</span>
                       {groupBadge ? badgeEl(groupBadge, collapsed) : null}
                     </Link>
@@ -395,9 +410,10 @@ export function AwsShell({ children }: PropsWithChildren) {
                     aria-controls={`nav-${group.replace(/\s+/g, "-").toLowerCase()}`}
                     onClick={() => setOpenGroups((m) => ({ ...m, [group]: !open }))}
                     className={cn(itemClass(false), "w-full text-left font-semibold", isCurrentGroup ? "text-og-accent" : "text-og-ink")}
+                    style={isCurrentGroup && tone ? { color: tone } : undefined}
                     data-nav-level="section"
                   >
-                    <GroupIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <GroupIcon className="h-4 w-4 shrink-0" aria-hidden="true" style={tone ? { color: tone } : undefined} />
                     <span className="min-w-0 flex-1 break-words">{group}</span>
                     {!open && groupBadge ? badgeEl(groupBadge, false) : null}
                     <ChevronDown className={cn("h-4 w-4 shrink-0 text-og-sub transition-transform", open ? "rotate-0" : "-rotate-90")} aria-hidden="true" />
@@ -418,6 +434,7 @@ export function AwsShell({ children }: PropsWithChildren) {
                               if (isMobile) setDrawerOpen(false);
                             }}
                             data-nav-level="child"
+                            style={active && tone ? { backgroundColor: areaTint(group), color: tone } : undefined}
                             className={cn(itemClass(active), "min-h-[44px] md:min-h-[30px] py-0.5 text-[13px]", "[@media(pointer:coarse)]:min-h-[44px]", !active && "text-og-sub hover:text-og-ink")}
                           >
                             <span className="min-w-0 flex-1 break-words">{l.label}</span>
@@ -497,26 +514,15 @@ export function AwsShell({ children }: PropsWithChildren) {
         </div>
       </aside>
       {collapsed && tip ? (
-        <div role="presentation" aria-hidden="true" className="pointer-events-none fixed z-[60] -translate-y-1/2 whitespace-nowrap rounded-lg bg-og-ink px-3 py-1.5 text-sm font-medium text-white shadow-lg" style={{ left: 84, top: tip.top }}>
+        <div role="presentation" aria-hidden="true" className="pointer-events-none fixed z-[60] -translate-y-1/2 whitespace-nowrap rounded-lg bg-og-ink px-3 py-1.5 text-sm font-medium text-white shadow-lg" style={MENU_SIDE === "right" ? { right: 84, top: tip.top } : { left: 84, top: tip.top }}>
           {tip.label}
         </div>
       ) : null}
 
-      <div className={cn("print:pl-0", !isMobile && (collapsed ? "pl-[76px]" : "pl-64"))}>
+      <div className={cn("print:pl-0 print:pr-0", !isMobile && (MENU_SIDE === "right" ? (collapsed ? "pr-[76px]" : "pr-64") : (collapsed ? "pl-[76px]" : "pl-64")))}>
         <EnvironmentBanner />
         <header className="border-b border-og-line bg-og-card print:hidden" style={{ borderTop: `4px solid ${accent}` }}>
           <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 md:px-6">
-            <button
-              ref={menuButtonRef}
-              type="button"
-              className="inline-flex min-h-[44px] md:min-h-[40px] items-center gap-2 rounded-lg border border-og-line px-3 text-sm font-medium text-og-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-link md:hidden"
-              aria-expanded={drawerShown}
-              aria-controls="aws-sidebar"
-              onClick={() => setDrawerOpen(true)}
-            >
-              <Menu className="h-4 w-4" aria-hidden="true" />
-              {caregiverBar ? "Account" : <>Menu <span className="text-og-sub">· {current?.label ?? "Choose a section"}</span></>}
-            </button>
             {canSeeAttention ? <NotificationsBell /> : null}
             <PageHelpButton />
             {/* A user who belongs to more than one organization switches here (unchanged behaviour). */}
@@ -525,11 +531,22 @@ export function AwsShell({ children }: PropsWithChildren) {
                 aria-label="Organization"
                 value={activeOrganizationId}
                 onChange={(e) => setActiveOrganizationId(e.target.value)}
-                className="ml-auto min-h-[40px] rounded-lg border border-og-line bg-og-card px-2 text-sm"
+                className="ml-auto min-h-[40px] rounded-lg border border-og-line bg-og-card px-2 text-sm max-md:ml-0"
               >
                 {organizations.map((o) => <option key={o.id} value={o.id}>{o.displayName}</option>)}
               </select>
             ) : null}
+            <button
+              ref={menuButtonRef}
+              type="button"
+              className="inline-flex min-h-[44px] md:min-h-[40px] items-center gap-2 rounded-lg border border-og-line px-3 text-sm font-medium text-og-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-link md:hidden ml-auto"
+              aria-expanded={drawerShown}
+              aria-controls="aws-sidebar"
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+              {caregiverBar ? "Account" : <>Menu <span className="text-og-sub">· {current?.label ?? "Choose a section"}</span></>}
+            </button>
           </div>
         </header>
         <main className={cn("mx-auto max-w-[1240px] px-3 py-3 md:px-6 print:max-w-none print:p-0", caregiverBar && "pb-24")}>
