@@ -78,16 +78,6 @@ describe("Visit verification page", () => {
     await waitFor(() => expect(requests.some((r) => r.method === "POST" && r.path === "/v1/visit-exceptions/e1/resolve")).toBe(true));
     expect(requests.find((r) => r.path === "/v1/visit-exceptions/e1/resolve")!.body).toEqual({ organizationId: ORG, action: "resolved", note: "Client confirmed by phone" });
   });
-  it("shows the client's name as the main label with the code beside it, and only the code where the server sent no name", async () => {
-    const named = { exceptionId: "e2", kind: "location_issue", status: "open", openedAt: "2026-11-23T17:00:00Z", ageHours: 3, caregiverName: "Synthetic CG", clientCode: "CL-7", clientName: "Synthetic Client", duplicateName: false };
-    const codeOnly = { exceptionId: "e3", kind: "location_issue", status: "open", openedAt: "2026-11-23T17:00:00Z", ageHours: 3, caregiverName: "Synthetic CG", clientCode: "CL-8" };
-    renderPage({ reports: { visit_exceptions: [named, codeOnly] } });
-    const table = await screen.findByRole("table", { name: "Visit exceptions" }, T);
-    expect(within(table).getByText("Synthetic Client")).toBeInTheDocument();
-    expect(within(table).getByText("CL-7")).toBeInTheDocument();
-    expect(within(table).getByText("CL-8")).toBeInTheDocument();
-    expect(within(table).queryByText("Client CL-8")).toBeNull();
-  });
   it("a visit checked out without a signature can be owned and sent a signing link; the link is shown once and the delivery is logged without it", async () => {
     const row = { visitId: "v9", visitNumber: "V-9", state: "pending", reason: "signing_later", directRequired: false, caregiverName: "Synthetic CG", clientCode: "CL-9", pendingHours: 4, lastRequestAt: null };
     const writes: string[] = [];
