@@ -11,6 +11,8 @@ CDK assets bucket (same account); the release is accepted only if its index.js h
   routes TEMPLATE N                                       the template has exactly N API routes (the code-only step must not add or remove any)
   equal A B                                               two templates are equal
   switches LIVE BASE ALL OUT [ROUTES_LIVE]                switches step: apply the reviewed switches-ON delta (ALL minus BASE, both synthesized from the release commit) onto the LIVE production template
+  route-switch LIVE BASE ON OUT [ROUTES]                  one-route switch (careDecisions): the delta of two syntheses of the release commit must be exactly ONE added API route; apply it onto LIVE
+  route-switch-changes FILE                               the one-route change set adds exactly one API route and changes nothing else
   switch-changes FILE                                     the switches change set adds only routes, the 5-minute rule and its permission, and modifies only the identity policy and the Handler
 Requires OGEVIA_UX_SOURCE_ROOT=<checkout at the release commit> (reuses the reviewed helpers of production-ux-release.py).
 """
@@ -135,6 +137,35 @@ def check_switch_changes(d):
     assert any(x.startswith('Handler') for x in seen_modify) and any(x.startswith('IdentityPolicy') for x in seen_modify), 'expected the Handler and identity-policy modifications'
 
 
+def route_delta(live, base, on, expected_routes=None):
+    """careDecisions: the switch-ON synthesis of the release commit differs from the switch-OFF synthesis by exactly ONE added API route, nothing else."""
+    B, A = base['Resources'], on['Resources']
+    assert not (set(B) - set(A)), 'the switch-ON synthesis removes resources'
+    assert base.get('Parameters') == on.get('Parameters') and base.get('Outputs') == on.get('Outputs'), 'parameters or outputs differ'
+    added = {k: A[k] for k in A if k not in B}
+    assert len(added) == 1 and all(v['Type'] == 'AWS::ApiGatewayV2::Route' for v in added.values()), 'the delta is not exactly one API route'
+    assert [k for k in B if B[k] != A[k]] == [], 'the switch changes an existing resource'
+    (rid, res), = added.items()
+    assert res['Properties']['RouteKey'] == 'POST /v1/care-requests/{requestId}/decision', 'the added route is not the reviewed decision route'
+    assert rid not in live['Resources'] and res['Properties']['RouteKey'] not in route_keys(live), 'the route already exists in production; inspect before retrying'
+    lp = live['Resources'][handler_id(live)]['Properties']['Environment']['Variables']
+    assert lp['DB_NAME'] == 'ogevia_prd' and lp['OGEVIA_ENV'] == 'prd', 'not the production Handler'
+    if expected_routes is not None:
+        assert len(route_keys(live)) == expected_routes, 'the live production route count is not the expected %s' % expected_routes
+    new = copy.deepcopy(live)
+    new['Resources'][rid] = copy.deepcopy(res)
+    assert len(route_keys(new)) == len(route_keys(live)) + 1, 'live routes were lost or duplicated'
+    return new
+
+
+def check_route_changes(d):
+    assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
+    ch = d['Changes']
+    assert len(ch) == 1, 'the change set must contain exactly one change'
+    r = ch[0]['ResourceChange']
+    assert r['Action'] == 'Add' and r['ResourceType'] == 'AWS::ApiGatewayV2::Route', 'the only change must be one added API route'
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
     rd = lambda p: json.loads(pathlib.Path(p).read_text())
@@ -162,6 +193,12 @@ if __name__ == '__main__':
         print('PASS: the switches-ON delta adds %d routes, the 5-minute rule and its permission, one identity-policy statement and three Handler variables; nothing is removed' % n)
     elif cmd == 'switch-changes':
         check_switch_changes(rd(sys.argv[2])); print('PASS: the change set adds only routes, the 5-minute rule and its permission, and modifies only the identity policy and the Handler environment')
+    elif cmd == 'route-switch':
+        new = route_delta(rd(sys.argv[2]), rd(sys.argv[3]), rd(sys.argv[4]), int(sys.argv[6]) if len(sys.argv) > 6 else None)
+        pathlib.Path(sys.argv[5]).write_text(json.dumps(new, indent=2) + '\n')
+        print('PASS: the switch adds exactly one API route (POST /v1/care-requests/{requestId}/decision); nothing else changes')
+    elif cmd == 'route-switch-changes':
+        check_route_changes(rd(sys.argv[2])); print('PASS: the change set adds exactly one API route and nothing else')
     elif cmd == 'equal':
         assert rd(sys.argv[2]) == rd(sys.argv[3]), 'templates differ'
     else:
