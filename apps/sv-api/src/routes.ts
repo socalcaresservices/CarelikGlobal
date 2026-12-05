@@ -49,6 +49,9 @@ const SIGNER_ROLES = ["client", "parent", "guardian", "authorized_representative
 const METHODS = ["draw", "assisted_mark", "typed", "verbal", "unable_to_confirm"] as const;
 const VISIT_STATUSES = ["draft", "awaiting_signature", "signed", "administrator_review", "corrected", "voided"] as const;
 const CARE_REQUEST_STATUSES = ["requested", "offering", "accepted_pending_assignment", "assigned", "coverage_needed", "client_cancelled", "filled", "closed"] as const;
+/** Care requests from a family link may not be longer than 8 hours (0135 enforces the same limit in the database). */
+const MAX_REQUEST_MS = 8 * 3_600_000;
+const MAX_REQUEST_MESSAGE = "Maximum request length is 8 hours.";
 const OPAQUE_TOKEN = /^[0-9a-f]{64}$/i;
 const opaqueToken = (value: unknown, name = "token") => {
   if (typeof value !== "string" || !OPAQUE_TOKEN.test(value)) throw new ApiError(400, "bad_request", `${name} is invalid.`);
@@ -252,6 +255,23 @@ function flagDuplicates<T extends Record<string, unknown>>(list: T[], d: { clien
     ...(o.client ? { duplicateName: r.clientName != null && typeof r.clientId === "string" && d.clients.has(r.clientId) } : {}),
     ...(o.caregiver ? { caregiverDuplicateName: r.caregiverName != null && typeof r.caregiverRecordId === "string" && d.caregivers.has(r.caregiverRecordId) } : {}),
   }));
+}
+
+/**
+ * Runs a Family Portal (0135, pending) query. Where the migration is not applied yet the function does not exist (42883): the savepoint is rolled back and
+ * null is returned so the caller keeps the earlier behaviour. Every other error, including an invalid link, is rethrown unchanged.
+ */
+async function ifFamilyPortalMigrated<T>(db: Queryable, run: () => Promise<T>): Promise<T | null> {
+  await db.query("savepoint family_portal");
+  try {
+    const result = await run();
+    await db.query("release savepoint family_portal");
+    return result;
+  } catch (error) {
+    await db.query("rollback to savepoint family_portal");
+    if ((error as { code?: string }).code === "42883") return null;
+    throw error;
+  }
 }
 
 /** The first row of a one-row result (a jsonb or uuid scalar), typed loosely because the database already shaped it. */
@@ -3574,12 +3594,24 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  /**
+   * The Family Portal's one load: services the family may request, plus (0135) the agency and client name and the upcoming schedule with coverage.
+   * Where 0135 is not applied yet the family fields are null and the page falls back to the request form alone.
+   */
   "GET /v1/public/care-portals/{token}": {
     public: true,
     mutating: false,
     handle: async ({ event, tx }) => {
-      const token = opaqueToken(p(event).token);
-      return { services: await tx((db) => rows(db, "select * from ogevia_api.get_public_care_portal($1)", [hashOpaqueToken(token)])) };
+      const hash = hashOpaqueToken(opaqueToken(p(event).token));
+      return tx(async (db) => {
+        const services = await rows(db, "select * from ogevia_api.get_public_care_portal($1)", [hash]);
+        const family = await ifFamilyPortalMigrated(db, async () => {
+          const [header] = await rows(db, "select * from ogevia_api.get_family_header($1)", [hash]);
+          const schedule = await rows(db, "select * from ogevia_api.get_family_schedule($1)", [hash]);
+          return { ...header, schedule };
+        });
+        return { services, family };
+      });
     },
   },
 
@@ -3600,11 +3632,15 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const token = opaqueToken(p(event).token);
       const body = parseBody(event.body, event.isBase64Encoded);
+      const startsAt = timestamp(body.startsAt, "startsAt");
+      const endsAt = timestamp(body.endsAt, "endsAt");
+      // Hard 8-hour maximum, refused before any database work (the database enforces the same rule).
+      if (new Date(endsAt).getTime() - new Date(startsAt).getTime() > MAX_REQUEST_MS) throw new ApiError(422, "validation_failed", MAX_REQUEST_MESSAGE);
       const params = [
         hashOpaqueToken(token),
         uuid(body.serviceId, "serviceId"),
-        timestamp(body.startsAt, "startsAt"),
-        timestamp(body.endsAt, "endsAt"),
+        startsAt,
+        endsAt,
         text(body.note, "note", 1000),
         uuid(body.requestKey, "requestKey"),
       ];
@@ -3770,22 +3806,26 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  /**
+   * One permanent family link per client (0135). Asking again returns the SAME link (created: false); a new link is made only when none is active or the
+   * administrator sends replace: true (the old links are revoked). needsReplace: the active link predates 0135, so its token cannot be shown again.
+   * Where 0135 is not applied yet this keeps the earlier behaviour (a new link on every call).
+   */
   "POST /v1/care-portals": {
-    status: 201,
+    status: 201,   // unchanged contract for existing callers; `created` says whether a link was made or the existing one returned
     mutating: true,
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const client = uuid(body.clientId, "clientId");
+      const replace = body.replace === undefined ? false : booleanValue(body.replace, "replace");
       const token = newOpaqueToken();
-      const portalId = await tx(async (db) => {
-        const result = await db.query("select ogevia_api.create_client_care_portal($1,$2,$3,$4) id", [
-          uuid(body.organizationId, "organizationId"),
-          uuid(body.clientId, "clientId"),
-          hashOpaqueToken(token),
-          text(body.label, "label", 100),
-        ]);
-        return String((result.rows[0] as { id: string }).id);
+      return tx(async (db) => {
+        const permanent = await ifFamilyPortalMigrated(db, async () => (await rows(db, "select * from ogevia_api.get_or_create_client_family_link($1,$2,$3,$4,$5)", [org, client, hashOpaqueToken(token), token, replace]))[0]);
+        if (permanent) return { portal: { portalId: permanent.portalId, token: permanent.token ?? null, created: permanent.created, needsReplace: permanent.needsReplace } };
+        const result = await db.query("select ogevia_api.create_client_care_portal($1,$2,$3,$4) id", [org, client, hashOpaqueToken(token), text(body.label, "label", 100)]);
+        return { portal: { portalId: String((result.rows[0] as { id: string }).id), token, created: true, needsReplace: false } };
       });
-      return { portal: { portalId, token } };
     },
   },
 

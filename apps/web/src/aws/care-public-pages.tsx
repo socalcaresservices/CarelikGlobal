@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card } from "@carelik/ui";
 import { useLocation } from "react-router-dom";
 import type { AwsApiClient } from "@/lib/aws-api";
-import { formatClockTime, formatDateTime } from "@/lib/service-verification";
+import { formatClockTime, formatDateTime, formatWeekdayDateTime } from "@/lib/service-verification";
+import { coverageSummary, isUrgentVisit, latestEnd, MAX_REQUEST_MESSAGE, orderVisits, requestTooLong, type FamilyVisit } from "./family-portal";
 
 type PortalService = { organizationName: string; clientCode: string; serviceId: string; serviceCode: string; serviceName: string; periodEnd: string };
 type CareRequest = { requestId: string; status: string; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; shortNotice: boolean; caregiverName: string | null };
@@ -27,6 +28,13 @@ const toIso = (value: string) => new Date(value).toISOString();
 
 const CLOSED_REQUEST = ["client_cancelled", "filled", "closed"];
 
+type FamilyHeader = { organizationName: string; clientName: string; schedule: FamilyVisit[] };
+
+/**
+ * The Family Portal: the one permanent page a family keeps. Coverage for the next 7 days, the upcoming schedule (uncovered visits within 48 hours first),
+ * and requests with their history. Nothing here is a second link or a second menu. Needs 0135 for the header and schedule; without it the portal shows
+ * the request form and history only.
+ */
 export function PublicCareRequestPage({ api }: { api: AwsApiClient }) {
   const token = useLinkToken();
   const qc = useQueryClient();
@@ -39,11 +47,11 @@ export function PublicCareRequestPage({ api }: { api: AwsApiClient }) {
 
   const portal = useQuery({
     queryKey: ["public-care-portal", token],
-    queryFn: () => api.get<{ services: PortalService[] }>("/v1/public/care-portals/" + token),
+    queryFn: () => api.get<{ services: PortalService[]; family?: FamilyHeader | null }>("/v1/public/care-portals/" + token),
     enabled: valid,
+    refetchInterval: 60_000,
   });
-  // The link's own upcoming requests: anyone reopening the link (another device,
-  // another family member, a reload) sees status and can cancel.
+  // Requests made for this client through ANY of its links: a family member reopening the page (another device, a reload) sees the whole history and can cancel.
   const requests = useQuery({
     queryKey: ["public-care-requests", token],
     queryFn: () => api.get<{ requests: CareRequest[] }>("/v1/public/care-portals/" + token + "/requests"),
@@ -51,6 +59,7 @@ export function PublicCareRequestPage({ api }: { api: AwsApiClient }) {
     refetchInterval: 15_000,
   });
   const refreshList = () => void qc.invalidateQueries({ queryKey: ["public-care-requests", token] });
+  const tooLong = requestTooLong(startsAt, endsAt);
   const create = useMutation({
     mutationFn: () => api.post<{ request: { requestId: string } }>("/v1/public/care-portals/" + token + "/requests", {
       serviceId, startsAt: toIso(startsAt), endsAt: toIso(endsAt), note, requestKey: crypto.randomUUID(),
@@ -69,26 +78,63 @@ export function PublicCareRequestPage({ api }: { api: AwsApiClient }) {
   });
 
   const services = portal.data?.services ?? [];
-  const orgName = services[0]?.organizationName ?? "Care request";
-  if (portal.isLoading) return <PublicShell><p>Loading your care request page…</p></PublicShell>;
-  if (portal.isError || services.length === 0) return <PublicShell><p>This care-request link is invalid or no longer active.</p></PublicShell>;
+  const family = portal.data?.family ?? null;
+  const orgName = family?.organizationName ?? services[0]?.organizationName ?? "Family portal";
+  if (portal.isLoading) return <PublicShell><p>Loading your family portal…</p></PublicShell>;
+  if (portal.isError || (!family && services.length === 0)) return <PublicShell><p>This family portal link is invalid or no longer active.</p></PublicShell>;
   const list = requests.data?.requests ?? [];
+  const now = Date.now();
+  const visits = orderVisits(family?.schedule ?? [], now);
+  const summary = coverageSummary(family?.schedule ?? [], now);
+  const urgent = visits.filter((v) => isUrgentVisit(v, now));
 
   return (
     <PublicShell title={orgName}>
+      {family ? (
+        <>
+          <Card>
+            <h2 className="text-lg font-semibold text-slate-950">{family.clientName}</h2>
+            <p className="mt-2 text-sm font-medium text-slate-900" data-testid="coverage-summary">
+              Next 7 Days: {summary.total === 0 ? "no visits scheduled" : <>{summary.covered} of {summary.total} visit{summary.total === 1 ? "" : "s"} covered {summary.covered === summary.total ? <span aria-hidden="true">✅</span> : <span aria-hidden="true">⚠️</span>}</>}
+            </p>
+          </Card>
+          <div className="h-4" />
+          {urgent.length > 0 ? (
+            <div role="alert" className="mb-4 rounded-lg border-2 border-red-300 bg-red-50 p-3 text-sm text-red-900" data-testid="urgent-banner">
+              <strong>{urgent.length === 1 ? "A visit in the next 48 hours has no caregiver yet." : urgent.length + " visits in the next 48 hours have no caregiver yet."}</strong> The agency has been asked to arrange coverage. You can call the office if you need to.
+            </div>
+          ) : null}
+          <Card>
+            <h2 className="text-lg font-semibold text-slate-950">Upcoming schedule</h2>
+            {visits.length === 0 ? <p className="mt-2 text-sm text-slate-600">No upcoming visits are scheduled.</p> : null}
+            <ul className="mt-3 space-y-2">
+              {visits.map((v, i) => {
+                const risky = isUrgentVisit(v, now);
+                return (
+                  <li key={v.startsAt + i} data-coverage={v.coverage} data-urgent={risky ? "true" : undefined} className={`rounded-lg border p-3 text-sm ${risky ? "border-red-300 bg-red-50 text-red-950" : "border-slate-200 text-slate-700"}`}>
+                    <p><strong>{formatWeekdayDateTime(v.startsAt).split(" ").slice(0, 2).join(" ")}</strong> · {formatClockTime(v.startsAt)}–{formatClockTime(v.endsAt)}</p>
+                    <p className="mt-1 font-medium">{v.coverage === "covered" ? <><span aria-hidden="true">✅</span> Covered by {v.caregiverFirstName ?? "your caregiver"}</> : v.coverage === "cancelled" ? <><span aria-hidden="true">❌</span> Cancelled</> : <><span aria-hidden="true">⚠️</span> Not Covered Yet</>}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+          <div className="h-4" />
+        </>
+      ) : null}
       <Card>
         <h2 className="text-lg font-semibold text-slate-950">Your requests</h2>
         {submitted ? <p role="status" className="mt-2 text-sm font-medium text-emerald-700">Request received. The agency will select and confirm the caregiver.</p> : null}
         {requests.isLoading ? <p className="mt-2 text-sm text-slate-600">Checking your requests…</p> : null}
         {requests.isError ? <p role="alert" className="mt-2 text-sm text-red-700">Could not load your requests. This page will try again.</p> : null}
-        {requests.isSuccess && list.length === 0 ? <p className="mt-2 text-sm text-slate-600">No upcoming requests from this link yet.</p> : null}
+        {requests.isSuccess && list.length === 0 ? <p className="mt-2 text-sm text-slate-600">No requests yet.</p> : null}
         <ul className="mt-3 space-y-3">
           {list.map((r) => (
             <li key={r.requestId} data-request-id={r.requestId} className="rounded-lg border border-slate-200 p-3 text-sm text-slate-700">
               <p><strong>{r.serviceCode}</strong> · {when(r.startsAt)}–{formatClockTime(r.endsAt)}</p>
               <p className="mt-1">Status: <strong>{r.status.replaceAll("_", " ")}</strong>{r.shortNotice ? <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">short notice</span> : null}</p>
               {r.caregiverName ? <p className="mt-1">Assigned caregiver: <strong>{r.caregiverName}</strong></p> : null}
-              {!CLOSED_REQUEST.includes(r.status) ? (
+              {!CLOSED_REQUEST.includes(r.status) && new Date(r.endsAt).getTime() > now ? (
                 <div className="mt-2">
                   <Button variant="secondary" loading={cancel.isPending && cancel.variables === r.requestId} onClick={() => cancel.mutate(r.requestId)}>Cancel request</Button>
                 </div>
@@ -111,11 +157,12 @@ export function PublicCareRequestPage({ api }: { api: AwsApiClient }) {
             </select>
           </label>
           <label className="text-sm">Start<input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" /></label>
-          <label className="text-sm">End<input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" /></label>
+          <label className="text-sm">End<input type="datetime-local" value={endsAt} min={startsAt || undefined} max={latestEnd(startsAt) || undefined} aria-invalid={tooLong} aria-describedby={tooLong ? "request-too-long" : undefined} onChange={(e) => setEndsAt(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" /></label>
+          {tooLong ? <p id="request-too-long" role="alert" className="text-sm font-medium text-red-700">{MAX_REQUEST_MESSAGE}</p> : null}
           <label className="text-sm">Note (optional)<textarea value={note} onChange={(e) => setNote(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" rows={3} /></label>
-          <p className="text-xs text-slate-500">Minimum request: 3 hours. Requests made less than 72 hours ahead are marked short notice.</p>
+          <p className="text-xs text-slate-500">Minimum request: 3 hours. Maximum request: 8 hours. Requests made less than 72 hours ahead are marked short notice.</p>
           <ActionError error={create.error} fallback="Could not submit request." />
-          <Button disabled={!serviceId || !startsAt || !endsAt} loading={create.isPending} onClick={() => { setSubmitted(false); create.mutate(); }}>Request care</Button>
+          <Button disabled={!serviceId || !startsAt || !endsAt || tooLong} loading={create.isPending} onClick={() => { setSubmitted(false); if (!tooLong) create.mutate(); }}>Request care</Button>
         </div>
       </Card>
     </PublicShell>

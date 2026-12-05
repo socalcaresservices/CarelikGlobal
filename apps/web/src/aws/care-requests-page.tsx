@@ -16,7 +16,7 @@ import { useSortedRows } from "./ui/table-sort";
 import { InfoTip } from "./ui/info-tip";
 
 
-type RequestRow = { requestId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; requestedMinutes: number; status: string; shortNotice: boolean; availableCount: number; awaitingCount: number; assignedCaregiverName: string | null };
+type RequestRow = { requestId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; requestedMinutes: number; status: string; shortNotice: boolean; availableCount: number; awaitingCount: number; assignedCaregiverName: string | null; officeReviewFlag?: string | null };
 type Offer = { offerId: string; caregiverRecordId: string; caregiverName: string; status: string; respondedAt: string | null };
 type ClientOption = { clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean };
 type AlertStaff = { userId: string; displayName: string; selected: boolean };
@@ -78,13 +78,18 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
     refetchInterval: selectedRequestId ? 10_000 : false,
   });
 
+  // One permanent family link per client: asking again returns the same link; replace: true revokes the old one and makes a new one.
+  const [portalNote, setPortalNote] = useState("");
   const createPortal = useMutation({
-    mutationFn: () => api.post<{ portal: { portalId: string; token: string } }>("/v1/care-portals", { organizationId: activeOrganizationId, clientId }),
-    onSuccess: ({ portal }) => setPortalLink(window.location.origin + "/care#" + portal.token),
+    mutationFn: (replace: boolean) => api.post<{ portal: { portalId: string; token: string | null; created: boolean; needsReplace: boolean } }>("/v1/care-portals", { organizationId: activeOrganizationId, clientId, replace }),
+    onSuccess: ({ portal }) => {
+      setPortalLink(portal.token ? window.location.origin + "/family#" + portal.token : "");
+      setPortalNote(portal.needsReplace ? "This client's link was created before permanent links, so it cannot be shown again. Replace it once; after that the link can always be copied from here." : portal.created ? "Link created. Share it once; it never changes." : "This client already has a family link. It is shown below; no new link was created.");
+    },
   });
   const revokePortals = useMutation({
     mutationFn: () => api.post<{ revoked: number }>("/v1/care-portals/revoke", { organizationId: activeOrganizationId, clientId }),
-    onSuccess: () => setPortalLink(""),
+    onSuccess: () => { setPortalLink(""); setPortalNote(""); },
   });
   const sendOffer = useMutation({
     mutationFn: (caregiverRecordId: string) => api.post<{ offer: { offerId: string; token: string } }>("/v1/care-requests/" + selectedRequestId + "/offers", { organizationId: activeOrganizationId, caregiverRecordId }),
@@ -190,6 +195,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
                 <th scope="row" className="py-1.5 pr-2 text-left font-normal">
                   <span className="block font-semibold text-slate-950">{clientLabel(r)} · {r.serviceName}</span>
                   <span className="block text-slate-700">{when(r.startsAt)} · {duration(r.requestedMinutes)}{r.shortNotice ? <span className="ml-1 font-semibold text-amber-900">short notice</span> : null}</span>
+                  {r.officeReviewFlag ? <span className="block font-semibold text-red-800" data-testid="office-review-flag">Office review: {r.officeReviewFlag}</span> : null}
                 </th>
                 <td className="py-1.5 pr-2"><span className="block capitalize text-slate-900">{r.status.replaceAll("_", " ")}</span><span className="block text-slate-700">{r.availableCount} available · {r.awaitingCount} waiting</span></td>
                 <td className="py-2"><Button size="sm" variant="secondary" className="min-h-[44px] md:min-h-[36px]" aria-expanded={selectedRequestId === r.requestId} onClick={() => setSelectedRequestId(selectedRequestId === r.requestId ? null : r.requestId)}>{selectedRequestId === r.requestId ? "Close" : "Open"}</Button></td>
@@ -220,18 +226,21 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
         </Card>
       </div> : null}
 
-      <SummarySection title="Client request link" summary="Create or revoke a family's link">
-        <Hint>Create once per family. They bookmark it and request care without calling.</Hint>
+      <SummarySection title="Client family link" summary="Show, replace or revoke a family's permanent link">
+        <Hint>One permanent link per family. They bookmark it to see the schedule and coverage, request care and track requests. Showing it again never creates a second link.</Hint>
         <div className="mt-3 flex flex-wrap gap-2">
-          <select aria-label="Client" value={clientId} onChange={(e) => setClientId(e.target.value)} className="min-w-56 rounded-lg border border-slate-200 px-3 py-2 text-base">
+          <select aria-label="Client" value={clientId} onChange={(e) => { setClientId(e.target.value); setPortalLink(""); setPortalNote(""); }} className="min-w-56 rounded-lg border border-slate-200 px-3 py-2 text-base">
             <option value="">Select client</option>{(clients.data?.clients ?? []).map((c) => <option key={c.clientId} value={c.clientId}>{clientLabel(c)}</option>)}
           </select>
-          <Button disabled={!clientId} loading={createPortal.isPending} onClick={() => createPortal.mutate()}>Create request link</Button>
+          <Button disabled={!clientId} loading={createPortal.isPending && createPortal.variables === false} onClick={() => createPortal.mutate(false)}>Show family link</Button>
+          <Button variant="secondary" disabled={!clientId} loading={createPortal.isPending && createPortal.variables === true} onClick={() => { if (window.confirm("Replace this client's family link? The old link stops working and the family needs the new one.")) createPortal.mutate(true); }}>Replace link</Button>
           <Button variant="secondary" disabled={!clientId} loading={revokePortals.isPending} onClick={() => revokePortals.mutate()}>Revoke this client's links</Button>
         </div>
-        {revokePortals.isSuccess ? <p role="status" className="mt-3 text-sm text-slate-700">{revokePortals.data.revoked} link(s) revoked. Old links no longer work; create a new link if needed.</p> : null}
+        {portalNote ? <p role="status" className="mt-3 text-sm text-slate-700">{portalNote}</p> : null}
+        {revokePortals.isSuccess ? <p role="status" className="mt-3 text-sm text-slate-700">{revokePortals.data.revoked} link(s) revoked. Old links no longer work; use Show family link to make a new one.</p> : null}
         {revokePortals.isError ? <p role="alert" className="mt-3 text-sm text-red-700">{revokePortals.error instanceof Error ? revokePortals.error.message : "Links were not revoked. Try again."}</p> : null}
-        {portalLink ? <div className="mt-3 flex items-center gap-2"><input readOnly aria-label="Request link" value={portalLink} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm" /><Button variant="secondary" onClick={() => void navigator.clipboard.writeText(portalLink)}>Copy</Button></div> : null}
+        {createPortal.isError ? <p role="alert" className="mt-3 text-sm text-red-700">{createPortal.error instanceof Error ? createPortal.error.message : "The link was not created. Try again."}</p> : null}
+        {portalLink ? <div className="mt-3 flex items-center gap-2"><input readOnly aria-label="Family link" value={portalLink} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm" /><Button variant="secondary" onClick={() => void navigator.clipboard.writeText(portalLink)}>Copy</Button></div> : null}
       </SummarySection>
 
       <SummarySection title="New-request alerts" summary={staff.data ? `${selectedAlertUsers.size} of ${staffRows.length} staff selected` : undefined}>
