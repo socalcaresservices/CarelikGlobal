@@ -1,6 +1,6 @@
 import { AwsProtectedRoute } from "./aws-auth-pages";
 import { ClientQrCheckin, QrSignInGate } from "./client-qr";
-import { LabelPunchGate, LabelPunchPage } from "./label-punch-page";
+import { LabelPunchGate, LabelPunchPage, normalizeLabelAddress } from "./label-punch-page";
 import { VerifySigninEmailGate, VerifySigninEmailPage } from "./verify-signin-email-page";
 import { CoverageReadinessPage } from "./coverage-readiness-page";
 import { AvailabilityRequestsPage } from "./availability-requests-page";
@@ -10,7 +10,7 @@ import { AuthorizationWorklistPage } from "./authorization-worklist-page";
 // PKCE) -> Ogevia AWS API. Nothing in this tree creates a Supabase client.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CognitoAuthProvider } from "@carelik/auth";
-import { useMemo, type PropsWithChildren } from "react";
+import { useMemo, useState, type PropsWithChildren } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import type { AwsApiClient } from "@/lib/aws-api";
 import type { AwsRuntime } from "./aws-runtime";
@@ -169,6 +169,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
 }
 
 export function AwsApp({ runtime }: { runtime: AwsRuntime }) {
+  useState(() => { normalizeLabelAddress(); return null; });   // before the router reads the address: a sticker link written with "%23" or a trailing slash still opens the sticker page
   return (
     <BrowserRouter>
       <QueryClientProvider client={queryClient}>
