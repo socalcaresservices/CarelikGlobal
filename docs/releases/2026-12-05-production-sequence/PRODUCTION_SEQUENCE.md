@@ -1,4 +1,6 @@
-# Production sequence: 0135, 0136, 0137 (prepared 2026-12-05; NOTHING here has been run in Production)
+# Production sequence: 0135, 0136, 0137 (prepared 2026-12-05)
+
+> **SUPERSEDED in part (2026-12-05, see `docs/releases/2026-12-05-reconcile/RECONCILIATION.md`):** Production already has 0135, 0136 and 0137 applied and verified, and runs the TEST API code; the web was published at `3ee1b17d`. Do NOT re-apply them. Only the parts that were not yet done remain.
 
 Owner direction 2026-12-05: Option 1 (apply in numeric order, ordering rule kept, no exception for 0137), 0135 then 0136 then 0137, following `docs/releases/2026-12-05-family-portal-production/PRODUCTION_PLAN.md`. **0138 (Approve/Reject) is NOT part of this release.**
 `REL` = the merged commit SHA that contains PR 143 (I give it to you). Approval references: TEST steps `OWNER-GO-TEST-0137-2026-12-05`; Production steps a reference YOU choose (suggested `OWNER-GO-PRD-FAMILY-2026-12-05`). Placeholders in CAPITALS must be replaced; never type `<` or `>`.
