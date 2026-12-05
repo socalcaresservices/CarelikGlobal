@@ -101,7 +101,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions";
+  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -398,6 +398,8 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   // 0131 (pending migration): explicit decisions for repeating-shift dates outside approved availability. Behind features.seriesDecisions, OFF in every environment until the owner turns it on.
   { method: apigw.HttpMethod.GET, path: "/v1/shift-series/decisions", feature: "seriesDecisions" },
   { method: apigw.HttpMethod.POST, path: "/v1/shift-series/{seriesId}/decisions", feature: "seriesDecisions" },
+  // 0138 (pending migration): Approve or Reject a care request (one route, decision in the body). Behind features.careDecisions, OFF in every environment until the owner releases 0138.
+  { method: apigw.HttpMethod.POST, path: "/v1/care-requests/{requestId}/decision", feature: "careDecisions" },
   // Signing-link email (needs notificationEmail + notifications so the API has an email function). OFF until the owner releases it.
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-link-email", feature: "signatureEmail" },
   { method: apigw.HttpMethod.GET, path: "/v1/offices", feature: "offices" },

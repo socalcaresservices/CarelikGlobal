@@ -129,12 +129,12 @@ describe("sidebar: expanded", () => {
     // Nothing is open on the Dashboard until a group is opened.
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Dashboard"]);
     openAll(nav);
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits to review", "Outage records", "Overview", "Visits", "Agency Settings", "Continuity"]);
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits to review", "Outage records", "Overview", "Visits", "Client schedule", "Agency Settings", "Continuity"]);
     expect(hrefs(nav)).toEqual({
       "Dashboard": "/", "Clients": "/clients", "Authorization changes": "/authorization-impacts", "Caregivers": "/care-team", "Schedule": "/schedule",
       "Overview": "/service-verification/reports?view=overview", "Billing": "/billing-review", "Agency Settings": "/settings/services",
       "Recruiting": "/care-team/recruiting", "Documents": "/documents", "Calendar": "/service-verification/reports?view=calendar", "Requests": "/schedule/shift-requests",
-      "Visits": "/service-verification/reports", "Visits to review": "/service-verification/reports?view=exceptions", "Outage records": "/outage-visits", "Continuity": "/continuity",
+      "Visits": "/service-verification/reports", "Client schedule": "/reports/client-schedule", "Visits to review": "/service-verification/reports?view=exceptions", "Outage records": "/outage-visits", "Continuity": "/continuity",
     });
   });
 

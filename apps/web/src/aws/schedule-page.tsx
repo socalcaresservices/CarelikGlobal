@@ -342,7 +342,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
   const primary: MenuItem | null = editable ? (s.coverageState === "needs_coverage" ? { label: "Assign", action: "assign" } : { label: "Record call-out", action: "callout" }) : null;
   const items: MenuItem[] = [
     ...(editable && s.coverageState === "covered" ? [{ label: "Change caregiver", action: "assign" as const }] : []),
-    ...(editable && future ? [{ label: s.seriesId ? "Change this date only" : "Change time", action: "reschedule" as const }] : []),
+    ...(editable ? [{ label: s.seriesId ? "Change this date only" : "Change time", action: "reschedule" as const }] : []),
     ...(editable ? [{ label: s.seriesId ? "Cancel this date" : "Cancel shift", action: "cancel" as const, danger: true }] : []),
     ...(canManage && !s.makeupForShiftId && (s.coverageState === "cancelled" || s.coverageState === "completed") ? [{ label: "Schedule make-up", action: "makeup" as const }] : []),
     { label: "History", action: "history" },

@@ -305,6 +305,9 @@ export function ServiceVerificationPage() {
   // ambiguous network failure) reuse it so the server applies it once; any
   // change to what is being submitted gets a new key.
   const startKey = useRef(newIdempotencyKey());
+  // The error banner sits at the top of the page but the Start button is far below it on a phone: bring a new error into view so a refused start is never silent.
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [error]);
   const confirmKey = useRef(newIdempotencyKey());
   const scheduledServiceAppliedFor = useRef<string | null>(null);
 
@@ -741,6 +744,7 @@ export function ServiceVerificationPage() {
 
           {error ? (
             <div
+              ref={errorRef}
               role="alert"
               className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800"
             >

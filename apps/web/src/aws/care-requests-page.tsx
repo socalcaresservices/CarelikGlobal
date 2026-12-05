@@ -16,7 +16,7 @@ import { useSortedRows } from "./ui/table-sort";
 import { InfoTip } from "./ui/info-tip";
 
 
-type RequestRow = { requestId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; requestedMinutes: number; status: string; shortNotice: boolean; availableCount: number; awaitingCount: number; assignedCaregiverName: string | null; officeReviewFlag?: string | null };
+type RequestRow = { requestId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; requestedMinutes: number; status: string; shortNotice: boolean; availableCount: number; awaitingCount: number; assignedCaregiverName: string | null; officeReviewFlag?: string | null; decision?: "approved" | "rejected" | null; decisionReason?: string | null };
 type Offer = { offerId: string; caregiverRecordId: string; caregiverName: string; status: string; respondedAt: string | null };
 type ClientOption = { clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean };
 type AlertStaff = { userId: string; displayName: string; selected: boolean };
@@ -32,7 +32,20 @@ const STATUS_LABELS: Array<[string, string]> = [
   ["requested", "New request"], ["offering", "Offered to caregivers"], ["accepted_pending_assignment", "Caregiver available, needs assignment"], ["coverage_needed", "Coverage needed"],
   ["assigned", "Assigned"], ["filled", "Filled"], ["closed", "Closed"], ["client_cancelled", "Cancelled by family"],
 ];
+/** The status filter: the plain states plus the two decisions. */
+const FILTER_LABELS: Array<[string, string]> = [["requested", "New request"], ["approved", "Approved, finding coverage"], ...STATUS_LABELS.slice(1, 4), ["assigned", "Assigned"], ["filled", "Filled"], ["rejected", "Rejected"], ["closed", "Closed"], ["client_cancelled", "Cancelled by family"]];
 const statusText = (status: string) => STATUS_LABELS.find(([k]) => k === status)?.[1] ?? status.replaceAll("_", " ");
+/** 0138: Approve and Reject sit beside the status. "Approved" and "Rejected" are what the office sees as the status of a request that has been decided. */
+const DECISION_LABELS: Array<[string, string]> = [["approved", "Approved, finding coverage"], ["rejected", "Rejected"]];
+const statusKey = (r: Pick<RequestRow, "status" | "decision">) => r.decision === "rejected" ? "rejected" : r.decision === "approved" && r.status === "requested" ? "approved" : r.status;
+const requestStatusText = (r: RequestRow) => {
+  const key = statusKey(r);
+  const decided = DECISION_LABELS.find(([k]) => k === key)?.[1];
+  if (decided) return decided;
+  return r.decision === "approved" ? `${statusText(r.status)} (approved)` : statusText(r.status);
+};
+/** Approve and Reject are offered only on a New request and on a request where a caregiver said they are available and nobody is assigned yet. The server enforces the same rule. */
+const canDecide = (r: Pick<RequestRow, "status" | "decision">) => (r.status === "requested" || r.status === "accepted_pending_assignment") && r.decision !== "rejected";
 const ALERT_LABEL: Record<string, string> = {
   care_request_created: "New request", client_cancelled: "Client cancelled", client_cancelled_short_notice: "Client cancelled (short notice)",
   caregiver_available: "Caregiver is available", caregiver_unavailable: "Caregiver declined", assignment_confirmed: "Assignment confirmed", coverage_needed: "Coverage needed",
@@ -42,7 +55,8 @@ const when = (value: string) => formatDateTime(value);
 const duration = (minutes: number) => minutes % 60 ? Math.floor(minutes / 60) + " hr " + (minutes % 60) + " min" : (minutes / 60) + " hr";
 
 export function CareRequestsPage({ api }: { api: AwsApiClient }) {
-  const { activeOrganizationId } = useOrganization();
+  const { activeOrganizationId, hasPermission } = useOrganization();
+  const canManage = hasPermission("care_requests.manage");
   const qc = useQueryClient();
   const [selectedRequestId, setSelectedRequestIdRaw] = useState<string | null>(null);
   const setSelectedRequestId = (id: string | null) => { setSelectedRequestIdRaw(id); setLongOk(false); };
@@ -53,6 +67,9 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
   const [view, setView] = useState<View>("unresolved");
   const [statusFilter, setStatusFilter] = useState("");
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [rejecting, setRejecting] = useState<string | null>(null);   // the request whose Reject form is open
+  const [rejectReason, setRejectReason] = useState("");
+  const [decisionNote, setDecisionNote] = useState("");
 
   const requests = useQuery({
     queryKey: ["care-requests", activeOrganizationId],
@@ -111,6 +128,24 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
       void qc.invalidateQueries({ queryKey: ["care-requests", activeOrganizationId] });
     },
   });
+  // 0138: Approve or Reject. The server decides who may and from which statuses; repeating a decision changes nothing.
+  const decide = useMutation({
+    mutationFn: (v: { requestId: string; decision: "approve" | "reject"; reason?: string }) =>
+      api.post<{ request: { decision: string } }>("/v1/care-requests/" + v.requestId + "/decision", { organizationId: activeOrganizationId, decision: v.decision, ...(v.reason ? { reason: v.reason } : {}) }),
+    onSuccess: (_r, v) => {
+      setDecisionNote(v.decision === "approve" ? "Approved. Nobody is assigned yet: find coverage, then assign a caregiver." : "Rejected. The request is closed and the family can see your reason.");
+      setRejecting(null); setRejectReason("");
+      void qc.invalidateQueries({ queryKey: ["care-requests", activeOrganizationId] });
+      void qc.invalidateQueries({ queryKey: ["care-offers", activeOrganizationId] });
+    },
+    onError: () => setDecisionNote(""),
+  });
+  const decideError = decide.isError
+    ? decide.error instanceof ApiRequestError && decide.error.status === 404 && decide.error.code !== "not_found" ? "Approve and Reject are not available in this environment yet."   // the route is behind a release switch
+      : decide.error instanceof ApiRequestError && decide.error.status === 409 ? (decide.error.code === "not_available" ? "Approve and Reject are not available in this environment yet." : "This request has changed and can no longer be approved or rejected. Reload the page.")
+      : decide.error instanceof ApiRequestError && decide.error.status === 403 ? "You do not have permission to approve or reject requests."
+      : decide.error instanceof Error ? decide.error.message : "That was not saved. Try again."
+    : null;
   // 0109 (behind the requestCleanup switch): the caller's own alerts are marked read, all at once or one when it is opened.
   const markRead = useMutation({
     mutationFn: (ids: string[] | null) => api.post<{ marked: number }>("/v1/care-notifications/read", { organizationId: activeOrganizationId, ids }),
@@ -122,11 +157,11 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
   const open = all.filter((r) => !isResolved(r.status));
   const closed = all.filter((r) => isResolved(r.status));
   const byView = view === "unresolved" ? open : view === "closed" ? closed : all;
-  const viewRows = statusFilter ? byView.filter((r) => r.status === statusFilter) : byView;
+  const viewRows = statusFilter ? byView.filter((r) => statusKey(r) === statusFilter) : byView;
   const { rows: queue, sort } = useSortedRows(viewRows, {
     client: { get: (r) => clientLabel(r) },
     when: { get: (r) => r.startsAt, kind: "date" },
-    status: { get: (r) => r.status },
+    status: { get: (r) => statusKey(r) },
   });
   const alerts = notifications.data?.notifications ?? [];
   const alertCount = alerts.length;
@@ -183,7 +218,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
         <label className="flex items-center gap-2 text-sm text-slate-800">Status
           <select className="min-h-[44px] rounded-lg border border-og-line px-2 md:min-h-[32px]" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status">
             <option value="">All statuses ({byView.length})</option>
-            {STATUS_LABELS.map(([key, label]) => <option key={key} value={key}>{label} ({byView.filter((r) => r.status === key).length})</option>)}
+            {FILTER_LABELS.map(([key, label]) => <option key={key} value={key}>{label} ({byView.filter((r) => statusKey(r) === key).length})</option>)}
           </select>
         </label>
       ) : null}
@@ -201,18 +236,40 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
                   <span className="block text-slate-700">{when(r.startsAt)} · {duration(r.requestedMinutes)}{r.shortNotice ? <span className="ml-1 font-semibold text-amber-900">short notice</span> : null}</span>
                   {r.officeReviewFlag ? <span className="block font-semibold text-red-800" data-testid="office-review-flag">Office review: {r.officeReviewFlag}</span> : null}
                 </th>
-                <td className="py-1.5 pr-2"><span className="block font-medium text-slate-900" data-testid="request-status">{statusText(r.status)}{r.status === "assigned" && r.assignedCaregiverName ? ` to ${r.assignedCaregiverName}` : ""}</span><span className="block text-slate-700">{r.availableCount} available · {r.awaitingCount} waiting</span></td>
-                <td className="py-2"><Button size="sm" variant="secondary" className="min-h-[44px] md:min-h-[36px]" aria-expanded={selectedRequestId === r.requestId} onClick={() => setSelectedRequestId(selectedRequestId === r.requestId ? null : r.requestId)}>{selectedRequestId === r.requestId ? "Close" : "Open"}</Button></td>
+                <td className="py-1.5 pr-2"><span className="block font-medium text-slate-900" data-testid="request-status">{requestStatusText(r)}{r.status === "assigned" && r.assignedCaregiverName ? ` to ${r.assignedCaregiverName}` : ""}</span><span className="block text-slate-700">{r.availableCount} available · {r.awaitingCount} waiting</span></td>
+                <td className="py-2">
+                  <div className="flex flex-wrap gap-2">
+                    {canManage && canDecide(r) && r.decision !== "approved" ? <Button size="sm" className="min-h-[44px] md:min-h-[36px]" loading={decide.isPending && decide.variables?.requestId === r.requestId} onClick={() => { setDecisionNote(""); decide.reset(); decide.mutate({ requestId: r.requestId, decision: "approve" }); }}>Approve</Button> : null}
+                    {canManage && canDecide(r) ? <Button size="sm" variant="secondary" className="min-h-[44px] md:min-h-[36px]" onClick={() => { setSelectedRequestId(r.requestId); setRejecting(r.requestId); setRejectReason(""); setDecisionNote(""); decide.reset(); }}>Reject</Button> : null}
+                    <Button size="sm" variant="secondary" className="min-h-[44px] md:min-h-[36px]" aria-expanded={selectedRequestId === r.requestId} onClick={() => setSelectedRequestId(selectedRequestId === r.requestId ? null : r.requestId)}>{selectedRequestId === r.requestId ? "Close" : "Open"}</Button>
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       ) : null}
 
+      {decisionNote ? <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="decision-note">{decisionNote}</p> : null}
+      {decideError ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{decideError}</p> : null}
+      {selected && rejecting === selected.requestId && canManage && canDecide(selected) ? (
+        <Card>
+          <h2 className="font-semibold text-slate-950">Reject this request</h2>
+          <p className="mt-1 text-sm text-slate-700">The request closes and the family sees your reason exactly as you write it. Keep it kind and plain, and leave out private details.</p>
+          <label className="mt-2 block text-sm font-medium text-slate-800">Reason (shown to the family)
+            <textarea className="mt-1 block min-h-20 w-full rounded-lg border border-slate-300 p-2 text-base" value={rejectReason} maxLength={300} onChange={(e) => setRejectReason(e.target.value)} />
+          </label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" disabled={rejectReason.trim().length < 3} loading={decide.isPending} onClick={() => decide.mutate({ requestId: selected.requestId, decision: "reject", reason: rejectReason.trim() })}>Reject request</Button>
+            <Button size="sm" variant="secondary" onClick={() => { setRejecting(null); setRejectReason(""); }}>Cancel</Button>
+          </div>
+        </Card>
+      ) : null}
       {selected && isResolved(selected.status) ? (
         <Card>
           <h2 className="font-semibold text-slate-950">{clientLabel(selected)} · {selected.serviceName}</h2>
           <p className="mt-1 text-sm text-slate-700">This request is <span className="font-semibold">{selected.status.replaceAll("_", " ")}</span>{selected.assignedCaregiverName ? ` (${selected.assignedCaregiverName})` : ""}. Nothing to match or assign.</p>
+          {selected.decision === "rejected" && selected.decisionReason ? <p className="mt-1 text-sm text-slate-800" data-testid="rejected-reason">Rejected. Reason shown to the family: {selected.decisionReason}</p> : null}
           {(offers.data?.offers ?? []).length > 0 ? <ul className="mt-2 space-y-1 text-sm text-slate-700">{(offers.data?.offers ?? []).map((o) => <li key={o.offerId}>{o.caregiverName}: {o.status.replaceAll("_", " ")}</li>)}</ul> : null}
         </Card>
       ) : null}

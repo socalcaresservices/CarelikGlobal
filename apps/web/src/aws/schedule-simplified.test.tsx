@@ -48,6 +48,17 @@ describe("the schedule groups what needs attention", () => {
     for (const name of ["Change caregiver", "Change time", "Cancel shift", "History"]) expect(within(coveredRow).getByRole("button", { name })).toBeInTheDocument();
   }, 30000);
 
+  it("Change time is offered on a shift that has started when no visit exists, and not once a visit exists (0137)", async () => {
+    const started = (id: string, over: Record<string, unknown> = {}) => shift(id, { startsAt: at(-1).toISOString(), endsAt: at(2).toISOString(), caregiverName: `Alex ${id}`, ...over });
+    renderAws("/schedule", PERMS, { "GET /v1/shifts": () => json(200, { shifts: [started("nov"), started("vis", { hasVisit: true })] }) });
+    const row = (await screen.findByText(/Alex nov/, undefined, { timeout: 15000 })).closest("tbody")!;
+    fireEvent.click(within(row).getByRole("button", { name: "More actions" }));
+    expect(within(row).getByRole("button", { name: "Change time" })).toBeInTheDocument();
+    const withVisit = screen.getByText(/Alex vis/).closest("tbody")!;
+    expect(within(withVisit).queryByRole("button", { name: "More actions" })).toBeNull();   // nothing to edit once a visit exists
+    expect(within(withVisit).queryByRole("button", { name: "Change time" })).toBeNull();
+  }, 30000);
+
   it("Add shift is the one primary action; repeating is a choice inside its panel; the series list and the limits stay reachable under More", async () => {
     renderAws("/schedule", PERMS);
     expect(await screen.findByRole("button", { name: "Add shift" }, { timeout: 15000 })).toBeInTheDocument();
