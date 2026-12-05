@@ -387,7 +387,7 @@ describe("staff: new-request alerts follow the role", () => {
 });
 
 describe("staff: Approve and Reject (0138)", () => {
-  const req = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ requestId: id, clientCode: "TEST-C01", serviceCode: "RSP", serviceName: "Respite", startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 108e5).toISOString(), requestedMinutes: 180, status, shortNotice: false, availableCount: 0, awaitingCount: 0, assignedCaregiverName: null, ...extra });
+  const req = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ requestId: id, clientCode: "TEST-C01", serviceCode: "RSP", serviceName: "Respite", startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 108e5).toISOString(), requestedMinutes: 180, status, shortNotice: false, availableCount: 0, awaitingCount: 0, assignedCaregiverName: null, decision: null, ...extra });
   function staff(list: unknown[], onDecision: (body: Record<string, unknown>, id: string) => Response = () => json({ request: { decision: "approved" } })) {
     const h = harness((url, init) => {
       if (url.pathname === "/v1/care-requests") return json({ requests: list });
@@ -413,6 +413,14 @@ describe("staff: Approve and Reject (0138)", () => {
     grants = ["care_requests.read"];
     try { staff([req("new", "requested", { clientCode: "NEW-1" })]); const row = await rowOf("NEW-1"); expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull(); expect(within(row).queryByRole("button", { name: "Reject" })).toBeNull(); expect(within(row).getByRole("button", { name: "Open" })).toBeInTheDocument(); }
     finally { grants = "all"; }
+  });
+  it("a database without 0138 (the request list has no decision key) offers no Approve or Reject, so Production never shows buttons that cannot work", async () => {
+    const legacy = { ...req("old", "requested", { clientCode: "OLD-1" }) } as Record<string, unknown>;
+    delete legacy.decision;
+    staff([legacy]);
+    const row = await rowOf("OLD-1");
+    expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Reject" })).toBeNull();
   });
   it("Approve sends the decision, shows the plain result, and an approved New request reads 'Approved, finding coverage' with only Reject left", async () => {
     let approved = false; const sent: Array<Record<string, unknown>> = [];
