@@ -7,7 +7,7 @@ import { formatClockTime, formatDateTime, formatWeekdayDateTime } from "@/lib/se
 import { coverageSummary, isUrgentVisit, latestEnd, MAX_REQUEST_MESSAGE, orderVisits, requestTooLong, type FamilyVisit } from "./family-portal";
 
 type PortalService = { organizationName: string; clientCode: string; serviceId: string; serviceCode: string; serviceName: string; periodEnd: string };
-type CareRequest = { requestId: string; status: string; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; shortNotice: boolean; caregiverName: string | null };
+type CareRequest = { requestId: string; status: string; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; shortNotice: boolean; caregiverName: string | null; decision?: "approved" | "rejected" | null; decisionReason?: string | null };
 type CareOffer = { offerId: string; status: string; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; clientLabel: string };
 
 /**
@@ -132,7 +132,9 @@ export function PublicCareRequestPage({ api }: { api: AwsApiClient }) {
           {list.map((r) => (
             <li key={r.requestId} data-request-id={r.requestId} className="rounded-lg border border-slate-200 p-3 text-sm text-slate-700">
               <p><strong>{r.serviceCode}</strong> · {when(r.startsAt)}–{formatClockTime(r.endsAt)}</p>
-              <p className="mt-1">Status: <strong>{r.status.replaceAll("_", " ")}</strong>{r.shortNotice ? <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">short notice</span> : null}</p>
+              <p className="mt-1">Status: <strong data-testid="family-request-status">{r.decision === "rejected" ? "Not approved" : r.decision === "approved" && r.status === "requested" ? "Approved" : r.status.replaceAll("_", " ")}</strong>{r.shortNotice ? <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">short notice</span> : null}</p>
+              {r.decision === "approved" && !r.caregiverName && r.status !== "client_cancelled" ? <p className="mt-1" data-testid="family-approved-note">The agency accepted your request and is finding a caregiver.</p> : null}
+              {r.decision === "rejected" && r.decisionReason ? <p className="mt-1" data-testid="family-rejected-reason">{r.decisionReason}</p> : null}
               {r.caregiverName ? <p className="mt-1">Assigned caregiver: <strong>{r.caregiverName}</strong></p> : null}
               {!CLOSED_REQUEST.includes(r.status) && new Date(r.endsAt).getTime() > now ? (
                 <div className="mt-2">
