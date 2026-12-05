@@ -10,10 +10,9 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { AwsProtectedRoute } from "./aws-auth-pages";
 import { VisitSigning } from "./visit-signing";
+import { LABEL_STORAGE as STORAGE, LABEL_TOKEN_LIFETIME_MS as TOKEN_LIFETIME_MS } from "./label-address";
 
 const TOKEN = /^[0-9a-f]{64}$/;
-const STORAGE = "ogevia.label.pending";
-const TOKEN_LIFETIME_MS = 10 * 60_000;
 const QR_FLAG = "ogevia.label.qr";
 /** ONE public message for every refusal (unknown, replaced or turned-off sticker, another agency, an account that is not an active caregiver, not scheduled for this client, an address that is not current). The office sees the real reason. */
 export const UNVERIFIED = "We couldn't verify this visit. If you're scheduled for it, contact your office.";
