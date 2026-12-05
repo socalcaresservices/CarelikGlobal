@@ -45,7 +45,9 @@ const requestStatusText = (r: RequestRow) => {
   return r.decision === "approved" ? `${statusText(r.status)} (approved)` : statusText(r.status);
 };
 /** Approve and Reject are offered only on a New request and on a request where a caregiver said they are available and nobody is assigned yet. The server enforces the same rule. */
-const canDecide = (r: Pick<RequestRow, "status" | "decision">) => (r.status === "requested" || r.status === "accepted_pending_assignment") && r.decision !== "rejected";
+// The request list carries a "decision" key (null until decided) ONLY on a database that has 0138; without that key the buttons are not offered, so an environment that does not have
+// Approve/Reject yet never shows buttons that cannot work.
+const canDecide = (r: Pick<RequestRow, "status" | "decision">) => "decision" in r && (r.status === "requested" || r.status === "accepted_pending_assignment") && r.decision !== "rejected";
 const ALERT_LABEL: Record<string, string> = {
   care_request_created: "New request", client_cancelled: "Client cancelled", client_cancelled_short_notice: "Client cancelled (short notice)",
   caregiver_available: "Caregiver is available", caregiver_unavailable: "Caregiver declined", assignment_confirmed: "Assignment confirmed", coverage_needed: "Coverage needed",
