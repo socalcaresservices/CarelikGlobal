@@ -18,7 +18,8 @@ const ROWS = [
   row({ clientCode: "CL-O", status: "ok", officeName: "San Diego", officeId: "o2" }),
 ];
 type Req = { path: string; query: URLSearchParams };
-function renderPage(opts: { on?: boolean; perms?: string[] } = {}) {
+function renderPage(opts: { on?: boolean; perms?: string[]; named?: boolean } = {}) {
+  const DATA = opts.named ? ROWS.map((r) => ({ ...r, clientName: `Name ${(r as { clientCode?: string }).clientCode}`, duplicateName: (r as { clientCode?: string }).clientCode === "CL-E" })) : ROWS;
   const requests: Req[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input)); const req = { path: url.pathname, query: url.searchParams };
@@ -30,7 +31,7 @@ function renderPage(opts: { on?: boolean; perms?: string[] } = {}) {
       case "/v1/authorization-worklist": {
         if (opts.on === false) return json(404, { error: { code: "not_found", message: "No such endpoint." } });
         if (req.query.get("clientId")) return json(200, { rows: [] });
-        const s = req.query.get("status"); return json(200, { rows: s ? ROWS.filter((r) => r.status === s) : ROWS });
+        const s = req.query.get("status"); return json(200, { rows: s ? DATA.filter((r) => r.status === s) : DATA });
       }
       default: return json(404, { error: { code: "not_found", message: "No such endpoint." } });
     }
@@ -44,6 +45,15 @@ function renderPage(opts: { on?: boolean; perms?: string[] } = {}) {
 }
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const T = { timeout: 15000 };
+
+describe("Authorization Worklist client names", () => {
+  it("shows the client name where the server sends one (the code beside it only for a duplicate name) and the code where it sends none", async () => {
+    renderPage({ named: true });
+    const rows = await screen.findAllByTestId("worklist-row", undefined, T);
+    const first = rows.map((r) => within(r).getAllByRole("cell")[1]!.textContent);
+    expect(first).toEqual(["Name CL-M", "Name CL-ECL-E", "Name CL-N", "Name CL-O"]);
+  });
+});
 
 describe("Authorization Worklist", () => {
   it("is not shown where the switch is off", async () => {

@@ -4956,8 +4956,11 @@ export const ROUTES: Record<string, Route> = {
       const month = optionalDate(query.month, "month");
       const status = query.status ? oneOf(query.status, "status", ["missing", "expired", "expiring", "exhausted", "nearly_exhausted", "ok", "attention"] as const) : null;
       const program = query.program ? text(query.program, "program", 120) : null;
-      const data = await tx((db) => rows(db, "select * from ogevia_api.list_authorization_worklist($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [orgParam(event), month, optionalUuid(query.clientId, "clientId"), optionalUuid(query.officeId, "officeId"),
-        program, status, whole(query.expiringDays, "expiringDays", 30), whole(query.nearlyPercent, "nearlyPercent", 85), optionalDate(query.from, "from"), optionalDate(query.to, "to")]));
+      const data = await tx(async (db) => {
+        const list = await rows(db, "select * from ogevia_api.list_authorization_worklist($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [orgParam(event), month, optionalUuid(query.clientId, "clientId"), optionalUuid(query.officeId, "officeId"),
+        program, status, whole(query.expiringDays, "expiringDays", 30), whole(query.nearlyPercent, "nearlyPercent", 85), optionalDate(query.from, "from"), optionalDate(query.to, "to")]);
+        return list.length === 0 ? list : withClientNames(list, await nameDirectory(db, orgParam(event)));
+      });
       return { rows: data };
     },
   },

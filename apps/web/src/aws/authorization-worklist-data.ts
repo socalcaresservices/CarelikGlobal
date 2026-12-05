@@ -7,7 +7,7 @@ import { AwsApiContext } from "./aws-workspace";
 import type { ExportColumn } from "./report-export";
 
 export interface WorklistRow {
-  clientId: string; clientCode: string; officeId: string | null; officeName: string | null; serviceId: string; serviceName: string; program: string | null; authorizationId: string | null;
+  clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; officeId: string | null; officeName: string | null; serviceId: string; serviceName: string; program: string | null; authorizationId: string | null;
   authorizationNumber: string | null; versionNumber: number | null; periodStart: string | null; periodEnd: string | null; daysToExpiry: number | null; authorizedMinutes: number | null;
   usedMinutes: number | null; scheduledMinutes: number | null; remainingMinutes: number | null; percentCommitted: number | null;
   status: "missing" | "expired" | "expiring" | "exhausted" | "nearly_exhausted" | "ok"; flags: string[];
@@ -33,7 +33,7 @@ export function useWorklistAvailable(enabled = true) {
 const dayKey = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
 /** The columns of the screen, in screen order, for CSV and Excel. */
 export const WORKLIST_COLUMNS: readonly ExportColumn[] = [
-  ["Status", "status", (v) => statusLabel(String(v))], ["Client", "clientCode"], ["Office", "officeName"], ["Service", "serviceName"], ["Program", "program"], ["Authorization number", "authorizationNumber"],
+  ["Status", "status", (v) => statusLabel(String(v))], ["Client", "clientName"], ["Client code", "clientCode"], ["Office", "officeName"], ["Service", "serviceName"], ["Program", "program"], ["Authorization number", "authorizationNumber"],
   ["Period start", "periodStart", (v) => dayKey(v as string | null)], ["Period end", "periodEnd", (v) => dayKey(v as string | null)], ["Days to expiry", "daysToExpiry"],
   ["Authorized (hours)", "authorizedMinutes", (v) => hoursText(v as number | null)], ["Used (hours)", "usedMinutes", (v) => hoursText(v as number | null)],
   ["Scheduled (hours)", "scheduledMinutes", (v) => hoursText(v as number | null)], ["Remaining (hours)", "remainingMinutes", (v) => hoursText(v as number | null)], ["Committed (%)", "percentCommitted"],

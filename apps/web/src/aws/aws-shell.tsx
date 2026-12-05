@@ -47,7 +47,7 @@ const AREA_TOKEN: Partial<Record<NavGroup, string>> = { Clients: "clients", Care
 const areaColour = (group: NavGroup): string | undefined => (AREA_TOKEN[group] ? `rgb(var(--og-area-${AREA_TOKEN[group]}))` : undefined);
 const areaTint = (group: NavGroup): string | undefined => (AREA_TOKEN[group] ? `rgb(var(--og-area-${AREA_TOKEN[group]}) / 0.08)` : undefined);
 /** The side the menu sits on. Owner, 2026-12-03: right. (2026-10-18 checklist G02 had chosen left; the newer instruction wins. Change this one value to move it back.) */
-const MENU_SIDE: "right" | "left" = "right";
+const MENU_SIDE: "right" | "left" = "left";
 const MOBILE_QUERY = "(max-width: 767px)";
 
 /** The remembered sidebar choice. Storage can be blocked (private windows), so every access is guarded. */

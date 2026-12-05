@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# PRODUCTION database (ogevia_prd): Release 2 migrations 0113-0134, ONE migration per run, each in ONE transaction with its ledger row.
+# PRODUCTION database (ogevia_prd): Release 2 migrations 0113-0135, ONE migration per run, each in ONE transaction with its ledger row.
 # Counterpart of TEST_PENDING_LEDGER.sh with production guards. NOT YET RUN ANYWHERE. Nothing here is authorised to execute until the owner records the release GO
 # (CLAUDE.md section 0; docs/TESTING_AND_RELEASE_PROCESS.md; completed release checklist). Each run opens a temporary production access window (admin host gets the
 # application security group, restored on exit), opens a tunnel, and runs ONE mode:
 #
-#   PRD_PENDING_LEDGER.sh probe    <0113..0134>   read-only: ledger, prerequisites, strict numeric order, target absent
+#   PRD_PENDING_LEDGER.sh probe    <0113..0135>   read-only: ledger, prerequisites, strict numeric order, target absent
 #   PRD_PENDING_LEDGER.sh apply    <migration>    needs OGEVIA_DEPLOY_APPROVAL=<owner GO reference> + OGEVIA_PRD_SNAPSHOT=<manual snapshot id of ogevia-prod-postgres, available, < 24 h>
 #                                                 + you TYPE  PRODUCTION-APPLY-<migration>
 #   PRD_PENDING_LEDGER.sh verify   <migration>    read-only: ledger row with this checkout's checksum + VERIFY_PENDING.sql all true
-#   PRD_PENDING_LEDGER.sh rollback <migration>    needs OGEVIA_DEPLOY_APPROVAL; only the NEWEST applied of 0113-0134; you TYPE  PRODUCTION-ROLLBACK-<migration>
+#   PRD_PENDING_LEDGER.sh rollback <migration>    needs OGEVIA_DEPLOY_APPROVAL; only the NEWEST applied of 0113-0135; you TYPE  PRODUCTION-ROLLBACK-<migration>
 #
 # Guards: account 300094796789; instance ogevia-prod-postgres at the reviewed host, private, deletion-protected; admin host has exactly its one group before the window;
 # database must be ogevia_prd; apply requires every lower migration 0113..N-1 already recorded (no gaps, no skipping); the migration file and its rollback must exist.
@@ -20,7 +20,7 @@ export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AU
 A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
 stop() { echo "STOP: $*" >&2; exit 2; }
 MODE="${1:-}"; MIG="${2:-}"
-case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113..0134>";; esac
+case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113..0135>";; esac
 case "$MIG" in
   0113) STEM=0113_notifications; NEED="0091 0110 0111";;
   0114) STEM=0114_office_branding; NEED="0113";;
@@ -44,7 +44,8 @@ case "$MIG" in
   0132) STEM=0132_dashboard_hours_by_office; NEED="0110 0111";;
   0133) STEM=0133_shift_length_limit; NEED="0060 0061";;
   0134) STEM=0134_email_bounce_handling; NEED="0113 0117 0128";;
-  *) stop "migration must be one of 0113 to 0134";;
+  0135) STEM=0135_family_portal; NEED="0060 0061";;
+  *) stop "migration must be one of 0113 to 0135";;
 esac
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${REPO:-$(cd "$HERE/../../../.." && pwd)}"
