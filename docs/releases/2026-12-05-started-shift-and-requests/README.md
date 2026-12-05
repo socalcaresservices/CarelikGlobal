@@ -47,3 +47,15 @@ Expected: probe `prerequisites missing: none` and target absent; verify prints e
 ### 5a. TEST result so far
 - **VERIFIED (owner's paste, 2026-12-05):** probe OK (ledger 134 rows, last 0135, prerequisites none, 0137 absent); apply recorded 0137; `verify 0137`: "recorded with the checksum of this checkout's file, object checks pass" (VERIFY_PENDING 0137 present: 2 checks, 0 failing). Restore point: snapshot `ogevia-test-pre0137-20261205`.
 - **Acceptance script:** `TEST_ACCEPTANCE_0137.sql` (one transaction, ROLLED BACK, nothing saved). Tried locally against PostgreSQL 16 first: checks 1-4 PASS, check 5 skipped (no visit in the local data). Not yet run on TEST.
+
+### 5b. TEST acceptance results (owner's paste of `TEST_ACCEPTANCE_0137.sql`, 2026-12-05; transaction rolled back, nothing saved)
+| # | Check | Result | Label |
+|---|---|---|---|
+| 1 | Started shift, no visit: end time changed | saved | VERIFIED on TEST |
+| 2 | Audit event records `changed_after_start` | true | VERIFIED on TEST |
+| 3 | New end time in the past | refused: "The new end time is in the past" | VERIFIED on TEST |
+| 4 | Shift that has ended | refused: "This shift has ended; record the visit instead" | VERIFIED on TEST |
+| 5 | Shift with a linked visit | SKIPPED: TEST had no shift with a visit in that agency | UNKNOWN on TEST; VERIFIED only locally (`started-shift-change.db.test.ts`, 409 "A visit is linked to this shift") |
+| 6 | Balance on a long started shift | accepted (authorization large enough) | INCONCLUSIVE on TEST; refusal VERIFIED only locally |
+
+NOT verified on TEST: the web menu (TEST web is not republished with this change), a real phone, a real visit clock-in followed by a change attempt. Production: NOT applied, NOT approved.
