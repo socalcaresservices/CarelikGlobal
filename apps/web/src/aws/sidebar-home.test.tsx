@@ -208,8 +208,8 @@ describe("sidebar: Option B styling contract", () => {
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const aside = nav.closest("aside")!;
     expect(aside.className).toContain("bg-og-side");
-    expect(aside.className).toContain("border-l");   // owner, 2026-12-03: the menu is on the right
-    expect(aside.className).toContain("right-0");
+    expect(aside.className).toContain("border-r");   // owner, 2026-12-05: the menu is back on the left
+    expect(aside.className).toContain("left-0");
     expect(aside.className).toContain("border-og-line");
     const heading = within(nav).getAllByTestId("nav-section").find((e) => e.querySelector("button")?.textContent === "Scheduling")!.querySelector("button")!;
     expect(heading).toHaveAttribute("aria-expanded", "true");

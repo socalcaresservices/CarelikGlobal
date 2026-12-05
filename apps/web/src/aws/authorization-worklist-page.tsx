@@ -87,7 +87,7 @@ export function AuthorizationWorklistPage() {
         <thead><tr>{["Status", "Client", "Office", "Service", "Program", "Ends", "Authorized", "Used", "Scheduled", "Remaining"].map((h) => <th key={h} className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={`${r.clientId}-${r.serviceId}-${r.authorizationId ?? "none"}`} className="align-top odd:bg-slate-50" data-testid="worklist-row">
           <td className="px-2 py-2"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[r.status]}`}>{statusLabel(r.status)}</span></td>
-          <td className="px-2 py-2"><Link className="underline" to={`/clients/${r.clientId}`}>{r.clientCode}</Link></td>
+          <td className="px-2 py-2"><Link className="underline" to={`/clients/${r.clientId}`}>{r.clientName ?? r.clientCode}</Link>{r.clientName && r.duplicateName ? <span className="ml-1 text-xs text-slate-600">{r.clientCode}</span> : null}</td>
           <td className="px-2 py-2">{r.officeName ?? ""}</td><td className="px-2 py-2">{r.serviceName}</td><td className="px-2 py-2">{r.program ?? ""}</td>
           <td className="px-2 py-2">{day(r.periodEnd)}{r.daysToExpiry !== null && r.daysToExpiry >= 0 && r.daysToExpiry <= 30 ? ` (${r.daysToExpiry} d)` : ""}</td>
           <td className="px-2 py-2">{hoursText(r.authorizedMinutes)}</td><td className="px-2 py-2">{hoursText(r.usedMinutes)}</td><td className="px-2 py-2">{hoursText(r.scheduledMinutes)}</td>

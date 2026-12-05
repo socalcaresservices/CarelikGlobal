@@ -1,6 +1,6 @@
 import { LongShiftNotice } from "./long-shift-notice";
 import { LONG_SHIFT_MINUTES } from "./shift-length";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card } from "@carelik/ui";
 import type { AwsApiClient } from "@/lib/aws-api";
@@ -27,6 +27,12 @@ type View = "unresolved" | "all" | "closed";
 /** A request in one of these states needs no more action from the office: it is shown only under Closed (or All). */
 const RESOLVED_STATUSES = new Set(["assigned", "filled", "closed", "client_cancelled"]);
 const isResolved = (status: string) => RESOLVED_STATUSES.has(status);
+/** Plain-language status for every request state, in the order a request moves through them. */
+const STATUS_LABELS: Array<[string, string]> = [
+  ["requested", "New request"], ["offering", "Offered to caregivers"], ["accepted_pending_assignment", "Caregiver available, needs assignment"], ["coverage_needed", "Coverage needed"],
+  ["assigned", "Assigned"], ["filled", "Filled"], ["closed", "Closed"], ["client_cancelled", "Cancelled by family"],
+];
+const statusText = (status: string) => STATUS_LABELS.find(([k]) => k === status)?.[1] ?? status.replaceAll("_", " ");
 const ALERT_LABEL: Record<string, string> = {
   care_request_created: "New request", client_cancelled: "Client cancelled", client_cancelled_short_notice: "Client cancelled (short notice)",
   caregiver_available: "Caregiver is available", caregiver_unavailable: "Caregiver declined", assignment_confirmed: "Assignment confirmed", coverage_needed: "Coverage needed",
@@ -44,9 +50,8 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
   const [portalLink, setPortalLink] = useState("");
   const [offerLink, setOfferLink] = useState("");
   const [longOk, setLongOk] = useState(false);   // 0133: assigning a request longer than 12 hours needs the same one confirmation as a shift entered on the Schedule
-  const [selectedAlertUsers, setSelectedAlertUsers] = useState<Set<string>>(new Set());
-  const [alertsInitialized, setAlertsInitialized] = useState(false);
   const [view, setView] = useState<View>("unresolved");
+  const [statusFilter, setStatusFilter] = useState("");
   const [alertsOpen, setAlertsOpen] = useState(false);
 
   const requests = useQuery({
@@ -111,23 +116,13 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
     mutationFn: (ids: string[] | null) => api.post<{ marked: number }>("/v1/care-notifications/read", { organizationId: activeOrganizationId, ids }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["care-notifications", activeOrganizationId] }),
   });
-  const saveAlerts = useMutation({
-    mutationFn: () => api.post("/v1/care-alert-staff", { organizationId: activeOrganizationId, userIds: [...selectedAlertUsers] }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["care-alert-staff", activeOrganizationId] }),
-  });
-
   const staffRows = staff.data?.staff ?? [];
-  useEffect(() => {
-    if (staff.data && !alertsInitialized) {
-      setSelectedAlertUsers(new Set(staff.data.staff.filter((s) => s.selected).map((s) => s.userId)));
-      setAlertsInitialized(true);
-    }
-  }, [staff.data, alertsInitialized]);
 
   const all = requests.data?.requests ?? [];
   const open = all.filter((r) => !isResolved(r.status));
   const closed = all.filter((r) => isResolved(r.status));
-  const viewRows = view === "unresolved" ? open : view === "closed" ? closed : all;
+  const byView = view === "unresolved" ? open : view === "closed" ? closed : all;
+  const viewRows = statusFilter ? byView.filter((r) => r.status === statusFilter) : byView;
   const { rows: queue, sort } = useSortedRows(viewRows, {
     client: { get: (r) => clientLabel(r) },
     when: { get: (r) => r.startsAt, kind: "date" },
@@ -184,6 +179,15 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
         </div>
       ) : null}
 
+      {requests.data && all.length > 0 ? (
+        <label className="flex items-center gap-2 text-sm text-slate-800">Status
+          <select className="min-h-[44px] rounded-lg border border-og-line px-2 md:min-h-[32px]" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status">
+            <option value="">All statuses ({byView.length})</option>
+            {STATUS_LABELS.map(([key, label]) => <option key={key} value={key}>{label} ({byView.filter((r) => r.status === key).length})</option>)}
+          </select>
+        </label>
+      ) : null}
+
       {requests.isError ? <p role="alert" className="text-sm text-red-700">The request queue could not be loaded. Reload the page.</p> : null}
       {requests.data && all.length > 0 && queue.length === 0 ? <p className="text-sm text-slate-700">{view === "unresolved" ? `Nothing needs action.${closed.length > 0 ? ` ${closed.length} closed request${closed.length === 1 ? " is" : "s are"} under Closed.` : ""}` : "No requests here."}</p> : null}
       {queue.length > 0 ? (
@@ -197,7 +201,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
                   <span className="block text-slate-700">{when(r.startsAt)} · {duration(r.requestedMinutes)}{r.shortNotice ? <span className="ml-1 font-semibold text-amber-900">short notice</span> : null}</span>
                   {r.officeReviewFlag ? <span className="block font-semibold text-red-800" data-testid="office-review-flag">Office review: {r.officeReviewFlag}</span> : null}
                 </th>
-                <td className="py-1.5 pr-2"><span className="block capitalize text-slate-900">{r.status.replaceAll("_", " ")}</span><span className="block text-slate-700">{r.availableCount} available · {r.awaitingCount} waiting</span></td>
+                <td className="py-1.5 pr-2"><span className="block font-medium text-slate-900" data-testid="request-status">{statusText(r.status)}{r.status === "assigned" && r.assignedCaregiverName ? ` to ${r.assignedCaregiverName}` : ""}</span><span className="block text-slate-700">{r.availableCount} available · {r.awaitingCount} waiting</span></td>
                 <td className="py-2"><Button size="sm" variant="secondary" className="min-h-[44px] md:min-h-[36px]" aria-expanded={selectedRequestId === r.requestId} onClick={() => setSelectedRequestId(selectedRequestId === r.requestId ? null : r.requestId)}>{selectedRequestId === r.requestId ? "Close" : "Open"}</Button></td>
               </tr>
             ))}
@@ -243,9 +247,9 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
         {portalLink ? <div className="mt-3 flex items-center gap-2"><input readOnly aria-label="Family link" value={portalLink} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm" /><Button variant="secondary" onClick={() => void navigator.clipboard.writeText(portalLink)}>Copy</Button></div> : null}
       </SummarySection>
 
-      <SummarySection title="New-request alerts" summary={staff.data ? `${selectedAlertUsers.size} of ${staffRows.length} staff selected` : undefined}>
-        <div className="flex flex-wrap gap-x-4">{staffRows.map((s) => <label key={s.userId} className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={selectedAlertUsers.has(s.userId)} onChange={(e) => setSelectedAlertUsers((current) => { const next=new Set(current); if(e.target.checked) next.add(s.userId); else next.delete(s.userId); return next; })} />{s.displayName}</label>)}</div>
-        <Button className="mt-3" variant="secondary" loading={saveAlerts.isPending} onClick={() => saveAlerts.mutate()}>Save alert recipients</Button>
+      <SummarySection title="New-request alerts" summary={staff.data ? `${staffRows.length} ${staffRows.length === 1 ? "person" : "people"} alerted` : undefined}>
+        <p className="text-sm text-slate-800">Everyone with Owner, Administrator, Manager or Scheduler access is alerted automatically about new and cancelled requests, and can see and act on them. Nothing needs to be selected.</p>
+        {staffRows.length > 0 ? <ul className="mt-2 flex flex-wrap gap-x-4 text-sm text-slate-900" aria-label="People alerted">{staffRows.map((p) => <li key={p.userId}>{p.displayName}</li>)}</ul> : null}
       </SummarySection>
     </section>
   );

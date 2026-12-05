@@ -15,9 +15,9 @@ const rows = [
 describe("export helper", () => {
   it("keeps the screen's column order and row order, turns minutes into hours and status codes into words", () => {
     const t = exportTable(WORKLIST_COLUMNS, rows);
-    expect(t[0]).toEqual(["Status", "Client", "Office", "Service", "Program", "Authorization number", "Period start", "Period end", "Days to expiry", "Authorized (hours)", "Used (hours)", "Scheduled (hours)", "Remaining (hours)", "Committed (%)"]);
+    expect(t[0]).toEqual(["Status", "Client", "Client code", "Office", "Service", "Program", "Authorization number", "Period start", "Period end", "Days to expiry", "Authorized (hours)", "Used (hours)", "Scheduled (hours)", "Remaining (hours)", "Committed (%)"]);
     expect(t[1]![0]).toBe("Missing"); expect(t[2]![0]).toBe("Nearly exhausted");
-    expect(t[2]![7]).toBe("2026-12-15"); expect(t[2]![9]).toBe("1.5"); expect(t[2]![12]).toBe("0.3");
+    expect(t[2]![8]).toBe("2026-12-15"); expect(t[2]![10]).toBe("1.5"); expect(t[2]![13]).toBe("0.3");
   });
   it("neutralizes spreadsheet formulas and escapes quotes and commas", () => {
     const csv = toCsv(exportTable(WORKLIST_COLUMNS, rows));

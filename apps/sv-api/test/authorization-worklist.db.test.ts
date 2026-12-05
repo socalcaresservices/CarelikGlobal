@@ -35,6 +35,16 @@ describe("GET /v1/authorization-worklist", () => {
     const b = await get(w.managerB.sub, { organizationId: w.orgB });
     expect(b.status).toBe(200); expect(JSON.stringify(b.body)).not.toContain(f.client);
   });
+  it("adds the client's name for people who may see names, and leaves it out where no name is stored", async () => {
+    const f = await freshClient(db, w, w.caregiverA1, 60, w.orgA, { before: 20, after: 100 });
+    const none = await get(w.managerA.sub, { organizationId: w.orgA, clientId: f.client });
+    expect(none.body.rows[0].clientName ?? null).toBeNull();
+    await db.admin.query("insert into ogevia.client_private_names (client_id, organization_id, legal_first_name, legal_last_name, updated_by) values ($1,$2,'Synthetic','Worklist',$3) on conflict (client_id) do nothing", [f.client, w.orgA, w.ownerA.userId]);
+    const named = await get(w.managerA.sub, { organizationId: w.orgA, clientId: f.client });
+    expect(named.status, JSON.stringify(named.body)).toBe(200);
+    expect(named.body.rows[0].clientName).toContain("Synthetic");
+    expect(named.body.rows[0].clientCode).toBeTruthy();   // the code stays on the row
+  });
   it("validates its filters before it reads anything", async () => {
     for (const q of [{ status: "bogus" }, { expiringDays: "x" }, { nearlyPercent: "1.5" }, { month: "2026-13-45" }, { clientId: "nope" }]) {
       expect((await get(w.managerA.sub, { organizationId: w.orgA, ...q })).status, JSON.stringify(q)).toBe(400);

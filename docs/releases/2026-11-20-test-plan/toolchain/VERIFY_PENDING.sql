@@ -1,4 +1,4 @@
--- READ-ONLY verification of pending migrations 0113-0135. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0136. Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
@@ -83,6 +83,11 @@ union all
 select 'the stored family link tokens are unreadable to the app and read-only roles ' || :'expect',
        case when :'expect' = 'absent' then true else to_regclass('ogevia.client_family_links') is not null
             and not has_table_privilege('ogevia_app', 'ogevia.client_family_links', 'select') and not has_table_privilege('ogevia_readonly', 'ogevia.client_family_links', 'select') end, '' where :'mig' = '0135'
+union all
+select 'new-request alerts follow the role, not the saved recipient list ' || :'expect',
+       case when :'expect' = 'absent' then true
+            else coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.public_create_care_request(text,uuid,timestamptz,timestamptz,text,uuid)')) not like '%care_request_alert_recipients%', false)
+             and coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.public_cancel_care_request(text,uuid,text)')) not like '%care_request_alert_recipients%', false) end, '' where :'mig' = '0136'
 union all
 select 'function ogevia.cover_key exists', to_regprocedure('ogevia.cover_key(ogevia.shifts)') is not null, '' where :'mig' = '0119'
 union all

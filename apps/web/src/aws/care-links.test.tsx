@@ -338,3 +338,47 @@ describe("Family Portal: the 8-hour maximum", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Maximum request length is 8 hours.");
   });
 });
+
+describe("staff: every request status is shown and can be filtered", () => {
+  const req = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ requestId: id, clientCode: "TEST-C01", serviceCode: "RSP", serviceName: "Respite", startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 108e5).toISOString(), requestedMinutes: 180, status, shortNotice: false, availableCount: 0, awaitingCount: 0, assignedCaregiverName: null, ...extra });
+  it("shows a plain-language status on each row and a Status filter listing every state with its count, under All", async () => {
+    const h = harness((url) => {
+      if (url.pathname === "/v1/care-requests") return json({ requests: [req("a", "requested"), req("b", "offering"), req("c", "accepted_pending_assignment"), req("d", "assigned", { assignedCaregiverName: "Maria" }), req("e", "client_cancelled")] });
+      if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
+      if (url.pathname === "/v1/care-alert-staff") return json({ staff: [] });
+      if (url.pathname === "/v1/care-portals/clients") return json({ clients: [] });
+      return json({});
+    });
+    const api = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl });
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    fireEvent.click(await screen.findByRole("button", { name: /^All 5/ }));
+    const statuses = (await screen.findAllByTestId("request-status")).map((e) => e.textContent);
+    expect(statuses).toEqual(expect.arrayContaining(["New request", "Offered to caregivers", "Caregiver available, needs assignment", "Assigned to Maria", "Cancelled by family"]));
+    const select = screen.getByLabelText("Filter by status") as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toContain("Assigned (1)");
+    expect([...select.options].map((o) => o.textContent)).toContain("All statuses (5)");
+    fireEvent.change(select, { target: { value: "assigned" } });
+    expect(screen.getAllByTestId("request-status").map((e) => e.textContent)).toEqual(["Assigned to Maria"]);
+  });
+});
+
+describe("staff: new-request alerts follow the role", () => {
+  it("says everyone with Owner, Administrator, Manager or Scheduler access is alerted automatically, lists them, and offers nothing to select or save", async () => {
+    const h = harness((url) => {
+      if (url.pathname === "/v1/care-requests") return json({ requests: [] });
+      if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
+      if (url.pathname === "/v1/care-alert-staff") return json({ staff: [{ userId: "u1", displayName: "Oge", selected: true }, { userId: "u2", displayName: "Sam Scheduler", selected: false }] });
+      if (url.pathname === "/v1/care-portals/clients") return json({ clients: [] });
+      return json({});
+    });
+    const api = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl });
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    fireEvent.click(await screen.findByText(/New-request alerts/));
+    expect(await screen.findByText(/alerted automatically/)).toBeInTheDocument();
+    expect(screen.getByText(/2 people alerted/)).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "People alerted" });
+    expect(list).toHaveTextContent("Oge"); expect(list).toHaveTextContent("Sam Scheduler");
+    expect(screen.queryByRole("button", { name: "Save alert recipients" })).toBeNull();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+});
