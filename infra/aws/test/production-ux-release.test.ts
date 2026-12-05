@@ -111,15 +111,17 @@ function dependentChanges() {
     change("Handler886CB40B", "AWS::Lambda::Function", "False", [{ Target: { Attribute: "Properties", Name: "Code" }, Evaluation: "Static", ChangeSource: "DirectModification" }]),
     change("ApiGETv1meApiPermissionApiScopedOgeviaprdServiceVerificationApiHandlerB5423A9EOgeviaprdServiceVerificationApi79D9FC77F5F026AD", "AWS::Lambda::Permission", "Conditional", [detail("FunctionName", "Handler886CB40B.Arn")]),
     change("ApiGETv1meHandlerCDA9441F", "AWS::ApiGatewayV2::Integration", "False", [detail("IntegrationUri", "Handler886CB40B.Arn")]),
+    change("HandlerAllowInvokeOgeviaprdServiceVerificationApiEmailEventsTopic98397047CD293822", "AWS::Lambda::Permission", "Conditional", [detail("FunctionName", "Handler886CB40B.Arn")]),
     change("ComplianceSweep51D1109D", "AWS::Events::Rule", "False", [detail("Targets", "Handler886CB40B.Arn")]),
     change("ComplianceSweepAllowEventRuleOgeviaprdServiceVerificationApiHandlerB5423A9EE440EE04", "AWS::Lambda::Permission", "Conditional", [detail("SourceArn", "ComplianceSweep51D1109D.Arn"), detail("FunctionName", "Handler886CB40B.Arn")]),
   ] };
 }
-it.each(["accepted", "unreviewed resource", "static permission", "different ARN", "replacement"])("validates the captured dynamic dependency case: %s", (kind) => {
+it.each(["accepted", "sns permission replaced", "unreviewed resource", "static permission", "different ARN", "replacement"])("validates the captured dynamic dependency case: %s", (kind) => {
   const d: any = dependentChanges();
   if (kind === "unreviewed resource") d.Changes[1].ResourceChange.LogicalResourceId = "OtherPermission";
   if (kind === "static permission") d.Changes[1].ResourceChange.Details[0].Evaluation = "Static";
   if (kind === "different ARN") d.Changes[1].ResourceChange.Details[0].CausingEntity = "OtherFunction.Arn";
+  if (kind === "sns permission replaced") d.Changes[3].ResourceChange.Replacement = "True";
   if (kind === "replacement") d.Changes[2].ResourceChange.Replacement = "True";
   const dir = mkdtempSync(join(tmpdir(), "production-dependencies-")), file = join(dir, "changes.json");
   writeFileSync(file, JSON.stringify(d));

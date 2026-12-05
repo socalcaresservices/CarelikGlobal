@@ -139,6 +139,9 @@ def check_changes(d):
             ('AWS::Lambda::Permission','Conditional',{'FunctionName':'Handler886CB40B.Arn'}),
         'ApiGETv1meHandlerCDA9441F':
             ('AWS::ApiGatewayV2::Integration','False',{'IntegrationUri':'Handler886CB40B.Arn'}),
+        # Release 2 added the bounce/complaint SNS subscription; its invoke permission names the Handler ARN the same way (dynamic, no replacement).
+        'HandlerAllowInvokeOgeviaprdServiceVerificationApiEmailEventsTopic98397047CD293822':
+            ('AWS::Lambda::Permission','Conditional',{'FunctionName':'Handler886CB40B.Arn'}),
         'ComplianceSweep51D1109D':
             ('AWS::Events::Rule','False',{'Targets':'Handler886CB40B.Arn'}),
         'ComplianceSweepAllowEventRuleOgeviaprdServiceVerificationApiHandlerB5423A9EE440EE04':
