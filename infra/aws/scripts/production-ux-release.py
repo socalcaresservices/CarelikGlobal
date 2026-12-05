@@ -145,6 +145,11 @@ def check_changes(d):
         # Release 2's bounce/complaint subscription: its Endpoint is the Handler ARN (dynamic; the ARN itself does not change).
         'HandlerEmailEventsTopic66876120':
             ('AWS::SNS::Subscription','Conditional',{'Endpoint':'Handler886CB40B.Arn'}),
+        # Release 2's notification sweep: same shape as the reviewed compliance sweep rule and its invoke permission.
+        'NotifySweep186DCC75':
+            ('AWS::Events::Rule','False',{'Targets':'Handler886CB40B.Arn'}),
+        'NotifySweepAllowEventRuleOgeviaprdServiceVerificationApiHandlerB5423A9EC7FB4B38':
+            ('AWS::Lambda::Permission','Conditional',{'SourceArn':'NotifySweep186DCC75.Arn','FunctionName':'Handler886CB40B.Arn'}),
         'ComplianceSweep51D1109D':
             ('AWS::Events::Rule','False',{'Targets':'Handler886CB40B.Arn'}),
         'ComplianceSweepAllowEventRuleOgeviaprdServiceVerificationApiHandlerB5423A9EE440EE04':
