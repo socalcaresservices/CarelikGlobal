@@ -129,7 +129,7 @@ describe("0135: the family's schedule and coverage", () => {
     expect(JSON.stringify(rows)).not.toMatch(/Lastname-Secret/);
     expect(covered).toBeTruthy();
   });
-  it("an invalid token reads nothing; the header gives the agency and the client's name (code when no name is stored)", async () => {
+  it("an invalid token reads nothing; the header gives the agency and the client's FIRST name only (code when no name is stored)", async () => {
     await asPublic((c) => expect(c.query("select * from ogevia_api.get_family_schedule($1)", [sha(tok())])).rejects.toThrow(NOT_VALID));
     await asPublic((c) => expect(c.query("select * from ogevia_api.get_family_header($1)", [sha(tok())])).rejects.toThrow(NOT_VALID));
     const fx = await freshClient(db, w, w.caregiverA1, 600, w.orgA);
@@ -137,7 +137,8 @@ describe("0135: the family's schedule and coverage", () => {
     const code = (await admin("select client_code from ogevia.clients where id=$1", [fx.client]))[0].client_code;
     expect((await asPublic(async (c) => (await c.query("select * from ogevia_api.get_family_header($1)", [sha(t)])).rows))[0].client_name).toBe(code);
     await admin("insert into ogevia.client_private_names(client_id,organization_id,legal_first_name,legal_last_name,updated_by) values($1,$2,'William','Zohlmann',$3)", [fx.client, w.orgA, w.managerA.userId]);
-    expect((await asPublic(async (c) => (await c.query("select * from ogevia_api.get_family_header($1)", [sha(t)])).rows))[0].client_name).toBe("William Zohlmann");
+    expect((await asPublic(async (c) => (await c.query("select * from ogevia_api.get_family_header($1)", [sha(t)])).rows))[0].client_name).toBe("William");
+    expect(JSON.stringify(await asPublic(async (c) => (await c.query("select * from ogevia_api.get_family_header($1)", [sha(t)])).rows))).not.toMatch(/Zohlmann/);
   });
 });
 

@@ -257,7 +257,7 @@ describe("staff: the family link is permanent", () => {
 
 const hrs = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
 const visit = (coverage: string, startH: number, name: string | null = null) => ({ startsAt: hrs(startH), endsAt: hrs(startH + 4), coverage, caregiverFirstName: name });
-const FAMILY = (schedule: unknown[]) => ({ ...PORTAL, family: { organizationName: "Synthetic Care Co", clientName: "William Zohlmann", schedule } });
+const FAMILY = (schedule: unknown[]) => ({ ...PORTAL, family: { organizationName: "Synthetic Care Co", clientName: "William", schedule } });
 
 describe("Family Portal: schedule and coverage beside requests", () => {
   const open = (body: unknown) => {
@@ -267,7 +267,7 @@ describe("Family Portal: schedule and coverage beside requests", () => {
   };
   it("shows the client, the agency, the next-7-days coverage and each visit's status with the caregiver's first name", async () => {
     open(FAMILY([visit("covered", 30, "Maria"), visit("covered", 80, "Maria"), visit("cancelled", 100), visit("covered", 24 * 6, "Ana"), visit("covered", 24 * 6.5, "Ana"), visit("covered", 24 * 9, "Ana")]));
-    expect(await screen.findByText("William Zohlmann")).toBeInTheDocument();
+    expect(await screen.findByText("William")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Synthetic Care Co" })).toBeInTheDocument();
     expect(screen.getByTestId("coverage-summary")).toHaveTextContent("Next 7 Days: 4 of 4 visits covered");   // cancelled and day-9 visits are not in the 7-day count
     expect(screen.getAllByText(/Covered by Maria/)).toHaveLength(2);

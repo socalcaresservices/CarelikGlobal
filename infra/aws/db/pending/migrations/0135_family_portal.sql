@@ -8,7 +8,7 @@
 --     Links created before this release have no stored token: they cannot be shown again; the administrator replaces them once.
 --  3. Request history follows the CLIENT, not the link: list / get / cancel resolve the client through any active link, so a replaced link does not
 --     hide earlier requests.
---  4. get_family_header and get_family_schedule: client name, agency name, and the client's upcoming visits with coverage (covered / not covered /
+--  4. get_family_header and get_family_schedule: client FIRST name (the client code when no first name is stored; never the last name), agency name, and the client's upcoming visits with coverage (covered / not covered /
 --     cancelled) and the caregiver FIRST name only. No ids, no last names, no authorization or billing information.
 --  5. Hard 8-hour maximum request length in public_create_care_request ('Maximum request length is 8 hours.', OGV22) and a table check.
 --  6. Existing requests longer than 8 hours are NOT deleted: they get office_review_flag = 'Duration exceeds 8-hour policy', returned only by the
@@ -67,7 +67,7 @@ begin
   if v_portal.id is null then raise exception 'This link is not valid or is no longer active' using errcode='OGN04'; end if;
   return query
   select o.display_name,
-         coalesce(nullif(btrim(n.legal_first_name||' '||n.legal_last_name),''),c.client_code)
+         coalesce(nullif(btrim(n.legal_first_name),''),c.client_code)
   from ogevia.organizations o
   join ogevia.clients c on c.id=v_portal.client_id and c.organization_id=o.id
   left join ogevia.client_private_names n on n.client_id=c.id and n.organization_id=o.id
