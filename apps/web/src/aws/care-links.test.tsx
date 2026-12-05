@@ -361,3 +361,24 @@ describe("staff: every request status is shown and can be filtered", () => {
     expect(screen.getAllByTestId("request-status").map((e) => e.textContent)).toEqual(["Assigned to Maria"]);
   });
 });
+
+describe("staff: new-request alerts follow the role", () => {
+  it("says everyone with Owner, Administrator, Manager or Scheduler access is alerted automatically, lists them, and offers nothing to select or save", async () => {
+    const h = harness((url) => {
+      if (url.pathname === "/v1/care-requests") return json({ requests: [] });
+      if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
+      if (url.pathname === "/v1/care-alert-staff") return json({ staff: [{ userId: "u1", displayName: "Oge", selected: true }, { userId: "u2", displayName: "Sam Scheduler", selected: false }] });
+      if (url.pathname === "/v1/care-portals/clients") return json({ clients: [] });
+      return json({});
+    });
+    const api = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl });
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    fireEvent.click(await screen.findByText(/New-request alerts/));
+    expect(await screen.findByText(/alerted automatically/)).toBeInTheDocument();
+    expect(screen.getByText(/2 people alerted/)).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "People alerted" });
+    expect(list).toHaveTextContent("Oge"); expect(list).toHaveTextContent("Sam Scheduler");
+    expect(screen.queryByRole("button", { name: "Save alert recipients" })).toBeNull();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+});

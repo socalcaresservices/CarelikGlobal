@@ -1,4 +1,4 @@
-# Production release plan: Family Portal (migration 0135) and the 2026-12-05 staff screen changes
+# Production release plan: Family Portal (migration 0135), alerts by role (migration 0136) and the 2026-12-05 staff screen changes
 
 **Status: PREPARED, NOT RUN, NOT APPROVED.** Nothing here has touched production. No step may run until the owner records a GO reference for the release (`CLAUDE.md`, `docs/TESTING_AND_RELEASE_PROCESS.md`). Each step is separately typed, verified and reversible.
 
@@ -7,6 +7,7 @@
 | Part | What the user sees | Server or database change |
 |---|---|---|
 | Migration 0135 | Nothing by itself | New restricted table `client_family_links` (no grant to any role); column `care_requests.office_review_flag` (existing requests over 8 hours are flagged, never deleted); new functions for the family page; replaced request list/get/cancel/create functions; 8-hour limit (`Maximum request length is 8 hours.`). Additive; rollback file exists and was tested locally and in TEST. |
+| Migration 0136 | Alerts go to every manager and scheduler (and administrators and owners), not only ticked recipients | Replaces only the recipient rule of two functions from 0135. Additive; rollback file exists and is tested locally. Needs 0135. |
 | API code | Family page returns the client first name (client code when no first name is stored), agency, the 7-day coverage summary and the 14-day schedule; one permanent link per client; Authorization worklist returns client names | **No new route, no IAM, no schedule, no setting.** The new code also runs against a database without 0135 (savepoint, falls back to earlier behaviour). |
 | Web | Family Portal page; staff **Care requests**: family link panel, status filter and plain-language statuses; **Authorization worklist** shows client names; **menu back on the left** | Static files only. |
 
@@ -37,10 +38,11 @@ The web publish also ships everything on `main` since the last production web pu
 
 **Step 2: snapshot.** `aws rds create-db-snapshot` on `ogevia-prod-postgres`, wait until available (RELEASE_NIGHT.md section 1).
 
-**Step 3: database.**
+**Step 3: database, two runs in numeric order (0135, then 0136, each with its own verify).**
 ```bash
 OGEVIA_DEPLOY_APPROVAL=<GO reference> OGEVIA_PRD_SNAPSHOT=<snapshot id> OGEVIA_RELEASE_COMMIT=<merged sha> bash $TC/PRD_PENDING_LEDGER.sh apply 0135
 bash $TC/PRD_PENDING_LEDGER.sh verify 0135
+# then the same two commands for 0136 (type PRODUCTION-APPLY-0136); verify 0136 must show 0 failing
 ```
 Type `PRODUCTION-APPLY-0135`. Expected: "APPLIED 0135 with its ledger row, in one transaction", then "VERIFIED 0135 ... 17 checks, 0 failing". Existing requests longer than 8 hours (if any) get the flag "Duration exceeds 8-hour policy": the apply prints how many; record the number.
 
@@ -53,7 +55,7 @@ Type `PRODUCTION-APPLY-0135`. Expected: "APPLIED 0135 with its ledger row, in on
 ## 5. Stop conditions and rollback
 Stop and report on: any gate not YES, a probe or verify with a failing check, a route count that differs, a snapshot older than 24 hours, any error you do not recognise. A stop leaves production as it was.
 
-Rollback order: web (`rollback-web`), then code (`rollback-code`), then the database (`PRD_PENDING_LEDGER.sh rollback 0135`, typed `PRODUCTION-ROLLBACK-0135`, newest migration only). **The database rollback drops the stored link tokens and the review flags** (every request and link stays; each administrator replaces a client's link once to show it again): a snapshot is required, and the flag counts recorded in step 3 are the reference. Archive every rollback reference off CloudShell with a checksum immediately (the earlier TEST captures were lost when `/tmp` was cleared).
+Rollback order: web (`rollback-web`), then code (`rollback-code`), then the database, newest first: `PRD_PENDING_LEDGER.sh rollback 0136` (typed `PRODUCTION-ROLLBACK-0136`; restores the old recipient rule), then `rollback 0135` (typed `PRODUCTION-ROLLBACK-0135`). **The database rollback drops the stored link tokens and the review flags** (every request and link stays; each administrator replaces a client's link once to show it again): a snapshot is required, and the flag counts recorded in step 3 are the reference. Archive every rollback reference off CloudShell with a checksum immediately (the earlier TEST captures were lost when `/tmp` was cleared).
 
 ## 6. Items from your 2026-12-05 list, and where each stands
 | Item | Status |
@@ -62,11 +64,11 @@ Rollback order: web (`rollback-web`), then code (`rollback-code`), then the data
 | Menu back to the left | **Done in code** (one setting, `MENU_SIDE`). NOT VERIFIED on a device. |
 | Family request page has no name | **Explained:** the production family page runs the old code, which has no name. After steps 3 to 5 it shows the client's first name, or the code when no first name is stored. NOT VERIFIED in production. |
 | Care requests should show all statuses | **Done in code:** a plain-language status on every row (New request, Offered to caregivers, Caregiver available needs assignment, Assigned to <first name>, Filled, Closed, Cancelled by family) and a Status filter with a count for each state. NOT VERIFIED in a browser. |
-| Alerts for everyone with manager or scheduler access | **Not changed; see section 7.** |
+| Alerts for everyone with manager or scheduler access | **Done in code (migration 0136 + panel text); see section 7.1.** NOT applied. |
 | Unable to approve a care request | **Not diagnosed; see section 7.** |
 | Report of every client's schedule | **Not built; see section 7.** |
 
 ## 7. Open points that need your answer or evidence
-1. **Alert recipients.** The recipient list already shows every active owner, administrator, manager and scheduler of the agency (they hold the care-request permission). It showed only "Oge", which means the production agency has one such person, or the others have another role: UNKNOWN until the role list is read. Also, recipients are chosen by checkbox, not automatic. If you want every manager and scheduler alerted automatically, that is a change to the alert functions (a new migration, so a separate production step). Tell me which you want.
+1. **Alert recipients: DONE in code (owner clarification, 2026-12-05).** Root cause (VERIFIED by a local control test): as soon as one person was ticked, only the ticked people were alerted; the manager rule applied only to an empty list, so one saved recipient silenced every other manager and scheduler. Migration 0136 alerts every active Owner, Administrator, Manager and Scheduler for new and cancelled requests; the Care requests panel now says so and lists them (nothing to tick). Seeing and acting on requests was already role based (`care_requests.read` and `care_requests.manage` for these roles, from migration 0011). Deploy order matters for the panel text: apply 0136 before the web. NOT applied to TEST or production; NOT VERIFIED outside local tests.
 2. **Unable to approve.** The screenshot shows a request "Offering, 0 available, 1 waiting": the one caregiver (marked "sent") has not answered, and the matches list says nobody is eligible ("Availability not provided"). A request can be assigned only after a caregiver answers available, or by **Offer manually** and then the caregiver's answer. I need the exact message you get and which button you pressed to say whether this is the rule working or a defect.
 3. **Per-client schedule report.** There is no report that lists every shift for each client. Please say whether you need a report (client, date range, caregiver, times, hours, export to CSV/Excel) or just the Schedule page filtered by client. A report is new work and I will scope it before building it.
