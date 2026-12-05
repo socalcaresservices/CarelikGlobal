@@ -68,7 +68,7 @@ describe("main menu: one current item", () => {
     ["/schedule/shift-requests", "Requests"],
     ["/care-requests", "Requests"],
     ["/service-verification/reports?view=calendar", "Calendar"],
-    ["/service-verification/reports?view=overview", "Reports"],
+    ["/service-verification/reports?view=overview", "Overview"],
     ["/billing-review", "Billing"],
     ["/service-verification/reports", "Visits"],
     ["/service-verification/reports?view=exceptions", "Visits to review"],
@@ -98,7 +98,9 @@ describe("main menu: one current item", () => {
   it("moving between Visits and Visits to review keeps exactly one current item", async () => {
     renderAt("/service-verification/reports", "manager");
     await waitFor(async () => expect(await currentItems()).toEqual(["Visits"]));
-    fireEvent.click(within(await screen.findByRole("navigation", { name: "Main" })).getByRole("link", { name: "Visits to review" }));
+    const menu = await screen.findByRole("navigation", { name: "Main" });
+    for (const b of Array.from(menu.querySelectorAll<HTMLElement>('[data-nav-level="section"][aria-expanded="false"]'))) fireEvent.click(b);   // Visits is under Reports, Visits to review under Approvals
+    fireEvent.click(within(menu).getByRole("link", { name: "Visits to review" }));
     await waitFor(async () => expect(await currentItems()).toEqual(["Visits to review"]));
     fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Visits" }));
     await waitFor(async () => expect(await currentItems()).toEqual(["Visits"]));
@@ -119,15 +121,15 @@ describe("main menu structure", () => {
     renderAt("/", "manager");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const sections = Array.from(nav.querySelectorAll<HTMLElement>('[data-nav-level="section"]'));
-    expect(sections.map((s) => s.textContent?.replace(/\d+$/, "").trim())).toEqual(["Clients", "Staff", "Scheduling", "Operations", "Settings"]);
+    expect(sections.map((s) => s.textContent?.replace(/\d+$/, "").trim())).toEqual(["Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup"]);
     expect(within(nav).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
     for (const s of sections) { expect(s).toHaveAttribute("aria-expanded"); expect(s).toHaveAttribute("aria-controls"); }
     // nothing is open on the Dashboard until the person opens a group
-    expect(sections.map((s) => s.getAttribute("aria-expanded"))).toEqual(["false", "false", "false", "false", "false"]);
+    expect(sections.map((s) => s.getAttribute("aria-expanded"))).toEqual(["false", "false", "false", "false", "false", "false"]);
     for (const s of sections) fireEvent.click(s);
     expect(Array.from(nav.querySelectorAll('[data-nav-level="section"]')).every((s) => s.getAttribute("aria-expanded") === "true")).toBe(true);
     const children = Array.from(nav.querySelectorAll<HTMLElement>('[data-nav-level="child"]'));
-    expect(children.map((c) => c.textContent?.replace(/\d+$/, "").trim())).toEqual(["Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Reports", "Billing", "Visits", "Visits to review", "Outage records", "Agency Settings", "Continuity"]);
+    expect(children.map((c) => c.textContent?.replace(/\d+$/, "").trim())).toEqual(["Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits to review", "Outage records", "Overview", "Visits", "Agency Settings", "Continuity"]);
     for (const c of children) { expect(c.querySelector("svg")).toBeNull(); expect(c.closest("li")?.querySelectorAll("a").length).toBe(1); }
     expect(new Set(children.map((c) => c.className.match(/min-h-\[30px\]/)?.[0])).size).toBe(1);
   });

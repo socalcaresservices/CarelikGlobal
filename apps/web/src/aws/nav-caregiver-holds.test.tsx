@@ -1,4 +1,4 @@
-// The Caregiver holds page (compliance holds and the admin-approved exceptions of 0123) has its own menu entry under Operations for people who may read compliance, so it opens even when
+// The Caregiver holds page (compliance holds and the admin-approved exceptions of 0123) has its own menu entry under Caregivers for people who may read compliance, so it opens even when
 // the action queue and the holds list are empty. SYNTHETIC data only.
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,10 +13,10 @@ const handlers = (overrides = true): Record<string, Handler> => ({
 const STAFF = ["visits.read", "visits.manage", "caregivers.manage", "readiness.read", "staff.read", "documents.read"];
 
 describe("Caregiver holds menu entry", () => {
-  it("is listed under Operations for a user who may read compliance and opens the page with Admin-approved exceptions, with no holds and an empty queue", async () => {
+  it("is listed under Caregivers for a user who may read compliance and opens the page with Admin-approved exceptions, with no holds and an empty queue", async () => {
     renderAws("/", STAFF, handlers(), "organization_owner");
     const nav = await screen.findByRole("navigation", {}, { timeout: 15000 });
-    const group = within(nav).queryByRole("button", { name: /Operations/ });
+    const group = within(nav).queryByRole("button", { name: /Caregivers/ });
     if (group && group.getAttribute("aria-expanded") === "false") fireEvent.click(group);
     const link = await within(nav).findByRole("link", { name: "Caregiver holds" });
     expect(link).toHaveAttribute("href", "/compliance");
@@ -29,7 +29,7 @@ describe("Caregiver holds menu entry", () => {
   it("is not listed for a user who may not read compliance", async () => {
     renderAws("/", ["visits.read", "visits.manage"], handlers(), "scheduler");
     const nav = await screen.findByRole("navigation", {}, { timeout: 15000 });
-    const group = within(nav).queryByRole("button", { name: /Operations/ });
+    const group = within(nav).queryByRole("button", { name: /Caregivers/ });
     if (group && group.getAttribute("aria-expanded") === "false") fireEvent.click(group);
     expect(within(nav).queryByRole("link", { name: "Caregiver holds" })).not.toBeInTheDocument();
   });
