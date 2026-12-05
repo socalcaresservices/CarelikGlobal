@@ -162,6 +162,18 @@ OGEVIA_SWITCH=shiftLength OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,si
 ```
 Confirmation text `DEPLOY-TEST-shiftLength`. Expected: `EXPECTED-ONLY: YES (stage8k, off)` and `(stage8k, on)`, 0 routes added, 349 live. The stage also publishes the web build (the screens send `confirmLongShift`). The build contains the Dashboard Location choice from 0132; until 0132 is applied a chosen location shows "unavailable", never zero. Rollback: `rollback-web`, `rollback-routes`, `rollback-api` (code first), then `rollback 0133` (removes the guards; saved shifts, including confirmed long ones, are untouched). Acceptance: TEST_SCRIPTS.md script 9.
 
+## 2k. Step 12: permanent Family Portal (migration 0135; code-only, no route, no IAM, no switch)
+Owner request 2026-12-03; tokens kept in the restricted table `client_family_links` (owner decision 2026-12-05); the family page shows the client's first name only, or the client code when none is stored (owner decision 2026-12-05). **Order: database first, then the API and web build.** 0135 is compatible with the API now live in TEST, and the new API also runs on a database without 0135, so a wrong order never breaks the family page. Fresh snapshot, then:
+```bash
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<ref> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  0135
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  0135
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0135
+```
+`probe` must show the target absent and the ledger prerequisites present; `verify` must end with 0 failing checks. Then publish the API and web build from the release commit (code only: no route added, no IAM change). Rollback: web and API first, then `rollback 0135` (BACKUP REQUIRED: drops the stored link tokens and the review flags; every request and link stays; each administrator then replaces a client's link once to show it again).
+Acceptance in TEST (synthetic data only): (1) Client with a stored first name: the family link page shows the first name only, no last name anywhere in the page or in the response of `GET /v1/public/care-portals/{token}`. (2) Client with no stored name: the page shows the client code. (3) "Show family link" twice returns the same link; "Replace link" makes a new one and the old one shows "invalid or no longer active". (4) A visit within 48 hours with no caregiver appears first, highlighted; a covered visit shows "Covered by <first name>". (5) A request over 8 hours is refused ("Maximum request length is 8 hours."); an existing over-8-hour request shows "Duration exceeds 8-hour policy" to staff only. (6) Phone width (390 px): no sideways scrolling, the 8-hour message and the highlighted visit are visible.
+
 ## 3. Acceptance in TEST (synthetic client, caregiver, manager; owner signs off)
 | # | Check | Expected |
 |---|---|---|

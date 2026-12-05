@@ -1,11 +1,12 @@
 // 0135 (PENDING): the permanent Family Portal. One link per client, history that follows the client, schedule and coverage for the family,
 // the 8-hour request maximum, and review flags on requests that were already over it. SYNTHETIC data only.
 // Base schema, then a pre-0135 request longer than 8 hours (the real pre-state), then 0135.
+import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, seedWorld, type TestDb, type World } from "./harness.js";
+import { ADMIN_URL, asActor, createTestDb, expectPgError, freshClient, seedWorld, type TestDb, type World } from "./harness.js";
 
 let db: TestDb; let w: World;
 const sha = (v: string) => createHash("sha256").update(v, "hex").digest("hex");
@@ -13,6 +14,14 @@ const tok = () => randomBytes(32).toString("hex");
 const admin = async (sql: string, p: unknown[] = []) => (await db.admin.query(sql, p)).rows as any[];
 async function asPublic<T>(fn: (c: pg.PoolClient) => Promise<T>) { const c = await db.admin.connect(); try { await c.query("begin"); await c.query("set local role ogevia_app"); const r = await fn(c); await c.query("commit"); return r; } catch (e) { await c.query("rollback"); throw e; } finally { c.release(); } }
 const link = (actor: { sub: string }, org: string, client: string, replace = false) => { const t = tok(); return asActor(db, actor.sub, async (c) => ({ asked: t, row: (await c.query("select * from ogevia_api.get_or_create_client_family_link($1,$2,$3,$4,$5)", [org, client, sha(t), t, replace])).rows[0] as { portal_id: string; token: string | null; created: boolean; needs_replace: boolean } })); };
+const VERIFY = new URL("../../../../docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql", import.meta.url).pathname;
+/** The TEST toolchain's read-only post-state check for 0135 (the same file the operator runs after applying). */
+function verify(expectState: "present" | "absent") {
+  const u = new URL(ADMIN_URL); u.pathname = `/${db.name}`;
+  const r = spawnSync("psql", ["-X", "-At", "-F", "|", "-v", "mig=0135", "-v", `expect=${expectState}`, "-f", VERIFY, u.toString()], { encoding: "utf8" });
+  const lines = r.stdout.split("\n").filter((l) => l.includes("|"));
+  return { stderr: r.stderr, rows: lines.length, failing: lines.filter((l) => l.includes("|f|")) };
+}
 const NOT_VALID = /not valid or is no longer active/;
 const hoursFromNow = (h: number) => `now() + interval '${h} hours'`;
 
@@ -26,10 +35,20 @@ beforeAll(async () => {
   const s = (await admin("select (date_trunc('day', now()) + interval '5 days 18 hours')::text a, (date_trunc('day', now()) + interval '5 days 28 hours')::text b"))[0];
   const created = await asPublic(async (c) => (await c.query("select * from ogevia_api.public_create_care_request($1,$2,$3,$4,'long',$5)", [sha(portal), fx.service, s.a, s.b, randomUUID()])).rows[0]);
   pre = { client: fx.client, service: fx.service, portal, longRequestId: created.request_id };
+  const absent = verify("absent"); expect(absent.stderr).toBe(""); expect(absent.failing).toEqual([]); expect(absent.rows).toBeGreaterThan(5);
   const c = await db.admin.connect();
   try { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL("../pending/migrations/0135_family_portal.sql", import.meta.url), "utf8")); await c.query("reset role"); await c.query("commit"); } catch (e) { await c.query("rollback"); throw e; } finally { c.release(); }
 }, 240_000);
 afterAll(async () => db?.drop());
+
+describe("0135: the TEST toolchain's verification", () => {
+  it("after applying, every check is true except the ledger row (a test database has no ledger row)", () => {
+    const present = verify("present");
+    expect(present.stderr).toBe("");
+    expect(present.failing).toEqual(["ledger row 0135 present|f|"]);
+    expect(present.rows).toBeGreaterThan(8);
+  });
+});
 
 describe("0135: one permanent link per client", () => {
   it("a legacy link stays valid and is reported as needing replacement (its token cannot be shown again)", async () => {
@@ -154,5 +173,7 @@ describe("0135 rollback", () => {
     expect(await admin("select 1 from information_schema.columns where table_name='care_requests' and column_name='office_review_flag'")).toHaveLength(0);
     const staff = await asActor(db, w.managerA.sub, async (c) => (await c.query("select * from ogevia_api.list_care_requests($1,null)", [w.orgA])).rows);
     expect(staff.length).toBe(before); expect("office_review_flag" in staff[0]).toBe(false);
+    expect(verify("absent").failing).toEqual([]);
+    expect(verify("present").failing.length).toBeGreaterThan(1);
   });
 });
