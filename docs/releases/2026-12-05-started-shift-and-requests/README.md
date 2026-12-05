@@ -30,3 +30,16 @@ UNKNOWN: which of these applies to the screen you saw (no screenshot). If you wa
 
 ## 4. Verify Visit "does nothing" (NOT diagnosed)
 `Start visit` is disabled until a client and a service are chosen, and, for a visit with no scheduled shift, until a reason is typed; the page's own refusal text appears only after pressing it. Please send the screen text or a screenshot. Schedule shows "Booked" until a visit exists for the shift, so it is consistent with no visit having started.
+
+## 5. TEST application of 0137 and acceptance (owner approval 2026-12-05: TEST only; Production NOT approved)
+CI on PR 143 head `ed4bd811`: validate, postgres (PostgreSQL 18) and harness all success. Approval reference: the owner's own (you choose it; nothing else counts).
+```bash
+# On a clean checkout of the PR 143 head (or its merge commit), in CloudShell with the TEST database variables:
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<your reference> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id of ogevia-postgres, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  0137
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  0137
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0137
+```
+Expected: probe `prerequisites missing: none` and target absent; verify prints every line true (including "a started shift with no visit can be changed applied").
+**Acceptance on TEST (database only; the TEST web is not republished, so use the API/SQL result, or publish the web change to TEST separately):** pick a TEST shift in progress (or create one starting now) with no visit and (1) change its end time: expect success and an audit row `shift.rescheduled` with `changed_after_start = true`; (2) clock a visit in for another shift and try to change that shift: expect "A visit is linked to this shift; it cannot be moved"; (3) try a new end time in the past: expect "The new end time is in the past"; (4) try a change that exceeds the authorized balance: expect the shortfall message. Rollback if anything fails: `... TEST_PENDING_LEDGER.sh rollback 0137`.
