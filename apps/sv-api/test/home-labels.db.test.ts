@@ -129,6 +129,22 @@ describe("0124 routes", () => {
     await db.admin.query("update ogevia.shifts set status = 'cancelled' where client_id = $1", [s.client]);
   });
 
+  it("the verification report rows carry the client's name beside the code for a caller who may see names, and the code alone otherwise", async () => {
+    const s = await setup();
+    const a = await punch(s.token, { intent: "arrival", ...HOME, accuracyM: 20 });
+    await ageVisit(db, a.body.visitId, 10);
+    await punch(s.token, { intent: "departure", latitude: 34.2, longitude: -118.2437, accuracyM: 12 });
+    const unsigned = (sub: string) => call("GET /v1/verification-reports/{report}", { sub, path: { report: "unsigned_checkouts" }, query: { organizationId: w.orgA, includeResolved: "true" } });
+    const before = (await unsigned(w.managerA.sub)).body.rows.find((r: any) => r.visitId === a.body.visitId);
+    expect(before.clientName).toBeUndefined();                                                              // no name recorded yet: the code alone
+    expect((await call("POST /v1/clients/{clientId}/legal-name", { sub: w.ownerA.sub, path: { clientId: s.client }, body: { organizationId: w.orgA, firstName: "Synthetic", lastName: "Named" }, key: randomUUID() })).status).toBe(200);
+    const after = (await unsigned(w.managerA.sub)).body.rows.find((r: any) => r.visitId === a.body.visitId);
+    expect(after).toMatchObject({ clientName: "Synthetic Named", duplicateName: false });
+    expect(after.clientCode).toBe(before.clientCode);                                                        // the code stays
+    expect(JSON.stringify((await unsigned(w.managerA.sub)).body)).not.toContain("latitude");
+    await db.admin.query("update ogevia.shifts set status = 'cancelled' where client_id = $1", [s.client]);
+  });
+
   it("an off-site checkout of a home-only visit cannot be signed on the phone, shows in the unsigned report with an owner, and a later signature clears it; reports and CSV are permission-checked and carry no GPS, image or link", async () => {
     const s = await setup();
     const a = await punch(s.token, { intent: "arrival", ...HOME, accuracyM: 20 });
