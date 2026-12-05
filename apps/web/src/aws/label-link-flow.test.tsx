@@ -8,7 +8,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAwsApiClient } from "@/lib/aws-api";
 import { AwsRoutes } from "./aws-root";
-import { normalizeLabelAddress, UNVERIFIED } from "./label-punch-page";
+import { normalizeLabelAddress } from "./label-address";
+import { UNVERIFIED } from "./label-punch-page";
 
 const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
 const TOKEN = "ab12".repeat(16);

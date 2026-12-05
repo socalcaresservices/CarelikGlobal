@@ -1,6 +1,7 @@
 import { AwsProtectedRoute } from "./aws-auth-pages";
 import { ClientQrCheckin, QrSignInGate } from "./client-qr";
-import { LabelPunchGate, LabelPunchPage, normalizeLabelAddress } from "./label-punch-page";
+import { LabelPunchGate, LabelPunchPage } from "./label-punch-page";
+import { normalizeLabelAddress } from "./label-address";
 import { VerifySigninEmailGate, VerifySigninEmailPage } from "./verify-signin-email-page";
 import { CoverageReadinessPage } from "./coverage-readiness-page";
 import { AvailabilityRequestsPage } from "./availability-requests-page";
