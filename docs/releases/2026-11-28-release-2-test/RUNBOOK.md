@@ -336,3 +336,21 @@ Release commit `09cdbfd77aefb5cbbc571347fa1fb0fecb1444d9`, audited application c
 - **NOT VERIFIED:** item 1 and 2 (first name / client code in the page header: the header was not in the screenshot); item 3 (same link on repeat, Replace link); item 4 highlight (no uncovered visit within 48 hours existed: Mon 12/07 8:00 AM was about 2.5 days away); item 5 staff flag: a synthetic 10-hour request was inserted directly for client code `CL-45771628B2` (rows copied from its current authorization), the staff Care requests view and the family list were not checked against that client, because the owner could not tell which dropdown client it was and chose not to run the lookup; item 6 (phone width).
 - **Open in TEST:** one synthetic request (note "SYNTHETIC over-8-hour test (delete after acceptance)", 600 minutes, flagged) remains. Removal: `/tmp/over8-clean.sql` on the operator's CloudShell (an exact-match delete of that note and flag). Two earlier synthetic rows with the same note were already removed (DELETE 2).
 - The over-8-hour flag can only appear on a request that existed before 0135; the family form refuses a new one by design, so a 10-hour request cannot be created through the portal.
+
+## 2l. Step 13: staff follow-ups, Approve/Reject and started-shift edits (migrations 0136, 0137, 0138; switch `careDecisions`, 1 route, web build)
+Owner requests 2026-12-05. Proposal and acceptance steps: `docs/releases/2026-12-05-care-decisions-and-started-shifts/PROPOSAL.md`. **Status: PREPARED, NOT RUN.** **Order: database first (one migration per run, in numeric order), then the API and web build.** 0136 (alerts by role) and 0137 (a started shift with no visit can be re-timed) are database-only; 0138 adds the decision columns and functions. The new API answers 409 `not_available` before 0138 is applied.
+```bash
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<ref> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+for m in 0136 0137 0138; do
+  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  $m
+  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  $m     # you type the confirmation it asks for
+  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify $m
+done
+```
+Each `verify` must end with 0 failing checks. Then publish with the stage `careDecisions` (stage8q; it re-checks 0123, 0137 and 0138 in the ledger, builds the switch-off and switch-on assemblies, expects exactly 1 added route, gates both, then asks for the typed confirmation `DEPLOY-TEST-careDecisions`):
+```bash
+export REPO=<checkout at the release commit> OGEVIA_RELEASE_COMMIT=<its full sha> OGEVIA_APP_BASE=<full sha of 7d08d9e, the audited application commit> WORK=<private work dir> OGEVIA_DEPLOY_APPROVAL=<ref> OGEVIA_EXTRA_RECIPIENT=<the approved TEST addresses>
+OGEVIA_SWITCH=careDecisions OGEVIA_SWITCHES_ON=<the Release 2 switches ON in TEST today, comma separated> bash $TC/TEST_R2_N8_SWITCH.sh
+```
+Expected: `EXPECTED-ONLY: YES (stage8q, off)` and `(stage8q, on)`, 1 route added (359 live if 357 are live now), the web bundle carries the release commit. Rollback: `rollback-web`, `rollback-routes`, `rollback-api`, then `rollback 0138`, `rollback 0137`, `rollback 0136` (newest first; 0138 drops the decision columns, so decisions recorded since are lost).
