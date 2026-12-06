@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# PRODUCTION database (ogevia_prd): Release 2 migrations 0113-0138, ONE migration per run, each in ONE transaction with its ledger row.
+# Counterpart of TEST_PENDING_LEDGER.sh with production guards. NOT YET RUN ANYWHERE. Nothing here is authorised to execute until the owner records the release GO
+# (CLAUDE.md section 0; docs/TESTING_AND_RELEASE_PROCESS.md; completed release checklist). Each run opens a temporary production access window (admin host gets the
+# application security group, restored on exit), opens a tunnel, and runs ONE mode:
+#
+#   PRD_PENDING_LEDGER.sh probe    <0113..0138>   read-only: ledger, prerequisites, strict numeric order, target absent
+#   PRD_PENDING_LEDGER.sh apply    <migration>    needs OGEVIA_DEPLOY_APPROVAL=<owner GO reference> + OGEVIA_PRD_SNAPSHOT=<manual snapshot id of ogevia-prod-postgres, available, < 24 h>
+#                                                 + you TYPE  PRODUCTION-APPLY-<migration>
+#   PRD_PENDING_LEDGER.sh verify   <migration>    read-only: ledger row with this checkout's checksum + VERIFY_PENDING.sql all true
+#   PRD_PENDING_LEDGER.sh rollback <migration>    needs OGEVIA_DEPLOY_APPROVAL; only the NEWEST applied of 0113-0138; you TYPE  PRODUCTION-ROLLBACK-<migration>
+#
+# Guards: account 300094796789; instance ogevia-prod-postgres at the reviewed host, private, deletion-protected; admin host has exactly its one group before the window;
+# database must be ogevia_prd; apply requires every lower migration 0113..N-1 already recorded (no gaps, no skipping); the migration file and its rollback must exist.
+# No secret value is printed or saved; the checkout must be the merged release commit (OGEVIA_RELEASE_COMMIT is printed with the HEAD for the record).
+set -euo pipefail
+set +x +H
+umask 077
+export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AUTO_PROMPT=off
+A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
+stop() { echo "STOP: $*" >&2; exit 2; }
+MODE="${1:-}"; MIG="${2:-}"
+case "$MODE" in diag) ;; *) stop "usage: PRD_READONLY_START_VISIT_ACL.sh diag   (read-only)";; esac
+[[ "$MODE" == diag ]] && MIG=0137
+case "$MIG" in
+  0113) STEM=0113_notifications; NEED="0091 0110 0111";;
+  0114) STEM=0114_office_branding; NEED="0113";;
+  0115) STEM=0115_import_history_rollback; NEED="0105 0114";;
+  0116) STEM=0116_staff_merge_hardening; NEED="0106 0115";;
+  0117) STEM=0117_open_shift_sms; NEED="0063 0104 0113";;
+  0118) STEM=0118_client_service_location; NEED="0111 0113 0117";;
+  0119) STEM=0119_cover_key_legacy_round0; NEED="0117";;
+  0120) STEM=0120_alert_opens_exact_shift; NEED="0117 0119";;
+  0121) STEM=0121_one_email_one_person; NEED="0113";;
+  0122) STEM=0122_unset_cpr_tb_type_not_a_block; NEED="0103";;
+  0123) STEM=0123_readiness_override; NEED="0103 0122";;
+  0124) STEM=0124_nfc_qr_visit_verification; NEED="0110 0111";;
+  0125) STEM=0125_authorization_worklist; NEED="0110 0111";;
+  0126) STEM=0126_service_address_history; NEED="0110 0111 0124";;
+  0127) STEM=0127_caregiver_signin_admin; NEED="0113";;
+  0128) STEM=0128_coverage_readiness; NEED="0113 0117 0119";;
+  0129) STEM=0129_signin_change_without_invitation; NEED="0127";;
+  0130) STEM=0130_availability_requests_attention; NEED="0113 0117 0120";;
+  0131) STEM=0131_series_date_decisions; NEED="0060 0061";;
+  0132) STEM=0132_dashboard_hours_by_office; NEED="0110 0111";;
+  0133) STEM=0133_shift_length_limit; NEED="0060 0061";;
+  0134) STEM=0134_email_bounce_handling; NEED="0113 0117 0128";;
+  0135) STEM=0135_family_portal; NEED="0060 0061";;
+  0136) STEM=0136_care_alerts_by_role;       NEED="0135";;
+  0137) STEM=0137_started_shift_time_edit;   NEED="0060 0061";;
+  0138) STEM=0138_care_request_decision;     NEED="0135";;
+  *) stop "migration must be one of 0113 to 0138";;
+esac
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="${REPO:-$(cd "$HERE/../../../.." && pwd)}"
+UP="$REPO/infra/aws/db/pending/migrations/$STEM.sql"; DOWN="$REPO/infra/aws/db/pending/rollback/$STEM.down.sql"; VERIFY="$HERE/VERIFY_PENDING.sql"
+for f in "$UP" "$DOWN" "$VERIFY"; do [[ -f "$f" ]] || stop "missing file: $f"; done
+UP_SHA="$(sha256sum -- "$UP" | cut -d' ' -f1)"; LOCK=$((4317200 + 10#${MIG:2}))
+echo "checkout: $(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)  migration: $STEM  sha256: $UP_SHA"
+[[ "$(A sts get-caller-identity --query Account --output text)" == 300094796789 ]] || stop 'wrong account'
+HOST=ogevia-prod-postgres.c50cageec7mv.us-west-2.rds.amazonaws.com
+IID=i-0ce8db2d7e5839dd5; ADMIN=sg-00e01e2ca80442c1f; APP=sg-064ffce3bcbe8eb3b
+WORK="$(mktemp -d /tmp/ogevia-prd-ledger.XXXXXX)"; ATTACHED=0; TUNNEL=''
+cleanup() {
+  rc=$?; trap - EXIT; unset PGPASSWORD MASTER
+  if [[ -n "$TUNNEL" ]]; then pkill -P "$TUNNEL" 2>/dev/null || true; kill "$TUNNEL" 2>/dev/null || true; wait "$TUNNEL" 2>/dev/null || true; fi
+  if [[ "$ATTACHED" == 1 ]]; then
+    groups=$(A ec2 describe-instances --instance-ids "$IID" --query 'Reservations[0].Instances[0].SecurityGroups[].GroupId' --output text | tr '\t' '\n' | sort | xargs) || groups=''
+    both=$(printf '%s\n%s\n' "$ADMIN" "$APP" | sort | xargs)
+    if [[ "$groups" == "$ADMIN" ]]; then echo 'ADMIN HOST RESTORED';
+    elif [[ "$groups" == "$both" ]] && A ec2 modify-instance-attribute --instance-id "$IID" --groups "$ADMIN" && [[ "$(A ec2 describe-instances --instance-ids "$IID" --query 'Reservations[0].Instances[0].SecurityGroups[].GroupId' --output text)" == "$ADMIN" ]]; then echo 'ADMIN HOST RESTORED';
+    else echo "RESTORE FAILED: run: aws ec2 modify-instance-attribute --instance-id $IID --groups $ADMIN"; rc=1; fi
+  fi
+  rm -rf "$WORK"; exit "$rc"
+}
+trap cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+typed() { local got; printf 'Type exactly  %s  to continue: ' "$1" > /dev/tty; read -r got < /dev/tty; [[ "$got" == "$1" ]] || stop "confirmation not given"; }
+case "$MODE" in apply|rollback) [[ -n "${OGEVIA_DEPLOY_APPROVAL:-}" ]] || stop "no owner GO reference (set OGEVIA_DEPLOY_APPROVAL)";; esac
+SNAPINFO=''
+if [[ "$MODE" == apply ]]; then
+  SNAP="${OGEVIA_PRD_SNAPSHOT:-}"; [[ "$SNAP" =~ ^[A-Za-z][A-Za-z0-9-]{0,254}$ ]] || stop "set OGEVIA_PRD_SNAPSHOT to a manual snapshot id of ogevia-prod-postgres"
+  [[ "$SNAP" != rds:* ]] || stop "use a MANUAL snapshot taken for this release, not an automated one"
+  INFO="$(A rds describe-db-snapshots --db-snapshot-identifier "$SNAP" --query 'DBSnapshots[0].{status:Status,instance:DBInstanceIdentifier,created:SnapshotCreateTime,type:SnapshotType}' --output json)" || stop "cannot read snapshot $SNAP"
+  [[ "$(jq -r .instance <<<"$INFO")" == ogevia-prod-postgres && "$(jq -r .type <<<"$INFO")" == manual && "$(jq -r .status <<<"$INFO")" == available ]] || stop "snapshot is not an available manual snapshot of ogevia-prod-postgres"
+  AGE=$(( $(date +%s) - $(date -d "$(jq -r .created <<<"$INFO")" +%s 2>/dev/null || echo 0) )); [[ "$AGE" -ge -300 && "$AGE" -le 86400 ]] || stop "snapshot older than 24 hours"
+  SNAPINFO="backup gate: manual snapshot $SNAP of ogevia-prod-postgres, available, $((AGE/60)) min old"; echo "$SNAPINFO"
+fi
+echo; echo "PRODUCTION ACCESS WINDOW: mode=$MODE migration=$MIG on ogevia_prd. $( [[ $MODE == probe || $MODE == verify || $MODE == diag ]] && echo 'Read-only.' || echo 'THIS CHANGES THE PRODUCTION DATABASE (one transaction).')"
+typed "$( case $MODE in apply) echo PRODUCTION-APPLY-$MIG;; rollback) echo PRODUCTION-ROLLBACK-$MIG;; *) echo PRODUCTION-READ-$MIG;; esac )"
+A rds describe-db-instances --db-instance-identifier ogevia-prod-postgres --query 'DBInstances[0].{host:Endpoint.Address,public:PubliclyAccessible,status:DBInstanceStatus,protected:DeletionProtection,master:MasterUserSecret.SecretArn}' --output json > "$WORK/rds.json"
+jq -e --arg host "$HOST" '.host==$host and .public==false and .status=="available" and .protected' "$WORK/rds.json" >/dev/null || stop 'production RDS differs from the reviewed one'
+[[ "$(A ec2 describe-instances --instance-ids "$IID" --query 'Reservations[0].Instances[0].SecurityGroups[].GroupId' --output text)" == "$ADMIN" ]] || stop 'admin host groups differ from the expected single group'
+curl -fsS --connect-timeout 10 --max-time 60 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o "$WORK/ca.pem"
+PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
+ATTACHED=1; A ec2 modify-instance-attribute --instance-id "$IID" --groups "$ADMIN" "$APP"; sleep 5
+A ssm start-session --target "$IID" --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "{\"host\":[\"$HOST\"],\"portNumber\":[\"5432\"],\"localPortNumber\":[\"$PORT\"]}" > "$WORK/tunnel.log" 2>&1 &
+TUNNEL=$!; UP_OK=0
+for _ in $(seq 1 30); do if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then UP_OK=1; break; fi; kill -0 "$TUNNEL" 2>/dev/null || break; sleep 1; done
+[[ "$UP_OK" == 1 ]] || stop 'production tunnel did not start'
+MASTER=$(A secretsmanager get-secret-value --secret-id "$(jq -er .master "$WORK/rds.json")" --query SecretString --output text)
+export PGUSER; PGUSER=$(jq -er .username <<<"$MASTER"); export PGPASSWORD; PGPASSWORD=$(jq -er .password <<<"$MASTER"); unset MASTER
+unset PGSERVICE PGSERVICEFILE PGPASSFILE
+export PGHOST="$HOST" PGHOSTADDR=127.0.0.1 PGPORT="$PORT" PGSSLMODE=verify-full PGSSLROOTCERT="$WORK/ca.pem" PGCONNECT_TIMEOUT=15 PGDATABASE=ogevia_prd PGOPTIONS='-c statement_timeout=120000'
+Q() { psql -X -At --no-password -v ON_ERROR_STOP=1 -c "$1" 2>&1 | sed -E 's#postgres://[^ ]*#postgres://<redacted>#g'; return "${PIPESTATUS[0]}"; }
+[[ "$(Q 'select current_database()')" == ogevia_prd ]] || stop "not connected to ogevia_prd"
+LEDGER="$(Q 'select count(*)||'"'"'/'"'"'||max(version) from ogevia_meta.schema_migrations')"
+HAS_ROW="$(Q "select count(*) from ogevia_meta.schema_migrations where version = '$MIG'")"
+MISSING=""; for v in $NEED; do n="$(Q "select count(*) from ogevia_meta.schema_migrations where version = '$v'")"; [[ "$n" == 1 ]] || MISSING="$MISSING $v"; done
+GAPS=""; for n in $(seq 113 $((10#${MIG:2} - 1))); do v="0$n"; c="$(Q "select count(*) from ogevia_meta.schema_migrations where version = '$v'")"; [[ "$c" == 1 ]] || GAPS="$GAPS $v"; done
+NEWER="$(Q "select count(*) from ogevia_meta.schema_migrations where version > '$MIG'")"
+echo "database: ogevia_prd   ledger (rows/last): $LEDGER   $MIG rows: $HAS_ROW   prerequisites missing:${MISSING:- none}   lower migrations missing:${GAPS:- none}   newer applied: $NEWER"
+verify_sql() { local out rows bad; out="$(psql -X -At --no-password -F '|' -v ON_ERROR_STOP=1 -v mig="$MIG" -v expect="$1" -f "$VERIFY" 2>&1)" || { echo "$out" | sed -E 's#postgres://[^ ]*#postgres://<redacted>#g'; return 1; }
+  rows="$(echo "$out" | grep -c '|' || true)"; bad="$(echo "$out" | grep -c '|f|' || true)"; echo "VERIFY_PENDING $MIG ($1): $rows checks, $bad failing"; [[ "$rows" -ge 2 && "$bad" -eq 0 ]]; }
+case "$MODE" in
+  probe)
+    [[ -z "$MISSING" ]] || stop "prerequisites not recorded:$MISSING"; [[ -z "$GAPS" ]] || stop "lower migrations not applied yet:$GAPS (apply in numeric order)"
+    [[ "$HAS_ROW" == 0 ]] || stop "$MIG is already recorded"; verify_sql absent || stop "$MIG objects already exist or the check failed"
+    echo "PROBE OK: $MIG can be applied next. Nothing was changed." ;;
+  apply)
+    [[ -z "$MISSING" && -z "$GAPS" && "$HAS_ROW" == 0 && "$NEWER" == 0 ]] || stop "order/prerequisite check failed; run probe"
+    verify_sql absent || stop "pre-check failed"
+    # Production-only difference (found 2026-12-02): ogevia.action_issue_rows was created by hand under the admin login, so ogevia_owner cannot rename/replace it ("must be owner of function").
+    # With OGEVIA_ALIGN_OWNER=action_issue_rows (an explicit owner decision) migration 0123 first hands that ONE function to ogevia_owner, INSIDE the same transaction: if 0123 fails, the ownership change rolls back with it.
+    PRE=()
+    if [[ "$MIG" == 0123 && "${OGEVIA_ALIGN_OWNER:-}" == action_issue_rows ]]; then
+      echo "OWNER ALIGNMENT (explicit owner decision): ogevia.action_issue_rows(...) -> owner ogevia_owner, in the same transaction as 0123"
+      PRE=(-c "do \$\$ begin if (select p.proowner::regrole::text from pg_proc p where p.oid = 'ogevia.action_issue_rows(uuid,boolean,boolean,boolean,boolean,boolean,integer)'::regprocedure) <> 'ogevia_owner' then alter function ogevia.action_issue_rows(uuid,boolean,boolean,boolean,boolean,boolean,integer) owner to ogevia_owner; raise notice 'ownership of ogevia.action_issue_rows aligned to ogevia_owner'; end if; end \$\$")
+    fi
+    set +e
+    psql -X --no-password -v ON_ERROR_STOP=1 -1 \
+      -c "select pg_advisory_xact_lock($LOCK)" \
+      -c "do \$\$ begin if exists (select 1 from ogevia_meta.schema_migrations where version = '$MIG') then raise exception 'Migration already recorded; do not reapply'; end if; end \$\$" \
+      ${PRE[@]+"${PRE[@]}"} \
+      -c "set local role ogevia_owner" -f "$UP" -c "reset role" \
+      -c "insert into ogevia_meta.schema_migrations(version,name,checksum) values ('$MIG','$STEM.sql','$UP_SHA')" 2>&1 | sed -E 's#postgres://[^ ]*#postgres://<redacted>#g'
+    rc=${PIPESTATUS[0]}; set -e
+    [[ "$rc" == 0 ]] || stop "apply failed; the transaction rolled back, nothing changed"
+    echo "APPLIED $MIG with its ledger row, in one transaction. Approval: $OGEVIA_DEPLOY_APPROVAL. $SNAPINFO"
+    verify_sql present && echo "VERIFIED $MIG after apply." || echo "!!! POST-STATE CHECK FAILED: do not continue; report this output." ;;
+  verify)
+    ROW="$(Q "select count(*) from ogevia_meta.schema_migrations where version = '$MIG' and name = '$STEM.sql' and checksum = '$UP_SHA'")"
+    [[ "$ROW" == 1 ]] || { echo "!!! the $MIG ledger row is missing or its checksum differs from this checkout's file"; exit 1; }
+    verify_sql present || { echo "!!! POST-STATE DOES NOT MATCH"; exit 1; }; echo "VERIFIED $MIG." ;;
+  diag)
+    echo "READ-ONLY: owner, security mode and execute right for the API user on the start-visit functions (no client data)."
+    psql -X --no-password -v ON_ERROR_STOP=1 -P pager=off -c "select current_user as connected_as, (select string_agg(rolname, ',' order by rolname) from pg_roles where rolname like 'ogevia%') as ogevia_roles"
+    psql -X --no-password -v ON_ERROR_STOP=1 -P pager=off -c "select p.oid::regprocedure::text as function, pg_get_userbyid(p.proowner) as owner, p.prosecdef as security_definer, has_function_privilege('ogevia_prd_app', p.oid, 'execute') as app_can_execute, coalesce(p.proacl::text,'default') as acl from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('ogevia','ogevia_api') and p.proname in ('start_service_visit','start_ad_hoc_service_visit','match_scheduled_shift_for_visit','caregiver_has_current_shift','caregiver_has_active_assignment','shift_is_called_out','visit_shift_early_arrival') order by 1"
+    echo "DIAG DONE. Nothing was changed." ;;
+  rollback)
+    [[ "$NEWER" == 0 ]] || stop "a newer migration is applied; roll back newest first"
+    ROW="$(Q "select count(*) from ogevia_meta.schema_migrations where version = '$MIG' and name = '$STEM.sql' and checksum = '$UP_SHA'")"; [[ "$ROW" == 1 ]] || stop "$MIG not recorded with this checkout's checksum"
+    set +e
+    psql -X --no-password -v ON_ERROR_STOP=1 -1 -c "select pg_advisory_xact_lock($LOCK)" -c "set local role ogevia_owner" -f "$DOWN" -c "reset role" -c "delete from ogevia_meta.schema_migrations where version = '$MIG'" 2>&1 | sed -E 's#postgres://[^ ]*#postgres://<redacted>#g'
+    rc=${PIPESTATUS[0]}; set -e; [[ "$rc" == 0 ]] || stop "rollback failed; the transaction rolled back, nothing changed"
+    echo "ROLLED BACK $MIG and removed its ledger row, in one transaction." ;;
+esac
