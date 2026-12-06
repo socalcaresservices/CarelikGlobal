@@ -12,6 +12,7 @@ import { LabelInventory } from "./home-labels-panel";
 import { useHomeLabelsAvailable } from "./home-labels-data";
 import { exportRows } from "./report-export";
 import { useOffices } from "./offices-data";
+import { clientLabel } from "./name-label";
 
 type Row = Record<string, unknown>;
 interface ReportDef { key: string; title: string; hint: string; columns: Array<[string, string]>; statuses?: Array<[string, string]> }
@@ -108,7 +109,9 @@ function ReportTable({ def }: { def: ReportDef }) {
       {rows.length > 0 ? <div className="overflow-x-auto"><table className="min-w-full text-left text-sm" aria-label={def.title}>
         <thead><tr>{def.columns.map(([h]) => <th key={h} className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}<th className="border-b border-slate-300 px-2 py-2 font-semibold">Actions</th></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={String(r.exceptionId ?? r.visitId ?? i)} className="align-top odd:bg-slate-50">
-          {def.columns.map(([h, k]) => <td key={h} className="px-2 py-2">{show(k, r[k])}</td>)}
+          {def.columns.map(([h, k]) => <td key={h} className="px-2 py-2">{k === "clientCode" && r.clientName
+            ? <><span>{clientLabel(r as { clientName?: string; clientCode?: string; duplicateName?: boolean })}</span>{r.duplicateName ? null : <span className="block text-xs text-slate-600">{String(r.clientCode ?? "")}</span>}</>
+            : show(k, r[k])}</td>)}
           <td className="px-2 py-2"><RowActions report={def.key} row={r} onChanged={refresh} /></td>
         </tr>)}</tbody>
       </table></div> : null}

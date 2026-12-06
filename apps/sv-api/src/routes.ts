@@ -4961,7 +4961,8 @@ export const ROUTES: Record<string, Route> = {
       const def = VERIFICATION_REPORTS[report];
       const status = query.status ? oneOf(query.status, "status", ["open", "in_review", "resolved", "dismissed", "draft", "awaiting_signature", "signed", "administrator_review", "unassigned", "active", "disabled", "replaced"] as const) : null;
       const data = await tx((db) => rows(db, def.sql, def.params(org, common, status, query)));
-      if (query.format !== "csv") return { rows: data };
+      // Names for staff who hold clients.names.read (the same permission-checked directory the other administrator lists use); anyone else keeps the code only. The file keeps codes.
+      if (query.format !== "csv") return { rows: await tx(async (db) => withClientNames(data, await nameDirectory(db, org))) };
       await tx((db) => db.query("select ogevia_api.authorize_verification_export($1,$2,$3)", [org, report, data.length]));
       return { rowCount: data.length, filename: `${report.replace(/_/g, "-")}.csv`, csv: rowsToCsv(data, def.columns) };
     },
