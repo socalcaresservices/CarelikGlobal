@@ -3,12 +3,12 @@
 **This is the single entry point for governance.** Every AI agent (Claude Code, Codex, ChatGPT) and every human developer
 starts here. `CLAUDE.md` and `AGENTS.md` carry the same short pointer to this file and nothing else that could drift.
 
-**Status:** DRAFT, awaiting owner review. Created 2026-12-15. The 17-section directive is **not yet incorporated**
-(see section 2). Nothing here changes application behaviour.
+**Status:** DRAFT, awaiting owner review. Created 2026-12-15. The Master Governance & Development Directive v1.0 (30 sections) is
+incorporated verbatim but **proposed, not yet approved** (decision D-001). Nothing here changes application behaviour.
 
 ## 1. Authority order (highest wins; conflicts are resolved upward, never silently)
 1. The owner's current explicit written instruction.
-2. `docs/governance/DIRECTIVE_17_SECTIONS.md` — Product Governance and Development Directive (**PENDING TEXT**).
+2. `docs/governance/MASTER_DIRECTIVE.md` — Master Governance & Development Directive v1.0 (**PROPOSED until D-001 is approved**; until then item 1, 3–6 and the owner's standing preferences govern and this file is followed as guidance).
 3. `docs/engineering/OGEVIA_AWS_MASTER_DIRECTIVE.md` — technical, security, financial and AWS rules (sections 0, 13, 16 are the
    standing rules, approval model and change-report format). Where it conflicts with item 2, item 2 wins once incorporated.
 4. `docs/TESTING_AND_RELEASE_PROCESS.md` plus `docs/release-process/` — testing gates A–E and release control.
@@ -16,9 +16,26 @@ starts here. `CLAUDE.md` and `AGENTS.md` carry the same short pointer to this fi
 6. `docs/security-review-checklist.md`, `docs/aws/SECURITY_DECISIONS.md`, `docs/product/SCHEDULING_AND_ACCOUNTS_DECISIONS.md` — decision records.
 7. Everything else under `docs/` is evidence or history, not rules.
 
-## 2. The 17-section directive
-`DIRECTIVE_17_SECTIONS.md` is a placeholder until the owner supplies the full text. It must be pasted **verbatim**, not
-paraphrased. No agent may reconstruct it from memory. Until then, items 3–6 above govern, and this index is not "verified".
+## 2. The master directive and the control records
+`MASTER_DIRECTIVE.md` is the owner's text, unedited; reconciliation notes live in `RECONCILIATION.md`, never inside it. Directive phases
+are called **G0–G9** to avoid colliding with the historical AWS build phases (D-002, proposed).
+
+| Control record (directive s.4) | File |
+|---|---|
+| Directive | `MASTER_DIRECTIVE.md` |
+| Requirements register | `docs/ux/REQUIREMENTS-TRACKER.md` (one register) |
+| Current state inventory | `CURRENT_STATE_INVENTORY.md` |
+| Project status / next action | `CURRENT_STATE.md` |
+| Roadmap | `ROADMAP.md` |
+| Decision log | `DECISION_LOG.md` |
+| Defect register | `DEFECT_REGISTER.md` |
+| Permissions matrix, security and compliance | `PERMISSIONS_AND_SECURITY.md`, `docs/compliance/*`, `docs/aws/SECURITY_DECISIONS.md` |
+| Design standards | `docs/design-system.md`, `docs/ux/ogevia-redesign-spec.md` |
+| Architecture | `docs/engineering/OGEVIA_AWS_MASTER_DIRECTIVE.md`, `docs/aws/*` |
+| Testing | `ACCEPTANCE_STRATEGY.md`, `docs/TESTING_AND_RELEASE_PROCESS.md`, `docs/release-process/` |
+| Releases | `docs/releases/` |
+| Future enhancements | `FUTURE_ENHANCEMENTS.md` |
+| Baseline reports | `RECONCILIATION.md`, `CLEANUP_REPORT.md`, `COMPETITIVE_GAP.md`, `CODEX_REVIEW_PACKAGE.md` |
 
 ## 3. One requirements register — no duplicate trackers
 `docs/ux/REQUIREMENTS-TRACKER.md` stays the register (rules: DONE only with evidence; never delete a row; mark
