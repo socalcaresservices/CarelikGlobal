@@ -5,6 +5,13 @@ Short project rules that load every session. The full authoritative build direct
 database schema or migrations, RLS/auth, authorizations, scheduling, visits/Service Verification, or billing.**
 If this file and the directive conflict, the directive wins unless the owner says otherwise.
 
+## Governance (authoritative; identical in CLAUDE.md and AGENTS.md)
+All agents and developers follow **`docs/governance/README.md`** (authority order, one requirements register, enforcement,
+continuity, change control). Read it, `docs/governance/CURRENT_STATE.md` and `docs/ux/REQUIREMENTS-TRACKER.md` at the start
+of every session; update `CURRENT_STATE.md` before ending. Technical, security and AWS rules are in
+`docs/engineering/OGEVIA_AWS_MASTER_DIRECTIVE.md`. Do not deploy, apply migrations, change IAM, push, or merge without the
+owner's explicit approval.
+
 ## Repo
 
 - pnpm 9 monorepo with Turbo. Apps: `apps/web` (Vite/React, `@carelik/web`), `apps/sv-api`, `apps/netlify-functions`.
