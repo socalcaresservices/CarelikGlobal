@@ -10,7 +10,7 @@
 | Commercial launch target | 2027 |
 | Primary development agent | Claude Code |
 | Independent verification | Codex |
-| Approval status | **PROPOSED. Submitted by the Product Owner on 2026-12-15 for adoption and reconciliation. Not yet approved as adopted.** Adoption is recorded in `DECISION_LOG.md` (D-001) once the Product Owner approves. |
+| Approval status | **ADOPTED 2026-12-16 by the Product Owner (`DECISION_LOG.md` D-001), subject to open verification conditions V1–V3 recorded there.** Not yet independently reviewed. |
 
 Text below the line is the Product Owner's directive, reproduced verbatim (spelling as supplied). Reconciliation with existing
 records is in `RECONCILIATION.md`; nothing in this file was edited to resolve a conflict. Amendments go in the log at the end of this file.
@@ -874,4 +874,5 @@ The objective is not more software. The objective is better software.
 
 | Version | Date | Reason | Approval status |
 |---|---|---|---|
-| 1.0 | 2026-12-15 | Initial text submitted by the Product Owner; replaces the placeholder created in PR #154. | PROPOSED; pending Product Owner approval (`DECISION_LOG.md` D-001). |
+| 1.0 | 2026-12-15 | Initial text submitted by the Product Owner; replaces the placeholder created in PR #154. | Superseded status line below. |
+| 1.0 | 2026-12-16 | Adoption recorded. The Product Owner confirmed this is the intended master directive (the 17-section directive was expanded and consolidated into these 30 sections). No change to the directive text; only this log and the header status line were updated. | ADOPTED subject to V1–V3 (`DECISION_LOG.md` D-001). |

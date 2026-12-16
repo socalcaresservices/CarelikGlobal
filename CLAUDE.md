@@ -3,7 +3,7 @@
 Short project rules that load every session. The full authoritative build directive is
 `docs/engineering/OGEVIA_AWS_MASTER_DIRECTIVE.md`. **Read it before any work on AWS/CDK, infrastructure,
 database schema or migrations, RLS/auth, authorizations, scheduling, visits/Service Verification, or billing.**
-If this file and the directive conflict, the directive wins unless the owner says otherwise.
+If this file and that directive conflict, the directive wins unless the owner says otherwise. On governance and process, `docs/governance/MASTER_DIRECTIVE.md` (via the index below) outranks both.
 
 ## Governance (authoritative; identical in CLAUDE.md and AGENTS.md)
 All agents and developers follow **`docs/governance/README.md`** (authority order, one requirements register, enforcement,

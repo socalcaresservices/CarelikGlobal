@@ -5,6 +5,8 @@ Evidence labels: VERIFIED / INFERRED / UNKNOWN. Nothing here changes application
 
 ## 1. Governing records (direct references)
 
+*Snapshot of 2026-12-15. `README.md` section 2 is the authoritative map of control records; if the two differ, the README wins.*
+
 | Directive section 4 control record | Authoritative file (existing unless marked NEW) | Gap |
 |---|---|---|
 | Master Governance Directive | `docs/governance/MASTER_DIRECTIVE.md` (NEW, v1.0, proposed) | Awaiting owner approval (D-001) |

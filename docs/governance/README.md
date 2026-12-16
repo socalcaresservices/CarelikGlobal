@@ -3,14 +3,14 @@
 **This is the single entry point for governance.** Every AI agent (Claude Code, Codex, ChatGPT) and every human developer
 starts here. `CLAUDE.md` and `AGENTS.md` carry the same short pointer to this file and nothing else that could drift.
 
-**Status:** DRAFT, awaiting owner review. Created 2026-12-15. The Master Governance & Development Directive v1.0 (30 sections) is
-incorporated verbatim but **proposed, not yet approved** (decision D-001). Nothing here changes application behaviour.
+**Status:** Master directive ADOPTED 2026-12-16 (D-001), **conditional** on V1–V3 in `DECISION_LOG.md`; not yet independently reviewed.
+Draft PR #154. Nothing here changes application behaviour.
 
 ## 1. Authority order (highest wins; conflicts are resolved upward, never silently)
 1. The owner's current explicit written instruction.
-2. `docs/governance/MASTER_DIRECTIVE.md` — Master Governance & Development Directive v1.0 (**PROPOSED until D-001 is approved**; until then item 1, 3–6 and the owner's standing preferences govern and this file is followed as guidance).
+2. `docs/governance/MASTER_DIRECTIVE.md` — Master Governance & Development Directive v1.0 (30 sections; **ADOPTED 2026-12-16, conditional on V1–V3**, D-001). It supersedes earlier standalone governance and development directives but does not invalidate approved business requirements.
 3. `docs/engineering/OGEVIA_AWS_MASTER_DIRECTIVE.md` — technical, security, financial and AWS rules (sections 0, 13, 16 are the
-   standing rules, approval model and change-report format). Where it conflicts with item 2, item 2 wins once incorporated.
+   standing rules, approval model and change-report format). Where it conflicts with item 2 on governance or process, item 2 wins; its technical, security and financial rules stay in force.
 4. `docs/TESTING_AND_RELEASE_PROCESS.md` plus `docs/release-process/` — testing gates A–E and release control.
 5. `docs/ux/REQUIREMENTS-TRACKER.md` — the **one** requirements register (see section 3).
 6. `docs/security-review-checklist.md`, `docs/aws/SECURITY_DECISIONS.md`, `docs/product/SCHEDULING_AND_ACCOUNTS_DECISIONS.md` — decision records.
@@ -66,6 +66,12 @@ The repository is the only source of truth; chat history is not. Every session:
 3. Before ending, updates `CURRENT_STATE.md` (done, in progress, blocked, next step, decisions, evidence) and the register.
 A decision made in any chat counts only once it is written in the repo with date and owner.
 
-## 6. Change control
+## 6. Session control (D-012)
+One active implementation session per workstream. Name it in `CURRENT_STATE.md` (agent, branch, scope). Every other session is read-only:
+it may review, comment and report, and may work only on a separate branch and scope the owner authorised. Never push to, rebase or
+force-push a branch another session is using; review against the latest PR head and say which commit you reviewed. A session that finds
+another session's changes records them (as this index does for `a2811b0`) rather than redoing or overwriting them.
+
+## 7. Change control
 Requirement → register row → feature test plan → build → gates A–E (`TESTING_AND_RELEASE_PROCESS.md`) → release checklist →
 owner GO. Briefs and decisions are saved under `docs/releases/`.
