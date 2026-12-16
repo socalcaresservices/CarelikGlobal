@@ -1,50 +1,67 @@
-# Package for independent verification by Codex (directive section 30, Step 5)
+# Handover to Codex: independent verification of the governance package (directive section 30, Step 5)
 
-**Independent verification has NOT occurred.** This file only prepares it. Do not mark any row "Independently reviewed" until Codex's written findings exist in the repository.
+**Independent verification has NOT occurred.** This file prepares it. Do not mark any row "Independently reviewed" until Codex's written findings exist in the repository. Claude wrote or reviewed everything below, so none of it is independent.
 
-## Scope of this first review (governance and baseline only; no application code changed)
+**What to review:** draft PR #154, branch `claude/governance-consolidation`, base `main` `3ed29b8`. Review the latest PR head (`git fetch origin claude/governance-consolidation`) and state the commit you reviewed. No application, infra, migration or workflow file differs from `main`; do not change any. Work read-only except for writing your findings (one new file or a PR review comment is enough; do not create further governance documents).
 
-Branch `claude/governance-consolidation` (PR #154, draft). Base `main` `3ed29b8`. **Review the latest PR head** (`git fetch origin claude/governance-consolidation`) and state the commit you reviewed.
+**What the owner decided (read first):** `DECISION_LOG.md`. D-001 adopts `MASTER_DIRECTIVE.md`; D-012 limits each workstream to one active implementation session; V3 says the directive supersedes conflicting product-governance and development-process instructions while approved AWS architecture, security, infrastructure and financial controls stay in force unless separately approved for amendment. The owner will not compare the 877-line file by hand.
 
-| Review question | Where to look |
-|---|---|
-| Does the directive file match the owner's text word for word? (condition V1; **not yet verified by anyone**) | `MASTER_DIRECTIVE.md`; compare with the owner's original 30-section submission, then record the result in `DECISION_LOG.md` |
-| Are the contradictions real, and is each resolution sound? | `RECONCILIATION.md` C1–C15 |
-| Are the inventory claims supported? | `CURRENT_STATE_INVENTORY.md`; re-run `pnpm typecheck && pnpm lint && pnpm build && pnpm test` on the branch |
-| Are the four findings real? Re-trace independently, do not rely on this summary | DEF-001: `apps/sv-api/src/routes.ts:481,1186-1199`, `0087`; DEF-002: `routes.ts:3397-3460,4400-4446`; DEF-003: `infra/aws/db/pending/migrations/0136_care_alerts_by_role.sql:24-26`, `0011`; DEF-004: `home-page.tsx:91`, `0132` |
-| Is the permissions matrix right? Reconstruct from migrations, execute the SQL if you can | `PERMISSIONS_AND_SECURITY.md` section 1 |
-| Are any claims missing a VERIFIED/INFERRED/UNKNOWN label or overstated? | all files |
+## A. Review questions
 
-## Proposed acceptance criteria for G0
+| # | Question | Where to look |
+|---|---|---|
+| 1 | V1: does `MASTER_DIRECTIVE.md` match the owner's original? Repeat section B independently. | section B below |
+| 2 | Are the contradictions C1–C15 real and each resolution sound? | `RECONCILIATION.md` |
+| 3 | Does `CLAUDE.md` and `AGENTS.md` carry the same governance block, and does every path cited in `docs/governance/*.md` exist? | both files; README |
+| 4 | Did any approved requirement get lost or reworded? Diff the register against `main`. | `docs/ux/REQUIREMENTS-TRACKER.md` (expect 17 added lines; the R59 line differs by whitespace only) |
+| 5 | Re-trace the defects from code. Cause-in-code and "seen happening" are labelled separately. | `DEFECT_REGISTER.md` |
+| 6 | Is the permissions matrix right? Reconstruct it from migrations and, if you can, execute the SQL. Claude did not execute it. | `PERMISSIONS_AND_SECURITY.md` section 1 |
+| 7 | Are inventory and cleanup claims supported and labelled VERIFIED / INFERRED / UNKNOWN? | `CURRENT_STATE_INVENTORY.md`, `CLEANUP_REPORT.md`, `COMPETITIVE_GAP.md` (secondary sources only), `ROADMAP.md` |
+| 8 | Run `pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm build && pnpm test` on the head, and `pnpm test:all` with a local PostgreSQL 18 and full git history if you can. | section C |
 
-1. Every governance file referenced from `README.md` exists and links resolve.
-2. No approved requirement was deleted or reworded (diff of `REQUIREMENTS-TRACKER.md` is additions only).
-3. Each defect has code evidence a reviewer can reproduce by reading.
+## B. V1 comparison method (already run once by Claude on 2026-12-15 PST; repeat it)
+
+Inputs: the owner's original message, saved verbatim at `evidence/ORIGINAL_SUBMISSION_2026-12-15.txt` (header lines, then the message; it includes wrapper text before and after the directive; sha256 of the saved file when created: `5b3416502a8aba24def8afe9add40122a86b31aac85fbd9ce9ff6865ee8948fe`), and `MASTER_DIRECTIVE.md`.
+
+```python
+import re
+o=open('docs/governance/evidence/ORIGINAL_SUBMISSION_2026-12-15.txt').read()
+r=open('docs/governance/MASTER_DIRECTIVE.md').read()
+a=o[o.index('1. EXECUTIVE MANDATE'):o.index('How to use this directive')]
+b=r[r.index('## 1. EXECUTIVE MANDATE'):r.index('## Amendment log')]
+w=lambda s:[x.strip('-').lower() for x in re.findall(r"[A-Za-z0-9£$%/&'\-]+",s.replace('⸻',' ').replace('’',"'")) if x.strip('-')]
+print(len(w(a)),len(w(b)),w(a)==w(b))   # Claude's result: 3326 3326 True
+```
+
+Result recorded by Claude: identical. A stricter pass that keeps case and punctuation showed only formatting differences (rule lines, table bars and header rows, a full stop after "Gate N - name" and after the step titles in section 30, a colon after "Required deliverables"). Please also check by eye: the header block (version, date, product, owner, launch target, agents) against the repo header table, and that the 30 headings are in order and none is missing. The repo header says "Date 2026-12-15" and the original "December 15, 2026" (same date).
+
+## C. Skipped infrastructure tests (investigated 2026-12-15)
+
+- **What:** `pnpm test` in a shallow checkout reports 16 skipped tests in 2 files (`infra/aws/test/release-pins.test.ts`, 8 tests; `operator-prd-tarball.test.ts`, 8 tests).
+- **Cause (VERIFIED):** both tests skip when specific old commits are not in the git history (`e5f24f9c…` and `730b601…`). A shallow clone lacks them.
+- **Test of the cause (VERIFIED):** after fetching those commits and enough history (1,451 commits), the same two files ran: **16 passed, 0 skipped**. With only the commits fetched but no ancestry, 4 failed with "HEAD does not contain the pinned application commit", which is the shallow-clone effect, not an application fault.
+- **CI (VERIFIED from workflow):** the `validate` job uses a depth-1 checkout and `pnpm test`, so those 16 tests skip there and a skip is not a failure. The `postgres` job uses full history (`fetch-depth: 0`) and `pnpm test:all`, which fails on any skipped test, so its green result on the head means they ran. Codex should confirm by reading the `postgres` job log.
+- **Effect on governance acceptance:** none. **Effect on application readiness:** none found; no hidden failure. Two cautions: (1) the `validate` job gives a false sense of coverage for these 16 tests, so cite `postgres` as the evidence; (2) four database test files skip some tests on the last day of a month (`skipUnlessSameMonth` date guard); `test:all` would then fail on a skip. This is INFERRED from reading the code, not run, and next occurs 2026-12-31.
+- Not run by Claude: the PostgreSQL database suites (`test:all`), no database was available.
+
+## D. Verified versus preliminary
+
+**Verified by Claude (re-run it):** file and path integrity; no non-governance file differs from `main`; tracker lost nothing; migration, test-file and PR counts (162 legacy, 88 + 35 AWS, 573 test files, 35 open PRs); DEF-001/003/007/008 causes as stated in `DEFECT_REGISTER.md`; the V1 comparison; the skipped-test cause.
+
+**Preliminary or unverified:** permissions matrix (not executed); DEF-002 and DEF-004 as live problems (design risks only); DEF-005 on a phone; production state after 2026-12-02; competitor rows (search summaries only); `RECONCILIATION.md` C13 (the roles named in directive section 3 cannot be verified from the repo).
+
+**Corrections already made during this review:** adoption status and dates (D-001), stale `CURRENT_STATE.md`, authority wording in `CLAUDE.md`, defect wording (verified vs not reproduced, DEF-008's non-contradiction withdrawn), skipped-test note in the inventory.
+
+## E. Proposed acceptance criteria for G0
+
+1. Every file referenced from `README.md` exists and links resolve.
+2. No approved requirement was deleted or reworded.
+3. Each defect has code evidence a reviewer can reproduce by reading, with "seen happening" labelled honestly.
 4. All unknowns are labelled; no deployment claim lacks a record.
 5. No application, infra, migration or workflow file differs from `main`.
+6. V1 repeated independently with the same result.
+7. Codex findings written to the repository, then the owner records G0 closed.
 
-## Known limits to disclose to the reviewer
+## F. Known limits
 
-No live environment access; PRD state after 2026-12-02 UNKNOWN; competitor data is search-summary level; the permission matrix was not executed; `pnpm test:all` (PostgreSQL suites) was not run in this session.
-
-## A. Claude verification pass, 2026-12-16 (reviewing baseline `a2811b0`; not independent, Claude wrote or reviewed all of it)
-
-**Verified by direct inspection**
-- `CLAUDE.md` and `AGENTS.md` carry the same governance block pointing to `docs/governance/README.md`; every path cited in `docs/governance/*.md`, `CLAUDE.md`, `AGENTS.md` exists.
-- No file outside `docs/governance/`, `CLAUDE.md`, `AGENTS.md`, `REQUIREMENTS-TRACKER.md` differs from `main`; CI green on `a2811b0` (`validate`, `postgres`, `harness`).
-- Tracker: 17 lines added (G1–G8 and a note), 1 line "changed" (R59) that differs from `main` only in whitespace; `diff -w` shows 0 removed lines. No approved row lost or reworded.
-- Counts: 162 `supabase/migrations`, 88 applied-series and 35 pending AWS migrations (0001–0088, 0103–0138), 573 test files, 35 open PRs.
-- DEF-003 mechanism: `0136_care_alerts_by_role.sql:24-26` inserts staff notifications after `on conflict … do update` on every call, and `care_notifications` (0011) has no uniqueness on request/recipient/event. DEF-001 citations (`routes.ts:481` `note_my_sign_in`, `:1186` invitation route) exist.
-
-**Deficiencies found (open unless noted)**
-1. V1: the file cannot be shown to equal the owner's original; the header called it "verbatim" without a comparison. Fixed in wording only; the comparison is still needed.
-2. `CURRENT_STATE.md` was stale (said the branch was unpushed; phase wording). Fixed 2026-12-16.
-3. Directive status said PROPOSED in three places. Fixed (README, directive header and amendment log, `DECISION_LOG.md`).
-4. `CLAUDE.md` said the AWS directive wins any conflict, which contradicted the README authority order. Clarified.
-5. `RECONCILIATION.md` section 1 duplicates the README control-record map. Marked as a snapshot; README is authoritative.
-6. `CLEANUP_REPORT.md` uses 🟦/🟩 markers; the directive (s.8) asks for a blue-and-green report. A coloured rendering has not been produced. OPEN, low priority.
-7. `CURRENT_STATE_INVENTORY.md`: 16 infra tests (2 files) skipped locally are "not investigated"; CI `test:all` fails on skips, so the CI result is the better evidence. Codex to confirm.
-8. Roles "Claude Duet" and "ChatGPT Dot" (directive s.3) cannot be verified from the repository; the competitive-gap "next step (Dot)" depends on them. Treat as owner-assigned.
-9. Duplicate trackers still exist (`MASTER_STATUS_2026-11-28.md`, `BUILD_GAP_LIST`, `PENDING_RESTORATION`, `PILOT_SCOPE_RECONCILIATION`, `FEATURE_RECOVERY_INVENTORY`, `docs/audit/2026-11-27-gap-list.md`); row migration is not done (milestone M0). Nothing deleted.
-
-**Still preliminary (not verified by anyone)**: the permissions matrix (not executed against a database); DEF-002 and DEF-004 (INFERRED disagreement, not reproduced); production state after 2026-12-02; all competitor rows.
+No live environment access (no AWS credentials); production state after 2026-12-02 unknown; competitor data is search-summary level; PostgreSQL suites not run by Claude; the Pacific timezone for the owner is inferred from commit offsets.

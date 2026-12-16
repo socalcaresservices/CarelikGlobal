@@ -21,7 +21,7 @@ As of 2026-12-15. Base: `main` at `3ed29b8` (2026-12-05, PR #151). Method: repos
 | `pnpm typecheck` | PASS |
 | `pnpm lint` | PASS |
 | `pnpm build` | PASS |
-| `pnpm test` | PASS (exit 0): auth 155, ui 73, sv-api 151, web 1,681 tests; infra-aws 1,063 passed with **16 tests (2 files) skipped**, not investigated; `test:all` in CI fails on skips |
+| `pnpm test` | PASS (exit 0): auth 155, ui 73, sv-api 151, web 1,681 tests; infra-aws 1,063 passed with **16 tests (2 files) skipped** because this checkout was shallow; investigated 2026-12-15: with the two pinned commits and history present all 16 run and pass (`CODEX_REVIEW_PACKAGE.md` section C); `test:all` in CI fails on any skip |
 | `pnpm test:all` (database suites incl. tenant-isolation sweep, needs PostgreSQL 18) | NOT RUN here. CI `postgres` job on `3ed29b8` is recorded as success by GitHub. |
 
 Local tests do not prove deployment health or owner acceptance.

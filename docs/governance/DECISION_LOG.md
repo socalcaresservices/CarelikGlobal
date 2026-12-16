@@ -1,34 +1,37 @@
 # Decision log
 
-Format: ID, date, decision, rationale, status. Only the owner moves a decision to APPROVED. Older decisions are not copied here; see `docs/product/SCHEDULING_AND_ACCOUNTS_DECISIONS.md`, `docs/aws/SECURITY_DECISIONS.md`, `docs/ux/REQUIREMENTS-TRACKER.md` (owner approvals logged in its change log) and each release's `DECISIONS_AND_RISKS.md`.
+One consolidated log. Only the owner moves a decision to APPROVED. Older decisions are not copied here; see `docs/product/SCHEDULING_AND_ACCOUNTS_DECISIONS.md`, `docs/aws/SECURITY_DECISIONS.md`, `docs/ux/REQUIREMENTS-TRACKER.md` (owner approvals logged in its change log) and each release's `DECISIONS_AND_RISKS.md`.
 
-## Decisions awaiting the owner (recommendation first)
+Times: Pacific time (PST, UTC-8) is inferred as the owner's local zone from the owner's commit timestamps (`-0800`) and is unconfirmed; the UTC time is the server-recorded fact.
 
-| ID | Question | Recommendation | Consequence if not decided |
-|---|---|---|---|
-| D-002 | Rename directive phases 0–9 to G0–G9 so they do not collide with AWS build phases? | Yes. | Ambiguous "Phase 2/3" in every status report. |
-| D-003 | Mark `PRODUCT_CONSTITUTION.md`, `OGEVIA_OPERATING_RECORD.md`, `MASTER_STATUS_2026-11-28.md` historical/superseded? | Yes; keep text. | Stale "CareLik" and "Pilot launch ready" claims stay authoritative-looking. |
-| D-004 | Classify `supabase/` as legacy reference (live system is AWS PostgreSQL)? | Yes, after you confirm no live Supabase project is still in use. | `CLAUDE.md` keeps pointing at the wrong database tree. |
-| D-005 | Confirm the in-flight family-portal work (0135–0138) continues as G2 before G1 completes? | Yes: finish G2, run G1 minimums in parallel only for items it needs. | Built work idles; or is redone. |
-| D-006 | Confirm Codex can read this repository and will perform Gate 7? Alternatively name another reviewer. | Confirm; give Codex `CODEX_REVIEW_PACKAGE.md`. | No independent review can happen; nothing can reach "Accepted". |
-| D-007 | Approve adding register columns (directive s.5 fields) and normalising status words in the tracker? | Yes, as milestone M0 before M1. | Registers cannot satisfy section 5. |
-| D-008 | Approve `CODEOWNERS` on governance files and a CI check that `CLAUDE.md`/`AGENTS.md` point to the index? | Yes. | Drift is possible. |
-| D-009 | Approve pushing branch `claude/governance-consolidation` and updating draft PR #154? | Branch was already pushed on 2026-12-15 by an environment hook (docs only, draft PR, CI green); please confirm after the fact. | Governance stays unmerged. |
-| D-010 | Close or label the roughly 30 stale draft PRs (#43–#122)? | Triage list first; you approve closes. | Risk of merging obsolete work. |
-| D-011 | Which phase follows G0? G0 is the approved phase (directive s.30, adopted by D-001). | G2 completion plus M1 once Codex review of G0 is recorded. | No approved assignment after G0. |
+## Decisions awaiting the owner
+
+| ID | What you are asked to approve | My recommendation | If you say no / do nothing | Risk |
+|---|---|---|---|---|
+| D-002 | Call the new directive's phases **G0–G9**, so they are not confused with the old AWS build phases 0–8. | Yes. | Every status report says "Phase 2" and nobody knows which one. | Low |
+| D-003 | Mark three old documents as **historical** (`PRODUCT_CONSTITUTION.md`, `OGEVIA_OPERATING_RECORD.md`, `MASTER_STATUS_2026-11-28.md`). Text is kept, nothing is deleted. | Yes. | Old "CareLik" and "Pilot launch ready" claims keep looking current. | Low |
+| D-004 | Treat the `supabase/` folder as **legacy reference** (the live system is AWS PostgreSQL). Nothing is cancelled or deleted. | Yes, once you confirm no live Supabase project is still in use. | `CLAUDE.md` keeps pointing at the wrong database folder. | Medium if a Supabase project is still live |
+| D-005 | Let the **family-portal work already built** (migrations 0135–0138) continue as phase G2, with only the minimum security groundwork (G1) done first. | Yes. | Built work sits idle or is redone. | Medium: portal work runs ahead of the shared security foundation |
+| D-006 | Confirm **Codex** can read this repository and will do the independent review (Gate 7); or name another reviewer. | Confirm, and give Codex `CODEX_REVIEW_PACKAGE.md`. | No independent review, so nothing can reach "Accepted" or move on to application work. | High (blocks everything after governance) |
+| D-007 | Add the directive's extra columns to the one requirements register and use one controlled set of status words (milestone M0). Move rows from the old trackers into it. No row is deleted. | Yes. | The register cannot meet directive section 5; duplicate trackers remain. | Low (additive) |
+| D-008 | Add a **CODEOWNERS** file for governance files and a CI check that `CLAUDE.md` and `AGENTS.md` still point to the governance index. I need your GitHub login for CODEOWNERS. | Yes. | Governance can drift unnoticed. | Low |
+| D-009 | Accept, after the fact, that branch `claude/governance-consolidation` was pushed and draft PR #154 opened on 2026-12-15 (docs only, CI green, not merged). | Yes. | Nothing changes; the PR stays a draft. | Low |
+| D-010 | Let me prepare a list of the ~30 old draft PRs (#43–#122) to **close or label as history**. I would not close any without your approval of the list. | Yes, list first. | Risk of someone merging obsolete work by accident. | Medium (a closed PR hides unmerged work, but its branch is kept and can be reopened) |
+| D-011 | After G0 closes, move to **G2 completion plus milestone M1** (see D-013). G0 is the only approved phase today. | Yes, once Codex's review is recorded. | No approved assignment after G0. | Medium |
+| D-013 | Approve **milestone M1** scope, TEST environment only: (1) stop duplicate staff alerts on retried care requests, (2) list of stale caregiver invitations, (3) label and align hours figures on Dashboard, Reports and Schedule, (4) one document status per caregiver and type. Application changes start only after G0 closes. | Yes. | Known office-time problems stay open. | Medium (touches live-pilot features; TEST first, owner accepts before production) |
 
 ## Decided
 
-| ID | Date | Decision | Source |
+| ID | Date and time | Decision | Source |
 |---|---|---|---|
-| D-001 | 2026-12-16 | **ADOPTED**: `MASTER_DIRECTIVE.md` v1.0 (30 sections) is the master governance and development directive. It expands and consolidates the earlier 17-section directive and is intended to supersede earlier standalone governance and development directives, **without invalidating previously approved business requirements**. Adoption is **conditional**: see V1–V3 below. | Product Owner message, 2026-12-16 |
-| D-012 | 2026-12-16 | **One active implementation session per workstream.** Every other session works read-only (review, report) unless the owner authorises it for a separate branch and scope. No session pushes to, rebases or force-pushes a branch another session is working on; the latest PR head is the review baseline. | Product Owner message, 2026-12-16 |
+| D-001 | 2026-12-15 16:24 PST (2026-12-16 00:24 UTC) | **ADOPTED**: `MASTER_DIRECTIVE.md` v1.0 (30 sections) is the master governance and development directive. It expands and consolidates the earlier 17-section directive. It supersedes conflicting product-governance and development-process instructions. **Existing approved AWS architecture, security, infrastructure and financial controls stay in force unless separately reviewed and approved for amendment.** Previously approved business requirements are not invalidated. Conditions V1–V3 below. | Product Owner messages, 2026-12-15 16:24 PST (V3 wording confirmed 16:28 PST) |
+| D-012 | 2026-12-15 16:24 PST (2026-12-16 00:24 UTC) | **One active implementation session per workstream.** Every other session works read-only unless the owner authorises it on a separate branch and scope. No session pushes to, rebases or force-pushes a branch another session is using; the latest PR head is the review baseline. | Product Owner message, same time |
 | D-000 | 2026-12-05 | Production family-portal sequence: option 1, apply 0135, 0136, 0137 in numeric order; 0138 not in that release. | `docs/releases/2026-12-05-production-sequence/PRODUCTION_SEQUENCE.md` |
 
-## D-001 outstanding verification conditions
+## D-001 conditions
 
-| # | Condition | Status | Who |
-|---|---|---|---|
-| V1 | `MASTER_DIRECTIVE.md` matches the owner's latest 30-section text word for word. The Claude sessions that built the repo files cannot see the original submission, so equivalence is **not verified**. Checked so far: 30 numbered sections plus the final principle and amendment log are present and contiguous; section 4, 21, 22, 26 and 30 content is consistent with how the other files cite them. If any difference is found, the owner's text prevails and the file is corrected through the amendment log, not a silent edit. | OPEN | Owner or Codex compares against the original |
-| V2 | Independent review (Gate 7) of the governance package. | OPEN (D-006) | Codex |
-| V3 | Supersession scope. Interim rule: governance and process provisions of earlier directives yield to the master directive on conflict (`README.md` authority order); the AWS directive's technical, security and financial rules stay in force; no approved business requirement is changed. The owner or Codex should name any specific earlier document or section to be marked SUPERSEDED. | OPEN | Owner, Codex |
+| # | Condition | Status |
+|---|---|---|
+| V1 | The repo file matches the owner's original word for word. | **CHECKED by Claude on 2026-12-15 (PST); needs Codex to repeat.** The owner's original (message of 2026-12-15 11:42 PST) was recovered from the session log and saved as evidence. Sections 1–30 and the final principle: 3,326 words each, identical ignoring only formatting (rule lines, table bars, a full stop after each "Gate N - name", a colon after "Required deliverables"). The owner does not need to compare anything. Method and command: `CODEX_REVIEW_PACKAGE.md` section B. |
+| V2 | Independent review (Gate 7) of the governance package. | OPEN, depends on D-006 (Codex). |
+| V3 | What is superseded. | **RESOLVED by the owner**: the master directive supersedes conflicting product-governance and development-process instructions; existing approved AWS architecture, security, infrastructure and financial controls remain in force unless separately reviewed and approved for amendment. |

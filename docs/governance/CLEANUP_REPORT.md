@@ -2,7 +2,7 @@
 
 2026-12-15. Code and records only; no live system was inspected. Every finding is labelled V (VERIFIED in code or a record), I (INFERRED) or U (UNKNOWN).
 Action classes: KEEP / FIX / SIMPLIFY / CONSOLIDATE / REMOVE / REDESIGN / BUILD / DEFER. Priority uses directive section 21 (P0–P4).
-Blue and green are shown with labelled markers (🟦 / 🟩); a coloured rendered version has not been produced yet.
+Blue and green are shown with labelled markers (🟦 / 🟩); a coloured rendered version has not been produced yet. Defect wording follows `DEFECT_REGISTER.md`: it separates a cause verified in code from a problem actually seen happening (none has been reproduced).
 
 ---
 
@@ -21,7 +21,7 @@ Blue and green are shown with labelled markers (🟦 / 🟩); a coloured rendere
 - **FIX (P1):** verify on PRD, with a synthetic caregiver, that an invitation email arrives and sign-in completes; record the result in `ACCEPTANCE_TEST_0127.md`. Needs owner (live action).
 - **KEEP:** 0127/0129 admin tools and the 0103 override.
 
-## 2. Document status differs by screen; duplicate document requests (DEF-002)
+## 2. Document status may differ by screen; duplicate document requests (DEF-002)
 
 🟦 **BLUE**
 - **Six read paths (V):** Documents page (`/v1/documents`, `/people`, `/requests`), readiness tab (`/v1/document-readiness`), readiness card (`/v1/readiness`, `/v1/document-requirements`) and assignment checks (`/v1/readiness/evaluate`), each backed by a different SQL function (`routes.ts:3397-3460, 4400-4446`). Whether they agree for one caregiver is I (not compared).
@@ -47,7 +47,7 @@ Blue and green are shown with labelled markers (🟦 / 🟩); a coloured rendere
 - **FIX (P2):** duplicate-request warning (same client, overlapping time, open status) in the family portal and staff view.
 - **CONSOLIDATE (P3):** retire `care_notifications` in favour of `user_notifications` once 0136 ships.
 
-## 4. Figures differ across Dashboard, Reports and Schedule (DEF-004)
+## 4. Figures may differ across Dashboard, Reports and Schedule (DEF-004)
 
 🟦 **BLUE**
 - Dashboard "scheduled" is reserved minutes from the reservation ledger and "worked" comes from visits (`/v1/reports/utilisation`, 0132:70-99); Reports use `monthly-chain` and `agency-performance`; Schedule lists shifts (V). Different bases, so totals can legitimately differ; whether live data conflicts is U.

@@ -3,14 +3,14 @@
 **This is the single entry point for governance.** Every AI agent (Claude Code, Codex, ChatGPT) and every human developer
 starts here. `CLAUDE.md` and `AGENTS.md` carry the same short pointer to this file and nothing else that could drift.
 
-**Status:** Master directive ADOPTED 2026-12-16 (D-001), **conditional** on V1–V3 in `DECISION_LOG.md`; not yet independently reviewed.
-Draft PR #154. Nothing here changes application behaviour.
+**Status:** Master directive ADOPTED 2026-12-15 16:24 PST (2026-12-16 00:24 UTC) (D-001); V1 checked, V3 resolved, independent review (V2) open (`DECISION_LOG.md`).
+Draft PR #154. Nothing here changes application behaviour. Source evidence for the V1 check: `evidence/ORIGINAL_SUBMISSION_2026-12-15.txt` (not a directive).
 
 ## 1. Authority order (highest wins; conflicts are resolved upward, never silently)
 1. The owner's current explicit written instruction.
-2. `docs/governance/MASTER_DIRECTIVE.md` — Master Governance & Development Directive v1.0 (30 sections; **ADOPTED 2026-12-16, conditional on V1–V3**, D-001). It supersedes earlier standalone governance and development directives but does not invalidate approved business requirements.
+2. `docs/governance/MASTER_DIRECTIVE.md` — Master Governance & Development Directive v1.0 (30 sections; **ADOPTED**, D-001). It supersedes conflicting product-governance and development-process instructions. Approved AWS architecture, security, infrastructure and financial controls stay in force unless separately approved for amendment. Approved business requirements are not invalidated.
 3. `docs/engineering/OGEVIA_AWS_MASTER_DIRECTIVE.md` — technical, security, financial and AWS rules (sections 0, 13, 16 are the
-   standing rules, approval model and change-report format). Where it conflicts with item 2 on governance or process, item 2 wins; its technical, security and financial rules stay in force.
+   standing rules, approval model and change-report format). Its architecture, security, infrastructure and financial controls stay in force unless the owner separately approves an amendment.
 4. `docs/TESTING_AND_RELEASE_PROCESS.md` plus `docs/release-process/` — testing gates A–E and release control.
 5. `docs/ux/REQUIREMENTS-TRACKER.md` — the **one** requirements register (see section 3).
 6. `docs/security-review-checklist.md`, `docs/aws/SECURITY_DECISIONS.md`, `docs/product/SCHEDULING_AND_ACCOUNTS_DECISIONS.md` — decision records.
