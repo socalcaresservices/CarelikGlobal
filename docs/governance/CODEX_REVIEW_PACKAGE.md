@@ -65,3 +65,24 @@ Result recorded by Claude: identical. A stricter pass that keeps case and punctu
 ## F. Known limits
 
 No live environment access (no AWS credentials); production state after 2026-12-02 unknown; competitor data is search-summary level; PostgreSQL suites not run by Claude; the Pacific timezone for the owner is inferred from commit offsets.
+
+## H. Baseline handover for independent verification (added 2026-12-19)
+
+**What to review:** branch `claude/governance-consolidation`, draft PR #154, commit **BASELINE_SHA** (the baseline commit; `main` is `3ed29b8`). Docs only. **Independent verification has NOT been done**: every register row has INDEP = N or ?.
+
+**Files:** `docs/ux/REQUIREMENTS-TRACKER.md` (Section register, 187 rows), `docs/governance/{RELEASE_REGISTER,CHANGE_HISTORY,SECTION_REVIEW,RECONCILIATION (Part 2),CURRENT_STATE_INVENTORY (Part 2),DEFECT_REGISTER (DEF-009),ROADMAP (section 6),DECISION_LOG (D-014..D-018)}.md`.
+
+**Checks to run (each should be reproducible with git and the repository only):**
+1. `git diff main..HEAD --stat` shows only `docs/`, `CLAUDE.md`, `AGENTS.md`; nothing under `apps/ packages/ infra/ supabase/ .github/`.
+2. `git diff main..HEAD -- docs/ux/REQUIREMENTS-TRACKER.md` has no removed lines except the original last line's missing newline; rows R1 to R59 and G1 to G8 intact.
+3. Spot-check at least 20 register rows (include all P0 rows and every row with PRD = Y): does the cited file, migration or record exist and say what the row says? Report mismatches by row ID.
+4. Confirm the 0135 collision: `0135_family_portal.sql` on `main`; `0135_monthly_patterns.sql` on branch `claude/release-0052-correction` (PR #139).
+5. Confirm production's last recorded migration is 0134 and the ledger count 133 against `docs/releases/**` (`RELEASE_REGISTER.md`).
+6. Confirm PR counts in `CHANGE_HISTORY.md` (153 PRs: 113 merged, 35 open, 5 closed unmerged) with the GitHub API.
+7. Re-run `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` and, with PostgreSQL and full history, `pnpm test:all`.
+8. For the P0 rows only: independently test the code paths named in the row's "Tests/evidence" column and record INDEP = Y or N with evidence.
+
+**Acceptance criteria for the baseline:** every feature has one traceable row; nothing deleted; each contradiction in `RECONCILIATION.md` Part 2 is either resolved with evidence or still flagged; no row claims deployment without a cited record; checks 1 to 7 pass; findings are recorded in `DECISION_LOG.md` under D-006.
+
+**Known limits:** no live environment was read; stage letters were derived from record text and only spot-checked by the author; BG- rows are "built" from migration existence only; competitor data is secondary-level; the legacy Supabase build is unclassified (D-004).
+

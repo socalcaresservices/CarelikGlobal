@@ -35,7 +35,7 @@ are called **G0–G9** to avoid colliding with the historical AWS build phases (
 | Testing | `ACCEPTANCE_STRATEGY.md`, `docs/TESTING_AND_RELEASE_PROCESS.md`, `docs/release-process/` |
 | Releases | `docs/releases/` |
 | Future enhancements | `FUTURE_ENHANCEMENTS.md` |
-| Baseline reports | `RECONCILIATION.md`, `CLEANUP_REPORT.md`, `COMPETITIVE_GAP.md`, `CODEX_REVIEW_PACKAGE.md` |
+| Baseline reports | `RECONCILIATION.md` (Part 2: contradictions), `CLEANUP_REPORT.md`, `COMPETITIVE_GAP.md`, `CODEX_REVIEW_PACKAGE.md` (section H: baseline handover), `SECTION_REVIEW.md` (blue/green by section), `CHANGE_HISTORY.md` (all PRs, entry rule), `RELEASE_REGISTER.md` (what is recorded as deployed). The **one register** is the "Section register" in `docs/ux/REQUIREMENTS-TRACKER.md`; the other files are views or records, not trackers. |
 
 ## 3. One requirements register — no duplicate trackers
 `docs/ux/REQUIREMENTS-TRACKER.md` stays the register (rules: DONE only with evidence; never delete a row; mark
