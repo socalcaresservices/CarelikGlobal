@@ -4,7 +4,7 @@ Updated 2026-12-19 by Claude Code (baseline and tracking session, assigned by th
 
 | Item | Value |
 |---|---|
-| Review baseline | Draft PR #154, branch `claude/governance-consolidation`, baseline commit **BASELINE_SHA** (`main` is `3ed29b8`, 2026-12-05). Draft; not merged. Docs only. |
+| Review baseline | Draft PR #154, branch `claude/governance-consolidation`, baseline commit **0acf2ce (record: the commit before the one that wrote this SHA)** (`main` is `3ed29b8`, 2026-12-05). Draft; not merged. Docs only. |
 | Approved development phase | **G0: governance and baseline audit.** No later phase is approved. |
 | Directive status | `MASTER_DIRECTIVE.md` v1.0 (30 sections) **ADOPTED** 2026-12-15 16:24 PST (2026-12-16 00:24 UTC), D-001. V1 checked by Claude (identical to the owner's original); V3 resolved by the owner; **V2 independent Codex review OPEN.** |
 | Active implementation session | Governance workstream: Claude Code, branch `claude/governance-consolidation`. All other sessions read-only (D-012). |

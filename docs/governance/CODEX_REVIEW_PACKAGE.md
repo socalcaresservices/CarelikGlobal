@@ -68,7 +68,7 @@ No live environment access (no AWS credentials); production state after 2026-12-
 
 ## H. Baseline handover for independent verification (added 2026-12-19)
 
-**What to review:** branch `claude/governance-consolidation`, draft PR #154, commit **BASELINE_SHA** (the baseline commit; `main` is `3ed29b8`). Docs only. **Independent verification has NOT been done**: every register row has INDEP = N or ?.
+**What to review:** branch `claude/governance-consolidation`, draft PR #154, commit **0acf2ce (record: the commit before the one that wrote this SHA)** (the baseline commit; `main` is `3ed29b8`). Docs only. **Independent verification has NOT been done**: every register row has INDEP = N or ?.
 
 **Files:** `docs/ux/REQUIREMENTS-TRACKER.md` (Section register, 187 rows), `docs/governance/{RELEASE_REGISTER,CHANGE_HISTORY,SECTION_REVIEW,RECONCILIATION (Part 2),CURRENT_STATE_INVENTORY (Part 2),DEFECT_REGISTER (DEF-009),ROADMAP (section 6),DECISION_LOG (D-014..D-018)}.md`.
 
