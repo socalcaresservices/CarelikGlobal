@@ -214,4 +214,5 @@ The image supplied is labelled sample data (Client A to E, synthetic respite); i
 ### G4 TEST checks (pilot gate), owner-reported, AWS TEST build `e5dba76`, synthetic data
 - G4-1 (hours-only person cannot sign): **PASS** (2026-12-20). Owner-reported; not an automated test.
 - G4-2 (unauthorised person refused by portal and sticker): **PASS** (2026-12-20, owner-reported).
-- G4-3 to G4-6: NOT RUN yet.
+- G4-3 (revoked parent blocked in the portal and at the sticker): **PASS** (2026-12-20, owner-reported).
+- G4-4 to G4-6: NOT RUN yet.
