@@ -117,8 +117,8 @@ db)
   done
   echo "DB DONE: 0141 0144 applied and verified (or already were):$applied. Next: bash $0 deploy familySigning";;
 deploy)
-  case "$ARG" in familySigning) NEEDS="0141 0142 0143"; ON_DEFAULT="homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,careDecisions,familyAccess";;
-    language) NEEDS="0143 0144"; ON_DEFAULT="homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,careDecisions,familyAccess,familySigning";;
+  case "$ARG" in familySigning) NEEDS="0141 0142 0143"; ON_DEFAULT="homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,familyAccess";;
+    language) NEEDS="0143 0144"; ON_DEFAULT="homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,familyAccess,familySigning";;
     *) stop "usage: deploy <familySigning|language>";; esac
   preflight no-snapshot
   : "${OGEVIA_EXTRA_RECIPIENT:?set OGEVIA_EXTRA_RECIPIENT to the approved TEST test addresses, comma separated}"
@@ -166,8 +166,8 @@ rollback)
   : "${OGEVIA_EXTRA_RECIPIENT:?set OGEVIA_EXTRA_RECIPIENT as for the deploy}"
   RT="${RT2N8_DIR:-$(ls -d "$REFS"/rt2n8-2* 2>/dev/null | sort | tail -1)}"; [[ -n "$RT" && -d "$RT" ]] || stop "no capture found in $REFS (set RT2N8_DIR to the capture of the run to undo)"
   echo "Using capture $RT"; export REPO OGEVIA_DEPLOY_APPROVAL
-  case "$ARG" in familySigning) ON_DEFAULT="homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,careDecisions,familyAccess";;
-    language) ON_DEFAULT="homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,careDecisions,familyAccess,familySigning";; esac
+  case "$ARG" in familySigning) ON_DEFAULT="homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,familyAccess";;
+    language) ON_DEFAULT="homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,familyAccess,familySigning";; esac
   note "rollback $ARG ${3} using $RT"
   OGEVIA_SWITCH="$ARG" OGEVIA_SWITCHES_ON="${OGEVIA_SWITCHES_ON:-$ON_DEFAULT}" OGEVIA_RELEASE_COMMIT="$COMMIT" OGEVIA_APP_BASE="$APPBASE" WORK="$WORK" RT2N8_DIR="$RT" OGEVIA_EXTRA_RECIPIENT="$OGEVIA_EXTRA_RECIPIENT" \
     bash "$TC/TEST_R2_N8_SWITCH.sh" "rollback-$3";;
