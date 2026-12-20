@@ -75,6 +75,23 @@ describe("home", () => {
   });
 });
 
+describe("help / contact", () => {
+  const withContact = (phone: string | null, email: string | null) => ({ ...HOME, home: { ...HOME.home, contactPhone: phone, contactEmail: email } });
+  const routes = (h: unknown) => ({ "GET /v1/family/me": () => ME(), [`GET /v1/family/clients/${C1}/home`]: () => h, [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 0 }) });
+  it("is in the navigation and shows the agency's own phone and email as links, with no messaging form", async () => {
+    const { api } = fakeApi(routes(withContact("(555) 010-0100", "help-a@example.test")));
+    const { container } = mount(api, `/portal/${C1}/help`);
+    expect(await screen.findByRole("heading", { name: "Help / Contact" })).toBeTruthy();
+    expect(screen.getAllByText("Help / Contact").length).toBeGreaterThan(1);                                   // navigation entry and heading
+    expect(container.querySelector('a[href="tel:5550100100"]')).toBeTruthy(); expect(container.querySelector('a[href="mailto:help-a@example.test"]')).toBeTruthy();
+    expect(container.querySelector("textarea, form")).toBeNull();
+  });
+  it("says so plainly when the agency has not entered contact details", async () => {
+    const { api } = fakeApi(routes(withContact(null, null)));
+    mount(api, `/portal/${C1}/help`); expect(await screen.findByText(/has not added contact details/)).toBeTruthy();
+  });
+});
+
 describe("sticker", () => {
   const stickerRoutes = (hit: boolean) => ({ "GET /v1/family/me": () => ME(), "POST /v1/family/sticker": () => { if (!hit) throw new Error("404"); return { clientId: C1 }; },
     [`GET /v1/family/clients/${C1}/home`]: () => HOME, [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 0 }) });

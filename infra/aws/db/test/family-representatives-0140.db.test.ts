@@ -119,8 +119,13 @@ describe("0140 who am I, and isolation", () => {
   it("the home screen shows the agency and the client's first name only (the client code when no first name is stored)", async () => {
     const rep = await invite(w.managerA, A.client, "rep4@example.com");
     const h = (await call(rep, "select * from ogevia_api.family_home($1)", [A.client]))[0];
-    expect(Object.keys(h).sort()).toEqual(["can_view_hours", "client_name", "organization_name"]);
+    expect(Object.keys(h).sort()).toEqual(["can_view_hours", "client_name", "contact_email", "contact_phone", "organization_name"]);
     expect(h.client_name).toBeTruthy();
+    // Help / Contact: only the agency's own letterhead phone and email, and never another agency's
+    await admin("update ogevia.organizations set contact_phone='(555) 010-0100', contact_email='help-a@example.test' where id=$1", [w.orgA]);
+    await admin("update ogevia.organizations set contact_phone='(555) 010-0200', contact_email='help-b@example.test' where id=$1", [w.orgB]);
+    const h2 = (await call(rep, "select * from ogevia_api.family_home($1)", [A.client]))[0];
+    expect([h2.contact_phone, h2.contact_email]).toEqual(["(555) 010-0100", "help-a@example.test"]);
   });
 });
 

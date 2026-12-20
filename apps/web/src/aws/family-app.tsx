@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
 import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, CalendarDays, ClipboardList, Home, KeyRound, LogOut, PlusCircle, ShieldCheck } from "lucide-react";
+import { Bell, CalendarDays, ClipboardList, Home, KeyRound, LifeBuoy, LogOut, PlusCircle, ShieldCheck } from "lucide-react";
 import { useAuth } from "@carelik/auth";
 import { cn } from "@carelik/ui";
 import type { AwsApiClient } from "@/lib/aws-api";
@@ -99,9 +99,28 @@ function Chooser({ me }: { me: FamilyMe }) {
   );
 }
 
+function HelpScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) {
+  const q = useQuery({ queryKey: ["family-home", clientId], retry: false, queryFn: () => api.get<{ home: { organizationName: string; contactPhone: string | null; contactEmail: string | null } }>(`/v1/family/clients/${clientId}/home`) });
+  return (
+    <Status q={q}>{q.data ? <div className="space-y-4">
+      <h1 className="text-2xl font-semibold text-violet-950">Help / Contact</h1>
+      <Card title={q.data.home.organizationName}>
+        {q.data.home.contactPhone || q.data.home.contactEmail ? (
+          <ul className="space-y-2 text-sm">
+            {q.data.home.contactPhone ? <li>Phone: <a className="inline-flex min-h-11 items-center font-medium text-violet-800 underline" href={`tel:${q.data.home.contactPhone.replace(/[^0-9+]/g, "")}`}>{q.data.home.contactPhone}</a></li> : null}
+            {q.data.home.contactEmail ? <li>Email: <a className="inline-flex min-h-11 items-center break-all font-medium text-violet-800 underline" href={`mailto:${q.data.home.contactEmail}`}>{q.data.home.contactEmail}</a></li> : null}
+          </ul>
+        ) : <p className="text-sm text-slate-700">Your agency has not added contact details here yet. Please use the phone number or email they gave you.</p>}
+        <p className="mt-3 text-xs text-slate-600">For changes to a visit, use Request Care or call the agency. This page does not send messages.</p>
+      </Card>
+    </div> : null}</Status>
+  );
+}
+
 const NAV = [
   { to: "", label: "Home", icon: Home, end: true }, { to: "schedule", label: "Schedule", icon: CalendarDays, end: false }, { to: "request", label: "Request Care", icon: PlusCircle, end: false },
   { to: "visits", label: "Visit History", icon: ClipboardList, end: false }, { to: "notifications", label: "Notifications", icon: Bell, end: false }, { to: "access", label: "My Access", icon: KeyRound, end: false },
+  { to: "help", label: "Help / Contact", icon: LifeBuoy, end: false },
 ];
 
 function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
@@ -118,7 +137,7 @@ function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
         <p className="hidden px-2 py-3 text-lg font-semibold md:block">{me.representative!.organizationName}</p>
         {NAV.map((n) => (
           <NavLink key={n.label} to={n.to ? `${base}/${n.to}` : base} end={n.end}
-            className={({ isActive }) => cn("relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:text-sm", isActive ? "font-semibold text-violet-800 md:bg-violet-700 md:text-white" : "text-slate-600 md:text-violet-100")}>
+            className={({ isActive }) => cn(n.to === "help" && "max-md:hidden", "relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:text-sm", isActive ? "font-semibold text-violet-800 md:bg-violet-700 md:text-white" : "text-slate-600 md:text-violet-100")}>
             <n.icon size={20} aria-hidden /><span>{n.label}</span>
             {n.label === "Notifications" && (unread.data?.unread ?? 0) > 0 ? <span aria-label={`${unread.data!.unread} unread`} className="absolute right-3 top-1 rounded-full bg-teal-600 px-1.5 text-[10px] font-bold text-white md:static md:ml-auto">{unread.data!.unread}</span> : null}
           </NavLink>
@@ -128,7 +147,7 @@ function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
       <main className="min-w-0 flex-1 p-4 pb-24 md:p-8">
         <div className="mx-auto max-w-3xl">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-700">Welcome, <strong>{me.representative!.displayName}</strong></p>
+            <p className="text-sm text-slate-700">Welcome, <strong>{me.representative!.displayName}</strong> <NavLink to={`${base}/help`} className="ml-2 inline-flex min-h-11 items-center font-medium text-violet-800 underline md:hidden">Help</NavLink></p>
             {me.clients.length > 1
               ? <label className="text-sm">Viewing: <select aria-label="Client" value={clientId} onChange={(e) => navigate(`/portal/${e.target.value}`)} className="ml-1 min-h-11 rounded-lg border border-slate-300 bg-white px-2">{me.clients.map((c) => <option key={c.clientId} value={c.clientId}>{c.firstName}</option>)}</select></label>
               : <p className="text-sm text-slate-700">Viewing: <strong>{mine.firstName}</strong></p>}
@@ -140,6 +159,7 @@ function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
             <Route path="visits" element={<VisitsScreen api={api} clientId={clientId} />} />
             <Route path="notifications" element={<NotificationsScreen api={api} clientId={clientId} />} />
             <Route path="access" element={<AccessScreen me={me} clientId={clientId} />} />
+            <Route path="help" element={<HelpScreen api={api} clientId={clientId} />} />
             <Route path="*" element={<Navigate to={base} replace />} />
           </Routes>
         </div>
@@ -159,7 +179,7 @@ function Status({ q, children }: { q: { isPending: boolean; isError: boolean; re
 const chip = (v: Visit) => v.coverage === "cancelled" ? ["Cancelled", "bg-slate-100 text-slate-700"] : v.coverage === "covered" ? ["Confirmed", "bg-teal-100 text-teal-900"] : ["Awaiting caregiver", "bg-amber-100 text-amber-900"];
 
 function HomeScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) {
-  const q = useQuery({ queryKey: ["family-home", clientId], retry: false, queryFn: () => api.get<{ home: { organizationName: string; clientName: string }; nextVisits: Visit[]; openRequests: number; hours: Hours[] | null }>(`/v1/family/clients/${clientId}/home`) });
+  const q = useQuery({ queryKey: ["family-home", clientId], retry: false, queryFn: () => api.get<{ home: { organizationName: string; clientName: string; contactPhone: string | null; contactEmail: string | null }; nextVisits: Visit[]; openRequests: number; hours: Hours[] | null }>(`/v1/family/clients/${clientId}/home`) });
   return (
     <Status q={q}>{q.data ? <div className="space-y-4">
       <h1 className="text-2xl font-semibold text-violet-950">{q.data.home.clientName}</h1>

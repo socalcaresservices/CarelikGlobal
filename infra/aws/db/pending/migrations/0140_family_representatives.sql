@@ -248,12 +248,14 @@ end;$$;
 -- Home, schedule, requests: thin wrappers over the existing family-link functions, through the entitlement's private portal
 -- ---------------------------------------------------------------------------
 create function ogevia_api.family_home(p_client_id uuid)
-returns table(organization_name text, client_name text, can_view_hours boolean)
+returns table(organization_name text, client_name text, can_view_hours boolean, contact_phone text, contact_email text)
 language plpgsql security definer set search_path = ogevia, pg_temp as $$
 declare e ogevia.family_entitlements%rowtype;
 begin
   e := ogevia.family_guard(p_client_id);
-  return query select h.organization_name, h.client_name, e.can_view_hours from ogevia_api.get_family_header(ogevia.family_portal_hash(e.portal_id)) h;
+  -- Help / Contact: the agency's own letterhead phone and email (0038, entered by the agency's Administrator); nothing else about the agency.
+  return query select h.organization_name, h.client_name, e.can_view_hours, o.contact_phone, o.contact_email
+    from ogevia_api.get_family_header(ogevia.family_portal_hash(e.portal_id)) h join ogevia.organizations o on o.id = e.organization_id;
 end;$$;
 
 create function ogevia_api.family_schedule(p_client_id uuid, p_scope text default 'upcoming')

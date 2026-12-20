@@ -370,18 +370,18 @@ git clone https://github.com/socalcaresservices/CarelikGlobal.git && cd CarelikG
 export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<your TEST approval reference> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
 TC=docs/releases/2026-11-20-test-plan/toolchain
 bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe 0139
-bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe 0140
 ```
-Expected: ledger has 0138 as the newest applied row (0139 and 0140 absent). If 0138 is missing, stop and apply 0136 to 0138 first (section 2l). Anything else: stop and send the output.
+Expected: ledger has 0138 as the newest applied row, 0139 absent and no prerequisite missing. If 0138 is missing, stop and apply 0136 to 0138 first (section 2l). Anything else: stop and send the output.
 
-**1. Database (snapshot first; you type each confirmation).**
+**1. Database. 0140 depends on 0139: finish probe, apply and verify of 0139 BEFORE the first command for 0140 (the snapshot above and each typed confirmation are the safeguards; do not skip either).**
 ```bash
 for m in 0139 0140; do
-  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  $m
+  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  $m   # for 0140 this must now show 0139 applied (prerequisites missing: none)
+  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  $m   # you type the confirmation it asks for
   bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify $m
 done
 ```
-Expected: each `verify` ends with 0 failing checks.
+Expected: each `verify` ends with 0 failing checks. The script itself refuses 0140 unless 0139 is in the ledger. If any command fails, stop; do not continue to the next migration.
 
 **2. API and web (one run; the gate stops before any change if the list is wrong and names what to add or remove).**
 ```bash
@@ -391,14 +391,18 @@ OGEVIA_SWITCH=familyAccess OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,s
 ```
 (The switch list is derived from the 2026-12-05 records; the live template decides.) Type `DEPLOY-TEST-familyAccess`. Expected: `EXPECTED-ONLY: YES (stage8r, off)` and `(stage8r, on)`, 16 routes added, the 16 routes answer 401 without a token, the web check PASS, and the script prints the TEST site address (last recorded: https://d2xumch5w0izfg.cloudfront.net). **Keep `$WORK/rt2n8-<timestamp>` (the rollback reference).** Rollback: `rollback-web`, `rollback-routes`, `rollback-api`, then `rollback 0140`, `rollback 0139` (0140 drops the representative tables; Cognito sign-ins stay and must be disabled by the office).
 
-**3. Synthetic accounts and data (office, in the TEST app; no real person).** Client S1 and S2 (synthetic names, same agency, each with an active authorization, a service, one future scheduled shift with a caregiver, one past signed visit) and, if TEST has a second agency, client X in it. Use two synthetic mailboxes you control: parent A (invite on S1, hours ticked) and parent B (invite on S2 only, hours unticked). Each opens the emailed invitation, sets the password and MFA (existing pool).
+**3. Synthetic accounts and data (office, in the TEST app; no real person).** Client S1, S2 and S3 (synthetic names, same agency; S3 is never granted to anyone; each with an active authorization, a service, one future scheduled shift with a caregiver, one past signed visit) and, if TEST has a second agency, client X in it. In Settings > letterhead details enter a synthetic agency phone and email (for Help / Contact). Use two synthetic mailboxes you control: parent A (invite on S1, hours ticked) and parent B (invite on S2 only, hours unticked). Each opens the emailed invitation, sets the password and MFA (existing pool).
 
-**4. Acceptance (phone for 3, 4, 6; record device, OS, browser and Pass/Fail; the register row R60 stays NOT TEST-VERIFIED until this is filled in).**
-1. A: signs in, lands on the portal, sees only S1; Home, Schedule (upcoming, past, cancelled), Hours show authorised, scheduled/reserved, used and remaining with no money; Visit History and Notifications open. B: sees only S2 and no hours. Pass/fail: ______
-2. A edits the address to S2's id or S2's schedule URL: "No access", no S2 data. Same for X (other agency) if it exists. B cannot open S1. Pass/fail: ______
-3. Request Care as A: a time over the scheduled shift is refused with the plain message; the same slot submitted twice is refused as already submitted; an overlapping pending request shows the warning; the office sees ONE request and one alert set. Status shows Submitted > Under review > Finding a caregiver > Confirmed as the office acts; Confirmed only after a caregiver is assigned. Pass/fail: ______
-4. NFC: A scans S1's sticker signed in: S1 Home. Signed out: sign in, then S1 Home. B scans S1's sticker: one generic message, no S1 detail. Pass/fail: ______
-5. Office removes A from S1: A is refused at once, including the sticker; B unaffected. Pass/fail: ______
-6. Caregiver (synthetic) scans the same sticker: the normal Verify Visit screen, unchanged. A staff account opens the normal staff app, never the family portal. Pass/fail: ______
-7. Phone width (iPhone and Android): no sideways scroll, bottom navigation reachable, buttons tappable. Pass/fail: ______
-Send me the filled-in list (and screenshots if you have them); I then record the results in R60 and mark only what passed as TEST-VERIFIED.
+**4. Acceptance (use the phone for 6 to 8; record device, OS, browser and Pass/fail; R60 stays NOT TEST-VERIFIED until this is filled in). Existing automated proof is named in brackets; this list is the real-environment check of the same behaviour.**
+1. **Real Cognito invitation and MFA** (database invitation tests in `family-representatives-0140.db.test.ts`; the handler test `apps/sv-api/test/family-access-0140.db.test.ts` uses only an identity double): office invites A on S1 (hours ticked) and B on S2 (hours unticked); each opens the emailed invitation, sets the password, completes the existing MFA and lands on the portal. Staff sign-in is unaffected. Pass/fail: ______
+2. **Resend and revocation:** the office resends A's invitation before A's first sign-in (a second resend within a minute is refused; after first sign-in it is refused with the "Forgot password" message). The office removes A from S1: A is refused at once (portal, sticker, API); if S1 was A's only client the sign-in is disabled (A cannot sign in; inviting again re-enables). B is unaffected. Pass/fail: ______
+3. **Multiple authorised clients:** invite A on S1 and S2: A sees a client chooser and a Viewing selector, each client shows only its own schedule, requests and notifications; removing S2 leaves S1; a client A was never granted (S3) is not shown. Pass/fail: ______
+4. **Authorisation-hours visibility** (hours tests in the same database file): with hours ticked, Home shows Authorised, Scheduled / reserved, Used and Remaining equal to the office's own balance for S1; for B (unticked) no hours appear and the hours route is refused; the office can change the permission for A and it shows at once; no money, rates or payer words anywhere. Pass/fail: ______
+5. **Care requests and duplicates:** a time over the scheduled shift is refused with the plain message; the same slot submitted twice is refused as already submitted; an overlapping pending request shows the warning; the office sees ONE request and one alert set; status moves Submitted > Under review > Finding a caregiver > Confirmed, Confirmed only after a caregiver is assigned; Declined, Cancelled and Unable to fulfil show as worded; the office cannot assign a second visit for the same client at the same time. Pass/fail: ______
+6. **Real NFC, iPhone and Android:** A scans S1's sticker signed in: S1 Home. Signed out: sign in, then S1 Home. B scans S1's sticker: one generic message, no S1 detail. A, once removed from S1, scans: the same generic message. Pass/fail (iPhone): ______  (Android): ______
+7. **Caregiver NFC regression** (`nfc-qr-visit-0124.db.test.ts` and the sticker-preview test in the 0140 database file): a synthetic assigned caregiver scans the same sticker and gets the normal Verify Visit screen and Start visit, unchanged; a staff account opens the normal staff app, never the family portal. Pass/fail: ______
+8. **Mobile** (`apps/web/e2e/family-mobile.mjs`: 390, 360 and 320 px, fake sign-in): on a real iPhone and Android, no sideways scroll, bottom navigation reachable, the Help link in the header opens Help / Contact, buttons tappable. Pass/fail: ______
+9. **Cross-client and cross-agency refusal** (`tenant-isolation-sweep.db.test.ts`, 0140 isolation tests): A types S2's or S3's id (or schedule address) in the browser: "No access" and no data; the same for a client of another agency X if TEST has a second agency; staff of another agency cannot see S1's family access. Pass/fail: ______
+10. **Existing family links preserved** (link-coexistence test in the 0140 database file): note S1's existing family link before inviting; after A's invitation, A's removal and a link replace or revoke by the office, the old link behaves as the office set it (it is not revoked by parent changes) and parent access is not affected by link changes. Pass/fail: ______
+11. **Help / Contact:** the entry opens the agency's own phone and email (the letterhead details the agency's Administrator entered) or says none were added; it sends no messages. Pass/fail: ______
+Send me the filled-in list (and screenshots if you have them); I then record the results in R60 and mark only what passed as TEST-VERIFIED. Passwordless sign-in, email notifications and a separate parent dispute system are not part of this acceptance.

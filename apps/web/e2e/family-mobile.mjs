@@ -19,7 +19,7 @@ const check = (name, ok, detail = "") => { if (!ok) failures += 1; console.log(`
 
 const me = { representative: { id: "r1", displayName: "Synthetic Parent", organizationName: "Synthetic Care Co" }, clients: [{ clientId: C1, firstName: "Synthetic-Maximiliano-Bartholomew", canViewHours: true }] };
 const visit = { startsAt: iso(0), endsAt: iso(4), coverage: "covered", caregiverFirstName: "Dana", visitState: "scheduled" };
-const home = { home: { organizationName: "Synthetic Care Co", clientName: "Synthetic-Maximiliano-Bartholomew" }, nextVisits: [visit, { ...visit, startsAt: iso(30), endsAt: iso(34), coverage: "not_covered", caregiverFirstName: null }], openRequests: 1,
+const home = { home: { organizationName: "Synthetic Care Co", clientName: "Synthetic-Maximiliano-Bartholomew", contactPhone: "(555) 010-0100", contactEmail: "help@example.test" }, nextVisits: [visit, { ...visit, startsAt: iso(30), endsAt: iso(34), coverage: "not_covered", caregiverFirstName: null }], openRequests: 1,
   hours: [{ serviceName: "Respite", authorisedMinutes: 1200, scheduledReservedMinutes: 240, usedMinutes: 300, underReviewMinutes: 60, remainingMinutes: 600 }] };
 const requests = { requests: [{ requestId: "q1", status: "new", decision: null, decisionReason: null, serviceName: "Respite", startsAt: iso(50), endsAt: iso(54), caregiverName: null, shortNotice: false }], services: [{ serviceId: "s1", serviceName: "Respite" }] };
 
@@ -75,7 +75,7 @@ for (const [width, label] of [[390, "iphone"], [360, "android"], [320, "narrow"]
   const small = await smallTargets();
   check(`${width}px ${label}: primary navigation and buttons are at least 40px high`, small.length === 0, small.join("; "));
   await page.screenshot({ path: `family-home-${width}.png`, fullPage: true });
-  for (const [name, expect] of [["Schedule", /Dana|Confirmed|covered/i], ["Request Care", /Respite/], ["Visit History", /Respite/], ["Notifications", /Respite|review/i], ["My Access", /Synthetic Care Co|hours|access/i]]) {
+  for (const [name, expect] of [["Schedule", /Dana|Confirmed|covered/i], ["Request Care", /Respite/], ["Visit History", /Respite/], ["Notifications", /Respite|review/i], ["My Access", /Synthetic Care Co|hours|access/i], ["Help", /555.*0100|help@example\.test/s]]) {
     await page.getByRole("link", { name }).first().click();
     await page.waitForTimeout(400);
     check(`${width}px ${label}: ${name} opens, shows content and fits the screen`, expect.test(await page.locator("body").innerText()) && (await noHScroll()));
