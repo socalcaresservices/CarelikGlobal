@@ -96,4 +96,18 @@ describe("family visit signing through the handler", () => {
     expect((await run("GET /v1/family/clients/{clientId}/visits", signer, { path: { clientId: d.client } })).body.visits.find((v: any) => v.visitId === d.visit).signatureState).toBe("reported");
     expect((await db.admin.query("select count(*) n from ogevia.visit_late_confirmations where visit_id=$1 and outcome='confirmed'", [d.visit])).rows[0].n).toBe("0");
   });
+  it("stores the exact attestation words the signer accepted, in the signer's language (Spanish here), with the version tag; a reported problem stores none", async () => {
+    const d = await deferred(30);
+    const sub = await inviteSigner(d.client, "es-signer@example.com", "father", true);
+    const open = await run("GET /v1/family/clients/{clientId}/visits/{visitId}/signing", sub, { path: { clientId: d.client, visitId: d.visit } });
+    const r = await run("POST /v1/family/clients/{clientId}/visits/{visitId}/sign", sub, { path: { clientId: d.client, visitId: d.visit }, body: { outcome: "confirmed", method: "typed", signerName: "Luis Rivera", attested: true, revisionHash: open.body.visit.revisionHash, responseKey: randomUUID(), language: "es", attestationText: "TEXT FROM THE CLIENT MUST BE IGNORED" } });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const lc = (await db.admin.query("select attestation_version, attestation_text from ogevia.visit_late_confirmations where visit_id=$1", [d.visit])).rows[0];
+    expect(lc.attestation_version).toBe("portal-signing-v1:es");
+    expect(lc.attestation_text).toMatch(/^Confirmo que .* brindó .* el .*, de .* a .*\. Estos datos son correctos\.$/); expect(lc.attestation_text).not.toContain("IGNORED");
+    const e = await deferred(20); const sub2 = await inviteSigner(e.client, "problem@example.com", "mother", true);
+    const o2 = await run("GET /v1/family/clients/{clientId}/visits/{visitId}/signing", sub2, { path: { clientId: e.client, visitId: e.visit } });
+    await run("POST /v1/family/clients/{clientId}/visits/{visitId}/sign", sub2, { path: { clientId: e.client, visitId: e.visit }, body: { outcome: "disputed", signerName: "Maria Rivera", disputeReason: "She left early", revisionHash: o2.body.visit.revisionHash, responseKey: randomUUID() } });
+    expect((await db.admin.query("select attestation_text from ogevia.visit_late_confirmations where visit_id=$1", [e.visit])).rows[0].attestation_text).toBeNull();
+  });
 });

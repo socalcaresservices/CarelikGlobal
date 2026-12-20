@@ -4,7 +4,7 @@ do $$ begin
     raise exception 'Portal signatures exist and are evidence; they are not removed. Keep 0142 in place.' using errcode = 'OGC09';
   end if;
 end $$;
-drop function if exists ogevia_api.family_sign_visit(uuid, uuid, text, text, text, text, boolean, text, uuid, text, text, integer, text, uuid, text);
+drop function if exists ogevia_api.family_sign_visit(uuid, uuid, text, text, text, text, boolean, text, uuid, text, text, integer, text, uuid, text, text);
 drop function if exists ogevia_api.family_visit_for_signing(uuid, uuid);
 drop function if exists ogevia_api.family_visit_history(uuid);
 create function ogevia_api.family_visit_history(p_client_id uuid)
@@ -25,6 +25,7 @@ begin
   order by v.time_in desc limit 100;
 end;$$;
 drop function if exists ogevia.family_signature_state(uuid);
+alter table ogevia.visit_late_confirmations drop column if exists attestation_text;
 alter table ogevia.visit_confirmation_requests
   drop constraint if exists visit_confirmation_requests_link_shape,
   drop constraint if exists visit_confirmation_requests_channel_check,

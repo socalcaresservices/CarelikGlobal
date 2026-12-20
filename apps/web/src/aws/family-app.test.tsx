@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AwsApiClient } from "@/lib/aws-api";
 import { LABEL_STORAGE } from "./label-address";
 import { FamilyGate } from "./family-app";
+import { LanguageProvider } from "@/i18n";
 
 vi.mock("@carelik/auth", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
 
@@ -231,5 +232,57 @@ describe("missing-signature alert and notification (0143)", () => {
       const { api } = fakeApi({ "GET /v1/family/me": () => ME(), ...home, [`GET /v1/family/clients/${C1}/signature-summary`]: handler });
       mount(api, `/portal/${C1}`); await screen.findByText("Pending requests"); expect(screen.queryByText(/Awaiting Your Signature/)).toBeNull(); cleanup();
     }
+  });
+});
+
+describe("English and Spanish in the Parent Portal (R66)", () => {
+  const V1 = "33333333-3333-4333-8333-333333333333";
+  const t0 = "2026-12-10T17:00:00.000Z"; const t1 = "2026-12-10T19:00:00.000Z";
+  const SIGNING = { visit: { visitId: V1, agencyName: "Sunrise Care", clientFirstName: "Ethan", caregiverName: "Dana Lee", serviceName: "Respite", serviceDate: "2026-12-10", timeIn: t0, timeOut: t1, workedMinutes: 120, timezone: "America/Los_Angeles", revisionHash: "a".repeat(64), signerName: "Pat Rivera", relationship: "mother", relationshipOther: null } };
+  const wrap = (api: AwsApiClient, at: string) => render(
+    <MemoryRouter initialEntries={[at]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LanguageProvider api={api}><FamilyGate api={api}><p>STAFF APP</p></FamilyGate></LanguageProvider></QueryClientProvider></MemoryRouter>);
+  const lang = (saved: string | null, posts: any[] = []) => ({ "GET /v1/me/language": () => ({ language: saved }), "POST /v1/me/language": (b: any) => { posts.push(b); return b; } });
+  const base = { "GET /v1/family/me": () => ME(), [`GET /v1/family/clients/${C1}/home`]: () => HOME };
+
+  it("shows the portal in Spanish for a person whose saved language is Spanish, and the record names stay as recorded", async () => {
+    const { api } = fakeApi({ ...base, ...lang("es"), [`GET /v1/family/clients/${C1}/signature-summary`]: () => ({ awaiting: 2, oldestTimeOut: null, canSign: true }) });
+    wrap(api, `/portal/${C1}`);
+    expect(await screen.findByText("Próxima visita")).toBeTruthy(); expect(screen.getByText("2 visitas esperan su firma")).toBeTruthy();
+    expect(screen.getAllByText("Inicio").length).toBeGreaterThan(0); expect(screen.getByText("Solicitudes pendientes")).toBeTruthy(); expect(screen.getAllByText("Ethan").length).toBeGreaterThan(0);
+  });
+  it("changes language from Profile without signing out, and saves it to the person", async () => {
+    const posts: any[] = [];
+    const { api } = fakeApi({ ...base, ...lang(null, posts) });
+    wrap(api, `/portal/${C1}/profile`);
+    expect(await screen.findByRole("heading", { name: "Profile" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Español" }));
+    expect(await screen.findByRole("heading", { name: "Perfil" })).toBeTruthy(); expect(screen.getAllByText("Cerrar sesión").length).toBeGreaterThan(0);
+    await waitFor(() => expect(posts).toContainEqual({ language: "es" }));
+    fireEvent.click(screen.getByRole("radio", { name: "English" })); expect(await screen.findByRole("heading", { name: "Profile" })).toBeTruthy();
+  });
+  it("signs in Spanish: the Spanish attestation is shown, the language is sent, and the recorded names are untouched", async () => {
+    let sent: any = null;
+    const { api } = fakeApi({ ...base, ...lang("es"), [`GET /v1/family/clients/${C1}/visits/${V1}/signing`]: () => SIGNING, [`POST /v1/family/clients/${C1}/visits/${V1}/sign`]: (b) => { sent = b; return { received: true }; } });
+    wrap(api, `/portal/${C1}/visits/${V1}/sign`);
+    expect(await screen.findByText("Dana Lee")).toBeTruthy(); expect(screen.getByRole("heading", { name: "Revisar y firmar" })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Confirmar y firmar")); fireEvent.click(screen.getByLabelText("Escribir mi nombre"));
+    const box = screen.getByLabelText(/Confirmo que Dana Lee brindó Respite el .*Estos datos son correctos\./); fireEvent.click(box);
+    fireEvent.click(screen.getAllByRole("button", { name: "Confirmar y firmar" })[0]!);
+    expect(await screen.findByText(/Su confirmación quedó registrada/)).toBeTruthy();
+    expect(sent).toMatchObject({ outcome: "confirmed", method: "typed", attested: true, language: "es", signerName: "Pat Rivera" });
+  });
+});
+
+describe("Parent Portal navigation (R67)", () => {
+  it("keeps four primary destinations on the phone bar, reaches the secondary ones through More, and has a Profile", async () => {
+    const { api } = fakeApi({ "GET /v1/family/me": () => ME(), [`GET /v1/family/clients/${C1}/home`]: () => HOME, [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 3 }) });
+    mount(api, `/portal/${C1}/more`);
+    expect(await screen.findByRole("heading", { name: "More" })).toBeTruthy();
+    const list = screen.getAllByRole("list").find((l) => l.textContent?.includes("Profile"))!;
+    expect(Array.from(list.querySelectorAll("a")).map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Notifications", "My Access", "Help / Contact", "Profile"]);
+    const nav = screen.getByRole("navigation", { name: "Family portal" });
+    const hidden = Array.from(nav.querySelectorAll("a")).filter((a) => a.className.includes("max-md:hidden")).map((a) => a.textContent?.replace(/\d+$/, ""));
+    expect(hidden).toEqual(["Notifications", "My Access", "Help / Contact", "Profile"]);              // not on the phone bar
+    expect(Array.from(nav.querySelectorAll("a")).filter((a) => !a.className.includes("max-md:hidden") && !a.className.includes("md:hidden")).map((a) => a.textContent)).toEqual(["Home", "Schedule", "Request Care", "Visit History"]);
   });
 });

@@ -52,3 +52,19 @@ describe("family signing route switch", () => {
     }
   });
 });
+
+// 0144 (switch language, R66): the person's own language preference. Separate switch so it can be released on its own, then used by every portal.
+const LANGUAGE_KEYS = ["GET /v1/me/language", "POST /v1/me/language"];
+describe("language route switch", () => {
+  it("is a JWT-only route, OFF everywhere, and with the switch on adds exactly the two routes", () => {
+    expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "language").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...LANGUAGE_KEYS].sort());
+    for (const k of LANGUAGE_KEYS) { expect(ROUTES[k], k).toBeTruthy(); expect(ROUTES[k]!.public ?? false).toBe(false); }
+    for (const env of Object.values(ENVIRONMENTS)) {
+      expect(env.features.language ?? false).toBe(false);
+      const off = routes(env); for (const k of LANGUAGE_KEYS) expect(off.map((r) => r.key)).not.toContain(k);
+      const on = routes({ ...env, features: { ...env.features, language: true } } as OgeviaEnvironmentConfig);
+      expect(on.length).toBe(off.length + LANGUAGE_KEYS.length);
+      for (const k of LANGUAGE_KEYS) expect(on.find((r) => r.key === k)).toMatchObject({ auth: "JWT" });
+    }
+  });
+});

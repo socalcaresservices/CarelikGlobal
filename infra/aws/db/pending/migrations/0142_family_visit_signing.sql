@@ -11,6 +11,9 @@
 -- the drawn-signature file reference and hash, the exact visit snapshot and the attestation version (which names the language accepted).
 -- Forward only; rollback/0142_family_visit_signing.down.sql refuses to run once a portal signature exists (evidence is never deleted).
 
+-- The exact words the signer was shown and accepted (server-rendered in the signer's language; the version tag pins the template). Null for secure-link and paper responses.
+alter table ogevia.visit_late_confirmations add column attestation_text text check (attestation_text is null or length(attestation_text) <= 600);
+
 alter table ogevia.visit_confirmation_requests
   drop constraint visit_confirmation_requests_channel_check,
   drop constraint visit_confirmation_requests_link_shape,
@@ -89,7 +92,7 @@ end;$$;
 
 -- Records the signature (or a reported problem). The signer's identity, relationship and authority come from the database, never from the request.
 create function ogevia_api.family_sign_visit(p_client_id uuid, p_visit_id uuid, p_outcome text, p_method text, p_signer_name text, p_dispute_reason text, p_attested boolean, p_revision_hash text,
-  p_late_confirmation_id uuid, p_evidence_object_key text, p_evidence_version_id text, p_evidence_byte_size integer, p_evidence_sha256 text, p_response_key uuid, p_language text default 'en')
+  p_late_confirmation_id uuid, p_evidence_object_key text, p_evidence_version_id text, p_evidence_byte_size integer, p_evidence_sha256 text, p_response_key uuid, p_language text default 'en', p_attestation_text text default null)
 returns table(status text, late_confirmation_id uuid, outcome text)
 language plpgsql security definer set search_path = ogevia, pg_temp as $$
 declare
@@ -128,12 +131,13 @@ begin
           e.id, v_actor, e.relationship, e.relationship_other)
   returning id into v_req;
   insert into ogevia.visit_late_confirmations (id, organization_id, visit_id, request_id, outcome, method, signer_name, signer_role, dispute_reason, attestation_version, confirmed_visit_snapshot,
-    evidence_object_key, evidence_version_id, evidence_content_type, evidence_byte_size, evidence_sha256, response_key, request_id_header)
+    evidence_object_key, evidence_version_id, evidence_content_type, evidence_byte_size, evidence_sha256, response_key, request_id_header, attestation_text)
   values (p_late_confirmation_id, e.organization_id, v.id, v_req, p_outcome, case when p_outcome = 'confirmed' then p_method end, v_name, ogevia.family_signer_role(e.relationship),
     case when p_outcome = 'disputed' then btrim(p_dispute_reason) end, 'portal-signing-v1:' || v_lang, ogevia.visit_snapshot_for_confirmation(v.id),
     case when p_outcome = 'confirmed' and p_method = 'draw' then p_evidence_object_key end, case when p_outcome = 'confirmed' and p_method = 'draw' then p_evidence_version_id end,
     case when p_outcome = 'confirmed' and p_method = 'draw' then 'image/png' end, case when p_outcome = 'confirmed' and p_method = 'draw' then p_evidence_byte_size end,
-    case when p_outcome = 'confirmed' and p_method = 'draw' then p_evidence_sha256 end, p_response_key, ogevia.current_request_id());
+    case when p_outcome = 'confirmed' and p_method = 'draw' then p_evidence_sha256 end, p_response_key, ogevia.current_request_id(),
+    case when p_outcome = 'confirmed' then left(btrim(p_attestation_text), 600) end);
   perform ogevia.write_audit(e.organization_id, 'visit.family_confirmation_received', 'visit_late_confirmations', p_late_confirmation_id, null,
     jsonb_build_object('visit_id', v.id, 'request_id', v_req, 'outcome', p_outcome, 'method', p_method, 'signer_role', ogevia.family_signer_role(e.relationship),
       'relationship', e.relationship, 'entitlement_id', e.id, 'attestation_version', 'portal-signing-v1:' || v_lang), null);
@@ -143,7 +147,7 @@ end;$$;
 
 revoke all on function ogevia_api.family_visit_history(uuid) from public;
 revoke all on function ogevia_api.family_visit_for_signing(uuid, uuid) from public;
-revoke all on function ogevia_api.family_sign_visit(uuid, uuid, text, text, text, text, boolean, text, uuid, text, text, integer, text, uuid, text) from public;
+revoke all on function ogevia_api.family_sign_visit(uuid, uuid, text, text, text, text, boolean, text, uuid, text, text, integer, text, uuid, text, text) from public;
 grant execute on function ogevia_api.family_visit_history(uuid) to ogevia_app;
 grant execute on function ogevia_api.family_visit_for_signing(uuid, uuid) to ogevia_app;
-grant execute on function ogevia_api.family_sign_visit(uuid, uuid, text, text, text, text, boolean, text, uuid, text, text, integer, text, uuid, text) to ogevia_app;
+grant execute on function ogevia_api.family_sign_visit(uuid, uuid, text, text, text, text, boolean, text, uuid, text, text, integer, text, uuid, text, text) to ogevia_app;

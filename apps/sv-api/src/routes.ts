@@ -11,7 +11,7 @@ import { composeSigninEmail } from "./signin-email";
 import { hashLabelToken, labelContext, LABEL_CODE, LABEL_TOKEN, newLabelBatch, openLabelToken, renderSignaturePng, rowsToCsv, validateStrokes } from "./home-labels";
 import { clientDocumentObjectKey, documentObjectKey, lateFormObjectKey, logoObjectKey, MAX_DOCUMENT_BYTES, MAX_LOGO_BYTES, validateDocumentFile, validateLogoFile } from "./documents";
 import type { HttpApiEvent } from "./http";
-import { sanitizeOfficeLook, type OfficeLook } from "@carelik/shared";
+import { renderPortalAttestation, sanitizeOfficeLook, type OfficeLook } from "@carelik/shared";
 import type { IdentityAdmin } from "./identity";
 import {
   date,
@@ -3731,9 +3731,12 @@ export const ROUTES: Record<string, Route> = {
       // Check the person may sign this visit BEFORE anything is stored. A visit already answered (a retry) skips the upload: the database then returns the first answer for the same key.
       if (outcome === "confirmed" && !attested) throw new ApiError(422, "validation_failed", "Confirm that the visit took place as shown.");
       let org: string | null = null;
+      let attestationText: string | null = null;
       try {
         const [found] = await tx((db) => rows(db, "select * from ogevia_api.family_visit_for_signing($1,$2)", [client, visit]));
         org = found!.organizationId as string;
+        // The exact words accepted, rendered here from the visit's own record in the signer's language and stored with the signature (the screen renders the same function).
+        if (outcome === "confirmed") attestationText = renderPortalAttestation(language, { caregiverName: (found!.caregiverName as string | null) ?? null, serviceName: String(found!.serviceName), timeIn: new Date(found!.timeIn as string | Date).toISOString(), timeOut: found!.timeOut ? new Date(found!.timeOut as string | Date).toISOString() : null, timezone: String(found!.timezone) });
         if (found!.revisionHash !== revisionHash) throw new ApiError(409, "conflict", "The visit changed after you opened it. Open it again and review the new details before signing.");
       } catch (error) {
         if ((error as { code?: string }).code !== "OGC09") throw error;      // "not waiting for a signature": a retry, which the database answers with the first answer for the same key
@@ -3750,9 +3753,9 @@ export const ROUTES: Record<string, Route> = {
         }
       }
       const [result] = await tx((db) =>
-        rows(db, "select * from ogevia_api.family_sign_visit($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)", [
+        rows(db, "select * from ogevia_api.family_sign_visit($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)", [
           client, visit, outcome, method, signerName, disputeReason, attested, revisionHash, lateId,
-          objectKey, s3VersionId, signature ? signature.bytes.length : null, signature ? signature.sha256Hex : null, responseKey, language,
+          objectKey, s3VersionId, signature ? signature.bytes.length : null, signature ? signature.sha256Hex : null, responseKey, language, attestationText,
         ]),
       );
       return { received: true, outcome: result!.outcome };
@@ -3790,6 +3793,21 @@ export const ROUTES: Record<string, Route> = {
   "GET /v1/family-signing/unsigned": {
     mutating: false,
     handle: async ({ event, tx }) => ({ visits: await tx((db) => rows(db, "select * from ogevia_api.list_checked_out_without_signature($1)", [orgParam(event)])) }),
+  },
+
+  // 0144 (switch language, R66): a person reads and sets only their own language preference. A display preference: it changes no record, permission or stored signature wording.
+  "GET /v1/me/language": {
+    mutating: false,
+    handle: async ({ tx }) => ({ language: (await tx((db) => first(db, "select ogevia_api.get_my_language() as l", []))).l ?? null }),
+  },
+
+  "POST /v1/me/language": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const language = oneOf(body.language, "language", ["en", "es"] as const);
+      return { language: (await tx((db) => first(db, "select ogevia_api.set_my_language($1) as l", [language]))).l };
+    },
   },
 
   "GET /v1/family/clients/{clientId}/notifications": {
