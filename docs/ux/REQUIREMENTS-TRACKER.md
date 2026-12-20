@@ -199,3 +199,8 @@ The image supplied is labelled sample data (Client A to E, synthetic respite); i
 - VERIFIED from the owner's pasted output: `ogevia_prd` ledger has 137 rows, newest 0138. Migrations 0135, 0136, 0137 and 0138 are applied in production; their checksum prefixes equal the repository files. 0139 to 0144 are not in production. The admin host was restored (`ADMIN HOST RESTORED`).
 - Not run: the 0135 probe (not needed: 0135 is already recorded). No production change was made.
 - UNKNOWN: production API code, route count, switches and web build.
+
+### Production read-only check 2, 2026-12-20 (owner-run; approved for that script only)
+- VERIFIED from the owner's pasted output: production API Handler code sha256 `yLdlADaASipxTz3c64sK5CdN0xVVK80UoNH7Wy0BWB0=` (last modified 2026-12-05 13:35 UTC), 358 routes; web build `3ee1b17dbcf6adddb2306cb15cdc44601ec03559`, env `production`; `careDecisions`, `homeLabels` and `notifications` routes present; `familyAccess`, `familySigning` and `language` routes absent; `NotifySweep` (5 min) and `ComplianceSweep` (15 min) ENABLED. Nothing changed.
+- INFERRED (git comparison, not production): the production web build is an ancestor of `main` with identical application files, so production = `main`.
+- UNKNOWN: whether the production email sender and recipients are configured for notification emails (the sweep exists; email configuration was not read).
