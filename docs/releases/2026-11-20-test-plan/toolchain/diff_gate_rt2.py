@@ -56,6 +56,10 @@ STAGES = {
         "routes": {"POST /v1/care-requests/{requestId}/decision"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
+    "stage8r": {   # Release 2, familyAccess (migrations 0139 and 0140): 16 signed-in routes and new Handler code; no schedule, permission, variable or resource
+        "routes": {"GET /v1/family/me", "POST /v1/family/sticker", "GET /v1/family/clients/{clientId}/home", "GET /v1/family/clients/{clientId}/schedule", "GET /v1/family/clients/{clientId}/requests", "POST /v1/family/clients/{clientId}/requests/check", "POST /v1/family/clients/{clientId}/requests", "POST /v1/family/clients/{clientId}/requests/{requestId}/cancel", "GET /v1/family/clients/{clientId}/visits", "GET /v1/family/clients/{clientId}/notifications", "POST /v1/family/clients/{clientId}/notifications/read", "GET /v1/clients/{clientId}/family-access", "POST /v1/clients/{clientId}/family-access", "POST /v1/family-access/{representativeId}/resend", "POST /v1/family-access/entitlements/{entitlementId}/hours", "POST /v1/family-access/entitlements/{entitlementId}/revoke"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
     "stage8p": {   # Release 2, familyPortal (migration 0135): CODE ONLY (family page data, permanent link, 8-hour request limit); no route, schedule, permission, variable or resource
         "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
