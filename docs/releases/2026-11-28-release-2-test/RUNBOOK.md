@@ -367,3 +367,13 @@ Branch `claude/family-portal-test` (draft PR #155; not for merge or production).
 OGEVIA_SWITCH=familyAccess OGEVIA_SWITCHES_ON=<the Release 2 switches ON in TEST today, comma separated> bash $TC/TEST_R2_N8_SWITCH.sh
 ```
 Expected: `EXPECTED-ONLY: YES (stage8r, off)` and `(stage8r, on)`, 16 routes added. Rollback: `rollback-web`, `rollback-routes`, `rollback-api`, then `rollback 0140`, `rollback 0139` (0140 drops the representative tables: invitations and entitlements recorded since are lost; the Cognito sign-ins stay and must be disabled by the office). Existing family links (0135) are untouched by 0140 and by its rollback. **Acceptance: NOT VERIFIED.**
+
+**Physical NFC acceptance for the family portal (iPhone and Android; synthetic client only; owner or operator).** Preconditions: 0139 and 0140 applied, `familyAccess` ON in TEST, a synthetic client with an existing NFC sticker (the caregiver sticker already in use), two synthetic family emails you control (A granted the client, B granted nothing).
+1. Office: open the client, "Family access", invite A (tick hours if wanted). A opens the emailed invitation and signs in once on the phone (existing pool: temporary password, then the existing MFA).
+2. Signed in as A, hold the phone to the sticker (iPhone: top edge; Android: NFC on). Expected: the browser opens the sticker address and lands on Home for THAT client (first name only, next visits, hours figures if granted, no money). Pass/fail: ______
+3. Signed out, scan again. Expected: sign-in first, then the same Home. Pass/fail: ______
+4. Signed in as B (no grant), scan. Expected: one plain message "This tag cannot be used with your sign-in." with no client, agency or reason shown. Pass/fail: ______
+5. Office removes A; A scans again. Expected: the same plain message; A can no longer open the portal. Pass/fail: ______
+6. Caregiver (synthetic, assigned) scans the same sticker: Expected: the normal caregiver Verify Visit screen, unchanged. Pass/fail: ______
+7. Request Care as A: a request over an existing visit is refused with the plain message; a second identical submit is refused as already submitted; an overlapping pending request shows a warning. Pass/fail: ______
+Record device, OS and browser for each pass. Until this table is filled in, the family portal is NOT TEST-verified.
