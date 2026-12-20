@@ -101,7 +101,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess";
+  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -417,6 +417,8 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/family-access/{representativeId}/resend", feature: "familyAccess" },
   { method: apigw.HttpMethod.POST, path: "/v1/family-access/entitlements/{entitlementId}/hours", feature: "familyAccess" },
   { method: apigw.HttpMethod.POST, path: "/v1/family-access/entitlements/{entitlementId}/revoke", feature: "familyAccess" },
+  // 0141 (pending migration): relationship and signing authority for a family member; with the later signing and reminder routes of this switch. Behind features.familySigning, OFF in every environment until the owner approves a TEST release.
+  { method: apigw.HttpMethod.POST, path: "/v1/family-access/entitlements/{entitlementId}/details", feature: "familySigning" },
   // Signing-link email (needs notificationEmail + notifications so the API has an email function). OFF until the owner releases it.
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-link-email", feature: "signatureEmail" },
   { method: apigw.HttpMethod.GET, path: "/v1/offices", feature: "offices" },

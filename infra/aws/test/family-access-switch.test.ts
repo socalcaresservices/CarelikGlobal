@@ -33,3 +33,21 @@ describe("family access route switch", () => {
     }
   });
 });
+
+// 0141 (switch familySigning): relationship and signing authority. A separate switch so the already-deployed familyAccess stage is untouched.
+const SIGNING_KEYS = ["POST /v1/family-access/entitlements/{entitlementId}/details"];
+describe("family signing route switch", () => {
+  it("is a JWT-only route in the API route table", () => {
+    expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "familySigning").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...SIGNING_KEYS].sort());
+    for (const k of SIGNING_KEYS) { expect(ROUTES[k], k).toBeTruthy(); expect(ROUTES[k]!.public ?? false).toBe(false); }
+  });
+  it("is OFF in every environment, and with the switch on adds exactly those routes behind the JWT authorizer", () => {
+    for (const env of Object.values(ENVIRONMENTS)) {
+      expect(env.features.familySigning ?? false).toBe(false);
+      const off = routes(env); for (const k of SIGNING_KEYS) expect(off.map((r) => r.key)).not.toContain(k);
+      const on = routes({ ...env, features: { ...env.features, familySigning: true } } as OgeviaEnvironmentConfig);
+      expect(on.length).toBe(off.length + SIGNING_KEYS.length);
+      for (const k of SIGNING_KEYS) expect(on.find((r) => r.key === k)).toMatchObject({ auth: "JWT" });
+    }
+  });
+});

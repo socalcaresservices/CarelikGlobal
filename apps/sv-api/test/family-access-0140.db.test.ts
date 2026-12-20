@@ -19,7 +19,7 @@ const at = (h: number) => new Date(Date.now() + (40 + n) * 86_400_000 + h * 3_60
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true }); w = await seedWorld(db, 2000);
   A = await freshClient(db, w, w.caregiverA1, 9000, w.orgA, { before: 10, after: 90 }); B = await freshClient(db, w, w.caregiverA1, 9000, w.orgA, { before: 10, after: 90 });
-  for (const f of ["0110_offices.sql", "0111_office_assignments_counties_colors.sql", "0124_nfc_qr_visit_verification.sql", "0135_family_portal.sql", "0136_care_alerts_by_role.sql", "0138_care_request_decision.sql", "0139_family_request_overlap_and_alert_dedupe.sql", "0140_family_representatives.sql"]) {
+  for (const f of ["0110_offices.sql", "0111_office_assignments_counties_colors.sql", "0124_nfc_qr_visit_verification.sql", "0135_family_portal.sql", "0136_care_alerts_by_role.sql", "0138_care_request_decision.sql", "0139_family_request_overlap_and_alert_dedupe.sql", "0140_family_representatives.sql", "0141_family_relationship_and_signing_authority.sql"]) {
     const c = await db.admin.connect();
     try { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(`../../../infra/aws/db/pending/migrations/${f}`, import.meta.url), "utf8")); await c.query("reset role"); await c.query("commit"); }
     catch (e) { await c.query("rollback"); throw e; } finally { c.release(); }
@@ -31,7 +31,7 @@ afterAll(async () => db?.drop());
 
 describe("family access through the handler", () => {
   it("invite (agency) then the representative signs in and uses the portal; nobody else can", async () => {
-    const inv = await run("POST /v1/clients/{clientId}/family-access", w.managerA.sub, { path: { clientId: A.client }, body: { organizationId: w.orgA, email: "Parent.One@Example.com", displayName: "Pat Parent", canViewHours: true } });
+    const inv = await run("POST /v1/clients/{clientId}/family-access", w.managerA.sub, { path: { clientId: A.client }, body: { organizationId: w.orgA, email: "Parent.One@Example.com", displayName: "Pat Parent", canViewHours: true, relationship: "mother" } });
     expect(inv.status).toBe(201);
     const sub = identity.users.get("parent.one@example.com")!.sub;                       // the sign-in the identity service made: a normalised email, one person
     expect(identity.calls.map((c) => c.action)).toContain("invite");
@@ -55,7 +55,7 @@ describe("family access through the handler", () => {
     expect((await run("GET /v1/family/clients/{clientId}/home", w.managerA.sub, { path: { clientId: A.client } })).status).toBe(403);
   });
   it("only the right staff invite; a caregiver and another agency are refused; a staff email cannot become a family sign-in", async () => {
-    const body = { organizationId: w.orgA, email: "x1@example.com" };
+    const body = { organizationId: w.orgA, email: "x1@example.com", relationship: "father" };
     expect((await run("POST /v1/clients/{clientId}/family-access", w.caregiverA1.sub, { path: { clientId: A.client }, body })).status).toBe(403);
     expect((await run("POST /v1/clients/{clientId}/family-access", w.managerB.sub, { path: { clientId: A.client }, body: { ...body, organizationId: w.orgB } })).status).toBe(404);
     expect((await run("POST /v1/clients/{clientId}/family-access", w.managerA.sub, { path: { clientId: A.client }, body: { ...body, email: "not-an-email" } })).status).toBe(422);
@@ -64,7 +64,7 @@ describe("family access through the handler", () => {
     expect(refused.status).toBe(409);
   });
   it("the sticker answers one generic 404 for every refusal, and the client for an entitled person; revoking switches the sign-in off and ends access at once", async () => {
-    const inv = await run("POST /v1/clients/{clientId}/family-access", w.managerA.sub, { path: { clientId: B.client }, body: { organizationId: w.orgA, email: "parent.two@example.com" } });
+    const inv = await run("POST /v1/clients/{clientId}/family-access", w.managerA.sub, { path: { clientId: B.client }, body: { organizationId: w.orgA, email: "parent.two@example.com", relationship: "authorised_representative" } });
     expect(inv.status).toBe(201);
     const sub = identity.users.get("parent.two@example.com")!.sub;
     for (const token of ["nope", "0".repeat(64), "f".repeat(64)]) expect((await run("POST /v1/family/sticker", sub, { body: { token } })).status).toBe(404);
@@ -76,8 +76,33 @@ describe("family access through the handler", () => {
     expect((await run("GET /v1/family/clients/{clientId}/home", sub, { path: { clientId: B.client } })).status).toBe(403);
     expect((await run("GET /v1/family/me", sub)).body.clients).toEqual([]);
     // invited again: the sign-in is switched back on
-    expect((await run("POST /v1/clients/{clientId}/family-access", w.managerA.sub, { path: { clientId: B.client }, body: { organizationId: w.orgA, email: "parent.two@example.com" } })).status).toBe(201);
+    expect((await run("POST /v1/clients/{clientId}/family-access", w.managerA.sub, { path: { clientId: B.client }, body: { organizationId: w.orgA, email: "parent.two@example.com", relationship: "authorised_representative" } })).status).toBe(201);
     expect(identity.disabled.has(sub)).toBe(false);
     expect((await run("GET /v1/family/clients/{clientId}/home", sub, { path: { clientId: B.client } })).status).toBe(200);
+  });
+
+  it("0141: an invitation without a relationship is refused BEFORE any sign-in is created; the details route sets relationship and signing, and the person sees it", async () => {
+    const before = identity.calls.length;
+    for (const body of [{ organizationId: w.orgA, email: "norel@example.com" }, { organizationId: w.orgA, email: "norel@example.com", relationship: "uncle" }, { organizationId: w.orgA, email: "norel@example.com", relationship: "other" }]) {
+      const r = await run("POST /v1/clients/{clientId}/family-access", w.managerA.sub, { path: { clientId: A.client }, body });
+      expect([400, 422], JSON.stringify(r.body)).toContain(r.status);
+    }
+    expect(identity.calls.length).toBe(before);                                           // nobody was invited, nothing emailed
+    const inv = await run("POST /v1/clients/{clientId}/family-access", w.managerA.sub, { path: { clientId: A.client }, body: { organizationId: w.orgA, email: "guardian@example.com", displayName: "Gail Guardian", relationship: "legal_guardian" } });
+    expect(inv.status).toBe(201);
+    const sub = identity.users.get("guardian@example.com")!.sub;
+    expect((await run("GET /v1/family/me", sub)).body.clients[0]).toMatchObject({ relationship: "legal_guardian", canSign: false });      // being a guardian does not allow signing
+    const ent = inv.body.access.entitlementId as string;
+    const set = await run("POST /v1/family-access/entitlements/{entitlementId}/details", w.managerA.sub, { path: { entitlementId: ent }, body: { organizationId: w.orgA, relationship: "legal_guardian", canSign: true, canViewHours: false } });
+    expect(set.status).toBe(200);
+    expect((await run("GET /v1/family/me", sub)).body.clients[0]).toMatchObject({ relationship: "legal_guardian", canSign: true, canViewHours: false });
+    const list = await run("GET /v1/clients/{clientId}/family-access", w.managerA.sub, { path: { clientId: A.client }, query: { organizationId: w.orgA } });
+    expect(list.body.people.find((x: any) => x.entitlementId === ent)).toMatchObject({ relationship: "legal_guardian", canSign: true });
+    // the family member cannot change their own authority (refused: they are not a member of the agency), and a caregiver cannot either
+    const own = await run("POST /v1/family-access/entitlements/{entitlementId}/details", sub, { path: { entitlementId: ent }, body: { organizationId: w.orgA, relationship: "mother", canSign: false, canViewHours: false } });
+    expect(own.status, JSON.stringify(own.body)).toBeGreaterThanOrEqual(400); expect(own.status).toBeLessThan(500);
+    { const cg = await run("POST /v1/family-access/entitlements/{entitlementId}/details", w.caregiverA1.sub, { path: { entitlementId: ent }, body: { organizationId: w.orgA, relationship: "mother", canSign: false, canViewHours: false } }); expect(cg.status, JSON.stringify(cg.body)).toBe(403); }
+    expect((await run("POST /v1/family-access/entitlements/{entitlementId}/details", w.managerB.sub, { path: { entitlementId: ent }, body: { organizationId: w.orgB, relationship: "mother", canSign: false, canViewHours: false } })).status).toBe(404);
+    expect((await run("GET /v1/family/me", sub)).body.clients[0]).toMatchObject({ relationship: "legal_guardian", canSign: true });     // none of those changed it
   });
 });

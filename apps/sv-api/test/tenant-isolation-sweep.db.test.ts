@@ -201,7 +201,7 @@ beforeAll(async () => {
   const am = await make(w.managerA, "POST /v1/authorizations/{authorizationId}/amend", { monthlyAuthorizedMinutes: 10, periodStart: (await db.admin.query("select to_char(period_start,'YYYY-MM-DD') d from ogevia.client_authorizations where id=$1", [f.auth])).rows[0].d, periodEnd: (await db.admin.query("select to_char(period_end,'YYYY-MM-DD') d from ogevia.client_authorizations where id=$1", [f.auth])).rows[0].d });
   real("impactId", am.body.affectedVisits?.[0]?.impactId);
   // 0140 (pending migration, familyAccess switch): a real representative and entitlement of org A, invited by an org A manager through the product's own route
-  const fam = await make(w.managerA, "POST /v1/clients/{clientId}/family-access", { email: "parent-sweep@example.test", displayName: "Synthetic Parent", canViewHours: false });
+  const fam = await make(w.managerA, "POST /v1/clients/{clientId}/family-access", { email: "parent-sweep@example.test", displayName: "Synthetic Parent", canViewHours: false, relationship: "mother" });
   real("representativeId", fam.body.access?.representativeId);
   real("entitlementId", fam.body.access?.entitlementId);
   // 0124 (pending migration, homeLabels switch): a real service location, a real label (assigned and with a link) and a real exception of org A
@@ -263,6 +263,8 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (ids[name]) return ids[name];
   // Release Train 2 (0113-0116): well-formed values, so every probe reaches the database check
   if (name === "keepProfileId") return ids.profileId;
+  if (name === "relationship" && /family-access/.test(route)) return "mother";   // 0141: a well-formed relationship, so the probe reaches the permission and tenant checks
+  if (name === "canSign" && /family-access/.test(route)) return false;
   if (name === "serviceZip") return "92596";
   if (name === "audience" && route === "POST /v1/offices/{officeId}/cover-audience") return "none";
   if (name === "batchId") return (ids.batchId ??= randomUUID());
@@ -549,7 +551,7 @@ describe("role sweep inside org A: a caregiver, a scheduler and a manager are re
     // Release Train 2 (0113): her own notification centre and preferences, and "Notify caregivers" for a shift (shifts.manage; it only creates notifications, assigns no one).
     expect(got).toEqual([
       "POST /v1/authorization-impacts/{impactId}/acknowledge", "POST /v1/care-alert-staff", "POST /v1/care-notifications/read", "POST /v1/care-portals", "POST /v1/care-portals/revoke", "POST /v1/care-requests/{requestId}/offers", "POST /v1/clients/{clientId}/family-access",
-      "POST /v1/coverage-readiness/scan", "POST /v1/family-access/entitlements/{entitlementId}/hours", "POST /v1/family-access/entitlements/{entitlementId}/revoke", "POST /v1/hour-limits", "POST /v1/matching/candidates", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/readiness/evaluate", "POST /v1/shift-pickups/{requestId}/decline",
+      "POST /v1/coverage-readiness/scan", "POST /v1/family-access/entitlements/{entitlementId}/details", "POST /v1/family-access/entitlements/{entitlementId}/hours", "POST /v1/family-access/entitlements/{entitlementId}/revoke", "POST /v1/hour-limits", "POST /v1/matching/candidates", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/readiness/evaluate", "POST /v1/shift-pickups/{requestId}/decline",
       "POST /v1/shift-series/{seriesId}/end", "POST /v1/shifts/{shiftId}/cancel", "POST /v1/shifts/{shiftId}/notify-cover"]);
     // billing reads: the scheduler holds no billing permission, so they are the stranger's (empty) answer
     for (const route of ["GET /v1/billing-approvals", "GET /v1/billing-review", "GET /v1/billing-rounding/policies", "GET /v1/billing-rounding/preview", "GET /v1/accounts", "GET /v1/continuity/status"]) {

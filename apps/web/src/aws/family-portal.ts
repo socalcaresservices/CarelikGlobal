@@ -70,3 +70,15 @@ export function formatMinutes(minutes: number | string | null | undefined): stri
   const h = Math.floor(m / 60), r = m % 60;
   return h && r ? `${h} h ${r} min` : h ? `${h} h` : `${r} min`;
 }
+
+/** 0141: how an authorised family member is related to the client. The relationship never grants the right to sign: the agency ticks that separately. */
+export const FAMILY_RELATIONSHIPS = [
+  ["client_self", "Client (self)"], ["mother", "Mother"], ["father", "Father"], ["legal_guardian", "Legal guardian"], ["authorised_representative", "Authorised representative"], ["other", "Other — specify"],
+] as const;
+export type FamilyRelationship = (typeof FAMILY_RELATIONSHIPS)[number][0];
+/** The words shown for a relationship; "Not set" for a person added before relationships were recorded; the agency's own words for "Other". */
+export function relationshipLabel(relationship: string | null | undefined, other?: string | null): string {
+  if (!relationship) return "Not set";
+  if (relationship === "other") return other?.trim() ? `Other: ${other.trim()}` : "Other";
+  return FAMILY_RELATIONSHIPS.find(([k]) => k === relationship)?.[1] ?? "Not set";
+}

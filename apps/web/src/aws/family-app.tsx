@@ -10,9 +10,9 @@ import { cn } from "@carelik/ui";
 import type { AwsApiClient } from "@/lib/aws-api";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { LABEL_STORAGE } from "./label-address";
-import { formatMinutes, latestEnd, MAX_REQUEST_HOURS, REQUEST_STEPS, familyRequestProgress, requestStepsDone, requestTooLong, toLocalInput } from "./family-portal";
+import { formatMinutes, latestEnd, MAX_REQUEST_HOURS, REQUEST_STEPS, familyRequestProgress, requestStepsDone, requestTooLong, toLocalInput, relationshipLabel } from "./family-portal";
 
-export interface FamilyMe { representative: { id: string; displayName: string; organizationName: string } | null; clients: Array<{ clientId: string; firstName: string; canViewHours: boolean }> }
+export interface FamilyMe { representative: { id: string; displayName: string; organizationName: string } | null; clients: Array<{ clientId: string; firstName: string; canViewHours: boolean; relationship?: string | null; relationshipOther?: string | null; canSign?: boolean }> }
 interface Visit { startsAt: string; endsAt: string; coverage: "covered" | "not_covered" | "cancelled"; caregiverFirstName: string | null; visitState: string }
 interface Req { requestId: string; status: string; decision: string | null; decisionReason: string | null; serviceName: string; startsAt: string; endsAt: string; caregiverName: string | null; shortNotice: boolean }
 interface Hours { serviceName: string; authorisedMinutes: number; scheduledReservedMinutes: number; usedMinutes: number; underReviewMinutes: number; remainingMinutes: number }
@@ -329,7 +329,7 @@ function AccessScreen({ me, clientId }: { me: FamilyMe; clientId: string }) {
   return (
     <div className="space-y-3"><h1 className="text-xl font-semibold">My access</h1>
       <Card title="Signed in as"><p className="text-sm">{me.representative!.displayName}</p><p className="text-sm text-slate-700">{me.representative!.organizationName}</p></Card>
-      <Card title="You can see"><ul className="space-y-1 text-sm">{me.clients.map((c) => <li key={c.clientId} className="flex items-center gap-2"><ShieldCheck size={16} aria-hidden className="text-teal-700" /><span>{c.firstName}{c.clientId === clientId ? " (viewing)" : ""}{c.canViewHours ? " · hours shown" : ""}</span></li>)}</ul>
+      <Card title="You can see"><ul className="space-y-1 text-sm">{me.clients.map((c) => <li key={c.clientId} className="flex items-center gap-2"><ShieldCheck size={16} aria-hidden className="text-teal-700" /><span>{c.firstName}{c.clientId === clientId ? " (viewing)" : ""}{c.relationship ? ` · You are: ${relationshipLabel(c.relationship, c.relationshipOther)}` : ""}{c.canViewHours ? " · hours shown" : ""}{c.canSign ? " · you may sign completed visits" : ""}</span></li>)}</ul>
         <p className="mt-3 text-xs text-slate-600">The agency decides who can see what. To add, change or remove access, contact the agency.</p></Card>
       <button type="button" onClick={() => void signOut()} className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 font-semibold">Sign out</button>
     </div>

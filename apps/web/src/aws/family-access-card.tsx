@@ -5,8 +5,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
+import { FAMILY_RELATIONSHIPS, relationshipLabel } from "./family-portal";
 
-interface Person { representativeId: string; entitlementId: string; displayName: string | null; loginEmail: string; status: "invited" | "active"; canViewHours: boolean; invitedAt: string; sendCount: number; firstSignedInAt: string | null }
+interface Person { representativeId: string; entitlementId: string; displayName: string | null; loginEmail: string; status: "invited" | "active"; canViewHours: boolean; invitedAt: string; sendCount: number; firstSignedInAt: string | null; relationship?: string | null; relationshipOther?: string | null; canSign?: boolean }
+interface Details { relationship: string; relationshipOther: string; canSign: boolean; canViewHours: boolean }
 const msg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
 export function FamilyAccessCard({ clientId }: { clientId: string }) {
@@ -15,18 +17,18 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
   const { activeOrganizationId, hasPermission } = useOrganization();
   const key = ["family-access", activeOrganizationId, clientId];
   const q = useQuery({ queryKey: key, retry: false, enabled: hasPermission("care_requests.manage"), queryFn: () => api.get<{ people: Person[] }>(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId }) });
-  const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [hours, setHours] = useState(false); const [note, setNote] = useState<string | null>(null);
+  const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [hours, setHours] = useState(false); const [rel, setRel] = useState(""); const [other, setOther] = useState(""); const [sign, setSign] = useState(false); const [note, setNote] = useState<string | null>(null);
   const done = useRef<HTMLParagraphElement>(null);
   const refresh = () => cache.invalidateQueries({ queryKey: key });
   const invite = useMutation({
-    mutationFn: () => api.post(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId, email, displayName: name || undefined, canViewHours: hours }),
-    onSuccess: () => { setNote(`Invitation sent to ${email.trim()}.`); setEmail(""); setName(""); setHours(false); void refresh(); },
+    mutationFn: () => api.post(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId, email, displayName: name || undefined, canViewHours: hours, relationship: rel, relationshipOther: rel === "other" ? other : undefined, canSign: sign }),
+    onSuccess: () => { setNote(`Invitation sent to ${email.trim()}.`); setEmail(""); setName(""); setHours(false); setRel(""); setOther(""); setSign(false); void refresh(); },
   });
   const resend = useMutation({ mutationFn: (p: Person) => api.post(`/v1/family-access/${p.representativeId}/resend`, { organizationId: activeOrganizationId }), onSuccess: () => { setNote("Invitation sent again."); void refresh(); } });
-  const setHoursFor = useMutation({ mutationFn: (p: Person) => api.post(`/v1/family-access/entitlements/${p.entitlementId}/hours`, { organizationId: activeOrganizationId, canViewHours: !p.canViewHours }), onSuccess: () => void refresh() });
+  const saveDetails = useMutation({ mutationFn: (v: { p: Person; d: Details }) => api.post(`/v1/family-access/entitlements/${v.p.entitlementId}/details`, { organizationId: activeOrganizationId, relationship: v.d.relationship, relationshipOther: v.d.relationship === "other" ? v.d.relationshipOther : undefined, canSign: v.d.canSign, canViewHours: v.d.canViewHours }), onSuccess: () => { setNote("Saved. The change is recorded in the history."); void refresh(); } });
   const revoke = useMutation({ mutationFn: (p: Person) => api.post(`/v1/family-access/entitlements/${p.entitlementId}/revoke`, { organizationId: activeOrganizationId }), onSuccess: () => { setNote("Access removed. They can no longer sign in to this client."); void refresh(); } });
   if (!hasPermission("care_requests.manage") || q.isError || q.isPending || !Array.isArray(q.data?.people)) return null;      // not allowed, or the feature is not switched on in this environment
-  const err = invite.error ?? resend.error ?? setHoursFor.error ?? revoke.error;
+  const err = invite.error ?? resend.error ?? saveDetails.error ?? revoke.error;
   return (
     <Card className="p-3" id="family-access">
       <h2 className="text-base font-semibold">Family access</h2>
@@ -34,22 +36,45 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
       {q.data!.people.length === 0 ? <p className="mt-3 text-sm text-slate-700">Nobody has been invited yet.</p> : (
         <ul className="mt-3 divide-y divide-slate-100">
           {q.data!.people.map((p) => (
-            <li key={p.entitlementId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-              <span className="min-w-0 flex-1"><strong>{p.displayName || p.loginEmail}</strong>{p.displayName ? <span className="text-slate-600"> · {p.loginEmail}</span> : null}
-                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">{p.status === "active" ? "Signed in" : "Invited"}</span></span>
-              <label className="inline-flex min-h-11 items-center gap-1"><input type="checkbox" checked={p.canViewHours} disabled={setHoursFor.isPending} onChange={() => setHoursFor.mutate(p)} /> Can see hours</label>
-              {p.status === "invited" ? <button type="button" className="min-h-11 px-2 underline" disabled={resend.isPending} onClick={() => resend.mutate(p)}>Resend</button> : null}
-              <button type="button" className="min-h-11 px-2 text-red-700 underline" disabled={revoke.isPending} onClick={() => { if (window.confirm(`Remove ${p.displayName || p.loginEmail}'s access to this client?`)) revoke.mutate(p); }}>Remove access</button>
-            </li>))}
+            <PersonRow key={p.entitlementId} p={p} saving={saveDetails.isPending} resending={resend.isPending} removing={revoke.isPending} onSave={(d) => saveDetails.mutate({ p, d })} onResend={() => resend.mutate(p)} onRemove={() => { if (window.confirm(`Remove ${p.displayName || p.loginEmail}'s access to this client?`)) revoke.mutate(p); }} />))}
         </ul>)}
       <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); setNote(null); invite.mutate(); }}>
         <label className="block text-sm font-medium">Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
         <label className="block text-sm font-medium">Email<input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
+        <label className="block text-sm font-medium">Relationship to the client<select required value={rel} onChange={(e) => setRel(e.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"><option value="">Choose…</option>{FAMILY_RELATIONSHIPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        {rel === "other" ? <label className="block text-sm font-medium">Specify the relationship<input required value={other} onChange={(e) => setOther(e.target.value)} maxLength={100} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label> : null}
+        <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Authorised to sign completed visits (a relationship alone never allows this)</label>
         <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={hours} onChange={(e) => setHours(e.target.checked)} /> Allow this person to see authorised and remaining hours (hours only, never rates)</label>
-        <Button type="submit" disabled={invite.isPending || !email} className="min-h-11 sm:col-span-2">{invite.isPending ? "Sending…" : "Send invitation"}</Button>
+        <Button type="submit" disabled={invite.isPending || !email || !rel || (rel === "other" && other.trim().length < 2)} className="min-h-11 sm:col-span-2">{invite.isPending ? "Sending…" : "Send invitation"}</Button>
       </form>
       {note ? <p ref={done} role="status" className="mt-2 text-sm text-teal-800">{note}</p> : null}
       {err ? <p role="alert" className="mt-2 rounded-xl bg-red-50 p-2 text-sm">{msg(err, "That did not work. Nothing was changed.")}</p> : null}
     </Card>
+  );
+}
+
+/** One authorised person for this client: relationship, signing authority and hours are saved together and recorded in the audit history. */
+function PersonRow({ p, saving, resending, removing, onSave, onResend, onRemove }: { p: Person; saving: boolean; resending: boolean; removing: boolean; onSave: (d: Details) => void; onResend: () => void; onRemove: () => void }) {
+  const start: Details = { relationship: p.relationship ?? "", relationshipOther: p.relationshipOther ?? "", canSign: p.canSign === true, canViewHours: p.canViewHours };
+  const [d, setD] = useState<Details>(start);
+  const dirty = d.relationship !== start.relationship || d.relationshipOther !== start.relationshipOther || d.canSign !== start.canSign || d.canViewHours !== start.canViewHours;
+  const valid = d.relationship !== "" && (d.relationship !== "other" || d.relationshipOther.trim().length >= 2);
+  return (
+    <li className="space-y-2 py-3 text-sm" data-testid="family-person">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="min-w-0 flex-1"><strong>{p.displayName || p.loginEmail}</strong>{p.displayName ? <span className="text-slate-600"> · {p.loginEmail}</span> : null}
+          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">{p.status === "active" ? "Signed in" : "Invited"}</span>
+          <span className="ml-2 text-xs text-slate-600">{relationshipLabel(p.relationship, p.relationshipOther)} · {p.canSign ? "May sign visits" : "May not sign visits"}</span></span>
+        {p.status === "invited" ? <button type="button" className="min-h-11 px-2 underline" disabled={resending} onClick={onResend}>Resend</button> : null}
+        <button type="button" className="min-h-11 px-2 text-red-700 underline" disabled={removing} onClick={onRemove}>Remove access</button>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="block text-xs font-medium">Relationship<select value={d.relationship} onChange={(e) => setD({ ...d, relationship: e.target.value, canSign: e.target.value === "" ? false : d.canSign })} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"><option value="">Choose…</option>{FAMILY_RELATIONSHIPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        {d.relationship === "other" ? <label className="block text-xs font-medium">Specify<input value={d.relationshipOther} onChange={(e) => setD({ ...d, relationshipOther: e.target.value })} maxLength={100} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label> : null}
+        <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={d.canSign} disabled={d.relationship === ""} onChange={(e) => setD({ ...d, canSign: e.target.checked })} /> Authorised to sign completed visits</label>
+        <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={d.canViewHours} onChange={(e) => setD({ ...d, canViewHours: e.target.checked })} /> Can see hours</label>
+      </div>
+      {dirty ? <Button type="button" className="min-h-11" disabled={saving || !valid} onClick={() => onSave(d)}>{saving ? "Saving…" : "Save changes"}</Button> : null}
+    </li>
   );
 }

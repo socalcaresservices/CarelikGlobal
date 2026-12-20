@@ -19,12 +19,15 @@ const verify = (mig: string, expect: "present" | "absent") => {
 beforeAll(async () => { db = await createTestDb({ includeLiveTest: true }); }, 180_000);
 afterAll(async () => db?.drop());
 
-describe("VERIFY_PENDING.sql for 0139 and 0140", () => {
+describe("VERIFY_PENDING.sql for 0139, 0140 and 0141", () => {
   it("is 'absent' before, 'present' after applying (only the ledger row fails in a test database), and 'absent' again after the rollbacks", async () => {
-    for (const m of ["0139", "0140"]) { const a = verify(m, "absent"); expect(a.stderr).toBe(""); expect(a.failing, m).toEqual([]); }
+    for (const m of ["0139", "0140", "0141"]) { const a = verify(m, "absent"); expect(a.stderr).toBe(""); expect(a.failing, m).toEqual([]); }
     for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await run(readFileSync(new URL(f, PENDING), "utf8"));
     const p9 = verify("0139", "present"); expect(p9.stderr).toBe(""); expect(p9.failing).toEqual(["ledger row 0139 present|f|"]); expect(p9.rows).toBeGreaterThanOrEqual(2);
     const p0 = verify("0140", "present"); expect(p0.stderr).toBe(""); expect(p0.failing).toEqual(["ledger row 0140 present|f|"]); expect(p0.rows).toBeGreaterThanOrEqual(3 + 20 * 4);
+    const p1 = verify("0141", "present"); expect(p1.stderr).toBe(""); expect(p1.failing).toEqual(["ledger row 0141 present|f|"]); expect(p1.rows).toBeGreaterThanOrEqual(3);
+    await run(readFileSync(new URL("0141_family_relationship_and_signing_authority.down.sql", ROLLBACK), "utf8"));
+    expect(verify("0141", "absent").failing).toEqual([]);
     await run(readFileSync(new URL("0140_family_representatives.down.sql", ROLLBACK), "utf8"));
     expect(verify("0140", "absent").failing).toEqual([]);
     expect(verify("0140", "present").failing.length).toBeGreaterThan(1);

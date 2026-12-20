@@ -23,24 +23,40 @@ describe("Family access card", () => {
     cleanup(); allowed = true; api = { get: async () => { throw new Error("404"); }, post: async () => ({}) } as any;
     const off = mount(); await new Promise((r) => setTimeout(r, 30)); expect(off.container.textContent).toBe("");
   });
-  it("lists people, sends an invitation, changes the hours permission, resends and removes with a confirmation", async () => {
+  it("lists people with relationship and signing status, requires a relationship to invite, and sends relationship and signing authority separately", async () => {
     const posts: Array<[string, any]> = []; let people = [person];
     api = { get: async () => ({ people }), post: async (p: string, b: any) => { posts.push([p, b]); return {}; } } as any;
     vi.spyOn(window, "confirm").mockReturnValue(true);
     mount(); expect(await screen.findByText("Pat Parent")).toBeTruthy(); expect(screen.getByText("Invited")).toBeTruthy();
+    expect(screen.getByText(/Not set · May not sign visits/)).toBeTruthy();                       // an older entry has no relationship until the agency sets one
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@example.com" } }); fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Sam" } });
+    expect((screen.getByRole("button", { name: "Send invitation" }) as HTMLButtonElement).disabled).toBe(true);     // no relationship chosen yet
+    fireEvent.change(screen.getByLabelText("Relationship to the client"), { target: { value: "other" } });
+    expect((screen.getByRole("button", { name: "Send invitation" }) as HTMLButtonElement).disabled).toBe(true);     // "Other" needs words
+    fireEvent.change(screen.getByLabelText("Specify the relationship"), { target: { value: "Family friend" } });
     fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
-    await waitFor(() => expect(posts.find(([p]) => p === "/v1/clients/c1/family-access")?.[1]).toMatchObject({ email: "new@example.com", displayName: "Sam", canViewHours: false }));
+    await waitFor(() => expect(posts.find(([p]) => p === "/v1/clients/c1/family-access")?.[1]).toMatchObject({ email: "new@example.com", displayName: "Sam", canViewHours: false, relationship: "other", relationshipOther: "Family friend", canSign: false }));
     expect(await screen.findByText(/Invitation sent to new@example.com/)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText(/Can see hours/)); await waitFor(() => expect(posts.some(([p, b]) => p === "/v1/family-access/entitlements/e1/hours" && b.canViewHours === true)).toBe(true));
+    // an existing person: choosing a relationship does not tick signing; the agency ticks it, and saves relationship, signing and hours together
+    fireEvent.change(screen.getAllByLabelText("Relationship")[0]!, { target: { value: "mother" } });
+    expect((screen.getAllByLabelText(/Authorised to sign completed visits/)[0] as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getAllByLabelText(/Authorised to sign completed visits/)[0]!); fireEvent.click(screen.getByLabelText(/Can see hours/));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(posts.find(([p]) => p === "/v1/family-access/entitlements/e1/details")?.[1]).toMatchObject({ relationship: "mother", canSign: true, canViewHours: true }));
     fireEvent.click(screen.getByText("Resend")); await waitFor(() => expect(posts.some(([p]) => p === "/v1/family-access/r1/resend")).toBe(true));
     fireEvent.click(screen.getByText("Remove access")); await waitFor(() => expect(posts.some(([p]) => p === "/v1/family-access/entitlements/e1/revoke")).toBe(true));
     people = [];
   });
+  it("signing cannot be ticked for a person with no relationship, and a saved row shows the agency's own words for Other", async () => {
+    api = { get: async () => ({ people: [person, { ...person, entitlementId: "e2", representativeId: "r2", displayName: "Fran Friend", loginEmail: "fran@example.com", relationship: "other", relationshipOther: "Family friend", canSign: true, status: "active" }] }), post: async () => ({}) } as any;
+    mount(); await screen.findByText("Pat Parent");
+    expect((screen.getAllByLabelText(/Authorised to sign completed visits/)[0] as HTMLInputElement).disabled).toBe(true);   // Pat has no relationship
+    expect(screen.getByText(/Other: Family friend · May sign visits/)).toBeTruthy();
+  });
   it("shows the server's refusal in words and changes nothing on screen", async () => {
     api = { get: async () => ({ people: [] }), post: async () => { throw new Error("That email already belongs to a staff or caregiver sign-in. Use a different email for the family member."); } } as any;
     mount(); await screen.findByText("Nobody has been invited yet.");
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "staff@example.com" } }); fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "staff@example.com" } }); fireEvent.change(screen.getByLabelText("Relationship to the client"), { target: { value: "mother" } }); fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/staff or caregiver sign-in/);
   });
 });

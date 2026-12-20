@@ -11,7 +11,7 @@ import { FamilyGate } from "./family-app";
 vi.mock("@carelik/auth", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
 
 const C1 = "11111111-1111-4111-8111-111111111111"; const C2 = "22222222-2222-4222-8222-222222222222";
-const ME = (clients = [{ clientId: C1, firstName: "Ethan", canViewHours: true }]) => ({ representative: { id: "r1", displayName: "Maria", organizationName: "Sunrise Care" }, clients });
+const ME = (clients: Array<{ clientId: string; firstName: string; canViewHours: boolean; relationship?: string | null; relationshipOther?: string | null; canSign?: boolean }> = [{ clientId: C1, firstName: "Ethan", canViewHours: true }]) => ({ representative: { id: "r1", displayName: "Maria", organizationName: "Sunrise Care" }, clients });
 const future = (h: number) => new Date(Date.now() + 5 * 86_400_000 + h * 3_600_000).toISOString();
 
 function fakeApi(routes: Record<string, (body?: any, q?: any) => unknown>) {
@@ -160,5 +160,11 @@ describe("notifications and access", () => {
     mount(api, `/portal/${C1}/notifications`); expect(await screen.findByText(/it is not scheduled yet/)).toBeTruthy();
     fireEvent.click(screen.getByText("Mark all as read")); await waitFor(() => expect(screen.queryByText(/· New/)).toBeNull());
     cleanup(); mount(api, `/portal/${C1}/access`); expect(await screen.findByText(/hours shown/)).toBeTruthy(); expect(screen.getByText(/\(viewing\)/)).toBeTruthy();
+  });
+  it("My Access states the relationship and whether the person may sign, per client, in the agency's own terms", async () => {
+    const { api } = fakeApi({ "GET /v1/family/me": () => ME([{ clientId: C1, firstName: "Ethan", canViewHours: true, relationship: "legal_guardian", relationshipOther: null, canSign: true }, { clientId: C2, firstName: "Lila", canViewHours: false, relationship: "other", relationshipOther: "Family friend", canSign: false }]) });
+    mount(api, `/portal/${C1}/access`);
+    expect(await screen.findByText(/You are: Legal guardian/)).toBeTruthy(); expect(screen.getByText(/you may sign completed visits/)).toBeTruthy();
+    expect(screen.getByText(/You are: Other: Family friend/)).toBeTruthy(); expect(screen.getAllByText(/you may sign completed visits/)).toHaveLength(1);   // only the first client allows signing
   });
 });

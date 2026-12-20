@@ -46,6 +46,14 @@ export interface Route {
 }
 
 const SIGNER_ROLES = ["client", "parent", "guardian", "authorized_representative"] as const;
+const FAMILY_RELATIONSHIPS = ["client_self", "mother", "father", "legal_guardian", "authorised_representative", "other"] as const;
+/** 0141: how a family member is related to the client, and whether the agency lets them sign. The relationship never implies signing authority. */
+const familyDetails = (rel: unknown, other: unknown, sign: unknown) => {
+  const relationship = oneOf(rel, "relationship", FAMILY_RELATIONSHIPS);
+  const relationshipOther = relationship === "other" ? text(other, "relationshipOther", 100, { required: true })! : null;
+  const canSign = sign === undefined ? false : booleanValue(sign, "canSign");
+  return { relationship, relationshipOther, canSign };
+};
 const METHODS = ["draw", "assisted_mark", "typed", "verbal", "unable_to_confirm"] as const;
 const VISIT_STATUSES = ["draft", "awaiting_signature", "signed", "administrator_review", "corrected", "voided"] as const;
 const CARE_REQUEST_STATUSES = ["requested", "offering", "accepted_pending_assignment", "assigned", "coverage_needed", "client_cancelled", "filled", "closed"] as const;
@@ -3604,7 +3612,7 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ tx }) => {
       const list = await tx((db) => rows(db, "select * from ogevia_api.family_me()", []));
       return { representative: list.length ? { id: list[0]!.representativeId, displayName: list[0]!.displayName, organizationName: list[0]!.organizationName } : null,
-        clients: list.map((r) => ({ clientId: r.clientId, firstName: r.clientFirstName, canViewHours: r.canViewHours })) };
+        clients: list.map((r) => ({ clientId: r.clientId, firstName: r.clientFirstName, canViewHours: r.canViewHours, relationship: r.relationship ?? null, relationshipOther: r.relationshipOther ?? null, canSign: r.canSign === true })) };
     },
   },
 
@@ -3718,9 +3726,15 @@ export const ROUTES: Record<string, Route> = {
       const email = text(body.email, "email", 254, { required: true })!;
       const name = text(body.displayName, "displayName", 120);
       const hours = body.canViewHours === true;
+      // 0141: the relationship is required and signing authority is separate; both are checked here BEFORE any sign-in is created or any email sent.
+      const { relationship, relationshipOther, canSign } = familyDetails(body.relationship, body.relationshipOther, body.canSign);
       const normalized = await tx(async (db) => (await first(db, "select ogevia_api.begin_family_invitation($1,$2,$3) as e", [org, client, email])).e as string);
       const signIn = await identity.invite(normalized);
-      const [access] = await tx((db) => rows(db, "select * from ogevia_api.complete_family_invitation($1,$2,$3,$4,$5,$6)", [org, client, normalized, signIn.sub, name, hours]));
+      const [access] = await tx(async (db) => {
+        const made = await rows(db, "select * from ogevia_api.complete_family_invitation($1,$2,$3,$4,$5,$6)", [org, client, normalized, signIn.sub, name, hours]);
+        await db.query("select ogevia_api.set_family_access_details($1,$2,$3,$4,$5,$6)", [org, made[0]!.entitlementId, relationship, relationshipOther, canSign, hours]);
+        return made;
+      });
       // A person invited again after a revocation had their sign-in switched off; the agency has now chosen to let them back in.
       await identity.setEnabled(signIn.sub, true);
       return { access: { representativeId: access!.representativeId, entitlementId: access!.entitlementId } };
@@ -3743,6 +3757,17 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       await tx((db) => db.query("select ogevia_api.set_family_hours_access($1,$2,$3)", [uuid(body.organizationId, "organizationId"), uuid(p(event).entitlementId, "entitlementId"), booleanValue(body.canViewHours, "canViewHours")]));
+      return { updated: true };
+    },
+  },
+
+  // 0141: relationship, signing authority and hours visibility for one person and one client, changed together and audited with before and after.
+  "POST /v1/family-access/entitlements/{entitlementId}/details": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const { relationship, relationshipOther, canSign } = familyDetails(body.relationship, body.relationshipOther, body.canSign);
+      await tx((db) => db.query("select ogevia_api.set_family_access_details($1,$2,$3,$4,$5,$6)", [uuid(body.organizationId, "organizationId"), uuid(p(event).entitlementId, "entitlementId"), relationship, relationshipOther, canSign, booleanValue(body.canViewHours, "canViewHours")]));
       return { updated: true };
     },
   },

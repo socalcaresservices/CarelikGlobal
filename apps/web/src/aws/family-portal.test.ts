@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageSummary, familyRequestProgress, formatMinutes, isUrgentVisit, latestEnd, orderVisits, REQUEST_STEPS, requestStepsDone, requestTooLong, type FamilyVisit } from "./family-portal";
+import { FAMILY_RELATIONSHIPS, relationshipLabel, coverageSummary, familyRequestProgress, formatMinutes, isUrgentVisit, latestEnd, orderVisits, REQUEST_STEPS, requestStepsDone, requestTooLong, type FamilyVisit } from "./family-portal";
 
 const NOW = Date.parse("2030-03-01T12:00:00Z");
 const v = (coverage: FamilyVisit["coverage"], hoursAhead: number): FamilyVisit => ({ startsAt: new Date(NOW + hoursAhead * 3_600_000).toISOString(), endsAt: new Date(NOW + (hoursAhead + 4) * 3_600_000).toISOString(), coverage, caregiverFirstName: coverage === "covered" ? "Maria" : null });
@@ -64,5 +64,15 @@ describe("familyRequestProgress: plain words, never scheduled before a caregiver
   it("no label leaks an underscore or internal status word", () => {
     for (const status of ["requested", "offering", "accepted_pending_assignment", "assigned", "coverage_needed", "client_cancelled", "filled", "closed"])
       expect(familyRequestProgress({ status }).label).not.toMatch(/_/);
+  });
+});
+
+describe("relationshipLabel (0141)", () => {
+  it("names each relationship, uses the agency's words for Other, and says Not set for an older entry", () => {
+    expect(relationshipLabel("client_self")).toBe("Client (self)"); expect(relationshipLabel("mother")).toBe("Mother"); expect(relationshipLabel("father")).toBe("Father");
+    expect(relationshipLabel("legal_guardian")).toBe("Legal guardian"); expect(relationshipLabel("authorised_representative")).toBe("Authorised representative");
+    expect(relationshipLabel("other", " Family friend ")).toBe("Other: Family friend"); expect(relationshipLabel("other")).toBe("Other");
+    expect(relationshipLabel(null)).toBe("Not set"); expect(relationshipLabel("unknown")).toBe("Not set");
+    expect(FAMILY_RELATIONSHIPS.map(([k]) => k)).toEqual(["client_self", "mother", "father", "legal_guardian", "authorised_representative", "other"]);
   });
 });
