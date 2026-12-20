@@ -15,22 +15,21 @@ Expect one `TEST handler index.js sha256: <64 hex>` line plus the three fields. 
 `STOP`/blank output = wrong account or stack not found: paste it and stop.
 
 ## Part B — after the owner merges PR #155 (REL = merge commit)
-Run in a fresh folder; replace `REL` with the merge commit id shown on the PR.
+One script runs all checks (read-only, local git only, no AWS): `docs/releases/2026-11-20-test-plan/toolchain/G3_PART_B_CHECK.sh`. It checks that `REL` exists; `e5dba76` and the pin `f47d3349` are in `REL`'s history; **`REL`'s tree equals the PR #155 head `a16b058d`**; no application/infra/package change and no migration change since the TEST build; and `release_pins.py` prints PINS OK. Exit 0 only if all pass.
+**Dry-run today (VERIFIED):** run with the PR head standing in for `REL`, in a clean worktree: all 7 checks PASS, `PINS OK`. After the real merge it only needs the real id.
+
+In a fresh CloudShell folder (replace `PASTE_MERGE_COMMIT`):
 ```bash
-git clone --filter=blob:none https://github.com/socalcaresservices/CarelikGlobal.git ogevia-g3 && cd ogevia-g3 && git fetch -q origin e5dba76 2>/dev/null; export REL=PASTE_MERGE_COMMIT && git cat-file -t "$REL" && git cat-file -t e5dba76 && echo "--- application diff (expect empty):" && git diff --stat e5dba76 "$REL" -- apps packages infra ':!*.test.*' ':!infra/aws/test' ':!infra/aws/db/pending' && echo "--- end"
+git clone -q https://github.com/socalcaresservices/CarelikGlobal.git ogevia-g3 && git clone -q --depth 1 --branch claude/inspiring-pascal-m27iyc https://github.com/socalcaresservices/CarelikGlobal.git ogevia-g3-tool && cd ogevia-g3 && git fetch -q origin claude/family-portal-test && export REL=PASTE_MERGE_COMMIT && git checkout -q "$REL" && bash ../ogevia-g3-tool/docs/releases/2026-11-20-test-plan/toolchain/G3_PART_B_CHECK.sh "$REL"
 ```
-Expect `commit`, `commit`, then nothing between the two marker lines. Then migrations unchanged:
-```bash
-git diff --stat e5dba76 "$REL" -- infra/aws/db/pending/migrations && echo "--- end migrations"
-```
-Expect nothing before `--- end migrations`.
-If `e5dba76` cannot be fetched (merge squashed history), tell me; I compare file hashes against `a16b058` instead.
+(The script is run from the second clone on purpose: it is not part of `REL`, and a stray file inside the checkout would make `release_pins.py` report uncommitted changes.)
+Expect seven `PASS` lines and `G3 PART B: ALL CHECKS PASSED`. On any `FAIL` or `STOP:`, paste the output and stop.
 
 ## Reading the result
 | Result | Meaning |
 |---|---|
-| Part A prints a hash; Part B diffs empty | **G3 closes.** TEST == pilot release; no TEST redeploy. |
-| Part B shows application files | STOP. The merge brought code TEST never ran. I list the files; owner decides: re-test in TEST or exclude. |
-| Part B shows migration changes | STOP. Production migration list would differ from what TEST proved. |
+| Part A prints a hash; Part B prints ALL CHECKS PASSED | **G3 closes.** TEST == pilot release; no TEST redeploy. |
+| Part B prints a `FAIL` on the application-change line | STOP. The merge brought code TEST never ran. I list the files; owner decides: re-test in TEST or exclude. |
+| Part B prints a `FAIL` on the migration line | STOP. Production migration list would differ from what TEST proved. |
 
 Note: the TEST hash proves the *TEST* bundle. Runbook 3.4 compares it against the bundle built for production from `REL`; if they differ the release stops there (by design).
