@@ -32,7 +32,7 @@ led() { bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" "$@"; }
 
 APPBASE="$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['applicationCommit'])" "$TC/PINS_0109.json")"
 
-preflight() {   # $1 = need-snapshot|no-snapshot
+preflight() {   # $1 = need-snapshot|no-snapshot ; $2 = skip-disk (read-only checks and rollbacks must never be blocked by low space)
   local c
   for c in aws jq git psql python3 curl sha256sum; do command -v "$c" >/dev/null || stop "$c is not installed in this shell"; done
   # 1. Nothing here may point at production.
@@ -67,8 +67,10 @@ preflight() {   # $1 = need-snapshot|no-snapshot
   [[ -n "${OGEVIA_DEPLOY_APPROVAL:-}" ]] || stop "set OGEVIA_DEPLOY_APPROVAL to your TEST approval reference"
   mkdir -p "$REFS" "$WORK"; chmod 700 "$REFS"
   local need_mb="${OGEVIA_MIN_HOME_MB:-150}"   # one capture is about 65 MB (rt2n1 60 MB, rt2n2 62 MB, rt2n7 67 MB); this leaves room for it plus a margin
+  if [[ "${2:-}" != skip-disk ]]; then
   [[ "$(df -Pk "$REFS" | awk 'NR==2{print $4}')" -ge $(( need_mb * 1024 )) ]] || stop "less than $need_mb MB free where the rollback captures are kept ($REFS); free space first (read-only list: bash $TC/EVALUATE_CLOUDSHELL_HOME.sh)"
   [[ "$(df -Pk "$WORK" | awk 'NR==2{print $4}')" -ge 1048576 ]] || stop "less than 1 GB free for the build tooling ($WORK); set WORK to a folder with space"
+  fi
   echo "OK rollback captures go to $REFS (durable); build tooling goes to $WORK (disposable)"
   if [[ "$1" == need-snapshot ]]; then
     [[ -n "${OGEVIA_TEST_SNAPSHOT:-}" ]] || stop "set OGEVIA_TEST_SNAPSHOT to a fresh available snapshot of ogevia-postgres"
@@ -127,7 +129,7 @@ deploy)
   echo "OK the database has $NEEDS applied and verified"
   [[ "$ARG" != language ]] || [[ -f "$REFS/rt2n8-familySigning.done" ]] || echo "NOTE: run familySigning first (the language stage keeps it ON)"
   RT="$REFS/rt2n8-$(date -u +%Y%m%dT%H%M%SZ)"
-  OUTF="$(mktemp)"; trap 'rm -f "$OUTF"' EXIT
+  mkdir -p "$REFS/logs"; OUTF="$REFS/logs/deploy-$ARG-$(date -u +%Y%m%dT%H%M%SZ).log"   # kept: the full output survives scrollback and a CloudShell reset
   note "deploy $ARG starting; capture $RT; commit $COMMIT"
   echo "APPROVAL: the next program asks you to type  DEPLOY-TEST-$ARG  before it changes anything. Rollback capture (durable): $RT"
   set +e
@@ -136,7 +138,8 @@ deploy)
   rc="${PIPESTATUS[0]}"; set -e
   if [[ "$rc" != 0 ]]; then
     note "deploy $ARG FAILED (exit $rc); capture $RT"
-    echo >&2; echo "=== DEPLOY $ARG FAILED (exit $rc). The capture is kept at $RT ===" >&2
+    echo >&2; echo "=== DEPLOY $ARG FAILED (exit $rc). The capture is kept at $RT; the full output is in $OUTF ===" >&2
+    echo "--- last 25 lines of the output ---" >&2; tail -25 "$OUTF" >&2; echo "---" >&2
     echo "Read the last lines above: if they say the API or web was already changed, roll back newest first:" >&2
     echo "  RT2N8_DIR=$RT bash $0 rollback $ARG web ; ... routes ; ... api     (each asks for its own typed word)" >&2
     echo "If it stopped before any change (a STOP: line at the gate or the capture), nothing was changed. Send me the output either way." >&2
@@ -148,7 +151,7 @@ deploy)
   echo; echo "DEPLOYED AND VERSION CONFIRMED (this run): $ARG, release commit $COMMIT"; grep -E "^(API OK|PASS the bundle carries|PASS built for TEST)" "$OUTF" || true
   echo "Keep $RT (it is the rollback reference). Next: $( [[ "$ARG" == familySigning ]] && echo "bash $0 deploy language" || echo "bash $0 confirm, then the acceptance table" )";;
 confirm)
-  preflight no-snapshot
+  preflight no-snapshot skip-disk
   SITE="$(A cloudformation describe-stacks --stack-name Ogevia-prod-WebHosting --query "Stacks[0].Outputs[?OutputKey=='WebOrigin'].OutputValue" --output text)"
   [[ "$SITE" == https://* ]] || stop "cannot read the TEST site address"
   IDX="$(curl -fsS --max-time 60 "$SITE/index.html")" || stop "cannot fetch $SITE/index.html"
@@ -162,7 +165,7 @@ confirm)
 rollback)
   case "$ARG" in familySigning|language) ;; *) stop "usage: rollback <familySigning|language> <web|routes|api>";; esac
   case "${3:-}" in web|routes|api) ;; *) stop "usage: rollback <familySigning|language> <web|routes|api>";; esac
-  preflight no-snapshot
+  preflight no-snapshot skip-disk
   : "${OGEVIA_EXTRA_RECIPIENT:?set OGEVIA_EXTRA_RECIPIENT as for the deploy}"
   RT="${RT2N8_DIR:-$(ls -d "$REFS"/rt2n8-2* 2>/dev/null | sort | tail -1)}"; [[ -n "$RT" && -d "$RT" ]] || stop "no capture found in $REFS (set RT2N8_DIR to the capture of the run to undo)"
   echo "Using capture $RT"; export REPO OGEVIA_DEPLOY_APPROVAL

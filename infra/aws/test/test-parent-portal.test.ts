@@ -128,4 +128,18 @@ describe("TEST_PARENT_PORTAL.sh", () => {
       const r = run(s, ["rollback-db", "0144"]); expect(r.status, r.stderr).toBe(0); expect(readFileSync(s.ledger, "utf8")).toContain("rollback 0144");
     } finally { rmSync(s.dir, { recursive: true, force: true }); }
   });
+  it("low free space blocks a deploy but never a read-only check or a rollback, and a failed deploy keeps its full output", () => {
+    const s = setup();
+    try {
+      done(s, "0141", "0142", "0143", "0144");
+      const low = { OGEVIA_MIN_HOME_MB: "999999999" };
+      expect(run(s, ["deploy", "familySigning"], low).stderr).toContain("less than 999999999 MB free");
+      expect(run(s, ["confirm"], low).stdout).toContain("CONFIRMED");
+      expect(run(s, ["rollback-db", "0144"], low).status).toBe(0);
+      const r = run(s, ["deploy", "language"], { FAIL_SWITCH: "1" }); expect(r.status).toBe(1);
+      expect(r.stderr).toContain("the full output is in"); expect(r.stderr).toContain("last 25 lines");
+      const logs = join(s.home, "ogevia-rollback-refs", "logs"); const f = spawnSync("bash", ["-c", `ls ${logs}/deploy-language-*.log`], { encoding: "utf8" }).stdout.trim();
+      expect(readFileSync(f, "utf8")).toContain("STOP: simulated");
+    } finally { rmSync(s.dir, { recursive: true, force: true }); }
+  });
 });
