@@ -184,3 +184,13 @@ The image supplied is labelled sample data (Client A to E, synthetic respite); i
 - PASS: the administrator received the signed document (R64/R65).
 - NOT OBSERVED, NOT VERIFIED: the 24 h and 48 h reminder emails (R65 reminders stay "Not yet tested").
 - NFC (R52/R59): physical-sticker acceptance STARTED 2026-12-20. Results are recorded per test below; QR scanning and opening the link in a browser are separate tests and never count as NFC.
+
+### NFC acceptance record, 2026-12-20 (R52, R59, family sticker `/l`)
+
+- Environment: Ogevia TEST (synthetic data). Sticker ID: OGL-Q4NQX4UK. Date: 2026-12-20. Phone: iPhone.
+- Result: **PASS, Product Owner reported.** This is a user-reported manual result, not an independently verified automated test, and no screenshots were supplied.
+- Steps reported PASS: iPhone recognises the sticker; NFC opens Ogevia; caregiver login; correct client navigation; single caregiver clock-in; repeated tap recognises the existing Live Visit; duplicate clock-in prevention; clock-out; visit verification; parent login; parent electronic signature; parent NFC portal access (the earlier parent NFC navigation issue is reported PASSED).
+- One physical sticker serves both the caregiver and the authorised-parent paths.
+- Outstanding NFC acceptance blocker: none reported.
+- Not covered by this report (stay NOT RUN, not accepted): unauthorised-sticker denial, "Signature Pending" when no signature is available, and the administrator's view of status after NFC visits.
+- Preserve: do not rebuild or re-test these unless a later change materially affects them. The automated regression suite is retained.
