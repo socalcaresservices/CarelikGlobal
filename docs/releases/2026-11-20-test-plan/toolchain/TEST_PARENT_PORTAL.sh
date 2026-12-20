@@ -176,7 +176,7 @@ rollback)
     bash "$TC/TEST_R2_N8_SWITCH.sh" "rollback-$3";;
 rollback-db)
   case "$ARG" in 0141|0142|0143|0144) ;; *) stop "usage: rollback-db <0144|0143|0142|0141> (newest first)";; esac
-  preflight no-snapshot
+  preflight no-snapshot skip-disk
   confirm "ROLLBACK-DB-TEST-$ARG" "APPROVAL: rolls migration $ARG back in the TEST database (one transaction). Roll back the API and web FIRST. 0142 refuses once a portal signature exists; 0143 and 0144 discard reminder history and saved languages."
   export REPO OGEVIA_DEPLOY_APPROVAL
   note "rollback-db $ARG"; led rollback "$ARG";;
