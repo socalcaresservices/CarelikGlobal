@@ -1,10 +1,11 @@
--- READ-ONLY verification of pending migrations 0113-0138. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0140. Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
 -- search_path and no PUBLIC execute (present) / not exist (absent). Ledger row: present after, absent before.
 \set ON_ERROR_STOP on
 with t(mig, rel) as (values
+  ('0140','ogevia.family_representatives'),('0140','ogevia.family_entitlements'),('0140','ogevia.family_notification_reads'),
   ('0135','ogevia.client_family_links'),
   ('0113','ogevia.cover_notification_settings'),('0113','ogevia.cover_notification_office_audience'),('0113','ogevia.cover_alerts'),
   ('0113','ogevia.user_notifications'),('0113','ogevia.notification_preferences'),('0113','ogevia.notification_deliveries'),('0113','ogevia.notification_delivery_events'),
@@ -14,6 +15,8 @@ with t(mig, rel) as (values
   ('0117','ogevia.sms_settings'),('0117','ogevia.sms_contacts'),('0117','ogevia.sms_oncall'),('0117','ogevia.sms_messages'),('0117','ogevia.sms_inbound_log'),('0118','ogevia.zip_county_reference'),('0123','ogevia.caregiver_readiness_overrides'),('0126','ogevia.service_location_events'),('0127','ogevia.signin_email_changes'),('0134','ogevia.email_suppressions'),('0134','ogevia.email_events'),('0128','ogevia.coverage_readiness_settings'),('0131','ogevia.shift_series_date_decisions'),('0128','ogevia.coverage_readiness_issues'),('0128','ogevia.coverage_exception_reports'),('0128','ogevia.coverage_report_deliveries'),
   ('0124','ogevia.visit_verification_settings'),('0124','ogevia.client_service_locations'),('0124','ogevia.service_location_rules'),('0124','ogevia.shift_location_overrides'),('0124','ogevia.home_labels'),('0124','ogevia.home_label_events'),('0124','ogevia.visit_punches'),('0124','ogevia.visit_exceptions'),('0124','ogevia.visit_exception_events'),('0124','ogevia.visit_signature_followups'),('0124','ogevia.visit_signature_events'),('0124','ogevia.visit_signature_sessions'),('0124','ogevia.punch_correction_requests')
 ), f(mig, sch, fn) as (values
+  ('0139','ogevia_api','public_check_care_request_overlap'),
+('0140','ogevia_api','family_me'),('0140','ogevia_api','family_resolve_sticker'),('0140','ogevia_api','family_home'),('0140','ogevia_api','family_schedule'),('0140','ogevia_api','family_services'),('0140','ogevia_api','family_list_requests'),('0140','ogevia_api','family_check_request'),('0140','ogevia_api','family_create_request'),('0140','ogevia_api','family_cancel_request'),('0140','ogevia_api','family_visit_history'),('0140','ogevia_api','family_hours'),('0140','ogevia_api','family_notifications'),('0140','ogevia_api','family_mark_notifications_read'),('0140','ogevia_api','begin_family_invitation'),('0140','ogevia_api','complete_family_invitation'),('0140','ogevia_api','list_family_access'),('0140','ogevia_api','set_family_hours_access'),('0140','ogevia_api','revoke_family_access'),('0140','ogevia_api','begin_family_resend'),('0140','ogevia_api','record_family_invitation_resent'),
   ('0138','ogevia_api','decide_care_request'),
   ('0135','ogevia_api','get_or_create_client_family_link'),('0135','ogevia_api','get_family_header'),('0135','ogevia_api','get_family_schedule'),
   ('0113','ogevia_api','get_cover_notification_settings'),('0113','ogevia_api','set_cover_notification_settings'),('0113','ogevia_api','set_cover_office_audience'),
