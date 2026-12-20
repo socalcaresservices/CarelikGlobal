@@ -194,3 +194,8 @@ The image supplied is labelled sample data (Client A to E, synthetic respite); i
 - Outstanding NFC acceptance blocker: none reported.
 - Not covered by this report (stay NOT RUN, not accepted): unauthorised-sticker denial, "Signature Pending" when no signature is available, and the administrator's view of status after NFC visits.
 - Preserve: do not rebuild or re-test these unless a later change materially affects them. The automated regression suite is retained.
+
+### Production ledger read, 2026-12-20 (owner-run, read-only, approved for that window only)
+- VERIFIED from the owner's pasted output: `ogevia_prd` ledger has 137 rows, newest 0138. Migrations 0135, 0136, 0137 and 0138 are applied in production; their checksum prefixes equal the repository files. 0139 to 0144 are not in production. The admin host was restored (`ADMIN HOST RESTORED`).
+- Not run: the 0135 probe (not needed: 0135 is already recorded). No production change was made.
+- UNKNOWN: production API code, route count, switches and web build.
