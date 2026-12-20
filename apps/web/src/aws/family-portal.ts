@@ -38,3 +38,20 @@ export function requestTooLong(startLocal: string, endLocal: string): boolean {
   const start = new Date(startLocal).getTime(), end = new Date(endLocal).getTime();
   return Boolean(startLocal && endLocal) && !Number.isNaN(start) && !Number.isNaN(end) && end - start > MAX_REQUEST_HOURS * HOUR;
 }
+
+export type FamilyRequestStage = "reviewing" | "finding" | "confirmed" | "declined" | "cancelled" | "closed";
+export type FamilyRequestProgress = { stage: FamilyRequestStage; label: string; detail: string };
+/**
+ * What a family reads about one request, in plain words (the same states staff see, R55, minus staff jargon). A request is "Confirmed" only when a
+ * caregiver is assigned (status "assigned"); agency approval alone never reads as scheduled. "filled" and "closed" are not claimed as confirmed.
+ * Timeline for the screen: Submitted (always) -> Agency reviewing -> Finding a caregiver -> Confirmed, or Declined / Cancelled.
+ */
+export function familyRequestProgress(r: { status: string; decision?: string | null; decisionReason?: string | null }): FamilyRequestProgress {
+  if (r.decision === "rejected") return { stage: "declined", label: "Declined", detail: r.decisionReason?.trim() || "The agency could not accept this request." };
+  if (r.status === "client_cancelled") return { stage: "cancelled", label: "Cancelled", detail: "This request was cancelled." };
+  if (r.status === "assigned") return { stage: "confirmed", label: "Confirmed", detail: "A caregiver is assigned to this visit." };
+  if (r.status === "filled" || r.status === "closed") return { stage: "closed", label: "Closed", detail: "This request is closed. Contact the agency if you have questions." };
+  if (r.decision === "approved" || r.status === "offering" || r.status === "accepted_pending_assignment" || r.status === "coverage_needed")
+    return { stage: "finding", label: "Finding a caregiver", detail: "The agency accepted your request and is finding a caregiver. It is not scheduled yet." };
+  return { stage: "reviewing", label: "Agency reviewing", detail: "The agency has your request and is reviewing it." };
+}
