@@ -4,7 +4,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, seedWorld, setBaselineAvailability, type Actor, type TestDb, type World } from "./harness.js";
+import { asActor, createTestDb, expectPgError, api, freshClient, seedWorld, setBaselineAvailability, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb; let w: World;
 const sha = (hex: string) => createHash("sha256").update(hex, "hex").digest("hex");
@@ -350,6 +350,42 @@ describe("0140 rollback", () => {
       await c2.query("rollback");
     } finally { c1.release(); c2.release(); }
     expect((await admin("select count(*)::int n from ogevia.shifts where client_id=$1 and status='scheduled' and starts_at<$3 and ends_at>$2", [fx.client, win.a, win.b]))[0].n).toBe(1);
+  });
+
+  it("visit history shows a corrected visit once (its replacement), never the superseded original", async () => {
+    const f = await freshClient(db, w, w.caregiverA2, 6000, w.orgA, { before: 5, after: 5 });
+    const rep = await invite(w.managerA, f.client, "rep-hist@example.com");
+    const open = await api.start(db, w.caregiverA2, w.orgA, f.client, f.service);
+    const clone = (status: string) => admin(`insert into ogevia.service_visits (organization_id, client_id, client_code_snapshot, caregiver_user_id, caregiver_record_id,
+         caregiver_name_snapshot, service_authorization_id, service_id, service_date, time_in, time_out, worked_minutes, verified_minutes, billable_minutes, authorization_status, signed_at, locked_at, status, created_by)
+       select v.organization_id, v.client_id, v.client_code_snapshot, v.caregiver_user_id, v.caregiver_record_id, v.caregiver_name_snapshot, v.service_authorization_id, v.service_id, v.service_date,
+         now() - interval '8 hours', now() - interval '7 hours', 60, 60, 60, 'within_authorization', now(), now(), $2::ogevia.service_visit_status, v.created_by from ogevia.service_visits v where v.id = $1 returning id`, [open, status]);
+    const original = (await clone("corrected"))[0].id; const replacement = (await clone("signed"))[0].id;
+    const rows = await call(rep, "select * from ogevia_api.family_visit_history($1)", [f.client]);
+    expect(rows.map((r) => r.visit_id)).toEqual([replacement]);
+    expect(rows.map((r) => r.visit_id)).not.toContain(original);
+    expect(rows[0].confirmation).toBe("confirmed");
+  });
+
+  it("two representatives submitting the same client, service and time at the same moment under different keys: one request, one alert set", async () => {
+    const fx = await freshClient(db, w, w.caregiverA1, 2000, w.orgA, { before: 10, after: 60 });
+    const r1 = await invite(w.managerA, fx.client, "rep-race1@example.com"); const r2 = await invite(w.managerA, fx.client, "rep-race2@example.com");
+    const win = await window();
+    const begin = async (c: any, who: { sub: string }) => { await c.query("begin"); await c.query("set local role ogevia_app"); await c.query("select ogevia_api.begin_request($1,$2)", [who.sub, randomUUID()]); };
+    const c1 = await db.admin.connect(); const c2 = await db.admin.connect();
+    const sql = "select * from ogevia_api.family_create_request($1,$2,$3,$4,'Need respite',$5)";
+    try {
+      await begin(c1, r1); await c1.query(sql, [fx.client, fx.service, win.a, win.b, randomUUID()]);
+      await begin(c2, r2);
+      const second = c2.query(sql, [fx.client, fx.service, win.a, win.b, randomUUID()]).then(() => "created" as const, (e: Error) => e);
+      await new Promise((r) => setTimeout(r, 500));
+      await c1.query("commit");
+      const outcome = await second;
+      expect(outcome).toBeInstanceOf(Error);
+      expect(String((outcome as Error).message)).toMatch(/already been submitted/);
+      await c2.query("rollback");
+    } finally { c1.release(); c2.release(); }
+    expect((await admin("select count(*)::int n from ogevia.care_requests where client_id=$1 and starts_at=$2", [fx.client, win.a]))[0].n).toBe(1);
   });
 
   it("rolling back removes the family functions and tables, keeps links and requests, and the migration can be applied again", async () => {

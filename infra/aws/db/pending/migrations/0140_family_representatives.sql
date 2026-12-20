@@ -324,6 +324,7 @@ declare e ogevia.family_entitlements%rowtype; v_hash text; v_id uuid; v_overlap 
 begin
   e := ogevia.family_guard(p_client_id);
   v_hash := ogevia.family_portal_hash(e.portal_id);
+  perform pg_advisory_xact_lock(hashtextextended('client_request|' || e.client_id::text, 0));   -- held to commit: two submissions for one client are checked and inserted one after the other
   -- The same key from the same person is a retry: return what was made, add nothing (0139 enforces that inside the create function).
   if not exists (select 1 from ogevia.care_requests r where r.portal_id = e.portal_id and r.request_key = p_request_key) then
     if exists (select 1 from ogevia.care_requests r where r.client_id = e.client_id and r.organization_id = e.organization_id and r.service_id = p_service_id
@@ -359,7 +360,7 @@ begin
   from ogevia.service_visits v
   join ogevia.services s on s.id = v.service_id and s.organization_id = v.organization_id
   left join ogevia.caregiver_records cr on cr.id = v.caregiver_record_id and cr.organization_id = v.organization_id
-  where v.organization_id = e.organization_id and v.client_id = e.client_id and v.status <> 'voided' and v.status <> 'draft'
+  where v.organization_id = e.organization_id and v.client_id = e.client_id and v.status not in ('voided','draft','corrected')   -- 'corrected' = the superseded original; its replacement row is the visit
     and v.service_date > ogevia.organization_local_date(e.organization_id, now()) - 90
   order by v.time_in desc limit 100;
 end;$$;
