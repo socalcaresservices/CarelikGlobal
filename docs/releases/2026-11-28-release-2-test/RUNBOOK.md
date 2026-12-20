@@ -362,7 +362,7 @@ Approval reference `OWNER-GO-TEST-R2-2026-12-05`; TEST snapshot `ogevia-test-r2-
 
 
 ### Family portal individual access (migrations 0139, 0140; stage 8r `familyAccess`): TEST HANDOVER, NOT YET RUN
-Release commit = the tip of branch `claude/family-portal-test` (PR #155, draft, never merge or production). Application code is byte-identical to the audited commit `9fa6238074446a06a930149e038114ef24222ce1` (Codex and CI passed on f7f0faf, which has the same application code); the later commits only add TEST tooling (ledger support for 0139 and 0140, which f7f0faf lacked), tests and documents, and the script verifies that. **Needs:** someone with the usual TEST operator access (AWS account 300094796789, us-west-2; CloudShell as in the earlier stages). This Claude session has only placeholder AWS keys (STS rejects them) and cannot sign requests, so it cannot run this. Claude Code does not need, and must not be given, AWS keys.
+Release commit = the tip of branch `claude/family-portal-test` (PR #155, draft, never merge or production). Application code is byte-identical to the audited commit `1d3da0738a287c9a0c66c2c0ebed4a5a151c9186` (CI is green on it; Codex reviewed f7f0faf, which differs only by the Help / Contact addition, re-review requested); the later commits only add TEST tooling (ledger support for 0139 and 0140, which f7f0faf lacked), tests, pins and documents, and the script verifies that. **Needs:** someone with the usual TEST operator access (AWS account 300094796789, us-west-2; CloudShell as in the earlier stages). This Claude session has only placeholder AWS keys (STS rejects them) and cannot sign requests, so it cannot run this. Claude Code does not need, and must not be given, AWS keys.
 
 **0. Read-only state check (do not assume TEST matches the repository).**
 ```bash
@@ -385,7 +385,7 @@ Expected: each `verify` ends with 0 failing checks. The script itself refuses 01
 
 **2. API and web (one run; the gate stops before any change if the list is wrong and names what to add or remove).**
 ```bash
-export REPO=$PWD OGEVIA_RELEASE_COMMIT=$(git rev-parse HEAD) OGEVIA_APP_BASE=9fa6238074446a06a930149e038114ef24222ce1 WORK=/tmp/r2work
+export REPO=$PWD OGEVIA_RELEASE_COMMIT=$(git rev-parse HEAD) OGEVIA_APP_BASE=1d3da0738a287c9a0c66c2c0ebed4a5a151c9186 WORK=/tmp/r2work
 export OGEVIA_EXTRA_RECIPIENT=footietree@gmail.com,gegemails@yahoo.com
 OGEVIA_SWITCH=familyAccess OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,careDecisions bash $TC/TEST_R2_N8_SWITCH.sh
 ```
