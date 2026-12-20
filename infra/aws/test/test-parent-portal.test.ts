@@ -115,7 +115,7 @@ describe("TEST_PARENT_PORTAL.sh", () => {
       expect(run(s, ["deploy", "familySigning"]).status).toBe(0);
       spawnSync("sleep", ["1.1"]); // capture folders are named by the second
       expect(run(s, ["deploy", "language"]).status).toBe(0);
-      const rec = (sw: string) => readFileSync(join(refs, `rt2n8-${sw}.done`), "utf8").trim().split(" ")[1];
+      const rec = (sw: string) => readFileSync(join(refs, `rt2n8-${sw}.done`), "utf8").trim().split(" ")[1] ?? "";
       const fs = rec("familySigning"), lang = rec("language"); expect(fs).not.toBe(lang);
       writeFileSync(s.switchLog, "");
       expect(run(s, ["rollback", "familySigning", "web"]).status).toBe(0);
