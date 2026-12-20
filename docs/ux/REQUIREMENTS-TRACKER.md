@@ -217,4 +217,5 @@ The image supplied is labelled sample data (Client A to E, synthetic respite); i
 - G4-3 (revoked parent blocked in the portal and at the sticker): **PASS** (2026-12-20, owner-reported).
 - G4-4 (re-grant restores access): **PASS** (2026-12-20, owner-reported).
 - G4-5 (parent sticker tap creates no visit or Time In): **PASS** (2026-12-20, owner-reported).
-- G4-6: NOT RUN yet.
+- G4-6 (language remembered across devices): **PASS** (2026-12-20, owner-reported).
+- **G4 CLOSED: G4-1 to G4-6 all PASS** (owner-reported, AWS TEST build `e5dba76`, synthetic data). Still open for the pilot: G2, G3, G5 to G10 (see `docs/releases/2026-12-20-parent-portal-pilot/PILOT_RELEASE_RUNBOOK.md`).
