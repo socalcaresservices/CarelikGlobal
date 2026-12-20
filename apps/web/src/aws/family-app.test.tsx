@@ -1,0 +1,147 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- a test double: request bodies are free-form JSON */
+// The family portal screens (0140). A fake API stands in for the server; the server's own refusals are proven in the database and handler tests.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AwsApiClient } from "@/lib/aws-api";
+import { LABEL_STORAGE } from "./label-address";
+import { FamilyGate } from "./family-app";
+
+vi.mock("@carelik/auth", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
+
+const C1 = "11111111-1111-4111-8111-111111111111"; const C2 = "22222222-2222-4222-8222-222222222222";
+const ME = (clients = [{ clientId: C1, firstName: "Ethan", canViewHours: true }]) => ({ representative: { id: "r1", displayName: "Maria", organizationName: "Sunrise Care" }, clients });
+const future = (h: number) => new Date(Date.now() + 5 * 86_400_000 + h * 3_600_000).toISOString();
+
+function fakeApi(routes: Record<string, (body?: any, q?: any) => unknown>) {
+  const calls: string[] = [];
+  const api: AwsApiClient = {
+    get: (async (path: string, q?: any) => { calls.push(`GET ${path}`); const h = routes[`GET ${path}`]; if (!h) throw new Error("no route " + path); return h(undefined, q); }) as never,
+    post: (async (path: string, body: any) => { calls.push(`POST ${path}`); const h = routes[`POST ${path}`]; if (!h) throw new Error("no route " + path); return h(body); }) as never,
+  } as AwsApiClient;
+  return { api, calls };
+}
+const mount = (api: AwsApiClient, at = "/") => render(
+  <MemoryRouter initialEntries={[at]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FamilyGate api={api}><p>STAFF APP</p></FamilyGate></QueryClientProvider></MemoryRouter>);
+const HOME = { home: { organizationName: "Sunrise Care", clientName: "Ethan" }, nextVisits: [{ startsAt: future(0), endsAt: future(4), coverage: "covered", caregiverFirstName: "Dana", visitState: "scheduled" }], openRequests: 1,
+  hours: [{ serviceName: "Respite", authorisedMinutes: 1200, scheduledReservedMinutes: 240, usedMinutes: 300, underReviewMinutes: 60, remainingMinutes: 600 }] };
+
+beforeEach(() => { sessionStorage.clear(); localStorage.clear(); });
+afterEach(cleanup);
+
+describe("who sees what", () => {
+  it("a person who is not a representative sees the normal app, untouched", async () => {
+    const { api } = fakeApi({ "GET /v1/family/me": () => ({ representative: null, clients: [] }) });
+    mount(api); expect(await screen.findByText("STAFF APP")).toBeTruthy();
+  });
+  it("when the feature is not switched on (the call fails) the normal app still shows", async () => {
+    const { api } = fakeApi({});
+    mount(api); expect(await screen.findByText("STAFF APP")).toBeTruthy();
+  });
+  it("a browser that last saw a representative waits for the answer instead of flashing the staff screens; everyone else sees the app at once", async () => {
+    localStorage.setItem("ogevia.family.hint", "1"); let release: (v: unknown) => void = () => {}; const slow = new Promise((r) => { release = r; });
+    const { api } = fakeApi({ "GET /v1/family/me": () => slow });
+    mount(api); expect(screen.queryByText("STAFF APP")).toBeNull(); expect(screen.getByText("Loading…")).toBeTruthy();
+    release({ representative: null, clients: [] }); expect(await screen.findByText("STAFF APP")).toBeTruthy(); expect(localStorage.getItem("ogevia.family.hint")).toBeNull();
+    cleanup(); localStorage.clear(); const none = fakeApi({ "GET /v1/family/me": () => new Promise(() => {}) }); mount(none.api); expect(screen.getByText("STAFF APP")).toBeTruthy();
+  });
+  it("a representative sees the family portal and never the staff app", async () => {
+    const { api } = fakeApi({ "GET /v1/family/me": () => ME(), [`GET /v1/family/clients/${C1}/home`]: () => HOME, [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 2 }) });
+    mount(api, "/"); expect(await screen.findByText("Ethan", { selector: "h1" })).toBeTruthy();
+    expect(screen.queryByText("STAFF APP")).toBeNull();
+    for (const l of ["Home", "Schedule", "Request Care", "Visit History", "Notifications", "My Access"]) expect(screen.getAllByText(l).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("2 unread")).toBeTruthy();
+  });
+});
+
+describe("home", () => {
+  it("shows the next visit as Confirmed with the caregiver's first name, and the four hour figures with plain definitions; no money anywhere", async () => {
+    const { api } = fakeApi({ "GET /v1/family/me": () => ME(), [`GET /v1/family/clients/${C1}/home`]: () => HOME, [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 0 }) });
+    const { container } = mount(api, "/portal"); await screen.findByTestId("next-visit");
+    expect(screen.getByText("Confirmed")).toBeTruthy(); expect(screen.getByText("Caregiver: Dana")).toBeTruthy();
+    for (const w of ["Authorised", "Scheduled / reserved", "Used", "Remaining"]) expect(screen.getAllByText(w).length).toBeGreaterThan(0);
+    expect(screen.getByText("10 h")).toBeTruthy();   // remaining 600 minutes
+    expect(container.textContent).not.toMatch(/\$|payer|invoice/i);
+  });
+  it("without the hours permission the bar is simply absent", async () => {
+    const { api } = fakeApi({ "GET /v1/family/me": () => ME([{ clientId: C1, firstName: "Ethan", canViewHours: false }]), [`GET /v1/family/clients/${C1}/home`]: () => ({ ...HOME, hours: null }), [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 0 }) });
+    mount(api, "/portal"); await screen.findByTestId("next-visit"); expect(screen.queryByText(/authorisation \(this month\)/i)).toBeNull();
+  });
+  it("two clients: a chooser first, and a client the person was not granted is not shown", async () => {
+    const { api } = fakeApi({ "GET /v1/family/me": () => ME([{ clientId: C1, firstName: "Ethan", canViewHours: false }, { clientId: C2, firstName: "Lila", canViewHours: false }]) });
+    mount(api, "/portal"); expect(await screen.findByText("Lila")).toBeTruthy(); expect(screen.getByText("Ethan")).toBeTruthy();
+    cleanup(); mount(api, "/portal/33333333-3333-4333-8333-333333333333"); expect(await screen.findByText(/Whose care/)).toBeTruthy();
+  });
+});
+
+describe("sticker", () => {
+  const stickerRoutes = (hit: boolean) => ({ "GET /v1/family/me": () => ME(), "POST /v1/family/sticker": () => { if (!hit) throw new Error("404"); return { clientId: C1 }; },
+    [`GET /v1/family/clients/${C1}/home`]: () => HOME, [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 0 }) });
+  const stash = (token: string) => sessionStorage.setItem(LABEL_STORAGE, JSON.stringify({ token, expires: Date.now() + 60_000 }));
+  it("an entitled person is taken to THEIR client's Home", async () => {
+    stash("ab".repeat(32)); const { api, calls } = fakeApi(stickerRoutes(true));
+    mount(api, "/l"); expect(await screen.findByTestId("next-visit")).toBeTruthy(); expect(calls).toContain("POST /v1/family/sticker");
+    expect(sessionStorage.getItem(LABEL_STORAGE)).toBeNull();      // the sticker identifier is not kept
+  });
+  it("every refusal is one generic message with no client, agency or reason in it", async () => {
+    stash("ab".repeat(32)); const { api } = fakeApi(stickerRoutes(false));
+    const { container } = mount(api, "/l"); const box = await screen.findByTestId("family-denied");
+    expect(box.textContent).toMatch(/cannot be used with your sign-in/); expect(container.textContent).not.toMatch(/Ethan|Sunrise|revoked|unknown|expired/i);
+  });
+  it("no sticker in the browser, or a malformed one: the same generic message and no request is sent", async () => {
+    const a = fakeApi(stickerRoutes(true)); mount(a.api, "/l"); await screen.findByTestId("family-denied"); expect(a.calls).not.toContain("POST /v1/family/sticker");
+    cleanup(); stash("not-a-token"); const b = fakeApi(stickerRoutes(true)); mount(b.api, "/l"); await screen.findByTestId("family-denied"); expect(b.calls).not.toContain("POST /v1/family/sticker");
+  });
+});
+
+describe("request care", () => {
+  const base = (check: () => unknown, extra: Record<string, any> = {}) => fakeApi({ "GET /v1/family/me": () => ME(), [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 0 }),
+    [`GET /v1/family/clients/${C1}/requests`]: () => ({ requests: [], services: [{ serviceId: "s1", serviceName: "Respite" }] }),
+    [`POST /v1/family/clients/${C1}/requests/check`]: check, ...extra });
+  const fill = async () => {
+    await screen.findByLabelText("Service");
+    fireEvent.change(screen.getByLabelText("Service"), { target: { value: "s1" } });
+    const t = new Date(Date.now() + 5 * 86_400_000); t.setHours(9, 0, 0, 0); const e = new Date(t.getTime() + 4 * 3_600_000);
+    const f = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    fireEvent.change(screen.getByLabelText("Start"), { target: { value: f(t) } }); fireEvent.change(screen.getByLabelText("End"), { target: { value: f(e) } });
+  };
+  it("an overlap with a booked visit blocks the button and says so in plain words", async () => {
+    const { api } = base(() => ({ overlap: "visit" })); mount(api, `/portal/${C1}/request`); await fill();
+    expect((await screen.findByTestId("blocked")).textContent).toMatch(/overlaps a visit already scheduled/); expect((screen.getByText("Submit request") as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("an exact duplicate blocks; an overlap with another open request only warns and still allows Submit", async () => {
+    const dup = base(() => ({ overlap: "duplicate" })); mount(dup.api, `/portal/${C1}/request`); await fill(); expect((await screen.findByTestId("blocked")).textContent).toMatch(/already been submitted/);
+    cleanup();
+    const w = base(() => ({ overlap: "request" })); mount(w.api, `/portal/${C1}/request`); await fill();
+    expect((await screen.findByTestId("overlap-warning")).textContent).toMatch(/still waiting/); await waitFor(() => expect((screen.getByText("Submit request") as HTMLButtonElement).disabled).toBe(false));
+  });
+  it("more than 8 hours is refused before anything is sent; a valid request sends ONE request key and confirms", async () => {
+    let body: any; const { api, calls } = base(() => ({ overlap: "none" }), { [`POST /v1/family/clients/${C1}/requests`]: (b: any) => { body = b; return { request: {} }; } });
+    mount(api, `/portal/${C1}/request`); await fill();
+    fireEvent.click(await screen.findByText("Submit request")); expect(await screen.findByTestId("submitted")).toBeTruthy();
+    expect(body.requestKey).toMatch(/^[0-9a-f-]{36}$/); expect(body.serviceId).toBe("s1"); expect(calls.filter((c) => c === `POST /v1/family/clients/${C1}/requests`)).toHaveLength(1);
+    cleanup(); const long = base(() => ({ overlap: "none" })); mount(long.api, `/portal/${C1}/request`); await screen.findByLabelText("Service");
+    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "2099-01-10T09:00" } }); fireEvent.change(screen.getByLabelText("End"), { target: { value: "2099-01-10T18:00" } });
+    expect((await screen.findAllByRole("alert"))[0]!.textContent).toMatch(/longest request is 8 hours/);
+  });
+  it("request cards use the plain status words; Confirmed only when assigned; Declined shows the agency's reason", async () => {
+    const mk = (status: string, extra: object = {}) => ({ requestId: status + Math.random(), status, decision: null, decisionReason: null, serviceName: "Respite", startsAt: future(0), endsAt: future(4), caregiverName: null, shortNotice: false, ...extra });
+    const { api } = base(() => ({ overlap: "none" }), { [`GET /v1/family/clients/${C1}/requests`]: () => ({ services: [], requests: [mk("requested"), mk("requested", { decision: "approved" }), mk("assigned", { decision: "approved", caregiverName: "Dana" }), mk("closed", { decision: "rejected", decisionReason: "No caregiver that evening" }), mk("client_cancelled"), mk("closed")] }) });
+    const { container } = mount(api, `/portal/${C1}/request`); await screen.findByText("Your requests");
+    for (const w of ["Under review.", "Finding a caregiver.", "Confirmed.", "Declined.", "Cancelled.", "Unable to fulfil."]) expect(container.textContent).toContain(w);
+    expect(container.textContent).toContain("No caregiver that evening"); expect(container.textContent).toContain("Caregiver: Dana"); expect(container.textContent).not.toMatch(/Approved|Not approved|_/);
+    expect(screen.getAllByText("Cancel request")).toHaveLength(2);       // only the two still open
+  });
+});
+
+describe("notifications and access", () => {
+  it("shows one line per request and stage, marks them read, and My Access lists only the granted clients", async () => {
+    let unread = true;
+    const { api } = fakeApi({ "GET /v1/family/me": () => ME(), [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [{ requestId: "r1", stage: "finding", serviceName: "Respite", startsAt: future(0), reason: null, changedAt: future(0), unread }], unread: unread ? 1 : 0 }),
+      [`POST /v1/family/clients/${C1}/notifications/read`]: () => { unread = false; return { marked: 1 }; } });
+    mount(api, `/portal/${C1}/notifications`); expect(await screen.findByText(/it is not scheduled yet/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Mark all as read")); await waitFor(() => expect(screen.queryByText(/· New/)).toBeNull());
+    cleanup(); mount(api, `/portal/${C1}/access`); expect(await screen.findByText(/hours shown/)).toBeTruthy(); expect(screen.getByText(/\(viewing\)/)).toBeTruthy();
+  });
+});

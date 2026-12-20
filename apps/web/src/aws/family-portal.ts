@@ -44,14 +44,29 @@ export type FamilyRequestProgress = { stage: FamilyRequestStage; label: string; 
 /**
  * What a family reads about one request, in plain words (the same states staff see, R55, minus staff jargon). A request is "Confirmed" only when a
  * caregiver is assigned (status "assigned"); agency approval alone never reads as scheduled. "filled" and "closed" are not claimed as confirmed.
- * Timeline for the screen: Submitted (always) -> Agency reviewing -> Finding a caregiver -> Confirmed, or Declined / Cancelled.
+ * Timeline for the screen (owner F5): Submitted -> Under review -> Finding a caregiver -> Confirmed, or Declined / Cancelled / Unable to fulfil.
  */
 export function familyRequestProgress(r: { status: string; decision?: string | null; decisionReason?: string | null }): FamilyRequestProgress {
   if (r.decision === "rejected") return { stage: "declined", label: "Declined", detail: r.decisionReason?.trim() || "The agency could not accept this request." };
   if (r.status === "client_cancelled") return { stage: "cancelled", label: "Cancelled", detail: "This request was cancelled." };
   if (r.status === "assigned") return { stage: "confirmed", label: "Confirmed", detail: "A caregiver is assigned to this visit." };
-  if (r.status === "filled" || r.status === "closed") return { stage: "closed", label: "Closed", detail: "This request is closed. Contact the agency if you have questions." };
+  if (r.status === "closed") return { stage: "closed", label: "Unable to fulfil", detail: "The agency was unable to fulfil this request. Contact the agency if you have questions." };
+  if (r.status === "filled") return { stage: "closed", label: "Closed", detail: "This request is closed. Contact the agency if you have questions." };
   if (r.decision === "approved" || r.status === "offering" || r.status === "accepted_pending_assignment" || r.status === "coverage_needed")
     return { stage: "finding", label: "Finding a caregiver", detail: "The agency accepted your request and is finding a caregiver. It is not scheduled yet." };
-  return { stage: "reviewing", label: "Agency reviewing", detail: "The agency has your request and is reviewing it." };
+  return { stage: "reviewing", label: "Under review", detail: "The agency has your request and is reviewing it." };
+}
+
+/** The four steps shown for an open or confirmed request; a declined, cancelled or closed request shows its own end state instead. */
+export const REQUEST_STEPS = ["Submitted", "Under review", "Finding a caregiver", "Confirmed"] as const;
+/** How many of the four steps are done (Submitted is always done). 0 for an end state that is not a step. */
+export function requestStepsDone(stage: FamilyRequestStage): number {
+  return stage === "reviewing" ? 2 : stage === "finding" ? 3 : stage === "confirmed" ? 4 : 0;
+}
+
+/** Minutes as "12 h 30 min" for the hours bar (never negative; whole minutes). */
+export function formatMinutes(minutes: number | string | null | undefined): string {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  const h = Math.floor(m / 60), r = m % 60;
+  return h && r ? `${h} h ${r} min` : h ? `${h} h` : `${r} min`;
 }

@@ -51,6 +51,7 @@ import { OfficesPage } from "./offices";
 import { NotificationCenterPage } from "./notification-center";
 import { OperationsReadinessPage } from "./operations-readiness";
 import { PublicCareOfferPage, PublicCareRequestPage } from "./care-public-pages";
+import { FamilyGate } from "./family-app";
 import { ConfirmVisitPage } from "./confirm-visit-page";
 import { EnvironmentProvider } from "./environment-marker";
 import { ActionNeededPage } from "./action-needed-page";
@@ -104,6 +105,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
         path="*"
         element={
           <ProtectedRoute key={location.pathname === "/checkin" || location.pathname === "/l" || location.pathname === "/verify-signin-email" ? location.key : "protected"}>
+            <FamilyGate api={api}>
             <AwsOrganizationProvider api={api}>
               <AwsBackendProvider api={api}>
                 <AwsShell>
@@ -164,6 +166,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                 </AwsShell>
               </AwsBackendProvider>
             </AwsOrganizationProvider>
+            </FamilyGate>
           </ProtectedRoute>
         }
       />
