@@ -3594,6 +3594,170 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+  // 0140 (pending migration): individual family / authorised-representative access. Signed-in (Cognito) routes behind features.familyAccess, OFF until the owner releases 0140.
+  // A representative has NO agency membership, so no staff route works for them; every route below is decided by the database (ogevia.family_guard / care_requests.manage).
+  // The client in the path is only a request: the database refuses any client the signed-in person was not granted, with one generic answer.
+  // ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+  "GET /v1/family/me": {
+    mutating: false,
+    handle: async ({ tx }) => {
+      const list = await tx((db) => rows(db, "select * from ogevia_api.family_me()", []));
+      return { representative: list.length ? { id: list[0]!.representativeId, displayName: list[0]!.displayName, organizationName: list[0]!.organizationName } : null,
+        clients: list.map((r) => ({ clientId: r.clientId, firstName: r.clientFirstName, canViewHours: r.canViewHours })) };
+    },
+  },
+
+  // A tap on the shared sticker by a signed-in family member. The answer is the client's id or one generic 404: never whether the sticker exists, who owns it, or why it was refused.
+  "POST /v1/family/sticker": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      if (typeof body.token !== "string" || !LABEL_TOKEN.test(body.token)) throw new ApiError(404, "not_found", "Not available.");
+      const [hit] = await tx((db) => rows(db, "select * from ogevia_api.family_resolve_sticker($1)", [hashLabelToken(body.token as string)]));
+      if (!hit) throw new ApiError(404, "not_found", "Not available.");
+      return { clientId: hit.clientId };
+    },
+  },
+
+  "GET /v1/family/clients/{clientId}/home": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const client = uuid(p(event).clientId, "clientId");
+      return tx(async (db) => {
+        const [home] = await rows(db, "select * from ogevia_api.family_home($1)", [client]);
+        const upcoming = await rows(db, "select * from ogevia_api.family_schedule($1,'upcoming')", [client]);
+        const requests = await rows(db, "select * from ogevia_api.family_list_requests($1)", [client]);
+        const hours = home!.canViewHours ? await rows(db, "select * from ogevia_api.family_hours($1)", [client]) : null;
+        return { home, nextVisits: upcoming.slice(0, 3), openRequests: requests.filter((r) => ["reviewing", "finding"].includes(r.stage as string)).length, hours };
+      });
+    },
+  },
+
+  "GET /v1/family/clients/{clientId}/schedule": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const scope = oneOf(q(event).scope ?? "upcoming", "scope", ["upcoming", "past", "cancelled"] as const);
+      return { visits: await tx((db) => rows(db, "select * from ogevia_api.family_schedule($1,$2)", [uuid(p(event).clientId, "clientId"), scope])) };
+    },
+  },
+
+  "GET /v1/family/clients/{clientId}/requests": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const client = uuid(p(event).clientId, "clientId");
+      return tx(async (db) => ({
+        requests: await rows(db, "select * from ogevia_api.family_list_requests($1)", [client]),
+        services: await rows(db, "select * from ogevia_api.family_services($1)", [client]),
+      }));
+    },
+  },
+
+  "POST /v1/family/clients/{clientId}/requests/check": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const params = [uuid(p(event).clientId, "clientId"), uuid(body.serviceId, "serviceId"), timestamp(body.startsAt, "startsAt"), timestamp(body.endsAt, "endsAt")];
+      return { overlap: (await tx((db) => first(db, "select ogevia_api.family_check_request($1,$2,$3,$4) as r", params))).r };
+    },
+  },
+
+  "POST /v1/family/clients/{clientId}/requests": {
+    status: 201,
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const startsAt = timestamp(body.startsAt, "startsAt");
+      const endsAt = timestamp(body.endsAt, "endsAt");
+      if (new Date(endsAt).getTime() - new Date(startsAt).getTime() > MAX_REQUEST_MS) throw new ApiError(422, "validation_failed", MAX_REQUEST_MESSAGE);
+      const params = [uuid(p(event).clientId, "clientId"), uuid(body.serviceId, "serviceId"), startsAt, endsAt, text(body.note, "note", 1000), uuid(body.requestKey, "requestKey")];
+      const [request] = await tx((db) => rows(db, "select * from ogevia_api.family_create_request($1,$2,$3,$4,$5,$6)", params));
+      return { request };
+    },
+  },
+
+  "POST /v1/family/clients/{clientId}/requests/{requestId}/cancel": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const params = [uuid(p(event).clientId, "clientId"), uuid(p(event).requestId, "requestId"), text(parseBody(event.body, event.isBase64Encoded).reason, "reason", 500)];
+      return { status: (await tx((db) => first(db, "select ogevia_api.family_cancel_request($1,$2,$3) as s", params))).s };
+    },
+  },
+
+  "GET /v1/family/clients/{clientId}/visits": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ visits: await tx((db) => rows(db, "select * from ogevia_api.family_visit_history($1)", [uuid(p(event).clientId, "clientId")])) }),
+  },
+
+  "GET /v1/family/clients/{clientId}/notifications": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const items = await tx((db) => rows(db, "select * from ogevia_api.family_notifications($1)", [uuid(p(event).clientId, "clientId")]));
+      return { notifications: items, unread: items.filter((i) => i.unread === true).length };
+    },
+  },
+
+  "POST /v1/family/clients/{clientId}/notifications/read": {
+    mutating: true,
+    handle: async ({ event, tx }) => ({ marked: (await tx((db) => first(db, "select ogevia_api.family_mark_notifications_read($1) as n", [uuid(p(event).clientId, "clientId")]))).n }),
+  },
+
+  // Agency side: who may see this client. Invite, resend, hours permission, revoke. Permission care_requests.manage is checked by the database.
+  "GET /v1/clients/{clientId}/family-access": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ people: await tx((db) => rows(db, "select * from ogevia_api.list_family_access($1,$2)", [orgParam(event), uuid(p(event).clientId, "clientId")])) }),
+  },
+
+  "POST /v1/clients/{clientId}/family-access": {
+    status: 201,
+    mutating: true,
+    handle: async ({ event, tx, identity }) => {
+      const client = uuid(p(event).clientId, "clientId");
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const email = text(body.email, "email", 254, { required: true })!;
+      const name = text(body.displayName, "displayName", 120);
+      const hours = body.canViewHours === true;
+      const normalized = await tx(async (db) => (await first(db, "select ogevia_api.begin_family_invitation($1,$2,$3) as e", [org, client, email])).e as string);
+      const signIn = await identity.invite(normalized);
+      const [access] = await tx((db) => rows(db, "select * from ogevia_api.complete_family_invitation($1,$2,$3,$4,$5,$6)", [org, client, normalized, signIn.sub, name, hours]));
+      // A person invited again after a revocation had their sign-in switched off; the agency has now chosen to let them back in.
+      await identity.setEnabled(signIn.sub, true);
+      return { access: { representativeId: access!.representativeId, entitlementId: access!.entitlementId } };
+    },
+  },
+
+  "POST /v1/family-access/{representativeId}/resend": {
+    mutating: true,
+    handle: async ({ event, tx, identity }) => {
+      const id = uuid(p(event).representativeId, "representativeId");
+      const org = uuid(parseBody(event.body, event.isBase64Encoded).organizationId, "organizationId");
+      const email = await tx(async (db) => (await first(db, "select ogevia_api.begin_family_resend($1,$2) as e", [org, id])).e as string);
+      await identity.resend(email);
+      return { sendCount: (await tx((db) => first(db, "select ogevia_api.record_family_invitation_resent($1,$2) as n", [org, id]))).n };
+    },
+  },
+
+  "POST /v1/family-access/entitlements/{entitlementId}/hours": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      await tx((db) => db.query("select ogevia_api.set_family_hours_access($1,$2,$3)", [uuid(body.organizationId, "organizationId"), uuid(p(event).entitlementId, "entitlementId"), booleanValue(body.canViewHours, "canViewHours")]));
+      return { updated: true };
+    },
+  },
+
+  "POST /v1/family-access/entitlements/{entitlementId}/revoke": {
+    mutating: true,
+    handle: async ({ event, tx, identity }) => {
+      const org = uuid(parseBody(event.body, event.isBase64Encoded).organizationId, "organizationId");
+      const [result] = await tx((db) => rows(db, "select * from ogevia_api.revoke_family_access($1,$2)", [org, uuid(p(event).entitlementId, "entitlementId")]));
+      // The database has already ended their access. Switching the sign-in off is the second lock; a failure here is reported, not hidden.
+      if (result?.disableSignIn === true && typeof result.cognitoSub === "string") await identity.setEnabled(result.cognitoSub, false);
+      return { revoked: true };
+    },
+  },
+
   /**
    * The Family Portal's one load: services the family may request, plus (0135) the agency and client name and the upcoming schedule with coverage.
    * Where 0135 is not applied yet the family fields are null and the page falls back to the request form alone.
