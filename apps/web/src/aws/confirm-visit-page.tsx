@@ -25,7 +25,7 @@ interface VisitToConfirm {
   attemptsLeft: number;
 }
 
-const message = (cause: unknown, fallback: string) => (cause instanceof Error && cause.message ? cause.message : fallback);
+const message = (cause: unknown, fallback: string, language: string = "en") => (language === "en" && cause instanceof Error && cause.message ? cause.message : fallback);
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-3 text-base";
 
 function Shell({ title, children }: { title: string; children: React.ReactNode }) {
@@ -80,7 +80,7 @@ function ConfirmVisit({ api }: { api: AwsApiClient }) {
       setVisit(r.visit);
       setName(r.visit.recipientName);
     } catch (cause) {
-      setError(message(cause, t("cv.errCheck")));
+      setError(message(cause, t("cv.errCheck"), language));
     } finally {
       setBusy(false);
     }
@@ -110,7 +110,7 @@ function ConfirmVisit({ api }: { api: AwsApiClient }) {
       });
       setDone(choice);
     } catch (cause) {
-      setError(message(cause, t("sign.errSave")));
+      setError(message(cause, t("sign.errSave"), language));
     } finally {
       setBusy(false);
     }

@@ -227,7 +227,7 @@ function RequestItem({ r, organizationId, canManage, workedMinutes, onDone, onEr
     <li className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{REQUEST_STATE_LABEL[r.state] ?? r.state}</span>
-        <span className="font-medium text-slate-900">{r.channel === "link" ? "Secure link" : "Paper form"} · {r.recipientName} ({RECOVERY_ROLE_LABEL[r.recipientRole] ?? r.recipientRole})</span>
+        <span className="font-medium text-slate-900">{r.channel === "link" ? "Secure link" : r.channel === "portal" ? "Family portal" : "Paper form"} · {r.recipientName} ({RECOVERY_ROLE_LABEL[r.recipientRole] ?? r.recipientRole})</span>
       </div>
       <p className="text-xs text-slate-500">
         Requested {formatDateTime(r.createdAt)} by {r.createdByName ?? "staff"} · expires {formatDateTime(r.expiresAt)}

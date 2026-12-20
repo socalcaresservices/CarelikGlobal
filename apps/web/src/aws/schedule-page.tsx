@@ -40,8 +40,9 @@ import { CaregiverPicker } from "./caregiver-picker";
 import { CaregiverMarker } from "./office-assignments";
 import { useNotificationCenter } from "./notification-center-data";
 import { refreshAfterShiftChange } from "./shift-refresh";
-import { STATUS_SENTENCE, type CoverShiftSummary } from "./cover-shift-status";
+import { type CoverShiftSummary } from "./cover-shift-status";
 import { schedulingRefusal } from "./scheduling-refusal";
+import { useCgT } from "./cg-shell-i18n";
 
 /**
  * Schedule (0026): staff-scheduled shifts, call-outs, replacements and
@@ -707,6 +708,7 @@ function useOpenShifts() {
 
 /** The caregiver opened an alert for one shift. If it is open, the board below puts it first with the request button (or Requested, once asked). Otherwise say what it is now. */
 function AlertShiftStatus({ shiftId }: { shiftId: string }) {
+  const { t } = useCgT();
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
   const { when, time } = useAgencyClock();
@@ -719,23 +721,24 @@ function AlertShiftStatus({ shiftId }: { shiftId: string }) {
   });
   // The page must never be silent about the shift an alert pointed at: say it is being checked, and say plainly when it could not be checked.
   const note = "rounded-lg border border-slate-300 bg-slate-50 p-2 text-sm font-semibold text-slate-900";
-  if (open.isError) return <p role="alert" data-testid="alert-shift-status" data-status="error" className={note}>This shift could not be checked. Refresh the page. If it keeps happening, tell the office.</p>;
-  if (!open.data || info.isLoading) return <p role="status" data-testid="alert-shift-status" data-status="loading" className={note}>Checking this shift…</p>;
+  if (open.isError) return <p role="alert" data-testid="alert-shift-status" data-status="error" className={note}>{t("cg.shell.sched.alert.checkFailed")}</p>;
+  if (!open.data || info.isLoading) return <p role="status" data-testid="alert-shift-status" data-status="loading" className={note}>{t("cg.shell.sched.alert.checking")}</p>;
   if (open.data.some((o) => o.shiftId === shiftId)) return null;                       // the board card below says it
-  if (info.isError) return <p role="status" data-testid="alert-shift-status" className="rounded-lg border border-slate-300 bg-slate-50 p-2 text-sm font-semibold text-slate-900">This shift could not be loaded. Refresh the page.</p>;
-  if (!info.data) return <p role="status" data-testid="alert-shift-status" data-status="unavailable" className="rounded-lg border border-slate-300 bg-slate-50 p-2 text-sm font-semibold text-slate-900">{STATUS_SENTENCE.unavailable}</p>;
+  if (info.isError) return <p role="status" data-testid="alert-shift-status" className="rounded-lg border border-slate-300 bg-slate-50 p-2 text-sm font-semibold text-slate-900">{t("cg.shell.sched.alert.loadFailed")}</p>;
+  if (!info.data) return <p role="status" data-testid="alert-shift-status" data-status="unavailable" className="rounded-lg border border-slate-300 bg-slate-50 p-2 text-sm font-semibold text-slate-900">{t("cg.shell.cover.sentence.unavailable")}</p>;
   const sh = info.data;
   return (
     <div role="status" data-testid="alert-shift-status" data-status={sh.status} className={`rounded-lg border p-2 text-sm ${sh.status === "yours" ? "border-emerald-300 bg-emerald-50" : "border-slate-300 bg-slate-50"}`}>
-      <p className="font-semibold text-slate-950">{STATUS_SENTENCE[sh.status]}</p>
+      <p className="font-semibold text-slate-950">{t(`cg.shell.cover.sentence.${sh.status}`)}</p>
       {sh.startsAt && sh.status !== "unavailable" ? <p className="text-slate-800">{when(sh.startsAt)}–{time(sh.endsAt)}{sh.serviceName ? ` · ${sh.serviceName}` : ""}{sh.city ? ` · ${sh.city}` : ""}</p> : null}
-      {sh.officeName && sh.status !== "unavailable" ? <p className="text-xs text-slate-600" data-testid="alert-shift-office">Coordinated by {sh.officeName}</p> : null}
+      {sh.officeName && sh.status !== "unavailable" ? <p className="text-xs text-slate-600" data-testid="alert-shift-office">{t("cg.shell.sched.open.coordinatedBy", { office: sh.officeName })}</p> : null}
     </div>
   );
 }
 
 /** Wave 1 (G09), changed by 0063: open shifts the caregiver is assigned to. Asking sends a request; the office confirms one caregiver. */
 function OpenShiftsSection({ onPicked, focusId }: { onPicked: (text: string) => void; focusId?: string | null }) {
+  const { t } = useCgT();
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId } = useOrganization();
@@ -753,10 +756,10 @@ function OpenShiftsSection({ onPicked, focusId }: { onPicked: (text: string) => 
     try {
       await api.post(`/v1/shifts/${encodeURIComponent(shiftId)}/pickup`, { organizationId: activeOrganizationId }, { idempotencyKey: keys.current.get(shiftId)! });
       keys.current.delete(shiftId);
-      onPicked("Request sent. The office will confirm it. The shift is not yours until they do.");
+      onPicked(t("cg.shell.sched.open.requestSent"));
     } catch (cause) {
       keys.current.delete(shiftId);
-      setError({ shiftId, text: message(cause, "The request was not sent. Check your connection and try again.") });
+      setError({ shiftId, text: message(cause, t("cg.shell.sched.open.requestFailed")) });
     } finally {
       setBusyId(null);
       // Whatever happened, show the true state: someone else may have been confirmed.
@@ -769,38 +772,38 @@ function OpenShiftsSection({ onPicked, focusId }: { onPicked: (text: string) => 
     setError(null);
     try {
       await api.post(`/v1/shifts/${encodeURIComponent(shiftId)}/pickup/withdraw`, { organizationId: activeOrganizationId });
-      onPicked("Request withdrawn.");
+      onPicked(t("cg.shell.sched.open.withdrawn"));
     } catch (cause) {
-      setError({ shiftId, text: message(cause, "The request was not withdrawn. Try again.") });
+      setError({ shiftId, text: message(cause, t("cg.shell.sched.open.withdrawFailed")) });
     } finally {
       setBusyId(null);
       await refreshAfterShiftChange(queryClient);
     }
   }
-  if (open.isError) return <p role="alert" className="text-sm text-red-700">Open shifts could not be loaded. Refresh the page.</p>;
+  if (open.isError) return <p role="alert" className="text-sm text-red-700">{t("cg.shell.sched.open.loadFailed")}</p>;
   if (!open.data || open.data.length === 0) return null;
   return (
     <section aria-labelledby="open-shifts-heading" className="space-y-2">
-      <h2 id="open-shifts-heading" className="text-base font-semibold text-slate-950">Open shifts you can ask for</h2>
-      <Hint details="The office confirms one caregiver, and the shift appears in your list once it does." show>Asking does not give you the shift.</Hint>
+      <h2 id="open-shifts-heading" className="text-base font-semibold text-slate-950">{t("cg.shell.sched.open.heading")}</h2>
+      <Hint details={t("cg.shell.sched.open.hintDetails")} show>{t("cg.shell.sched.open.hint")}</Hint>
       <ul className="space-y-1.5">
         {[...open.data].sort((a, b) => Number(b.shiftId === focusId) - Number(a.shiftId === focusId)).map((s) => (
           <li key={s.shiftId} data-testid={s.shiftId === focusId ? "alert-shift" : undefined} ref={s.shiftId === focusId ? (el) => el?.scrollIntoView?.({ block: "center" }) : undefined}
             className={`rounded-lg border p-2 ${s.shiftId === focusId ? "border-sky-600 bg-sky-100 ring-2 ring-sky-500" : "border-sky-200 bg-sky-50"}`}>
-            {s.shiftId === focusId ? <p className="text-xs font-semibold uppercase text-sky-900">The shift from your alert</p> : null}
+            {s.shiftId === focusId ? <p className="text-xs font-semibold uppercase text-sky-900">{t("cg.shell.sched.open.fromAlert")}</p> : null}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <div className="min-w-0">
                 <p className="font-semibold text-slate-950">{when(s.startsAt)}–{time(s.endsAt)}</p>
-                <p className="text-sm text-slate-800">Client {s.clientCode}{s.city ? ` · ${s.city}` : ""}{s.serviceName ? ` · ${s.serviceName}` : ""} · {formatDuration(s.minutes)}</p>
-                {s.officeName ? <p className="text-xs text-slate-600" data-testid="open-shift-office">Coordinated by {s.officeName}</p> : null}
+                <p className="text-sm text-slate-800">{t("cg.shell.sched.open.client", { code: s.clientCode })}{s.city ? ` · ${s.city}` : ""}{s.serviceName ? ` · ${s.serviceName}` : ""} · {formatDuration(s.minutes)}</p>
+                {s.officeName ? <p className="text-xs text-slate-600" data-testid="open-shift-office">{t("cg.shell.sched.open.coordinatedBy", { office: s.officeName })}</p> : null}
               </div>
               {s.myRequestStatus === "requested" ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span data-testid="requested-badge" className="rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">Requested — waiting for the office</span>
-                  <Button type="button" variant="secondary" className="min-h-11" disabled={busyId !== null} loading={busyId === s.shiftId} onClick={() => void withdraw(s.shiftId)}>Withdraw request</Button>
+                  <span data-testid="requested-badge" className="rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">{t("cg.shell.sched.open.requestedBadge")}</span>
+                  <Button type="button" variant="secondary" className="min-h-11" disabled={busyId !== null} loading={busyId === s.shiftId} onClick={() => void withdraw(s.shiftId)}>{t("cg.shell.sched.open.withdraw")}</Button>
                 </div>
               ) : (
-                <Button type="button" className="min-h-11" disabled={busyId !== null} loading={busyId === s.shiftId} onClick={() => void pickUp(s.shiftId)}>Request this shift</Button>
+                <Button type="button" className="min-h-11" disabled={busyId !== null} loading={busyId === s.shiftId} onClick={() => void pickUp(s.shiftId)}>{t("cg.shell.sched.open.request")}</Button>
               )}
             </div>
             {error?.shiftId === s.shiftId ? <p role="alert" className="mt-1 text-sm text-red-700">{error.text}</p> : null}
@@ -813,6 +816,7 @@ function OpenShiftsSection({ onPicked, focusId }: { onPicked: (text: string) => 
 
 /** Caregiver: upcoming shifts (next 14 days) and "I can't make it". */
 export function MyShiftsPage() {
+  const { t, locale } = useCgT();
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId } = useOrganization();
@@ -831,35 +835,35 @@ export function MyShiftsPage() {
   });
   const dateOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(iso));
   const displayDate = (date: string, options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+    new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
   const weekStart = agencyDateOffset(selectedDate, -new Date(`${selectedDate}T12:00:00Z`).getUTCDay());
   const days = Array.from({ length: 7 }, (_, index) => agencyDateOffset(weekStart, index));
   const datesWithShifts = new Set((shifts.data ?? []).map((shift) => dateOf(shift.startsAt)));
   const visible = (shifts.data ?? []).filter((shift) => dateOf(shift.startsAt) === selectedDate);
   async function callOut(id: string) {
-    if (reason.trim().length < 3) return setState({ busy: false, error: "Reason missing. Tell the office why you can't come.", done: null });
+    if (reason.trim().length < 3) return setState({ busy: false, error: t("cg.shell.sched.reasonMissing"), done: null });
     setState({ busy: true, error: null, done: null });
     try {
       await api.post(`/v1/my-shifts/${encodeURIComponent(id)}/callout`, { organizationId: activeOrganizationId, reason: reason.trim() }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
       await refreshAfterShiftChange(queryClient);
       setOpen(null); setReason("");
-      setState({ busy: false, error: null, done: "Sent. The office has been told you can't make this shift." });
+      setState({ busy: false, error: null, done: t("cg.shell.sched.calloutSent") });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Not sent. Check your connection and try again, or call the office."), done: null });
+      setState({ busy: false, error: message(cause, t("cg.shell.sched.calloutFailed")), done: null });
     }
   }
   return (
     <div className="max-w-xl space-y-3">
-      <section aria-label="Caregiver schedule calendar" className="overflow-hidden rounded-xl border border-og-line bg-og-card">
+      <section aria-label={t("cg.shell.sched.calendarLabel")} className="overflow-hidden rounded-xl border border-og-line bg-og-card">
         <div className="flex items-center justify-between bg-[#182b54] px-2 text-white">
-          <button type="button" className="min-h-11 min-w-11 text-lg" aria-label="Previous week" disabled={weekStart <= agencyDateOffset(today, -7)} onClick={() => setSelectedDate(agencyDateOffset(selectedDate, -7))}>‹</button>
-          <h1 className="text-base font-bold">My Schedule · {displayDate(selectedDate, { month: "long", year: "numeric" })}</h1>
-          <button type="button" className="min-h-11 min-w-11 text-lg" aria-label="Next week" disabled={agencyDateOffset(weekStart, 7) > agencyDateOffset(today, 13)} onClick={() => setSelectedDate(agencyDateOffset(selectedDate, 7))}>›</button>
+          <button type="button" className="min-h-11 min-w-11 text-lg" aria-label={t("cg.shell.sched.prevWeek")} disabled={weekStart <= agencyDateOffset(today, -7)} onClick={() => setSelectedDate(agencyDateOffset(selectedDate, -7))}>‹</button>
+          <h1 className="text-base font-bold">{t("cg.shell.sched.title", { month: displayDate(selectedDate, { month: "long", year: "numeric" }) })}</h1>
+          <button type="button" className="min-h-11 min-w-11 text-lg" aria-label={t("cg.shell.sched.nextWeek")} disabled={agencyDateOffset(weekStart, 7) > agencyDateOffset(today, 13)} onClick={() => setSelectedDate(agencyDateOffset(selectedDate, 7))}>›</button>
         </div>
         <div className="grid grid-cols-7 gap-0.5 p-2">
           {days.map((date) => <button key={date} type="button" aria-pressed={selectedDate === date}
-            aria-label={`${displayDate(date, { dateStyle: "full" })}${datesWithShifts.has(date) ? ", shifts available" : ""}`}
+            aria-label={`${displayDate(date, { dateStyle: "full" })}${datesWithShifts.has(date) ? t("cg.shell.sched.shiftsAvailable") : ""}`}
             className={`flex min-h-14 flex-col items-center justify-center rounded-lg text-xs ${selectedDate === date ? "bg-[#182b54] text-white" : "text-og-ink"}`}
             onClick={() => setSelectedDate(date)}>
             <span>{displayDate(date, { weekday: "short" })}</span>
@@ -868,16 +872,16 @@ export function MyShiftsPage() {
           </button>)}
         </div>
         <div className="flex items-center justify-between px-3 pb-2">
-          <button type="button" className="min-h-9 text-sm font-semibold text-og-link underline" onClick={() => setSelectedDate(today)}>Today</button>
-          <Link className="text-sm font-semibold text-og-link underline" to="/service-verification">Open visit entry</Link>
+          <button type="button" className="min-h-9 text-sm font-semibold text-og-link underline" onClick={() => setSelectedDate(today)}>{t("cg.shell.sched.today")}</button>
+          <Link className="text-sm font-semibold text-og-link underline" to="/service-verification">{t("cg.shell.sched.openVisitEntry")}</Link>
         </div>
       </section>
       {state.done ? <p role="status" className="text-sm text-emerald-800">{state.done}</p> : null}
       {alertShift ? <AlertShiftStatus shiftId={alertShift} /> : null}
       <OpenShiftsSection focusId={alertShift} onPicked={(text) => setState({ busy: false, error: null, done: text })} />
-      {shifts.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
+      {shifts.isLoading ? <p className="text-sm text-slate-500">{t("common.loading")}</p> : null}
       {shifts.isError ? <p role="alert" className="text-sm text-red-700">{(shifts.error as Error).message}</p> : null}
-      {shifts.data && visible.length === 0 ? <p className="text-sm text-og-sub">No shifts shown for this date.</p> : null}
+      {shifts.data && visible.length === 0 ? <p className="text-sm text-og-sub">{t("cg.shell.sched.noShifts")}</p> : null}
       <ul className="space-y-1.5">
         {visible.map((s) => (
           <li key={s.shiftId} className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-2">
@@ -889,22 +893,22 @@ export function MyShiftsPage() {
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <div className="min-w-0">
                 <p className="font-semibold text-slate-950">{time(s.startsAt)}–{time(s.endsAt)}</p>
-                <p className="text-sm text-slate-800">{s.clientName ? `${s.clientName} · ` : "Client "}{s.clientCode}{s.serviceName ? ` · ${s.serviceName}` : ""}</p>
+                <p className="text-sm text-slate-800">{s.clientName ? `${s.clientName} · ` : t("cg.shell.sched.client")}{s.clientCode}{s.serviceName ? ` · ${s.serviceName}` : ""}</p>
               </div>
               <span className="rounded-full bg-og-page px-2 py-1 text-xs font-semibold text-og-ink">
-                {({ covered: "Booked", scheduled: "Scheduled", cancelled: "Cancelled", completed: "Completed", called_out: "Called out", needs_coverage: "Needs coverage" } as Record<string, string>)[s.coverageState] ?? "Scheduled"}
+                {t(({ covered: "cg.shell.sched.status.booked", scheduled: "cg.shell.sched.status.scheduled", cancelled: "cg.shell.sched.status.cancelled", completed: "cg.shell.sched.status.completed", called_out: "cg.shell.sched.status.calledOut", needs_coverage: "cg.shell.sched.status.needsCoverage" } as const)[s.coverageState as "covered"] ?? "cg.shell.sched.status.scheduled")}
               </span>
-              {s.coverageState === "called_out" ? <p className="text-sm font-semibold text-amber-900">You called out. The office is finding cover.</p> : null}
+              {s.coverageState === "called_out" ? <p className="text-sm font-semibold text-amber-900">{t("cg.shell.sched.youCalledOut")}</p> : null}
               {s.canCallOut && open !== s.shiftId ? (
-                <button type="button" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-og-card px-4 text-sm font-medium text-slate-900 hover:bg-slate-50" onClick={() => { setOpen(s.shiftId); setState({ busy: false, error: null, done: null }); }}>I can't make it</button>
+                <button type="button" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-og-card px-4 text-sm font-medium text-slate-900 hover:bg-slate-50" onClick={() => { setOpen(s.shiftId); setState({ busy: false, error: null, done: null }); }}>{t("cg.shell.sched.cantMakeIt")}</button>
               ) : null}
             </div>
             {open === s.shiftId ? (
               <form onSubmit={(e) => { e.preventDefault(); void callOut(s.shiftId); }} className="mt-2 space-y-2">
-                <label htmlFor={`co-${s.shiftId.slice(0, 8)}`} className="block text-sm font-medium text-slate-700">Why can't you come?</label>
+                <label htmlFor={`co-${s.shiftId.slice(0, 8)}`} className="block text-sm font-medium text-slate-700">{t("cg.shell.sched.whyCant")}</label>
                 <input id={`co-${s.shiftId.slice(0, 8)}`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} />
                 {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-                <div className="flex items-center gap-3"><Button type="submit" className="min-h-11" disabled={state.busy}>Tell the office</Button><button type="button" className="inline-flex min-h-11 items-center text-sm underline" onClick={() => setOpen(null)}>Keep the shift</button></div>
+                <div className="flex items-center gap-3"><Button type="submit" className="min-h-11" disabled={state.busy}>{t("cg.shell.sched.tellOffice")}</Button><button type="button" className="inline-flex min-h-11 items-center text-sm underline" onClick={() => setOpen(null)}>{t("cg.shell.sched.keepShift")}</button></div>
               </form>
             ) : null}
             </div>

@@ -11,7 +11,7 @@ import { useAttentionOverview } from "./attention";
 import { Disclosure } from "./ui/disclosure";
 import { PageHeader } from "./ui/page-header";
 import { StatusChip } from "./ui/status-chip";
-import { formatDateTime } from "@/lib/service-verification";
+import { formatDateOnly, formatDateTime } from "@/lib/service-verification";
 import { ShortHelp } from "./help-text";
 import { actionBtn, actionBtnPrimary, linkClass } from "./ui-classes";
 import { InfoTip } from "./ui/info-tip";
@@ -19,12 +19,50 @@ import { ApiRequestError } from "@/lib/aws-api";
 import { MobileSortControl, SortButton, SortTh } from "./ui/sort-th";
 import { ExportMenu } from "./export-menu";
 import { useSortedRows } from "./ui/table-sort";
+import { useCgT } from "./cg-shell-i18n";
 
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 /** 0109 routes are released behind a switch: until then the API answers 404, which is said plainly rather than as a failure. */
 const cleanupMessage = (cause: unknown, fallback: string) =>
   cause instanceof ApiRequestError && cause.status === 404 && cause.code !== "not_found" ? "This is not available in this environment yet." : message(cause, fallback);
+
+type CgT = ReturnType<typeof useCgT>["t"];
+/** The caregiver's own wording for a document's date line and status chip (the staff wording stays in document-status.ts). Same rules, same tones; only the words differ. */
+function cgDateLine(t: CgT, d: StaffDocument): string | null {
+  const expiry = d.verifiedExpiresOn;
+  if (expiry && d.daysUntil !== null) {
+    const date = formatDateOnly(expiry);
+    if (d.daysUntil < 0) return t("cg.shell.docs.dateExpired", { date, n: -d.daysUntil });
+    if (d.daysUntil === 0) return t("cg.shell.docs.dateExpiresToday", { date });
+    return t("cg.shell.docs.dateExpiresIn", { date, n: d.daysUntil });
+  }
+  if (d.dueOn && d.daysUntil !== null) {
+    const date = formatDateOnly(d.dueOn);
+    if (d.daysUntil < 0) return t("cg.shell.docs.dateDueAgo", { date, n: -d.daysUntil });
+    if (d.daysUntil === 0) return t("cg.shell.docs.dateDueToday", { date });
+    return t("cg.shell.docs.dateDueIn", { date, n: d.daysUntil });
+  }
+  return null;
+}
+function cgStatusLabel(t: CgT, d: StaffDocument): string {
+  const n = d.daysUntil;
+  switch (d.displayStatus) {
+    case "expired": return n !== null && n < 0 ? t("cg.shell.docs.status.expiredAgo", { n: -n }) : t("cg.shell.docs.status.expired");
+    case "overdue": return n !== null && n < 0 ? t("cg.shell.docs.status.overdueFor", { n: -n }) : t("cg.shell.docs.status.overdue");
+    case "expiring": return n === null ? t("cg.shell.docs.status.expiringSoon") : n === 0 ? t("cg.shell.docs.status.expiresToday") : t("cg.shell.docs.status.expiresIn", { n });
+    case "rejected": return t("cg.shell.docs.status.rejected");
+    case "awaiting_review": return t("cg.shell.docs.status.awaitingReview");
+    case "verified": return t("cg.shell.docs.status.current");
+    case "requested": return n !== null && n >= 0 && d.dueOn ? (n === 0 ? t("cg.shell.docs.status.requestedToday") : t("cg.shell.docs.status.requestedIn", { n })) : t("cg.shell.docs.status.requested");
+  }
+}
+/** The failure sentence for an upload: our own words are translated; the server's sentence, when there is one, is kept as it came. */
+function cgUploadFailure(t: CgT, cause: unknown): string {
+  const raw = cause instanceof Error ? cause.message.trim() : "";
+  if (!raw || /failed to fetch|networkerror|load failed|network request failed/i.test(raw)) return t("cg.shell.docs.upload.noConnection");
+  return `${/[.!?]$/.test(raw) ? raw : `${raw}.`} ${t("cg.shell.docs.upload.nothingSaved")}`;
+}
 
 /** Cancel a request that has no upload yet: a reason is required; the request is closed and kept for the record, never deleted. */
 function CancelRequestForm({ doc, onDone, onClose }: { doc: StaffDocument; onDone: (savedMessage: string) => void; onClose: () => void }) {
@@ -58,6 +96,7 @@ function CancelRequestForm({ doc, onDone, onClose }: { doc: StaffDocument; onDon
 
 /** Upload form: the file is stored and recorded by the server before success is shown. */
 function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (savedMessage: string) => void }) {
+  const { t, cg } = useCgT();
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
   const [file, setFile] = useState<File | null>(null);
@@ -68,9 +107,9 @@ function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (savedMessage
   const key = useRef(newIdempotencyKey());
 
   async function submit() {
-    if (!file) return setState({ busy: false, error: "Choose a photo or PDF of the document." });
-    if (doc.requiresExpiry && !expiresOn) return setState({ busy: false, error: "Enter the expiry date shown on the document." });
-    if (issuedOn && expiresOn && expiresOn <= issuedOn) return setState({ busy: false, error: "The expiry date is before the issue date. Correct one of the dates." });
+    if (!file) return setState({ busy: false, error: t("cg.shell.docs.upload.chooseFile") });
+    if (doc.requiresExpiry && !expiresOn) return setState({ busy: false, error: t("cg.shell.docs.upload.enterExpiry") });
+    if (issuedOn && expiresOn && expiresOn <= issuedOn) return setState({ busy: false, error: t("cg.shell.docs.upload.expiryBeforeIssue") });
     setState({ busy: true, error: null });
     try {
       const prepared = await prepareDocumentFile(file);
@@ -81,16 +120,16 @@ function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (savedMessage
       );
       key.current = newIdempotencyKey();
       setState({ busy: false, error: null });
-      onDone("Saved. The file and its dates were stored and recorded by the server.");
+      onDone(t("cg.shell.docs.upload.saved"));
     } catch (cause) {
-      setState({ busy: false, error: uploadFailureMessage(cause) });
+      setState({ busy: false, error: cg ? cgUploadFailure(t, cause) : uploadFailureMessage(cause) });
     }
   }
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-1 space-y-2 rounded-md bg-slate-50 p-2">
       <label className="block text-xs font-medium text-slate-700">
-        Photo or PDF of the {doc.documentTypeName}
+        {t("cg.shell.docs.upload.photoOrPdf", { type: doc.documentTypeName })}
         <input
           type="file"
           accept="application/pdf,image/jpeg,image/png"
@@ -100,21 +139,22 @@ function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (savedMessage
       </label>
       <div className="flex flex-wrap gap-2">
         <label className="text-xs font-medium text-slate-700">
-          Issue / completion date
+          {t("cg.shell.docs.upload.issued")}
           <input type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} className="mt-0.5 block rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" />
         </label>
         <label className="text-xs font-medium text-slate-700">
-          Expiry date{doc.requiresExpiry ? " (required)" : " (if any)"}
+          {doc.requiresExpiry ? t("cg.shell.docs.upload.expiryRequired") : t("cg.shell.docs.upload.expiryOptional")}
           <input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} className="mt-0.5 block rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" />
         </label>
       </div>
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-      <Button type="submit" className="min-h-[44px] md:min-h-[32px]" disabled={state.busy}>{state.busy ? "Saving… keep this page open" : "Save document"}</Button>
+      <Button type="submit" className="min-h-[44px] md:min-h-[32px]" disabled={state.busy}>{state.busy ? t("cg.shell.docs.upload.saving") : t("cg.shell.docs.upload.save")}</Button>
     </form>
   );
 }
 
 function OpenFileButton({ versionId }: { versionId: string }) {
+  const { t } = useCgT();
   const api = useAwsApi();
   const [state, setState] = useState<{ busy: boolean; error: string | null; url: string | null; type: string | null }>({ busy: false, error: null, url: null, type: null });
   async function open() {
@@ -125,19 +165,19 @@ function OpenFileButton({ versionId }: { versionId: string }) {
       const url = URL.createObjectURL(new Blob([bytes], { type: r.contentType }));
       setState({ busy: false, error: null, url, type: r.contentType });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Could not open the file."), url: null, type: null });
+      setState({ busy: false, error: message(cause, t("cg.shell.docs.couldNotOpen")), url: null, type: null });
     }
   }
   return (
     <div>
       <button type="button" onClick={() => void open()} disabled={state.busy} className={actionBtn}>
-        {state.busy ? "Opening…" : "View"}
+        {state.busy ? t("cg.shell.docs.opening") : t("cg.shell.docs.view")}
       </button>
       {state.error ? <p role="alert" className="mt-1 text-sm text-red-700">{state.error}</p> : null}
       {state.url ? (
         <p className="mt-1 text-sm">
-          {state.type?.startsWith("image/") ? <img src={state.url} alt="Uploaded document" className="mt-1 max-h-64 rounded border border-slate-200" /> : null}
-          <a href={state.url} target="_blank" rel="noreferrer" className={linkClass}>Open in a new tab</a>
+          {state.type?.startsWith("image/") ? <img src={state.url} alt={t("cg.shell.docs.uploadedAlt")} className="mt-1 max-h-64 rounded border border-slate-200" /> : null}
+          <a href={state.url} target="_blank" rel="noreferrer" className={linkClass}>{t("cg.shell.docs.openNewTab")}</a>
         </p>
       ) : null}
     </div>
@@ -169,13 +209,14 @@ function useReviewDecision(doc: StaffDocument, onSaved: (savedMessage: string) =
 }
 
 function DocumentRows({ d, canManage, canUpload, canReviewOwn, canReview, refresh }: { d: StaffDocument; canManage: boolean; canUpload: boolean; canReviewOwn: boolean; canReview: boolean; refresh: () => void }) {
+  const { t, cg } = useCgT();
   const [mode, setMode] = useState<"upload" | "cancel" | null>(null);
   // Shown until the next action so a saved upload or decision is never silent (the status chip also changes on refresh).
   const [saved, setSaved] = useState<string | null>(null);
   const review = useReviewDecision(d, (m) => { setSaved(m); refresh(); });
-  const line = documentDateLine(d);
-  const status = documentStatusLabel(d);
-  const uploadLabel = d.latestVersionId ? "Replace" : canManage ? "Upload for them" : "Upload";
+  const line = cg ? cgDateLine(t, d) : documentDateLine(d);
+  const status = cg ? { ...documentStatusLabel(d), label: cgStatusLabel(t, d) } : documentStatusLabel(d);
+  const uploadLabel = d.latestVersionId ? t("cg.shell.docs.replace") : canManage ? "Upload for them" : t("cg.shell.docs.upload");
   const awaiting = canManage && d.latestReviewStatus === "awaiting_review";
   const reviewable = awaiting && canReview && !(d.latestUploadedByMe && !canReviewOwn);
   const btn = actionBtn;
@@ -188,16 +229,16 @@ function DocumentRows({ d, canManage, canUpload, canReviewOwn, canReview, refres
             <p className="font-semibold text-og-ink">{d.documentTypeName}</p>
             {canManage ? <p className="text-sm text-og-sub">{d.personName}</p> : null}
             <details className="group min-w-0 text-xs">
-              <summary className="inline-flex min-h-6 cursor-pointer list-none items-center font-semibold text-og-link underline [@media(pointer:coarse)]:min-h-11 [&::-webkit-details-marker]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-accent">Details</summary>
+              <summary className="inline-flex min-h-6 cursor-pointer list-none items-center font-semibold text-og-link underline [@media(pointer:coarse)]:min-h-11 [&::-webkit-details-marker]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-accent">{t("cg.shell.docs.details")}</summary>
             <dl className="mt-1 space-y-0.5 text-xs text-og-sub">
-              {line ? <div><dt className="inline font-semibold text-og-ink">Date: </dt><dd className="inline">{line}</dd></div> : null}
-              {d.latestUploadedAt ? <div><dt className="inline font-semibold text-og-ink">Uploaded: </dt><dd className="inline">Version {d.latestVersionNumber}, {formatDateTime(d.latestUploadedAt)}</dd></div> : null}
-              {d.reviewedByName && d.reviewedAt ? <div><dt className="inline font-semibold text-og-ink">Reviewed: </dt><dd className="inline">{d.reviewedByName}, {formatDateTime(d.reviewedAt)}</dd></div> : null}
-              {d.currencyStatus === "expiring" && d.reminderStage ? <div><dt className="inline font-semibold text-og-ink">Reminder: </dt><dd className="inline">within {d.reminderStage} days of expiry (shown here; Ogevia sends no email or text reminders)</dd></div> : null}
-              {d.currencyStatus === "no_expiry_required" ? <div>This document type has no expiry date.</div> : null}
-              {!d.latestUploadedAt && !line ? <div>Nothing uploaded yet.</div> : null}
-              <div>Earlier versions are kept; a replacement never overwrites them.</div>
-              <div>Approving records your name and the time; it is an administrative check, not legal clearance.</div>
+              {line ? <div><dt className="inline font-semibold text-og-ink">{t("cg.shell.docs.date")}</dt><dd className="inline">{line}</dd></div> : null}
+              {d.latestUploadedAt ? <div><dt className="inline font-semibold text-og-ink">{t("cg.shell.docs.uploaded")}</dt><dd className="inline">{t("cg.shell.docs.uploadedVersion", { version: d.latestVersionNumber ?? "", when: formatDateTime(d.latestUploadedAt) })}</dd></div> : null}
+              {d.reviewedByName && d.reviewedAt ? <div><dt className="inline font-semibold text-og-ink">{t("cg.shell.docs.reviewed")}</dt><dd className="inline">{d.reviewedByName}, {formatDateTime(d.reviewedAt)}</dd></div> : null}
+              {d.currencyStatus === "expiring" && d.reminderStage ? <div><dt className="inline font-semibold text-og-ink">{t("cg.shell.docs.reminder")}</dt><dd className="inline">{t("cg.shell.docs.reminderText", { days: d.reminderStage })}</dd></div> : null}
+              {d.currencyStatus === "no_expiry_required" ? <div>{t("cg.shell.docs.noExpiry")}</div> : null}
+              {!d.latestUploadedAt && !line ? <div>{t("cg.shell.docs.nothingUploaded")}</div> : null}
+              <div>{t("cg.shell.docs.earlierKept")}</div>
+              <div>{t("cg.shell.docs.approvalNote")}</div>
             </dl>
             </details>
           </div>
@@ -209,13 +250,13 @@ function DocumentRows({ d, canManage, canUpload, canReviewOwn, canReview, refres
             {reviewable && !review.rejecting ? <button type="button" disabled={review.busy} onClick={() => { setSaved(null); review.setRejecting(true); }} className={btn}>Reject</button> : null}
             {d.latestVersionId ? <OpenFileButton versionId={d.latestVersionId} /> : null}
             {canManage && !d.latestVersionId ? <button type="button" aria-expanded={mode === "cancel"} onClick={() => { setSaved(null); setMode(mode === "cancel" ? null : "cancel"); }} className={btn}>Cancel request</button> : null}
-            {canUpload ? <button type="button" aria-expanded={mode === "upload"} onClick={() => { setSaved(null); setMode(mode === "upload" ? null : "upload"); }} className={btn}>{mode === "upload" ? "Cancel" : uploadLabel}</button> : null}
+            {canUpload ? <button type="button" aria-expanded={mode === "upload"} onClick={() => { setSaved(null); setMode(mode === "upload" ? null : "upload"); }} className={btn}>{mode === "upload" ? t("cg.shell.docs.cancel") : uploadLabel}</button> : null}
           </div>
         </td>
       </tr>
       {hasExtra ? <tr>
         <td colSpan={3} className="pb-1">
-          {d.latestReviewStatus === "rejected" && d.latestRejectionReason ? <p className="text-sm text-amber-900">Rejected: {d.latestRejectionReason}</p> : null}
+          {d.latestReviewStatus === "rejected" && d.latestRejectionReason ? <p className="text-sm text-amber-900">{t("cg.shell.docs.rejected", { reason: d.latestRejectionReason })}</p> : null}
           {awaiting && !canReview ? <p className="text-sm text-og-sub">Required CPR and TB records need Administrator verification. Review controls appear only after the requirement rules are loaded.</p> : null}
           {reviewable && d.latestUploadedByMe ? <p className="text-xs font-semibold text-amber-900">You uploaded this version. Your approval is recorded as an Administrator self-review.</p> : null}
           {awaiting && canReview && d.latestUploadedByMe && !canReviewOwn ? <p className="rounded-lg bg-og-page p-2 text-sm text-og-sub">You uploaded this version, so the Administrator or another manager must review it.</p> : null}
@@ -428,6 +469,7 @@ function TypesForm({ types, onDone }: { types: DocumentType[]; onDone: () => voi
  * configure; caregivers see and upload only their own requested documents.
  */
 export function DocumentsPage() {
+  const { t } = useCgT();
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId, hasPermission } = useOrganization();
@@ -484,8 +526,8 @@ export function DocumentsPage() {
   return (
     <div className="space-y-3">
       <PageHeader
-        title={canRead ? "Documents & compliance" : "My documents"}
-        lead={canRead ? "Staff credentials and their status. Uploaded is not verified until someone reviews it." : "Documents your agency has asked for. Take a clear photo or choose a PDF, add the dates on it, and upload."}
+        title={canRead ? "Documents & compliance" : t("cg.shell.docs.title")}
+        lead={canRead ? "Staff credentials and their status. Uploaded is not verified until someone reviews it." : t("cg.shell.docs.lead")}
       />
 
       {canRead && shown.length > 0 ? <ExportMenu basename="documents" sheet="Documents" rows={shown.map((d) => ({ caregiver: d.personName, document: d.documentTypeName, status: d.displayStatus.replace(/_/g, " "), review: (d.reviewState ?? "").replace(/_/g, " "), currency: (d.currencyStatus ?? "").replace(/_/g, " "), issued: d.issuedOn ?? "", expires: d.verifiedExpiresOn ?? d.expiresOn ?? "", due: d.dueOn ?? "", daysUntil: d.daysUntil ?? "", uploaded: d.latestUploadedAt ?? "" }))}
@@ -513,29 +555,29 @@ export function DocumentsPage() {
         </div>
       ) : null}
 
-      {docs.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
+      {docs.isLoading ? <p className="text-sm text-slate-500">{t("common.loading")}</p> : null}
       {docs.isError ? <p role="alert" className="text-sm text-red-700">{(docs.error as Error).message}</p> : null}
       {!docs.isLoading && !docs.isError && shown.length === 0 ? (
-        <p className="text-sm text-og-sub">{canRead ? (filter === "all" ? "No documents requested yet." : "No documents match this filter.") : "Your agency has not requested any documents."}</p>
+        <p className="text-sm text-og-sub">{canRead ? (filter === "all" ? "No documents requested yet." : "No documents match this filter.") : t("cg.shell.docs.noneRequested")}</p>
       ) : null}
       {shown.length > 0 ? (
       <>
       <MobileSortControl sort={docSort} className="pb-2" options={[
-        { column: "document", label: "Document" }, ...(canManage ? [{ column: "caregiver" as const, label: "Caregiver" }] : []),
-        { column: "updated", label: "Last upload", kind: "date" as const }, { column: "status", label: "Status", kind: "number" as const },
+        { column: "document", label: t("cg.shell.docs.colDocument") }, ...(canManage ? [{ column: "caregiver" as const, label: "Caregiver" }] : []),
+        { column: "updated", label: t("cg.shell.docs.colLastUpload"), kind: "date" as const }, { column: "status", label: t("cg.shell.docs.colStatus"), kind: "number" as const },
       ]} />
-      <table className="w-full text-sm" aria-label="Documents">
+      <table className="w-full text-sm" aria-label={t("cg.shell.docs.tableLabel")}>
         <thead>
           <tr className="hidden text-left text-xs uppercase tracking-wide text-og-sub md:table-row">
             <th scope="col" className="py-0.5 pr-2 font-semibold" aria-sort={docSort.key === "document" || docSort.key === "caregiver" ? (docSort.dir === "asc" ? "ascending" : "descending") : "none"}>
               <span className="flex flex-wrap items-center gap-x-3">
-                <SortButton sort={docSort} column="document">Document</SortButton>
+                <SortButton sort={docSort} column="document">{t("cg.shell.docs.colDocument")}</SortButton>
                 {canManage ? <SortButton sort={docSort} column="caregiver">Caregiver</SortButton> : null}
-                <SortButton sort={docSort} column="updated" kind="date">Last upload</SortButton>
+                <SortButton sort={docSort} column="updated" kind="date">{t("cg.shell.docs.colLastUpload")}</SortButton>
               </span>
             </th>
-            <SortTh sort={docSort} column="status" kind="number" className="py-0.5 pr-2">Status</SortTh>
-            <th scope="col" className="py-1 text-right font-semibold">Action</th>
+            <SortTh sort={docSort} column="status" kind="number" className="py-0.5 pr-2">{t("cg.shell.docs.colStatus")}</SortTh>
+            <th scope="col" className="py-1 text-right font-semibold">{t("cg.shell.docs.colAction")}</th>
           </tr>
         </thead>
         {shown.map((d) => (

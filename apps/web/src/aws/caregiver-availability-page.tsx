@@ -5,12 +5,14 @@ import { useOrganization } from "@/providers/organization-provider";
 import { formatClockTime, formatDateTime } from "@/lib/service-verification";
 import { MyAvailability } from "./readiness/availability-section";
 import { InfoTip } from "./ui/info-tip";
+import { useCgT } from "./cg-shell-i18n";
 
 
 type Opportunity = { offerId: string; status: string; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; clientLabel: string };
 const when = (value: string) => formatDateTime(value);
 
 export function CaregiverAvailabilityPage({ api }: { api: AwsApiClient }) {
+  const { t } = useCgT();
   const { activeOrganizationId } = useOrganization();
   const qc = useQueryClient();
   const opportunities = useQuery({
@@ -27,13 +29,13 @@ export function CaregiverAvailabilityPage({ api }: { api: AwsApiClient }) {
   const offers = opportunities.data?.opportunities ?? [];
   return <section className="max-w-3xl space-y-3">
     <div className="flex items-center gap-1.5">
-      <h1 className="text-xl font-bold tracking-tight text-slate-950">Availability</h1>
-      <InfoTip label="About Availability">Your approved hours decide what work you are offered. To change your hours, send a request; your current hours stay until an administrator approves it. A response to an opportunity is not an assignment.</InfoTip>
+      <h1 className="text-xl font-bold tracking-tight text-slate-950">{t("cg.shell.avail.title")}</h1>
+      <InfoTip label={t("cg.shell.avail.about")}>{t("cg.shell.avail.aboutText")}</InfoTip>
     </div>
     <MyAvailability />
     <section aria-labelledby="care-opps-heading" className="space-y-2">
-      <h2 id="care-opps-heading" className="text-sm font-semibold text-slate-950">Care opportunities</h2>
-      {!opportunities.isLoading && offers.length === 0 ? <p className="text-sm text-slate-500">No open opportunities.</p> : null}
+      <h2 id="care-opps-heading" className="text-sm font-semibold text-slate-950">{t("cg.shell.avail.opportunities")}</h2>
+      {!opportunities.isLoading && offers.length === 0 ? <p className="text-sm text-slate-500">{t("cg.shell.avail.noOpportunities")}</p> : null}
       <ul className="space-y-1.5">
         {offers.map((o) => (
           <li key={o.offerId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-og-card p-2">
@@ -43,8 +45,8 @@ export function CaregiverAvailabilityPage({ api }: { api: AwsApiClient }) {
             </div>
             {o.status === "sent" ? (
               <div className="flex items-center gap-3">
-                <Button className="min-h-11" loading={respond.isPending} onClick={() => respond.mutate({ offerId: o.offerId, available: true })}>Available</Button>
-                <button type="button" className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-og-link underline underline-offset-2 disabled:text-slate-500 disabled:no-underline" disabled={respond.isPending} onClick={() => respond.mutate({ offerId: o.offerId, available: false })}>Not available</button>
+                <Button className="min-h-11" loading={respond.isPending} onClick={() => respond.mutate({ offerId: o.offerId, available: true })}>{t("cg.shell.avail.available")}</Button>
+                <button type="button" className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-og-link underline underline-offset-2 disabled:text-slate-500 disabled:no-underline" disabled={respond.isPending} onClick={() => respond.mutate({ offerId: o.offerId, available: false })}>{t("cg.shell.avail.notAvailableBtn")}</button>
               </div>
             ) : null}
           </li>

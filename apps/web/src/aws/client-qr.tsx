@@ -7,6 +7,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useAwsApi } from "./aws-workspace";
 import { AwsProtectedRoute } from "./aws-auth-pages";
+import { useI18n } from "@/i18n/core";
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const STORAGE = "ogevia.checkin.pending";
@@ -115,6 +116,8 @@ function pendingToken(): string | null {
 }
 
 export function ClientQrCheckin() {
+  const { t, language, locale } = useI18n();
+  const lc = language === "es" ? locale : undefined;
   const api = useAwsApi();
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -154,18 +157,18 @@ export function ClientQrCheckin() {
     },
   });
   return <Card>
-    <h1 className="text-xl font-semibold">Visit check-in</h1>
-    {!token || result?.state === "unavailable" ? <p>Unable to find an eligible visit.</p> : null}
-    {token && lookup.isPending ? <p>Checking your schedule…</p> : null}
-    {lookup.isError ? <p role="alert">Could not check your schedule. <button onClick={() => void lookup.refetch()}>Try again</button></p> : null}
-    {result?.state === "empty" ? <p>No scheduled visit found.</p> : null}
+    <h1 className="text-xl font-semibold">{t("cg.visit.lp.title")}</h1>
+    {!token || result?.state === "unavailable" ? <p>{t("cg.visit.qr.unable")}</p> : null}
+    {token && lookup.isPending ? <p>{t("cg.visit.lp.checking")}</p> : null}
+    {lookup.isError ? <p role="alert">{t("cg.visit.lp.checkErr")} <button onClick={() => void lookup.refetch()}>{t("cg.visit.lp.tryAgain")}</button></p> : null}
+    {result?.state === "empty" ? <p>{t("cg.visit.qr.none")}</p> : null}
     {result && (result.state === "scheduled" || result.state === "active" || result.state === "confirmation") ? <>
-      <p>Client {result.clientCode}</p>
-      {result.state === "scheduled" && result.shifts?.length === 1 ? <p>{new Date(result.shifts[0]!.startsAt).toLocaleString()}</p> : null}
-      {result.state === "scheduled" && (result.shifts?.length ?? 0) > 1 ? <label>Choose a shift
+      <p>{t("cg.visit.lp.client", { code: result.clientCode ?? "" })}</p>
+      {result.state === "scheduled" && result.shifts?.length === 1 ? <p>{new Date(result.shifts[0]!.startsAt).toLocaleString(lc)}</p> : null}
+      {result.state === "scheduled" && (result.shifts?.length ?? 0) > 1 ? <label>{t("cg.visit.qr.chooseShift")}
         <select value={shift} onChange={(event) => setShift(event.target.value)}>
-          <option value="">Choose a shift</option>
-          {result.shifts?.map((item) => <option key={item.id} value={item.id}>{new Date(item.startsAt).toLocaleString()} – {new Date(item.endsAt).toLocaleTimeString()}</option>)}
+          <option value="">{t("cg.visit.qr.chooseShift")}</option>
+          {result.shifts?.map((item) => <option key={item.id} value={item.id}>{new Date(item.startsAt).toLocaleString(lc)} – {new Date(item.endsAt).toLocaleTimeString(lc)}</option>)}
         </select>
       </label> : null}
       <Button disabled={action.isPending || lookup.isFetching || (result.state === "scheduled" && (result.shifts?.length ?? 0) > 1 && !shift)}
@@ -173,8 +176,8 @@ export function ClientQrCheckin() {
           if (inFlight.current) return;
           inFlight.current = true;
           void action.mutateAsync().catch(() => {}).finally(() => { inFlight.current = false; });
-        }}>{result.state === "active" ? "End Visit" : result.state === "confirmation" ? "Continue to confirmation" : "Start Visit"}</Button>
+        }}>{result.state === "active" ? t("cg.visit.qr.end") : result.state === "confirmation" ? t("cg.visit.qr.continue") : t("cg.visit.qr.start")}</Button>
     </> : null}
-    {action.isError ? <p role="alert">The visit action could not be confirmed. Check your connection and try again.</p> : null}
+    {action.isError ? <p role="alert">{t("cg.visit.qr.failed")}</p> : null}
   </Card>;
 }

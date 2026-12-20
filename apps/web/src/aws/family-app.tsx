@@ -267,7 +267,7 @@ function ScheduleScreen({ api, clientId }: { api: AwsApiClient; clientId: string
 
 function RequestScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) {
   const cache = useQueryClient();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const list = useQuery({ queryKey: ["family-requests", clientId], retry: false, queryFn: () => api.get<{ requests: Req[]; services: Array<{ serviceId: string; serviceName: string }> }>(`/v1/family/clients/${clientId}/requests`) });
   const [service, setService] = useState(""); const [start, setStart] = useState(""); const [end, setEnd] = useState(""); const [note, setNote] = useState("");
   const [warn, setWarn] = useState<string | null>(null); const [blocked, setBlocked] = useState<string | null>(null); const [done, setDone] = useState(false);
@@ -304,7 +304,7 @@ function RequestScreen({ api, clientId }: { api: AwsApiClient; clientId: string 
           {warn ? <p role="status" data-testid="overlap-warning" className="rounded-xl bg-amber-50 p-3 text-sm">{warn}</p> : null}
           <label className="block text-sm font-medium">{t("request.note")}<textarea maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} rows={3} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base" /></label>
           <button type="submit" disabled={!ready || submit.isPending} className="min-h-12 w-full rounded-xl bg-violet-700 px-4 font-semibold text-white disabled:opacity-50">{submit.isPending ? t("request.submitting") : t("request.submit")}</button>
-          {submit.isError ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm">{(submit.error as { message?: string })?.message || t("request.failed")}</p> : null}
+          {submit.isError ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm">{language === "en" ? (submit.error as { message?: string })?.message || t("request.failed") : t("request.failed")}</p> : null}
           {done ? <p role="status" data-testid="submitted" className="rounded-xl bg-teal-50 p-3 text-sm">{t("request.done")}</p> : null}
         </form>
       </Card>
