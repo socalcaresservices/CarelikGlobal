@@ -406,3 +406,52 @@ OGEVIA_SWITCH=familyAccess OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,s
 10. **Existing family links preserved** (link-coexistence test in the 0140 database file): note S1's existing family link before inviting; after A's invitation, A's removal and a link replace or revoke by the office, the old link behaves as the office set it (it is not revoked by parent changes) and parent access is not affected by link changes. Pass/fail: ______
 11. **Help / Contact:** the entry opens the agency's own phone and email (the letterhead details the agency's Administrator entered) or says none were added; it sends no messages. Pass/fail: ______
 Send me the filled-in list (and screenshots if you have them); I then record the results in R60 and mark only what passed as TEST-VERIFIED. Passwordless sign-in, email notifications and a separate parent dispute system are not part of this acceptance.
+
+### Parent Portal signing, reminders, language and navigation (migrations 0141 to 0144; stages 8s `familySigning` and 8t `language`): TEST HANDOVER, NOT YET RUN
+TEST only, synthetic data, production untouched. Branch `claude/family-portal-test` (PR #155, draft, never merge, never production). **Needs** the usual TEST operator access (AWS account 300094796789, us-west-2, CloudShell). Claude Code has no AWS access and must not be given keys. R64 to R67 stay NOT TEST-VERIFIED until section 4 is filled in from the real deployed site.
+
+**0. Confirm what is deployed, and what you are about to deploy (do this first; record both).**
+```bash
+git clone https://github.com/socalcaresservices/CarelikGlobal.git && cd CarelikGlobal && git fetch origin claude/family-portal-test && git checkout FETCH_HEAD && git rev-parse HEAD     # the release commit: note it
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<your TEST approval reference> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+export APPBASE=$(python3 -c "import json;print(json.load(open('$TC/PINS_0109.json'))['applicationCommit'])")      # the application commit; the script refuses if apps, packages, infra/aws/lib or the migrations differ from it
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe 0141
+```
+Expected: the ledger's newest row is 0140 (0139 and 0140 were applied and verified in the earlier TEST deployment), 0141 absent, no prerequisite missing. If not, stop and send the output.
+
+**1. Database: 0141, 0142, 0143, 0144 in this order, each probe, apply, verify (typed confirmation each time; stop at the first failure).**
+```bash
+for m in 0141 0142 0143 0144; do
+  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe  $m
+  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  $m
+  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify $m
+done
+```
+Expected: every `verify` ends with 0 failing checks. All four are additive (new columns, tables and functions; 0141 to 0144 change no existing record), so the DB can run ahead of the code with no visible change; the switches below are OFF until you run section 2.
+
+**2. API and web: two runs, one switch each (the gate names anything to add or remove from the list).**
+```bash
+export REPO=$PWD OGEVIA_RELEASE_COMMIT=$(git rev-parse HEAD) OGEVIA_APP_BASE=$APPBASE WORK=/tmp/r2work
+export OGEVIA_EXTRA_RECIPIENT=footietree@gmail.com,gegemails@yahoo.com
+OGEVIA_SWITCH=familySigning OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,careDecisions,familyAccess bash $TC/TEST_R2_N8_SWITCH.sh
+```
+Type `DEPLOY-TEST-familySigning`. Expected: `EXPECTED-ONLY: YES (stage8s, off)` and `(stage8s, on)`, **7** routes added, all answer 401 without a token, the web check PASS. Keep `$WORK/rt2n8-<timestamp>`. Then, after a successful run 1:
+```bash
+OGEVIA_SWITCH=language OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,careDecisions,familyAccess,familySigning bash $TC/TEST_R2_N8_SWITCH.sh
+```
+Type `DEPLOY-TEST-language`. Expected: stage8t, **2** routes (`GET` and `POST /v1/me/language`), 401 without a token, web PASS. Both runs ship the whole web build. Rollback (each run, newest first): `rollback-web`, `rollback-routes`, `rollback-api` with that run's reference, then the databases `rollback 0144`, `0143`, `0142`, `0141` in that order (0142 refuses once a portal signature exists; 0143 and 0144 discard reminder history and saved languages).
+**Confirm the deployed version (required before anything below is recorded as TEST-verified).** Each run must print `API OK: new Handler code live, ... routes, <switch> ON` and `the bundle carries commit <sha>`; send me those lines from both runs. The `<sha>` must equal the release commit from step 0. I record only a sha that matches.
+
+**3. Synthetic data (office, in the TEST app).** Use the synthetic S1, S2 and X from the family handover (step 3 above that section), plus: S1 has two completed, **signed-later** visits (use section 3b, "Checked out without signature", so they appear under Verification Reports). Invite, as in section 4 item 1 of the family handover: parent A on S1 (relationship Mother, **Authorised to sign ticked**), parent B on S1 (relationship Other, specify, signing **not** ticked), parent C on S2 only (signing ticked). Each is a synthetic mailbox you control **and that is on the TEST email allow-list** (the reminder email is sent by the same TEST email function). Set parent A's language to Spanish after sign-in (Profile), parent C's to English; leave B unset.
+
+**4. Acceptance (real site, real phone for items 6 to 8; record device, OS, browser, build sha and Pass/fail). Automated proof is in brackets; this is the real-environment check of the same behaviour.**
+1. **Identify signers** (`family-relationship-0141.db.test.ts`): the agency's Family access card shows each person's relationship and "May sign visits / May not sign visits"; changing signing authority saves and appears in the audit history; a relationship alone never allows signing. Pass/fail: ______
+2. **Review & Sign** (`family-signing-0142.db.test.ts`, `family-sign.test.tsx`): A opens Visit History, filter Needs Signature shows S1's two visits; Review & Sign shows the visit facts, the attestation text and a drawn-signature pad; sign one visit: it moves to Signed, appears with the stored text; the second visit reported as "something is wrong" goes to the office, not auto-approved. **No hours, payroll, billing approval or Sandata value changes** (compare S1's balance before and after). B and a person with no signing authority see no Sign button and the sign route is refused. C cannot open S1's visit. Pass/fail: ______
+3. **Missing-signature alert and reminders** (`family-signing-reminders-0143.db.test.ts`, sweep test): A's Home shows "N Visits Awaiting Your Signature" and Notifications lists it; it disappears once signed. After the agency interval (set the first reminder to the shortest allowed to test, then restore it) A receives **one** email, with no client name, caregiver, date or hours, only a count and a sign-in link; no second identical email arrives on the next sweep; B (cannot sign) receives none; after A signs everything, no further email. The agency's "Checked Out Without Signature" list shows the visit and, after the second reminder, "needs office follow-up". Pass/fail: ______
+4. **Email language** (sweep test): A's reminder is in Spanish ("Una visita espera su firma"); C's is in English; B (unset) gets English. Pass/fail: ______
+5. **Language per person** (`i18n.test.tsx`): on ONE browser sign in as A (Spanish), sign out, sign in as C without reloading: C sees English, not Spanish; sign out and back in as A: Spanish returns. Switching language needs no sign-out and, on a second device, A's choice is already Spanish. Pass/fail: ______
+6. **Permissions and regression** (tenant sweep, 0140 tests): a parent from the other agency sees nothing of S1; A removed from S1 loses it at once; the secure-link signing page (`/confirm-visit`) still works for a link sent by the office and is available in Spanish. Staff and caregiver apps unchanged. Pass/fail: ______
+7. **Navigation on a phone** (`family-app.test.tsx`): bottom bar shows Home, Schedule, Request Care, Visit History and **More**; More lists Notifications (with unread badge), My Access, Help / Contact and Profile; no sideways scroll; touch targets comfortable. Pass/fail (iPhone): ______  (Android): ______
+8. **Spanish read-through** (a qualified bilingual reader, not the developer): Home, Visit History, Review & Sign (above all the attestation sentence and the report-a-problem wording), reminder email, My Access, Help. Record corrections; nothing in Spanish is released until this passes. Pass/fail: ______
+Send me the filled-in list (and screenshots if you have them); I then record the results in R60 and R64 to R67 and mark only what passed as TEST-verified. Other email, SMS and passwordless sign-in are not part of this acceptance.
