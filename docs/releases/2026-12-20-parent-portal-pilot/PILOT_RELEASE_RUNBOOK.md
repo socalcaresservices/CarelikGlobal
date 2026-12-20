@@ -17,7 +17,7 @@
 | G7 | Production read: email sender configured for notifications (UNKNOWN today) | Owner | OPEN — read-only check prepared: `PRD_EMAIL_CONFIG_CHECK.md` (needs owner approval to run) |
 | G8 | Pilot families named; each has a stored client first name, a verified representative email, and a recorded relationship (section 2) | Owner | OPEN — blank sheet prepared: `G8_PILOT_FAMILY_PREPARATION_SHEET.md`; owner fills a private copy |
 | G9 | `PRD_PENDING_LEDGER.sh` 0139-0144 dry-run: read-only `probe 0139` on production returns PROBE OK (needs a fresh approval for the access window) | Owner approves | OPEN — window instructions prepared: `G9_PRODUCTION_DRYRUN_WINDOW.md` (needs fresh owner approval) |
-| G10 | Owner GO reference chosen, e.g. `OWNER-GO-PRD-PARENT-PORTAL-2026-12-DD` (6 to 64 characters of A-Za-z0-9._-) | Owner | OPEN |
+| G10 | Owner GO reference chosen, e.g. `OWNER-GO-PRD-PARENT-PORTAL-2026-12-DD` (6 to 64 characters of A-Za-z0-9._-) | Owner | OPEN — checklist prepared: `G10_OWNER_GO_CHECKLIST.md` (owner signs after G2–G9) |
 
 ## 2. Pilot families: preparation (office, before release night; no code)
 1. Choose 2 to 3 real SoCal families. Never copy any TEST record into production.
