@@ -155,12 +155,12 @@ function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
         <p className="hidden px-2 py-3 text-lg font-semibold md:block">{me.representative!.organizationName}</p>
         {NAV.map((n) => (
           <NavLink key={n.label} to={n.to ? `${base}/${n.to}` : base} end={n.end}
-            className={({ isActive }) => cn(!PRIMARY.has(n.to) && "max-md:hidden", !PRIMARY.has(n.to) && n.to === "notifications" && "md:mt-3", "relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:text-sm", isActive ? "font-semibold text-violet-800 md:bg-violet-700 md:text-white" : "text-slate-600 md:text-violet-100")}>
-            <n.icon size={20} aria-hidden /><span>{t(n.label)}</span>
+            className={({ isActive }) => cn(!PRIMARY.has(n.to) && "max-md:hidden", !PRIMARY.has(n.to) && n.to === "notifications" && "md:mt-3", "relative flex min-h-14 min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] leading-tight md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:text-sm", isActive ? "font-semibold text-violet-800 md:bg-violet-700 md:text-white" : "text-slate-600 md:text-violet-100")}>
+            <n.icon size={20} aria-hidden /><span className="max-w-full [overflow-wrap:anywhere] md:text-left">{t(n.label)}</span>
             {n.to === "notifications" && (unread.data?.unread ?? 0) > 0 ? <span aria-label={t("nav.unread", { n: unread.data!.unread })} className="absolute right-3 top-1 rounded-full bg-teal-600 px-1.5 text-[10px] font-bold text-white md:static md:ml-auto">{unread.data!.unread}</span> : null}
           </NavLink>
         ))}
-        <NavLink to={`${base}/more`} className={({ isActive }) => cn("relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] md:hidden", isActive ? "font-semibold text-violet-800" : "text-slate-600")}>
+        <NavLink to={`${base}/more`} className={({ isActive }) => cn("relative flex min-h-14 min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] leading-tight md:hidden", isActive ? "font-semibold text-violet-800" : "text-slate-600")}>
           <Menu size={20} aria-hidden /><span>{t("nav.more")}</span>
           {(unread.data?.unread ?? 0) > 0 ? <span aria-hidden className="absolute right-3 top-1 rounded-full bg-teal-600 px-1.5 text-[10px] font-bold text-white">{unread.data!.unread}</span> : null}
         </NavLink>
