@@ -84,4 +84,21 @@ describe("Confirm visit page (recipient, no account)", () => {
     expect(await screen.findByText("Thank you. Your report was sent.")).toBeInTheDocument();
     expect(calls.find((c) => c.path.endsWith("/respond"))!.body).toMatchObject({ outcome: "disputed", method: null, disputeReason: "The caregiver left at 2:30 PM", attested: false });
   });
+
+  it("answers in Spanish when chosen, still sending the same fields (no account, so the choice stays in this browser)", async () => {
+    localStorage.removeItem("ogevia.language");
+    const calls = setup();
+    fireEvent.click(await screen.findByRole("radio", { name: /ES|Español/ }));
+    fireEvent.change(await screen.findByLabelText("Código"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Por favor revise esta visita")).toBeInTheDocument();
+    expect(screen.getByText("Pat")).toBeInTheDocument();                    // the recorded name is not translated
+    fireEvent.click(screen.getByLabelText("Sí, ocurrió como se muestra"));
+    fireEvent.click(screen.getByRole("button", { name: "Escribir mi nombre en su lugar" }));
+    fireEvent.click(screen.getByLabelText(/Confirmo que Pat brindó Respite \(synthetic\)/));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar confirmación" }));
+    expect(await screen.findByText("Gracias. Su confirmación fue enviada.")).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith("/respond"))!.body).toMatchObject({ outcome: "confirmed", method: "typed", attested: true });
+    localStorage.removeItem("ogevia.language");
+  });
 });
