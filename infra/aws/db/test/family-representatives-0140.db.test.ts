@@ -4,7 +4,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { asActor, createTestDb, expectPgError, freshClient, seedWorld, setBaselineAvailability, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb; let w: World;
 const sha = (hex: string) => createHash("sha256").update(hex, "hex").digest("hex");
@@ -277,6 +277,27 @@ describe("0140 revocation, links and the one-link rule (F2)", () => {
 });
 
 describe("0140 rollback", () => {
+  it("the office cannot assign a caregiver to a request when the same client already has a scheduled visit then (no second confirmed booking)", async () => {
+    const fx = await freshClient(db, w, w.caregiverA1, 600, w.orgA, { before: 10, after: 40 });
+    const tk = randomBytes(32).toString("hex");
+    await call(w.managerA, "select ogevia_api.create_client_care_portal($1,$2,$3,null)", [w.orgA, fx.client, sha(tk)]);
+    const win = await window();
+    const dow = (await admin("select extract(dow from $1::timestamptz)::int d", [win.a]))[0].d;
+    await setBaselineAvailability(db, w.orgA, w.caregiverA1, [{ weekday: dow, specific_date: null, start_local: "00:00", end_local: "23:59" }]);
+    const c = await db.admin.connect();
+    let req: string;
+    try { await c.query("begin"); await c.query("set local role ogevia_app");
+      req = (await c.query("select * from ogevia_api.public_create_care_request($1,$2,$3,$4,'Need respite',$5)", [sha(tk), fx.service, win.a, win.b, randomUUID()])).rows[0].request_id;
+      await c.query("commit"); } catch (e) { await c.query("rollback"); throw e; } finally { c.release(); }
+    const offerTk = randomBytes(32).toString("hex");
+    const offer = (await call(w.managerA, "select ogevia_api.send_care_offer($1,$2,$3,$4) offer_id", [w.orgA, req, (await admin("select id from ogevia.caregiver_records where linked_user_id=$1 and organization_id=$2", [w.caregiverA1.userId, w.orgA]))[0].id, sha(offerTk)]))[0].offer_id;
+    const c2 = await db.admin.connect();
+    try { await c2.query("begin"); await c2.query("set local role ogevia_app"); await c2.query("select ogevia_api.public_respond_care_offer($1,true,null)", [sha(offerTk)]); await c2.query("commit"); } finally { c2.release(); }
+    await shift(fx.client, fx.service, win.a, win.b);
+    await expectPgError(call(w.managerA, "select ogevia_api.assign_care_request($1,$2,$3)", [w.orgA, req, offer]), "OGC09", /already has a visit scheduled/);
+    expect((await admin("select assigned_shift_id from ogevia.care_requests where id=$1", [req]))[0].assigned_shift_id).toBeNull();
+  });
+
   it("rolling back removes the family functions and tables, keeps links and requests, and the migration can be applied again", async () => {
     await run("../pending/rollback/0140_family_representatives.down.sql");
     expect((await admin("select to_regclass('ogevia.family_entitlements') as t"))[0].t).toBeNull();
