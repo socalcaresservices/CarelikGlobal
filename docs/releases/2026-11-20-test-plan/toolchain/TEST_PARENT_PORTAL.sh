@@ -66,7 +66,8 @@ preflight() {   # $1 = need-snapshot|no-snapshot
   # 5. Approval reference, disk space, snapshot.
   [[ -n "${OGEVIA_DEPLOY_APPROVAL:-}" ]] || stop "set OGEVIA_DEPLOY_APPROVAL to your TEST approval reference"
   mkdir -p "$REFS" "$WORK"; chmod 700 "$REFS"
-  [[ "$(df -Pk "$REFS" | awk 'NR==2{print $4}')" -ge 307200 ]] || stop "less than 300 MB free where the rollback captures are kept ($REFS); free space first"
+  local need_mb="${OGEVIA_MIN_HOME_MB:-150}"   # one capture is about 65 MB (rt2n1 60 MB, rt2n2 62 MB, rt2n7 67 MB); this leaves room for it plus a margin
+  [[ "$(df -Pk "$REFS" | awk 'NR==2{print $4}')" -ge $(( need_mb * 1024 )) ]] || stop "less than $need_mb MB free where the rollback captures are kept ($REFS); free space first (read-only list: bash $TC/EVALUATE_CLOUDSHELL_HOME.sh)"
   [[ "$(df -Pk "$WORK" | awk 'NR==2{print $4}')" -ge 1048576 ]] || stop "less than 1 GB free for the build tooling ($WORK); set WORK to a folder with space"
   echo "OK rollback captures go to $REFS (durable); build tooling goes to $WORK (disposable)"
   if [[ "$1" == need-snapshot ]]; then

@@ -423,7 +423,7 @@ The last printed sha must equal `<SHA>`. Rollback captures are written to `~/oge
 ```bash
 bash $TC/TEST_PARENT_PORTAL.sh preflight
 ```
-Expected last line: `PREFLIGHT OK: TEST ONLY (account 300094796789, us-west-2, ogevia_sv_test, stacks Ogevia-prod-*). Nothing was changed.` It checks: account, region, no "prd/production" in the variables, database name, the checkout is exactly `<SHA>` and clean, application files equal the audited application commit, all four migrations and rollbacks exist, both TEST stacks are settled, free space (300 MB under home, 1 GB for tooling), the snapshot is an available snapshot of `ogevia-postgres` under 24 hours old, and the database ledger. **Any `STOP:` line: stop and send me the output.**
+Expected last line: `PREFLIGHT OK: TEST ONLY (account 300094796789, us-west-2, ogevia_sv_test, stacks Ogevia-prod-*). Nothing was changed.` It checks: account, region, no "prd/production" in the variables, database name, the checkout is exactly `<SHA>` and clean, application files equal the audited application commit, all four migrations and rollbacks exist, both TEST stacks are settled, free space (150 MB under home for the rollback capture, 1 GB for tooling), the snapshot is an available snapshot of `ogevia-postgres` under 24 hours old, and the database ledger. **Any `STOP:` line: stop and send me the output.**
 
 **3. Database 0141, 0142, 0143, 0144. [APPROVAL: type `DB-TEST-0141-0144`]**
 ```bash
