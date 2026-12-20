@@ -219,3 +219,7 @@ The image supplied is labelled sample data (Client A to E, synthetic respite); i
 - G4-5 (parent sticker tap creates no visit or Time In): **PASS** (2026-12-20, owner-reported).
 - G4-6 (language remembered across devices): **PASS** (2026-12-20, owner-reported).
 - **G4 CLOSED: G4-1 to G4-6 all PASS** (owner-reported, AWS TEST build `e5dba76`, synthetic data). Still open for the pilot: G2, G3, G5 to G10 (see `docs/releases/2026-12-20-parent-portal-pilot/PILOT_RELEASE_RUNBOOK.md`).
+
+### Owner decision 2026-12-20: reminders in the pilot (G6)
+- Accepted: **manual follow-up** during the pilot. No time-compressed TEST reminder run. The 24 h and 48 h reminders stay NOT OBSERVED, NOT VERIFIED (R65). The initial missing-signature notification is owner-reported PASS.
+- Operating rule for the pilot: a named office owner checks the agency follow-up report of unsigned visits each working day and contacts families by hand. Whether reminder email is switched off at pilot start is the owner's choice at that time (a settings change in the app, no deployment).
