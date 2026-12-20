@@ -106,6 +106,28 @@ describe("TEST_PARENT_PORTAL.sh", () => {
       expect(existsSync(join(s.home, "ogevia-rollback-refs", "parent-portal-progress.txt"))).toBe(true);
     } finally { rmSync(s.dir, { recursive: true, force: true }); }
   });
+  it("rollback uses the capture of the requested switch, not the newest folder, and refuses when there is none", () => {
+    const s = setup();
+    try {
+      done(s, "0141", "0142", "0143", "0144");
+      const refs = join(s.home, "ogevia-rollback-refs");
+      expect(run(s, ["rollback", "familySigning", "web"]).stderr).toContain("no recorded capture for familySigning");
+      expect(run(s, ["deploy", "familySigning"]).status).toBe(0);
+      spawnSync("sleep", ["1.1"]); // capture folders are named by the second
+      expect(run(s, ["deploy", "language"]).status).toBe(0);
+      const rec = (sw: string) => readFileSync(join(refs, `rt2n8-${sw}.done`), "utf8").trim().split(" ")[1];
+      const fs = rec("familySigning"), lang = rec("language"); expect(fs).not.toBe(lang);
+      writeFileSync(s.switchLog, "");
+      expect(run(s, ["rollback", "familySigning", "web"]).status).toBe(0);
+      expect(readFileSync(s.switchLog, "utf8")).toContain(`familySigning RT2N8_DIR=${fs} `);
+      writeFileSync(s.switchLog, "");
+      expect(run(s, ["rollback", "language", "api"]).status).toBe(0);
+      expect(readFileSync(s.switchLog, "utf8")).toContain(`language RT2N8_DIR=${lang} `);
+      writeFileSync(s.switchLog, "");
+      expect(run(s, ["rollback", "familySigning", "web"], { RT2N8_DIR: lang }).status).toBe(0);
+      expect(readFileSync(s.switchLog, "utf8")).toContain(`RT2N8_DIR=${lang} `);
+    } finally { rmSync(s.dir, { recursive: true, force: true }); }
+  });
   it("a failed deploy exits non-zero, is not reported as deployed, and says where the capture is and how to roll back", () => {
     const s = setup();
     try {
