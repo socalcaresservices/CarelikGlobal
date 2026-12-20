@@ -415,7 +415,7 @@ TEST only, synthetic data, production untouched (the helper refuses anything tha
 export OGEVIA_EXPECT_COMMIT=<SHA>
 cd ~ && rm -rf CarelikGlobal && git clone https://github.com/socalcaresservices/CarelikGlobal.git && cd CarelikGlobal && git fetch origin claude/family-portal-test && git checkout "$OGEVIA_EXPECT_COMMIT" && git rev-parse HEAD
 export REPO=$PWD PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<your TEST approval reference> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id of ogevia-postgres, under 24 h>
-export TC=docs/releases/2026-11-20-test-plan/toolchain
+cd ~/CarelikGlobal && export TC=$PWD/docs/releases/2026-11-20-test-plan/toolchain && ls "$TC/TEST_PARENT_PORTAL.sh"
 ```
 The last printed sha must equal `<SHA>`. Rollback captures are written to `~/ogevia-rollback-refs` (durable: CloudShell keeps your home folder, not `/tmp`); build tooling goes to `/tmp/r2work` (disposable, nothing in it is needed for a rollback). Keep `~/ogevia-rollback-refs` and do not delete it until the owner accepts.
 
