@@ -361,19 +361,44 @@ Approval reference `OWNER-GO-TEST-R2-2026-12-05`; TEST snapshot `ogevia-test-r2-
 **Acceptance (care requests Approve/Reject, started-shift edit, client schedule report, alerts by role, phone width): NOT VERIFIED.** Production go/no-go: NO-GO until acceptance passes (PROPOSAL.md section 4).
 
 
-### Family portal individual access (migrations 0139, 0140; stage 8r `familyAccess`) — TEST only, NOT YET DEPLOYED
-Branch `claude/family-portal-test` (draft PR #155; not for merge or production). Apply 0139 then 0140 to TEST with the same probe / apply / verify loop as above (after the read-only ledger check; you type the confirmation it asks for). Then publish the switch (16 routes; the script re-checks 0123, 0139, 0140, gates the switch-OFF and switch-ON assemblies, asks for `DEPLOY-TEST-familyAccess`):
-```bash
-OGEVIA_SWITCH=familyAccess OGEVIA_SWITCHES_ON=<the Release 2 switches ON in TEST today, comma separated> bash $TC/TEST_R2_N8_SWITCH.sh
-```
-Expected: `EXPECTED-ONLY: YES (stage8r, off)` and `(stage8r, on)`, 16 routes added. Rollback: `rollback-web`, `rollback-routes`, `rollback-api`, then `rollback 0140`, `rollback 0139` (0140 drops the representative tables: invitations and entitlements recorded since are lost; the Cognito sign-ins stay and must be disabled by the office). Existing family links (0135) are untouched by 0140 and by its rollback. **Acceptance: NOT VERIFIED.**
+### Family portal individual access (migrations 0139, 0140; stage 8r `familyAccess`): TEST HANDOVER, NOT YET RUN
+Release commit `f7f0faf772f7da532456dc5c259ee70f8b726c3b` (PR #155, draft, never merge or production). Audited application commit `9fa6238074446a06a930149e038114ef24222ce1` (f7f0faf adds only re-pinned pins and tests). CI and Codex passed on f7f0faf. **Needs:** someone with the usual TEST operator access (AWS account 300094796789, us-west-2; CloudShell as in the earlier stages). This Claude session has only placeholder AWS keys (STS rejects them) and cannot sign requests, so it cannot run this. Claude Code does not need, and must not be given, AWS keys.
 
-**Physical NFC acceptance for the family portal (iPhone and Android; synthetic client only; owner or operator).** Preconditions: 0139 and 0140 applied, `familyAccess` ON in TEST, a synthetic client with an existing NFC sticker (the caregiver sticker already in use), two synthetic family emails you control (A granted the client, B granted nothing).
-1. Office: open the client, "Family access", invite A (tick hours if wanted). A opens the emailed invitation and signs in once on the phone (existing pool: temporary password, then the existing MFA).
-2. Signed in as A, hold the phone to the sticker (iPhone: top edge; Android: NFC on). Expected: the browser opens the sticker address and lands on Home for THAT client (first name only, next visits, hours figures if granted, no money). Pass/fail: ______
-3. Signed out, scan again. Expected: sign-in first, then the same Home. Pass/fail: ______
-4. Signed in as B (no grant), scan. Expected: one plain message "This tag cannot be used with your sign-in." with no client, agency or reason shown. Pass/fail: ______
-5. Office removes A; A scans again. Expected: the same plain message; A can no longer open the portal. Pass/fail: ______
-6. Caregiver (synthetic, assigned) scans the same sticker: Expected: the normal caregiver Verify Visit screen, unchanged. Pass/fail: ______
-7. Request Care as A: a request over an existing visit is refused with the plain message; a second identical submit is refused as already submitted; an overlapping pending request shows a warning. Pass/fail: ______
-Record device, OS and browser for each pass. Until this table is filled in, the family portal is NOT TEST-verified.
+**0. Read-only state check (do not assume TEST matches the repository).**
+```bash
+git clone https://github.com/socalcaresservices/CarelikGlobal.git && cd CarelikGlobal && git fetch origin claude/family-portal-test && git checkout f7f0faf772f7da532456dc5c259ee70f8b726c3b
+export PGDATABASE=ogevia_sv_test OGEVIA_DEPLOY_APPROVAL=<your TEST approval reference> OGEVIA_TEST_SNAPSHOT=<fresh available snapshot id, under 24 h>
+TC=docs/releases/2026-11-20-test-plan/toolchain
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe 0139
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe 0140
+```
+Expected: ledger has 0138 as the newest applied row (0139 and 0140 absent). If 0138 is missing, stop and apply 0136 to 0138 first (section 2l). Anything else: stop and send the output.
+
+**1. Database (snapshot first; you type each confirmation).**
+```bash
+for m in 0139 0140; do
+  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply  $m
+  bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify $m
+done
+```
+Expected: each `verify` ends with 0 failing checks.
+
+**2. API and web (one run; the gate stops before any change if the list is wrong and names what to add or remove).**
+```bash
+export REPO=$PWD OGEVIA_RELEASE_COMMIT=f7f0faf772f7da532456dc5c259ee70f8b726c3b OGEVIA_APP_BASE=9fa6238074446a06a930149e038114ef24222ce1 WORK=/tmp/r2work
+export OGEVIA_EXTRA_RECIPIENT=footietree@gmail.com,gegemails@yahoo.com
+OGEVIA_SWITCH=familyAccess OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,careDecisions bash $TC/TEST_R2_N8_SWITCH.sh
+```
+(The switch list is derived from the 2026-12-05 records; the live template decides.) Type `DEPLOY-TEST-familyAccess`. Expected: `EXPECTED-ONLY: YES (stage8r, off)` and `(stage8r, on)`, 16 routes added, the 16 routes answer 401 without a token, the web check PASS, and the script prints the TEST site address (last recorded: https://d2xumch5w0izfg.cloudfront.net). **Keep `$WORK/rt2n8-<timestamp>` (the rollback reference).** Rollback: `rollback-web`, `rollback-routes`, `rollback-api`, then `rollback 0140`, `rollback 0139` (0140 drops the representative tables; Cognito sign-ins stay and must be disabled by the office).
+
+**3. Synthetic accounts and data (office, in the TEST app; no real person).** Client S1 and S2 (synthetic names, same agency, each with an active authorization, a service, one future scheduled shift with a caregiver, one past signed visit) and, if TEST has a second agency, client X in it. Use two synthetic mailboxes you control: parent A (invite on S1, hours ticked) and parent B (invite on S2 only, hours unticked). Each opens the emailed invitation, sets the password and MFA (existing pool).
+
+**4. Acceptance (phone for 3, 4, 6; record device, OS, browser and Pass/Fail; the register row R60 stays NOT TEST-VERIFIED until this is filled in).**
+1. A: signs in, lands on the portal, sees only S1; Home, Schedule (upcoming, past, cancelled), Hours show authorised, scheduled/reserved, used and remaining with no money; Visit History and Notifications open. B: sees only S2 and no hours. Pass/fail: ______
+2. A edits the address to S2's id or S2's schedule URL: "No access", no S2 data. Same for X (other agency) if it exists. B cannot open S1. Pass/fail: ______
+3. Request Care as A: a time over the scheduled shift is refused with the plain message; the same slot submitted twice is refused as already submitted; an overlapping pending request shows the warning; the office sees ONE request and one alert set. Status shows Submitted > Under review > Finding a caregiver > Confirmed as the office acts; Confirmed only after a caregiver is assigned. Pass/fail: ______
+4. NFC: A scans S1's sticker signed in: S1 Home. Signed out: sign in, then S1 Home. B scans S1's sticker: one generic message, no S1 detail. Pass/fail: ______
+5. Office removes A from S1: A is refused at once, including the sticker; B unaffected. Pass/fail: ______
+6. Caregiver (synthetic) scans the same sticker: the normal Verify Visit screen, unchanged. A staff account opens the normal staff app, never the family portal. Pass/fail: ______
+7. Phone width (iPhone and Android): no sideways scroll, bottom navigation reachable, buttons tappable. Pass/fail: ______
+Send me the filled-in list (and screenshots if you have them); I then record the results in R60 and mark only what passed as TEST-VERIFIED.
