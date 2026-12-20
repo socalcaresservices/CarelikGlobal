@@ -53,12 +53,16 @@ export function composeCoverageDigest(row: { to_email: string; delivery_id: stri
 }
 
 /** 0143 (R65): the email to a verified family signer. A count and one link to the portal sign-in; never a client name, caregiver, date, service or hours. */
-export function composeFamilySigningEmail(row: { to_email: string; delivery_id: string; awaiting: number }, appOrigin: string): EmailMessage {
+export function composeFamilySigningEmail(row: { to_email: string; delivery_id: string; awaiting: number }, appOrigin: string, language: "en" | "es" = "en"): EmailMessage {
   const n = Math.max(1, Number(row.awaiting) || 1);
-  const subject = n === 1 ? "A visit is waiting for your signature" : `${n} visits are waiting for your signature`;
+  const es = language === "es";
+  const subject = es ? (n === 1 ? "Una visita espera su firma" : `${n} visitas esperan su firma`) : (n === 1 ? "A visit is waiting for your signature" : `${n} visits are waiting for your signature`);
   const url = `${appOrigin}/portal`;
-  const text = `${n === 1 ? "A visit is" : `${n} visits are`} waiting for your review and signature.\n\nSign in to review: ${url}\n\nYou receive this because your agency authorised you to sign completed visits.`;
-  const html = `<!doctype html><html lang="en"><body style="font-family:Arial,Helvetica,sans-serif;color:#1d2a2e;line-height:1.5"><p style="font-size:18px;font-weight:700">${esc(subject)}</p><p>${esc(n === 1 ? "A visit is waiting for your review and signature." : `${n} visits are waiting for your review and signature.`)}</p><p><a href="${esc(url)}">Sign in to review</a></p><p style="font-size:12px;color:#556">You receive this because your agency authorised you to sign completed visits.</p></body></html>`;
+  const line = es ? (n === 1 ? "Una visita espera su revisión y firma." : `${n} visitas esperan su revisión y firma.`) : (n === 1 ? "A visit is waiting for your review and signature." : `${n} visits are waiting for your review and signature.`);
+  const cta = es ? "Inicie sesión para revisar" : "Sign in to review";
+  const why = es ? "Recibe este mensaje porque su agencia lo autorizó a firmar visitas completadas." : "You receive this because your agency authorised you to sign completed visits.";
+  const text = `${line}\n\n${cta}: ${url}\n\n${why}`;
+  const html = `<!doctype html><html lang="${es ? "es-US" : "en"}"><body style="font-family:Arial,Helvetica,sans-serif;color:#1d2a2e;line-height:1.5"><p style="font-size:18px;font-weight:700">${esc(subject)}</p><p>${esc(line)}</p><p><a href="${esc(url)}">${esc(cta)}</a></p><p style="font-size:12px;color:#556">${esc(why)}</p></body></html>`;
   return { to: row.to_email, subject, text, html, deliveryId: row.delivery_id };
 }
 
@@ -142,7 +146,9 @@ export async function runNotifySweep(deps: NotifyDeps): Promise<NotifyResult> {
         if (due.length === 0) break;
         for (const row of due) {
           let result: EmailResult;
-          try { result = await deps.sendEmail(composeFamilySigningEmail(row, deps.appOrigin)); }
+          // The person's own language (0144). Any failure to read it (function missing, database error) sends English rather than dropping or delaying the reminder.
+          const language = await inTx(async (query) => (await query("select ogevia_api.system_family_signing_email_language($1) as l", [row.delivery_id])).rows[0]?.l as string).then((l) => (l === "es" ? "es" as const : "en" as const), () => "en" as const);
+          try { result = await deps.sendEmail(composeFamilySigningEmail(row, deps.appOrigin, language)); }
           catch { result = { ok: false, error: "send_failed", transient: true }; }
           try {
             const state = await inTx(async (query) => (await query("select ogevia_api.system_family_signing_email_record($1,$2,$3,$4) as s", [

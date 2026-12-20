@@ -20,7 +20,20 @@ begin
   return p_language;
 end;$$;
 
+-- R65 + R66: the reminder email is written in the language of the person it goes to. Called by the notify sweep only (ogevia_app), by delivery id; it returns 'es' only when that
+-- person chose Spanish, otherwise 'en'. It reads no other column and exposes nothing but the code. Needs 0143 (family_signing_emails).
+create function ogevia_api.system_family_signing_email_language(p_delivery_id uuid)
+returns text language plpgsql stable security definer set search_path = ogevia, pg_temp as $$
+begin   -- plpgsql so that this file loads on its own; the table it reads comes from 0143 (the release ledger requires 0143 first)
+  return coalesce((select u.preferred_language from ogevia.family_signing_emails m
+                     join ogevia.family_representatives fr on fr.id = m.representative_id
+                     join ogevia.app_users u on u.id = fr.user_id
+                    where m.id = p_delivery_id), 'en');
+end;$$;
+
 revoke all on function ogevia_api.get_my_language() from public;
 revoke all on function ogevia_api.set_my_language(text) from public;
 grant execute on function ogevia_api.get_my_language() to ogevia_app;
 grant execute on function ogevia_api.set_my_language(text) to ogevia_app;
+revoke all on function ogevia_api.system_family_signing_email_language(uuid) from public;
+grant execute on function ogevia_api.system_family_signing_email_language(uuid) to ogevia_app;

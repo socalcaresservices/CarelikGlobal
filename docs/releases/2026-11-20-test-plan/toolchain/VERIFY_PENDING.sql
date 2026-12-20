@@ -17,7 +17,7 @@ with t(mig, rel) as (values
 ), f(mig, sch, fn) as (values
   ('0139','ogevia_api','public_check_care_request_overlap'),
   ('0141','ogevia_api','set_family_access_details'),
-  ('0144','ogevia_api','get_my_language'),('0144','ogevia_api','set_my_language'),
+  ('0144','ogevia_api','get_my_language'),('0144','ogevia_api','set_my_language'),('0144','ogevia_api','system_family_signing_email_language'),
   ('0143','ogevia_api','get_family_signing_settings'),('0143','ogevia_api','set_family_signing_settings'),('0143','ogevia_api','family_signature_summary'),('0143','ogevia_api','system_family_signing_run'),('0143','ogevia_api','system_family_signing_email_claim'),('0143','ogevia_api','system_family_signing_email_record'),('0143','ogevia_api','list_checked_out_without_signature'),
   ('0142','ogevia_api','family_visit_for_signing'),('0142','ogevia_api','family_sign_visit'),
 ('0140','ogevia_api','family_me'),('0140','ogevia_api','family_resolve_sticker'),('0140','ogevia_api','family_home'),('0140','ogevia_api','family_schedule'),('0140','ogevia_api','family_services'),('0140','ogevia_api','family_list_requests'),('0140','ogevia_api','family_check_request'),('0140','ogevia_api','family_create_request'),('0140','ogevia_api','family_cancel_request'),('0140','ogevia_api','family_visit_history'),('0140','ogevia_api','family_hours'),('0140','ogevia_api','family_notifications'),('0140','ogevia_api','family_mark_notifications_read'),('0140','ogevia_api','begin_family_invitation'),('0140','ogevia_api','complete_family_invitation'),('0140','ogevia_api','list_family_access'),('0140','ogevia_api','set_family_hours_access'),('0140','ogevia_api','revoke_family_access'),('0140','ogevia_api','begin_family_resend'),('0140','ogevia_api','record_family_invitation_resent'),

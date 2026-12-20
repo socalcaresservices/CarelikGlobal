@@ -9,12 +9,16 @@ export const LANGUAGE_STORAGE = "ogevia.language";
 const CATALOGUES: Record<Language, Record<string, string>> = { en, es };
 const isLanguage = (v: unknown): v is Language => v === "en" || v === "es";
 
-/** English unless this browser says otherwise: a saved choice first, then the browser's own language. */
-export function initialLanguage(): Language {
-  try { const saved = localStorage.getItem(LANGUAGE_STORAGE); if (isLanguage(saved)) return saved; } catch { /* a blocked store only means the default */ }
-  return typeof navigator !== "undefined" && /^es\b/i.test(navigator.language ?? "") ? "es" : "en";
+/** Where the choice is kept in THIS browser. A signed-in person has their own key, so two people on one browser never see or inherit each other's language; the shared key is only for screens with no signed-in person (for example the secure-link page). */
+export const storageKey = (userId?: string | null) => (userId ? `${LANGUAGE_STORAGE}.${userId}` : LANGUAGE_STORAGE);
+const browserLanguage = (): Language => (typeof navigator !== "undefined" && /^es\b/i.test(navigator.language ?? "") ? "es" : "en");
+
+/** English unless the browser says otherwise: this person's own saved choice first, then the browser's own language. Never another person's choice. */
+export function initialLanguage(userId?: string | null): Language {
+  try { const saved = localStorage.getItem(storageKey(userId)); if (isLanguage(saved)) return saved; } catch { /* a blocked store only means the default */ }
+  return browserLanguage();
 }
-export const hasSavedLanguage = () => { try { return isLanguage(localStorage.getItem(LANGUAGE_STORAGE)); } catch { return false; } };
+export const hasSavedLanguage = (userId?: string | null) => { try { return isLanguage(localStorage.getItem(storageKey(userId))); } catch { return false; } };
 
 export function translate(language: Language, key: MessageKey, vars?: Record<string, string | number>): string {
   const n = typeof vars?.n === "number" ? vars.n : undefined;

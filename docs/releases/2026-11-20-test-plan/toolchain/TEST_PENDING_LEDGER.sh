@@ -51,7 +51,7 @@ case "$MIG" in
   0141) STEM=0141_family_relationship_and_signing_authority; NEED="0140";;
   0142) STEM=0142_family_visit_signing; NEED="0124 0140 0141";;
   0143) STEM=0143_family_signing_reminders; NEED="0113 0124 0134 0140 0141 0142";;
-  0144) STEM=0144_user_language; NEED="0139";;
+  0144) STEM=0144_user_language; NEED="0139 0143";;
   *) stop "migration must be one of 0113 0114 0115 0116 0117 0118 0119 0120 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0131 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144";;
 esac
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

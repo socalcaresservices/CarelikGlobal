@@ -6,7 +6,7 @@ import type { AwsApiClient } from "@/lib/aws-api";
 import { en } from "./en";
 import { es } from "./es";
 import { LanguageProvider, LanguageSwitch } from "./index";
-import { LANGUAGE_STORAGE, initialLanguage, translate, useI18n } from "./core";
+import { LANGUAGE_STORAGE, initialLanguage, storageKey, translate, useI18n } from "./core";
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
 beforeEach(() => localStorage.clear());
@@ -55,5 +55,31 @@ describe("provider", () => {
   it("a refused or failing server never blocks the change on screen", async () => {
     const api = { get: vi.fn(async () => { throw new Error("404"); }), post: vi.fn(async () => { throw new Error("404"); }) } as unknown as AwsApiClient; mount(api);
     fireEvent.click(screen.getByRole("radio", { name: "Español" })); expect(screen.getByTestId("p").textContent).toBe("Inicio");
+  });
+  it("two people on one browser keep their own language: B never inherits A's choice, in the cache or in storage", async () => {
+    localStorage.clear();
+    const posts: Array<{ who: string; body: unknown }> = [];
+    const server: Record<string, string | null> = { ana: null, ben: null };
+    let current = "ana";
+    const api = { get: vi.fn(async () => ({ language: server[current] ?? null })), post: vi.fn(async (_p: string, body: { language: string }) => { server[current] = body.language; posts.push({ who: current, body }); return body; }) } as unknown as AwsApiClient;
+    const qc = new QueryClient();                                                    // ONE cache for both people, as in the app
+    const shell = (who: string) => <QueryClientProvider client={qc}><LanguageProvider api={api} userId={who}><Probe /><LanguageSwitch /></LanguageProvider></QueryClientProvider>;
+    const view = render(shell("ana"));
+    fireEvent.click(screen.getByRole("radio", { name: "Español" }));
+    await waitFor(() => expect(server.ana).toBe("es")); expect(screen.getByTestId("p").textContent).toBe("Inicio");
+    expect(localStorage.getItem(storageKey("ana"))).toBe("es");
+    // Ana signs out and Ben signs in on the same browser without a reload.
+    current = "ben"; view.rerender(shell("ben"));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));                   // Ben's preference is fetched, not Ana's cached answer
+    expect(screen.getByTestId("p").textContent).toBe("Home");                          // Ben has not chosen: not Ana's Spanish
+    expect(localStorage.getItem(storageKey("ben"))).toBeNull();
+    expect(posts.filter((p) => p.who === "ben")).toEqual([]);                         // Ana's choice is never saved onto Ben
+    fireEvent.click(screen.getByRole("radio", { name: "Español" })); fireEvent.click(screen.getByRole("radio", { name: "English" }));
+    await waitFor(() => expect(server.ben).toBe("en"));
+    expect(server.ana).toBe("es");                                                      // and Ben's choice never changes Ana's
+    // Ana signs back in: her own saved choice returns.
+    current = "ana"; view.rerender(shell("ana"));
+    await waitFor(() => expect(screen.getByTestId("p").textContent).toBe("Inicio"));
+    view.unmount(); localStorage.clear();
   });
 });

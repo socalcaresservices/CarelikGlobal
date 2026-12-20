@@ -8,27 +8,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AwsApiClient } from "@/lib/aws-api";
-import { useI18n, I18nContext, LANGUAGES, LANGUAGE_STORAGE, hasSavedLanguage, initialLanguage, translate, type I18n, type Language } from "./core";
+import { useI18n, I18nContext, LANGUAGES, hasSavedLanguage, initialLanguage, storageKey, translate, type I18n, type Language } from "./core";
 
 const isLanguage = (v: unknown): v is Language => v === "en" || v === "es";
 
-export function LanguageProvider({ api, children }: { api?: AwsApiClient | undefined; children: ReactNode }) {
-  const [language, setState] = useState<Language>(initialLanguage);
-  const remote = useQuery({ queryKey: ["my-language"], enabled: !!api, retry: false, staleTime: Infinity, queryFn: () => api!.get<{ language: Language | null }>("/v1/me/language") });
+/** `userId` is the signed-in person (omit it where nobody is signed in). A different person gets a fresh provider (own state, own cache entry, own browser key): language never carries over from one person to the next. */
+export function LanguageProvider({ api, userId, children }: { api?: AwsApiClient | undefined; userId?: string | null | undefined; children: ReactNode }) {
+  return <PersonLanguage key={userId ?? "nobody"} api={api} userId={userId ?? null}>{children}</PersonLanguage>;
+}
+
+function PersonLanguage({ api, userId, children }: { api?: AwsApiClient | undefined; userId: string | null; children: ReactNode }) {
+  const [language, setState] = useState<Language>(() => initialLanguage(userId));
+  const remote = useQuery({ queryKey: ["my-language", userId], enabled: !!api, retry: false, staleTime: Infinity, queryFn: () => api!.get<{ language: Language | null }>("/v1/me/language") });
   const adopted = useRef(false);
+  const remember = useCallback((next: Language) => { try { localStorage.setItem(storageKey(userId), next); } catch { /* ignore */ } }, [userId]);
   useEffect(() => {
     if (adopted.current || !remote.isSuccess) return;
     adopted.current = true;
     const server = remote.data?.language;
-    if (isLanguage(server)) { setState(server); try { localStorage.setItem(LANGUAGE_STORAGE, server); } catch { /* ignore */ } }
-    else if (hasSavedLanguage() && api) void api.post("/v1/me/language", { language: initialLanguage() }).catch(() => undefined);     // first time: keep what this person already chose here
-  }, [remote.isSuccess, remote.data, api]);
+    if (isLanguage(server)) { setState(server); remember(server); }
+    else if (hasSavedLanguage(userId) && api) void api.post("/v1/me/language", { language: initialLanguage(userId) }).catch(() => undefined);     // first time: keep what THIS person already chose on this browser
+  }, [remote.isSuccess, remote.data, api, userId, remember]);
   useEffect(() => { document.documentElement.lang = language === "es" ? "es-US" : "en-US"; }, [language]);
   const setLanguage = useCallback((next: Language) => {
     setState(next);
-    try { localStorage.setItem(LANGUAGE_STORAGE, next); } catch { /* ignore */ }
+    remember(next);
     if (api) void api.post("/v1/me/language", { language: next }).catch(() => undefined);
-  }, [api]);
+  }, [api, remember]);
   const value = useMemo<I18n>(() => ({ language, setLanguage, t: (key, vars) => translate(language, key, vars), locale: language === "es" ? "es-US" : "en-US" }), [language, setLanguage]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

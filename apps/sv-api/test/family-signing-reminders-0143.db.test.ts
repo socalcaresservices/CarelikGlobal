@@ -65,6 +65,25 @@ describe("family signing reminders through the handler and the sweep", () => {
     expect((await run("GET /v1/family/clients/{clientId}/signature-summary", sub, { path: { clientId: d.client } })).body.awaiting).toBe(0);
   });
 
+  it("writes the reminder in the language each person chose (Spanish for one, English for another and for someone who never chose)", async () => {
+    const d1 = await deferred(); const d2 = await deferred(); const d3 = await deferred();
+    const es = await inviteSigner(d1.client, "remind-es@example.com", "mother", true);
+    const en = await inviteSigner(d2.client, "remind-en@example.com", "father", true);
+    const none = await inviteSigner(d3.client, "remind-none@example.com", "legal_guardian", true);
+    for (const sub of [es, en, none]) expect((await run("GET /v1/family/me", sub)).status).toBe(200);
+    expect((await run("POST /v1/me/language", es, { body: { language: "es" } })).status).toBe(200);
+    expect((await run("POST /v1/me/language", en, { body: { language: "en" } })).status).toBe(200);
+    await sweep();
+    const to = (e: string) => mails.filter((m) => m.to === e);
+    expect(to("remind-es@example.com")).toHaveLength(1);
+    expect(to("remind-es@example.com")[0]!.subject).toBe("Una visita espera su firma");
+    expect(to("remind-es@example.com")[0]!.html).toContain('lang="es-US"');
+    expect(to("remind-es@example.com")[0]!.text).toContain("https://app.example.test/portal");
+    expect(to("remind-es@example.com")[0]!.text + to("remind-es@example.com")[0]!.html).not.toMatch(/Synthetic|Rivera|Respite|\d{1,2}:\d{2}/);
+    expect(to("remind-en@example.com")[0]!.subject).toBe("A visit is waiting for your signature");
+    expect(to("remind-none@example.com")[0]!.subject).toBe("A visit is waiting for your signature");
+  });
+
   it("a person who may not sign has no summary and no email", async () => {
     const d = await deferred();
     const sub = await inviteSigner(d.client, "viewer-handler@example.com", "father", false);
