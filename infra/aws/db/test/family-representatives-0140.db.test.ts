@@ -298,6 +298,60 @@ describe("0140 rollback", () => {
     expect((await admin("select assigned_shift_id from ogevia.care_requests where id=$1", [req]))[0].assigned_shift_id).toBeNull();
   });
 
+  it("a family sign-in can never become staff, a caregiver or a member by ANY later path (the refusal is on the tables, so the agency's own invitation functions cannot bypass it)", async () => {
+    const rep = await invite(w.managerA, A.client, "rep-sep@example.com");
+    const uid = (await admin("select id from ogevia.app_users where cognito_sub=$1", [rep.sub]))[0].id as string;
+    await expect(admin("insert into ogevia.organization_memberships (organization_id, user_id, role, status) values ($1,$2,'caregiver','active')", [w.orgA, uid])).rejects.toThrow(/family member/);
+    await expect(admin("insert into ogevia.organization_memberships (organization_id, user_id, role, status) values ($1,$2,'manager','active')", [w.orgB, uid])).rejects.toThrow(/family member/);
+    const rec = (await admin("select id from ogevia.caregiver_records where organization_id=$1 and linked_user_id is not null limit 1", [w.orgA]))[0].id as string;
+    await expect(admin("update ogevia.caregiver_records set linked_user_id=$2 where id=$1", [rec, uid])).rejects.toThrow(/family member/);
+    expect((await call(rep, "select * from ogevia_api.family_me()")).length).toBe(1);   // still a family sign-in, untouched
+    // once the agency removes the last client, the identity is revoked and may be used differently
+    await call(w.managerA, "select * from ogevia_api.revoke_family_access($1,$2)", [w.orgA, rep.entitlement_id]);
+    await admin("insert into ogevia.organization_memberships (organization_id, user_id, role, status) values ($1,$2,'caregiver','active')", [w.orgA, uid]);
+    await admin("delete from ogevia.organization_memberships where user_id=$1", [uid]);
+  });
+
+  it("two overlapping requests for the SAME client assigned at the same moment to different caregivers: exactly one booking is made", async () => {
+    const fx = await freshClient(db, w, w.caregiverA1, 2000, w.orgA, { before: 10, after: 60 });
+    const tk = randomBytes(32).toString("hex");
+    await call(w.managerA, "select ogevia_api.create_client_care_portal($1,$2,$3,null)", [w.orgA, fx.client, sha(tk)]);
+    const win = await window();
+    const dow = (await admin("select extract(dow from $1::timestamptz)::int d", [win.a]))[0].d;
+    const prepared: Array<{ req: string; offer: string }> = [];
+    for (const cg of [w.caregiverA1, w.caregiverA2]) {
+      await setBaselineAvailability(db, w.orgA, cg, [{ weekday: dow, specific_date: null, start_local: "00:00", end_local: "23:59" }]);
+      const c = await db.admin.connect(); let req: string;
+      try { await c.query("begin"); await c.query("set local role ogevia_app");
+        req = (await c.query("select * from ogevia_api.public_create_care_request($1,$2,$3,$4,'Need respite',$5)", [sha(tk), fx.service, win.a, win.b, randomUUID()])).rows[0].request_id;
+        await c.query("commit"); } catch (e) { await c.query("rollback"); throw e; } finally { c.release(); }
+      const offerTk = randomBytes(32).toString("hex");
+      const rid = (await admin("select id from ogevia.caregiver_records where linked_user_id=$1 and organization_id=$2", [cg.userId, w.orgA]))[0].id;
+      const offer = (await call(w.managerA, "select ogevia_api.send_care_offer($1,$2,$3,$4) offer_id", [w.orgA, req, rid, sha(offerTk)]))[0].offer_id as string;
+      const c2 = await db.admin.connect();
+      try { await c2.query("begin"); await c2.query("set local role ogevia_app"); await c2.query("select ogevia_api.public_respond_care_offer($1,true,null)", [sha(offerTk)]); await c2.query("commit"); } finally { c2.release(); }
+      prepared.push({ req, offer });
+    }
+    // Deterministic race: the first assignment stays OPEN (uncommitted) while the second starts. With the client-scoped lock the second waits and, after the first commits,
+    // sees that booking and is refused; without it the second would not see the uncommitted shift and would book too.
+    const c1 = await db.admin.connect(); const c2 = await db.admin.connect();
+    const begin = async (c: typeof c1, who: { sub: string }) => { await c.query("begin"); await c.query("set local role ogevia_app"); await c.query("select ogevia_api.begin_request($1,$2)", [who.sub, randomUUID()]); };
+    let second: Promise<unknown> = Promise.resolve();
+    try {
+      await begin(c1, w.managerA);
+      await c1.query("select ogevia_api.assign_care_request($1,$2,$3)", [w.orgA, prepared[0]!.req, prepared[0]!.offer]);
+      await begin(c2, w.managerA);
+      second = c2.query("select ogevia_api.assign_care_request($1,$2,$3)", [w.orgA, prepared[1]!.req, prepared[1]!.offer]).then(() => "booked" as const, (e: Error) => e);
+      await new Promise((r) => setTimeout(r, 500));
+      await c1.query("commit");
+      const outcome = await second;
+      expect(outcome).toBeInstanceOf(Error);
+      expect(String((outcome as Error).message)).toMatch(/already has a visit scheduled/);
+      await c2.query("rollback");
+    } finally { c1.release(); c2.release(); }
+    expect((await admin("select count(*)::int n from ogevia.shifts where client_id=$1 and status='scheduled' and starts_at<$3 and ends_at>$2", [fx.client, win.a, win.b]))[0].n).toBe(1);
+  });
+
   it("rolling back removes the family functions and tables, keeps links and requests, and the migration can be applied again", async () => {
     await run("../pending/rollback/0140_family_representatives.down.sql");
     expect((await admin("select to_regclass('ogevia.family_entitlements') as t"))[0].t).toBeNull();

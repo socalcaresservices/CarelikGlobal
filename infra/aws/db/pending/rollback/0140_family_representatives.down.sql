@@ -9,6 +9,10 @@ do $$ declare f text; begin
     'set_family_hours_access(uuid,uuid,boolean)','revoke_family_access(uuid,uuid)','begin_family_resend(uuid,uuid)','record_family_invitation_resent(uuid,uuid)'
   ] loop execute format('drop function ogevia_api.%s', f); end loop;
 end $$;
+drop trigger organization_memberships_no_family on ogevia.organization_memberships;
+drop trigger staff_profiles_no_family on ogevia.staff_profiles;
+drop trigger caregiver_records_no_family on ogevia.caregiver_records;
+drop function ogevia.refuse_family_identity();
 drop function ogevia.family_guard(uuid);
 drop function ogevia.family_portal_hash(uuid);
 drop function ogevia.family_request_stage(ogevia.care_request_status,text);

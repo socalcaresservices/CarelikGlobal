@@ -62,6 +62,23 @@ alter table ogevia.family_notification_reads enable row level security;
 revoke all on ogevia.family_representatives, ogevia.family_entitlements, ogevia.family_notification_reads from public, ogevia_app, ogevia_readonly;
 
 -- One-link and revoke-all-links ignore representative portals (F2): an administrator replacing a shared link must not cut off an individual, and vice versa.
+-- A family sign-in can never ALSO become a staff, caregiver or agency member, whatever path creates the link later (the agency's own staff and caregiver invitation
+-- functions included): the refusal sits on the membership, staff-profile and caregiver-link tables themselves, so no invitation function can bypass it.
+create function ogevia.refuse_family_identity()
+returns trigger language plpgsql security definer set search_path = ogevia, pg_temp as $$
+declare v_user uuid;
+begin
+  v_user := nullif(to_jsonb(new) ->> case tg_table_name when 'caregiver_records' then 'linked_user_id' else 'user_id' end, '')::uuid;
+  if v_user is not null and exists (select 1 from ogevia.family_representatives f where f.user_id = v_user and f.status <> 'revoked') then
+    raise exception 'That sign-in belongs to a family member and cannot also be staff or a caregiver. Use a different email address.' using errcode = 'OGC09';
+  end if;
+  return new;
+end $$;
+revoke all on function ogevia.refuse_family_identity() from public;
+create trigger organization_memberships_no_family before insert or update of user_id on ogevia.organization_memberships for each row execute function ogevia.refuse_family_identity();
+create trigger staff_profiles_no_family before insert or update of user_id on ogevia.staff_profiles for each row execute function ogevia.refuse_family_identity();
+create trigger caregiver_records_no_family before insert or update of linked_user_id on ogevia.caregiver_records for each row execute function ogevia.refuse_family_identity();
+
 create or replace function ogevia_api.get_or_create_client_family_link(p_organization_id uuid,p_client_id uuid,p_token_hash text,p_token text,p_replace boolean default false)
 returns table(portal_id uuid, token text, created boolean, needs_replace boolean)
 language plpgsql security definer set search_path = ogevia, pg_temp as $$
@@ -125,6 +142,7 @@ begin
  perform ogevia.assert_ready_for_work(p_organization_id,cr.id,r.service_id,r.starts_at,r.ends_at,'care_request',r.client_id);
  if exists(select 1 from ogevia.shifts sh where sh.organization_id=p_organization_id and sh.caregiver_record_id=cr.id and sh.id is distinct from r.assigned_shift_id and sh.status in('scheduled','completed') and sh.starts_at<r.ends_at and sh.ends_at>r.starts_at) then raise exception 'Caregiver is already scheduled at this time' using errcode='OGC09'; end if;
  -- 0140: never a second CONFIRMED booking for the same client at the same time. The office must change the other visit first (explicit review).
+ if r.assigned_shift_id is null then perform pg_advisory_xact_lock(hashtextextended('client_booking|'||r.client_id::text,0)); end if;   -- held to commit: a concurrent assignment for the same client waits, then re-reads the shifts
  if r.assigned_shift_id is null and exists(select 1 from ogevia.shifts sh where sh.organization_id=p_organization_id and sh.client_id=r.client_id and sh.status='scheduled' and sh.starts_at<r.ends_at and sh.ends_at>r.starts_at) then raise exception 'This client already has a visit scheduled at that time. Review the schedule before assigning.' using errcode='OGC09'; end if;
  v_date:=ogevia.organization_local_date(p_organization_id,r.starts_at);
  if r.assigned_shift_id is null then
