@@ -419,6 +419,8 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/family-access/entitlements/{entitlementId}/revoke", feature: "familyAccess" },
   // 0141 (pending migration): relationship and signing authority for a family member; with the later signing and reminder routes of this switch. Behind features.familySigning, OFF in every environment until the owner approves a TEST release.
   { method: apigw.HttpMethod.POST, path: "/v1/family-access/entitlements/{entitlementId}/details", feature: "familySigning" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family/clients/{clientId}/visits/{visitId}/signing", feature: "familySigning" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family/clients/{clientId}/visits/{visitId}/sign", feature: "familySigning" },
   // Signing-link email (needs notificationEmail + notifications so the API has an email function). OFF until the owner releases it.
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-link-email", feature: "signatureEmail" },
   { method: apigw.HttpMethod.GET, path: "/v1/offices", feature: "offices" },

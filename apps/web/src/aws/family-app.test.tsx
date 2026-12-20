@@ -168,3 +168,49 @@ describe("notifications and access", () => {
     expect(screen.getByText(/You are: Other: Family friend/)).toBeTruthy(); expect(screen.getAllByText(/you may sign completed visits/)).toHaveLength(1);   // only the first client allows signing
   });
 });
+
+describe("Review & Sign (0142)", () => {
+  const V1 = "33333333-3333-4333-8333-333333333333"; const V2 = "44444444-4444-4444-8444-444444444444";
+  const t0 = "2026-12-10T17:00:00.000Z"; const t1 = "2026-12-10T19:00:00.000Z";
+  const row = (visitId: string, signatureState: string, canSign = true) => ({ visitId, serviceDate: "2026-12-10", timeIn: t0, timeOut: t1, workedMinutes: 120, serviceName: "Respite", caregiverFirstName: "Dana", confirmation: "awaiting_confirmation", signatureState, canSign });
+  const SIGNING = { visit: { visitId: V1, agencyName: "Sunrise Care", clientFirstName: "Ethan", caregiverName: "Dana Lee", serviceName: "Respite", serviceDate: "2026-12-10", timeIn: t0, timeOut: t1, workedMinutes: 120, timezone: "America/Los_Angeles", revisionHash: "a".repeat(64), signerName: "Pat Rivera", relationship: "mother", relationshipOther: null } };
+  const base = { "GET /v1/family/me": () => ME(), [`GET /v1/family/clients/${C1}`]: () => HOME };
+
+  it("filters Visit History and shows Review & Sign only to a signer on a visit that needs one", async () => {
+    const { api } = fakeApi({ ...base, [`GET /v1/family/clients/${C1}/visits`]: () => ({ visits: [row(V1, "needs_signature"), row(V2, "signed")] }) });
+    mount(api, `/portal/${C1}/visits`);
+    expect(await screen.findAllByText("Respite")).toHaveLength(2); expect(screen.getAllByRole("button", { name: "Review & Sign" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Signed" })); expect(screen.getAllByText("Respite")).toHaveLength(1); expect(screen.queryByRole("button", { name: "Review & Sign" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Needs signature" })); expect(screen.getAllByRole("button", { name: "Review & Sign" })).toHaveLength(1);
+  });
+  it("a person who may not sign gets no button", async () => {
+    const { api } = fakeApi({ ...base, [`GET /v1/family/clients/${C1}/visits`]: () => ({ visits: [row(V1, "needs_signature", false)] }) });
+    mount(api, `/portal/${C1}/visits`); await screen.findByText("Respite"); expect(screen.queryByRole("button", { name: "Review & Sign" })).toBeNull();
+  });
+  it("shows the visit, needs the attestation, and sends the revision with a typed confirmation", async () => {
+    let sent: any = null;
+    const { api } = fakeApi({ ...base, [`GET /v1/family/clients/${C1}/visits/${V1}/signing`]: () => SIGNING, [`POST /v1/family/clients/${C1}/visits/${V1}/sign`]: (b) => { sent = b; return { received: true }; } });
+    mount(api, `/portal/${C1}/visits/${V1}/sign`);
+    expect(await screen.findByText("Dana Lee")).toBeTruthy(); expect(screen.getByText("2 h")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Confirm & Sign")); fireEvent.click(screen.getByLabelText("Type my name"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Confirm & Sign" })[0]!);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Tick the box/); expect(sent).toBeNull();
+    fireEvent.click(screen.getByLabelText(/I confirm that Dana Lee provided Respite/)); fireEvent.click(screen.getAllByRole("button", { name: "Confirm & Sign" })[0]!);
+    expect(await screen.findByText(/Your confirmation was recorded/)).toBeTruthy();
+    expect(sent).toMatchObject({ outcome: "confirmed", method: "typed", signerName: "Pat Rivera", attested: true, revisionHash: "a".repeat(64), language: "en" });
+    expect(sent).not.toHaveProperty("strokes"); expect(sent).not.toHaveProperty("timeIn");
+  });
+  it("Report a Problem needs words and sends no signature", async () => {
+    let sent: any = null;
+    const { api } = fakeApi({ ...base, [`GET /v1/family/clients/${C1}/visits/${V1}/signing`]: () => SIGNING, [`POST /v1/family/clients/${C1}/visits/${V1}/sign`]: (b) => { sent = b; return { received: true }; } });
+    mount(api, `/portal/${C1}/visits/${V1}/sign`); await screen.findByText("Dana Lee");
+    fireEvent.click(screen.getByLabelText("Report a Problem")); fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Describe/);
+    fireEvent.change(screen.getByLabelText("What is wrong?"), { target: { value: "She left early" } }); fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    expect(await screen.findByText(/report was sent/)).toBeTruthy(); expect(sent).toMatchObject({ outcome: "disputed", disputeReason: "She left early", attested: false });
+  });
+  it("a refused signing page gives one plain message", async () => {
+    const { api } = fakeApi({ ...base, [`GET /v1/family/clients/${C1}/visits/${V1}/signing`]: () => { throw new Error("403"); } });
+    mount(api, `/portal/${C1}/visits/${V1}/sign`); expect(await screen.findByText(/not available to sign/)).toBeTruthy();
+  });
+});

@@ -10,7 +10,8 @@ import { cn } from "@carelik/ui";
 import type { AwsApiClient } from "@/lib/aws-api";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { LABEL_STORAGE } from "./label-address";
-import { formatMinutes, latestEnd, MAX_REQUEST_HOURS, REQUEST_STEPS, familyRequestProgress, requestStepsDone, requestTooLong, toLocalInput, relationshipLabel } from "./family-portal";
+import { ReviewAndSign } from "./family-sign";
+import { formatMinutes, latestEnd, MAX_REQUEST_HOURS, REQUEST_STEPS, familyRequestProgress, requestStepsDone, requestTooLong, toLocalInput, relationshipLabel, FILTERS, matchesFilter, type SignatureFilter } from "./family-portal";
 
 export interface FamilyMe { representative: { id: string; displayName: string; organizationName: string } | null; clients: Array<{ clientId: string; firstName: string; canViewHours: boolean; relationship?: string | null; relationshipOther?: string | null; canSign?: boolean }> }
 interface Visit { startsAt: string; endsAt: string; coverage: "covered" | "not_covered" | "cancelled"; caregiverFirstName: string | null; visitState: string }
@@ -157,6 +158,7 @@ function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
             <Route path="schedule" element={<ScheduleScreen api={api} clientId={clientId} />} />
             <Route path="request" element={<RequestScreen api={api} clientId={clientId} />} />
             <Route path="visits" element={<VisitsScreen api={api} clientId={clientId} />} />
+            <Route path="visits/:visitId/sign" element={<SignRoute api={api} clientId={clientId} />} />
             <Route path="notifications" element={<NotificationsScreen api={api} clientId={clientId} />} />
             <Route path="access" element={<AccessScreen me={me} clientId={clientId} />} />
             <Route path="help" element={<HelpScreen api={api} clientId={clientId} />} />
@@ -292,17 +294,27 @@ function RequestCard({ r, clientId, api }: { r: Req; clientId: string; api: AwsA
   );
 }
 
+function SignRoute({ api, clientId }: { api: AwsApiClient; clientId: string }) {
+  const { visitId } = useParams();
+  return visitId ? <ReviewAndSign api={api} clientId={clientId} visitId={visitId} /> : <Navigate to={`/portal/${clientId}/visits`} replace />;
+}
+
 function VisitsScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) {
-  const q = useQuery({ queryKey: ["family-visits", clientId], retry: false, queryFn: () => api.get<{ visits: Array<{ visitId: string; serviceDate: string; timeIn: string; timeOut: string | null; workedMinutes: number | null; serviceName: string; caregiverFirstName: string | null; confirmation: string }> }>(`/v1/family/clients/${clientId}/visits`) });
+  const q = useQuery({ queryKey: ["family-visits", clientId], retry: false, queryFn: () => api.get<{ visits: Array<{ visitId: string; serviceDate: string; timeIn: string; timeOut: string | null; workedMinutes: number | null; serviceName: string; caregiverFirstName: string | null; confirmation: string; signatureState?: string; canSign?: boolean }> }>(`/v1/family/clients/${clientId}/visits`) });
+  const navigate = useNavigate();
+  const [filter, setFilter] = useState<SignatureFilter>("all");
   const words: Record<string, string> = { confirmed: "Confirmed", under_review: "Under review by the office", awaiting_confirmation: "Waiting for confirmation", in_progress: "In progress" };
   return (
     <div className="space-y-3"><h1 className="text-xl font-semibold">Visit history</h1>
-      <Status q={q}>{q.data && (q.data.visits.length === 0 ? <Card><p className="text-sm text-slate-700">No visits yet.</p></Card> :
-        <ul className="space-y-2">{q.data.visits.map((v) => <li key={v.visitId}><Card><p className="font-medium">{v.serviceName}</p>
+      {q.data?.visits.some((v) => v.signatureState !== undefined && v.signatureState !== "none") ? <div role="group" aria-label="Show" className="flex flex-wrap gap-2">{FILTERS.map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} className={cn("min-h-11 rounded-full border px-4 text-sm font-medium", filter === key ? "border-violet-800 bg-violet-800 text-white" : "border-slate-300 bg-white")}>{label}</button>)}</div> : null}
+      <Status q={q}>{q.data && (q.data.visits.filter((v) => matchesFilter(v.signatureState, filter)).length === 0 ? <Card><p className="text-sm text-slate-700">{filter === "all" ? "No visits yet." : "Nothing to show here."}</p></Card> :
+        <ul className="space-y-2">{q.data.visits.filter((v) => matchesFilter(v.signatureState, filter)).map((v) => <li key={v.visitId}><Card><p className="font-medium">{v.serviceName}</p>
           <p className="text-sm text-slate-700">{when(v.timeIn)}{v.timeOut ? ` – ${hm(v.timeOut)}` : ""}{v.workedMinutes ? ` · ${formatMinutes(v.workedMinutes)}` : ""}</p>
           <p className="text-sm text-slate-700">{v.caregiverFirstName ? `Caregiver: ${v.caregiverFirstName}` : ""}</p>
           <span className="mt-2 inline-block rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-900">{words[v.confirmation] ?? v.confirmation}</span>
-          {v.confirmation === "awaiting_confirmation" ? <p className="mt-2 text-xs text-slate-600">The agency sends a secure signing link to confirm or question this visit. Visit times are recorded by the system and cannot be edited here.</p> : null}</Card></li>)}</ul>)}</Status>
+          {v.canSign && v.signatureState === "needs_signature" ? <button type="button" onClick={() => navigate(`/portal/${clientId}/visits/${v.visitId}/sign`)} className="mt-2 block min-h-11 rounded-lg bg-violet-800 px-4 font-semibold text-white">Review &amp; Sign</button> : null}
+          {v.signatureState === "reported" ? <p className="mt-2 text-xs text-slate-600">You reported a problem. The agency is reviewing it.</p> : null}
+          {v.confirmation === "awaiting_confirmation" && !(v.canSign && v.signatureState === "needs_signature") ? <p className="mt-2 text-xs text-slate-600">The agency sends a secure signing link to confirm or question this visit. Visit times are recorded by the system and cannot be edited here.</p> : null}</Card></li>)}</ul>)}</Status>
     </div>
   );
 }

@@ -3697,6 +3697,68 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => ({ visits: await tx((db) => rows(db, "select * from ogevia_api.family_visit_history($1)", [uuid(p(event).clientId, "clientId")])) }),
   },
 
+  // 0142 (switch familySigning): review and sign a completed visit in the portal. The signer's identity, relationship and authority come from the database; the drawn signature arrives as
+  // STROKES and the server draws the PNG (the rule of the secure-link route). The records written are the existing late-confirmation records; the office still reviews the response.
+  "GET /v1/family/clients/{clientId}/visits/{visitId}/signing": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const [found] = await tx((db) => rows(db, "select * from ogevia_api.family_visit_for_signing($1,$2)", [uuid(p(event).clientId, "clientId"), uuid(p(event).visitId, "visitId")]));
+      const { organizationId: _org, ...shown } = found!;
+      return { visit: shown };
+    },
+  },
+
+  "POST /v1/family/clients/{clientId}/visits/{visitId}/sign": {
+    status: 201,
+    mutating: true,
+    handle: async ({ event, tx, evidence }) => {
+      const client = uuid(p(event).clientId, "clientId");
+      const visit = uuid(p(event).visitId, "visitId");
+      const body = parseBody(event.body, event.isBase64Encoded, 2_000_000);
+      const outcome = oneOf(body.outcome, "outcome", ["confirmed", "disputed"] as const);
+      const method = outcome === "confirmed" ? oneOf(body.method, "method", ["draw", "typed"] as const) : null;
+      const signerName = text(body.signerName, "signerName", 200, { required: true });
+      const disputeReason = outcome === "disputed" ? text(body.disputeReason, "disputeReason", 1000, { required: true }) : null;
+      const attested = body.attested === true;
+      const responseKey = uuid(body.responseKey, "responseKey");
+      const revisionHash = text(body.revisionHash, "revisionHash", 64, { required: true });
+      const language = body.language === undefined ? "en" : oneOf(body.language, "language", ["en", "es"] as const);
+      for (const forbidden of ["signaturePng", "image", "dataUrl", "file", "png"]) {
+        if (body[forbidden] !== undefined && body[forbidden] !== null) throw new ApiError(422, "validation_failed", "A signature image cannot be accepted. Sign on the screen.");
+      }
+      if (method !== "draw" && body.strokes !== undefined && body.strokes !== null) throw new ApiError(422, "validation_failed", "Signature strokes are only accepted for a drawn signature.");
+      const signature = method === "draw" ? validateSignaturePng(renderSignaturePng(validateStrokes(body.strokes)).toString("base64")) : null;
+      // Check the person may sign this visit BEFORE anything is stored. A visit already answered (a retry) skips the upload: the database then returns the first answer for the same key.
+      if (outcome === "confirmed" && !attested) throw new ApiError(422, "validation_failed", "Confirm that the visit took place as shown.");
+      let org: string | null = null;
+      try {
+        const [found] = await tx((db) => rows(db, "select * from ogevia_api.family_visit_for_signing($1,$2)", [client, visit]));
+        org = found!.organizationId as string;
+        if (found!.revisionHash !== revisionHash) throw new ApiError(409, "conflict", "The visit changed after you opened it. Open it again and review the new details before signing.");
+      } catch (error) {
+        if ((error as { code?: string }).code !== "OGC09") throw error;      // "not waiting for a signature": a retry, which the database answers with the first answer for the same key
+      }
+      const lateId = stableUuid(`family-late:${client}:${visit}:${responseKey}`);
+      let objectKey: string | null = null;
+      let s3VersionId: string | null = null;
+      if (org && signature) {
+        objectKey = signatureObjectKey(org, lateId);
+        try {
+          ({ versionId: s3VersionId } = await evidence.put(objectKey, signature.bytes, signature.sha256));
+        } catch {
+          throw new ApiError(503, "evidence_unavailable", "The signature could not be saved. Nothing was recorded; please try again.");
+        }
+      }
+      const [result] = await tx((db) =>
+        rows(db, "select * from ogevia_api.family_sign_visit($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)", [
+          client, visit, outcome, method, signerName, disputeReason, attested, revisionHash, lateId,
+          objectKey, s3VersionId, signature ? signature.bytes.length : null, signature ? signature.sha256Hex : null, responseKey, language,
+        ]),
+      );
+      return { received: true, outcome: result!.outcome };
+    },
+  },
+
   "GET /v1/family/clients/{clientId}/notifications": {
     mutating: false,
     handle: async ({ event, tx }) => {

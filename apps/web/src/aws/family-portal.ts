@@ -82,3 +82,8 @@ export function relationshipLabel(relationship: string | null | undefined, other
   if (relationship === "other") return other?.trim() ? `Other: ${other.trim()}` : "Other";
   return FAMILY_RELATIONSHIPS.find(([k]) => k === relationship)?.[1] ?? "Not set";
 }
+
+/** 0142: Visit History filter by signature state. */
+export type SignatureFilter = "all" | "needs" | "signed";
+export const FILTERS: Array<[SignatureFilter, string]> = [["all", "All visits"], ["needs", "Needs signature"], ["signed", "Signed"]];
+export const matchesFilter = (state: string | undefined, filter: SignatureFilter) => filter === "all" || (filter === "needs" ? state === "needs_signature" : state === "signed");

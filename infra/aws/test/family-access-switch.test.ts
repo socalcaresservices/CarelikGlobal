@@ -35,7 +35,7 @@ describe("family access route switch", () => {
 });
 
 // 0141 (switch familySigning): relationship and signing authority. A separate switch so the already-deployed familyAccess stage is untouched.
-const SIGNING_KEYS = ["POST /v1/family-access/entitlements/{entitlementId}/details"];
+const SIGNING_KEYS = ["POST /v1/family-access/entitlements/{entitlementId}/details", "GET /v1/family/clients/{clientId}/visits/{visitId}/signing", "POST /v1/family/clients/{clientId}/visits/{visitId}/sign"];
 describe("family signing route switch", () => {
   it("is a JWT-only route in the API route table", () => {
     expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "familySigning").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...SIGNING_KEYS].sort());
