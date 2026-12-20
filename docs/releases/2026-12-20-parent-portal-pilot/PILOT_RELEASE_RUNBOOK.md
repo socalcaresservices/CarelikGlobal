@@ -16,7 +16,7 @@
 | G6 | **DECIDED 2026-12-20 (owner): no time-compressed reminder test; the pilot accepts MANUAL follow-up.** The 24 h and 48 h reminder emails remain unobserved and unverified (the initial notification passed in TEST). During the pilot the named office owner checks the agency follow-up report (unsigned visits) each working day and contacts families by hand; reminder email may be switched off in the signing settings so no unverified automatic reminder reaches a real family (owner to choose at pilot start). | Owner | DONE |
 | G7 | Production read: email sender configured for notifications (UNKNOWN today) | Owner | OPEN — read-only check prepared: `PRD_EMAIL_CONFIG_CHECK.md` (needs owner approval to run) |
 | G8 | Pilot families named; each has a stored client first name, a verified representative email, and a recorded relationship (section 2) | Owner | OPEN — blank sheet prepared: `G8_PILOT_FAMILY_PREPARATION_SHEET.md`; owner fills a private copy |
-| G9 | `PRD_PENDING_LEDGER.sh` 0139-0144 dry-run: read-only `probe 0139` on production returns PROBE OK (needs a fresh approval for the access window) | Owner approves | OPEN |
+| G9 | `PRD_PENDING_LEDGER.sh` 0139-0144 dry-run: read-only `probe 0139` on production returns PROBE OK (needs a fresh approval for the access window) | Owner approves | OPEN — window instructions prepared: `G9_PRODUCTION_DRYRUN_WINDOW.md` (needs fresh owner approval) |
 | G10 | Owner GO reference chosen, e.g. `OWNER-GO-PRD-PARENT-PORTAL-2026-12-DD` (6 to 64 characters of A-Za-z0-9._-) | Owner | OPEN |
 
 ## 2. Pilot families: preparation (office, before release night; no code)
