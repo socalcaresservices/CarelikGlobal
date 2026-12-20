@@ -8,10 +8,10 @@
 ## 1. Gates before release night (all must be YES; none is done yet)
 | # | Gate | Owner of the action | State |
 |---|---|---|---|
-| G1 | Release content decided: PR #155 only, or #155 + #156 (caregiver Spanish, mobile bar fix, D1, name fixes built so far). Recommendation: include #156 only if G4 passes on it in TEST. | Owner | OPEN |
-| G2 | PRs merged by the owner's approval; release commit `REL` has CI green and `release_pins.py` prints PINS OK (re-pin to `REL` is part of that approval) | Owner | OPEN |
-| G3 | TEST runs `REL` (web + API); the TEST Handler `index.js` sha256 is recorded (command in 3.4). If `git diff e5dba76 REL -- apps/sv-api packages infra` is empty, the TEST API already equals `REL`; the web still needs the TEST publish for G4 | Owner runs, I read | OPEN |
-| G4 | P1 checks pass on TEST at `REL`: phone check of the bottom bar (English and Spanish); persistence of language across devices; revoked parent blocked; unauthorised sticker denied; parent NFC makes no clock-in; Family B (hours only) cannot sign | Owner | OPEN |
+| G1 | **DECIDED 2026-12-20 (owner): the pilot release is PR #155 only** (head `a16b058d`). PR #156 (caregiver Spanish, mobile bottom-bar fix, Spanish server-error text, D1 label) is NOT in the pilot release and stays a draft for a later release. | Owner | DONE |
+| G2 | PR #155 merged by the owner's approval; `REL` = the merge commit; CI green on it; `release_pins.py` prints PINS OK (the application files equal the pinned TEST release `f47d3349`, so no re-pin should be needed: VERIFIED earlier that the diff between the TEST build `e5dba76` and `a16b058` is empty in application, infra and migration paths) | Owner | OPEN |
+| G3 | TEST already runs the application code of #155 (web `e5dba76`, API live, migrations 0141 to 0144). Needed: confirm `REL`'s application files equal `e5dba76` (`git diff e5dba76 REL -- apps packages infra` empty) and record the TEST Handler `index.js` sha256 (command in 3.4). No TEST redeploy is needed if the diff is empty | Owner runs, I read | OPEN |
+| G4 | P1 checks pass on TEST at `REL`: phone check of the bottom bar (English and Spanish; **the clipping fix is in #156, so this build may still clip long Spanish labels: the owner either accepts that as a known P1 for the pilot, or the pilot waits for a release that includes it**); persistence of language across devices; revoked parent blocked; unauthorised sticker denied; parent NFC makes no clock-in; Family B (hours only) cannot sign | Owner | OPEN |
 | G5 | Bilingual review of the Spanish signing, consent and email text recorded | Owner | OPEN |
 | G6 | Reminders: either one time-compressed TEST run (24 h / 48 h settings to 1 h / 2 h) passes, or the owner accepts manual follow-up for the pilot and records it | Owner | OPEN |
 | G7 | Production read: email sender configured for notifications (UNKNOWN today) | Owner | OPEN |

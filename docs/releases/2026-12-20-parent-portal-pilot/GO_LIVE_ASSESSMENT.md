@@ -42,7 +42,7 @@ Evidence base: branch `claude/inspiring-pascal-m27iyc` (PR #156, draft), PR #155
 - Signatures already accepted in TEST are unchanged by this work (no migration or signing code is in #156).
 
 ## 4. Proposed limited SoCal Care pilot (proposal only, nothing approved)
-1. **Release contents / SHA:** UNKNOWN until the owner chooses. Recommended: the merged commit of #155 plus #156 only if P1-1/P1-2 pass in TEST first, so production gets exactly what was accepted in TEST.
+1. **Release contents / SHA:** DECIDED 2026-12-20 (owner): **PR #155 only** (head `a16b058d`; the release commit is its merge commit, not yet created). #156 is excluded. Consequence: P1-1 (Spanish bottom bar clipping) and the Spanish server-error text are NOT fixed in the pilot build; the owner must accept them as known P1 items or wait for a later release.
 2. **Migrations:** 0139 to 0144 in numeric order (0135 to 0138 are already in production, checksums match), one per run, each with probe, apply (typed `PRODUCTION-APPLY-<n>`) and verify. Rollback files exist for each. Dependencies: the P0-1 tooling (built, not yet dry-run) and the P0-6 production switch step (not built).
 3. **Switches / permissions:** `familyAccess`, `familySigning`, `language`; `homeLabels` only if the NFC stickers are part of the pilot; `careDecisions` stays OFF. Permissions: family access is per person and per client, never staff permissions; signing authority is separate from login.
 4. **Pilot families:** 2 to 3 real SoCal families chosen by the owner (UNKNOWN, owner to name). Each pilot client needs a stored first name, a verified representative email and a recorded relationship.

@@ -204,3 +204,8 @@ The image supplied is labelled sample data (Client A to E, synthetic respite); i
 - VERIFIED from the owner's pasted output: production API Handler code sha256 `yLdlADaASipxTz3c64sK5CdN0xVVK80UoNH7Wy0BWB0=` (last modified 2026-12-05 13:35 UTC), 358 routes; web build `3ee1b17dbcf6adddb2306cb15cdc44601ec03559`, env `production`; `careDecisions`, `homeLabels` and `notifications` routes present; `familyAccess`, `familySigning` and `language` routes absent; `NotifySweep` (5 min) and `ComplianceSweep` (15 min) ENABLED. Nothing changed.
 - INFERRED (git comparison, not production): the production web build is an ancestor of `main` with identical application files, so production = `main`.
 - UNKNOWN: whether the production email sender and recipients are configured for notification emails (the sweep exists; email configuration was not read).
+
+### Owner decision 2026-12-20: Parent Portal pilot release content
+- The pilot release is **PR #155 only** (head `a16b058d`). PR #156 (caregiver Spanish, mobile bottom-bar fix, Spanish server-error text, D1 "Family portal" label) is NOT part of it and stays a draft for a later release.
+- Known items the pilot build keeps (from #156 not being included): long Spanish labels in the mobile bottom bar may clip (P1-1); English server error text can show in the Spanish request-care banner; the office panel labels a portal signature "Paper form" (D1, cosmetic). The owner has to accept these for the pilot or hold the pilot for a later release.
+- Not decided and not approved: the merge of #155, any production action.
