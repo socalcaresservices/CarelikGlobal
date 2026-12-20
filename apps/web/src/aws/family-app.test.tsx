@@ -214,3 +214,22 @@ describe("Review & Sign (0142)", () => {
     mount(api, `/portal/${C1}/visits/${V1}/sign`); expect(await screen.findByText(/not available to sign/)).toBeTruthy();
   });
 });
+
+describe("missing-signature alert and notification (0143)", () => {
+  const home = { [`GET /v1/family/clients/${C1}/home`]: () => HOME };
+  const NOTES = { [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 0 }) };
+  it("Home shows 'N Visits Awaiting Your Signature' for a signer, linking to the Needs signature list; Notifications shows the same actionable item", async () => {
+    const { api } = fakeApi({ "GET /v1/family/me": () => ME(), ...home, ...NOTES, [`GET /v1/family/clients/${C1}/signature-summary`]: () => ({ awaiting: 2, oldestTimeOut: null, canSign: true }) });
+    mount(api, `/portal/${C1}`);
+    const alert = await screen.findByText("2 Visits Awaiting Your Signature"); expect(alert.closest("a")!.getAttribute("href")).toBe(`/portal/${C1}/visits?show=needs`);
+    cleanup();
+    mount(api, `/portal/${C1}/notifications`);
+    expect(await screen.findByText("2 Visits Awaiting Your Signature")).toBeTruthy(); expect(screen.getByRole("link", { name: "Review & Sign" })).toBeTruthy(); expect(screen.queryByText("No notifications.")).toBeNull();
+  });
+  it("shows nothing for a person who may not sign, when none wait, or when the feature is off", async () => {
+    for (const handler of [() => ({ awaiting: 0, oldestTimeOut: null, canSign: false }), () => ({ awaiting: 0, oldestTimeOut: null, canSign: true }), () => { throw new Error("404"); }]) {
+      const { api } = fakeApi({ "GET /v1/family/me": () => ME(), ...home, [`GET /v1/family/clients/${C1}/signature-summary`]: handler });
+      mount(api, `/portal/${C1}`); await screen.findByText("Pending requests"); expect(screen.queryByText(/Awaiting Your Signature/)).toBeNull(); cleanup();
+    }
+  });
+});

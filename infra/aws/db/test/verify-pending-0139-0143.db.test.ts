@@ -19,13 +19,16 @@ const verify = (mig: string, expect: "present" | "absent") => {
 beforeAll(async () => { db = await createTestDb({ includeLiveTest: true }); }, 180_000);
 afterAll(async () => db?.drop());
 
-describe("VERIFY_PENDING.sql for 0139 to 0142", () => {
+describe("VERIFY_PENDING.sql for 0139 to 0143", () => {
   it("is 'absent' before, 'present' after applying (only the ledger row fails in a test database), and 'absent' again after the rollbacks", async () => {
-    for (const m of ["0139", "0140", "0141", "0142"]) { const a = verify(m, "absent"); expect(a.stderr).toBe(""); expect(a.failing, m).toEqual([]); }
+    for (const m of ["0139", "0140", "0141", "0142", "0143"]) { const a = verify(m, "absent"); expect(a.stderr).toBe(""); expect(a.failing, m).toEqual([]); }
     for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await run(readFileSync(new URL(f, PENDING), "utf8"));
     const p9 = verify("0139", "present"); expect(p9.stderr).toBe(""); expect(p9.failing).toEqual(["ledger row 0139 present|f|"]); expect(p9.rows).toBeGreaterThanOrEqual(2);
     const p0 = verify("0140", "present"); expect(p0.stderr).toBe(""); expect(p0.failing).toEqual(["ledger row 0140 present|f|"]); expect(p0.rows).toBeGreaterThanOrEqual(3 + 20 * 4);
     const p1 = verify("0141", "present"); expect(p1.stderr).toBe(""); expect(p1.failing).toEqual(["ledger row 0141 present|f|"]); expect(p1.rows).toBeGreaterThanOrEqual(3);
+    const p3 = verify("0143", "present"); expect(p3.stderr).toBe(""); expect(p3.failing).toEqual(["ledger row 0143 present|f|"]); expect(p3.rows).toBeGreaterThanOrEqual(3);
+    await run(readFileSync(new URL("0143_family_signing_reminders.down.sql", ROLLBACK), "utf8"));
+    expect(verify("0143", "absent").failing).toEqual([]);
     const p2 = verify("0142", "present"); expect(p2.stderr).toBe(""); expect(p2.failing).toEqual(["ledger row 0142 present|f|"]); expect(p2.rows).toBeGreaterThanOrEqual(3);
     await run(readFileSync(new URL("0142_family_visit_signing.down.sql", ROLLBACK), "utf8"));
     expect(verify("0142", "absent").failing).toEqual([]);

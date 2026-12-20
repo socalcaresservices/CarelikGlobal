@@ -265,6 +265,8 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "keepProfileId") return ids.profileId;
   if (name === "relationship" && /family-access/.test(route)) return "mother";   // 0141: a well-formed relationship, so the probe reaches the permission and tenant checks
   if (name === "canSign" && /family-access/.test(route)) return false;
+  if (name === "firstReminderHours" && /family-signing/.test(route)) return 24;   // 0143: a well-formed pair, so the probe reaches the permission and tenant checks
+  if (name === "secondReminderHours" && /family-signing/.test(route)) return 48;
   if (name === "serviceZip") return "92596";
   if (name === "audience" && route === "POST /v1/offices/{officeId}/cover-audience") return "none";
   if (name === "batchId") return (ids.batchId ??= randomUUID());

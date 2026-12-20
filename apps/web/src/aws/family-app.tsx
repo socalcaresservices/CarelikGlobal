@@ -2,7 +2,7 @@
 // FamilyGate asks the server who the person is (GET /v1/family/me). Staff and caregivers are not representatives, so they get the normal app untouched; a representative never reaches
 // the staff screens (the server refuses them anyway: a family sign-in has no agency membership). The client in the address is only a request: the server decides every time.
 import { useEffect, useMemo, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
-import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CalendarDays, ClipboardList, Home, KeyRound, LifeBuoy, LogOut, PlusCircle, ShieldCheck } from "lucide-react";
 import { useAuth } from "@carelik/auth";
@@ -180,11 +180,19 @@ function Status({ q, children }: { q: { isPending: boolean; isError: boolean; re
 }
 const chip = (v: Visit) => v.coverage === "cancelled" ? ["Cancelled", "bg-slate-100 text-slate-700"] : v.coverage === "covered" ? ["Confirmed", "bg-teal-100 text-teal-900"] : ["Awaiting caregiver", "bg-amber-100 text-amber-900"];
 
+/** 0143 (R65): visits waiting for THIS person's signature. Derived by the server from the visit's state, so it vanishes by itself when signed, reported or revoked. A refusal (switch off, not a signer) shows nothing. */
+function useSignatureSummary(api: AwsApiClient, clientId: string) {
+  return useQuery({ queryKey: ["family-signature-summary", clientId], retry: false, queryFn: () => api.get<{ awaiting: number; oldestTimeOut: string | null; canSign: boolean }>(`/v1/family/clients/${clientId}/signature-summary`) });
+}
+const awaitingText = (n: number) => `${n} Visit${n === 1 ? "" : "s"} Awaiting Your Signature`;
+
 function HomeScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) {
+  const sig = useSignatureSummary(api, clientId);
   const q = useQuery({ queryKey: ["family-home", clientId], retry: false, queryFn: () => api.get<{ home: { organizationName: string; clientName: string; contactPhone: string | null; contactEmail: string | null }; nextVisits: Visit[]; openRequests: number; hours: Hours[] | null }>(`/v1/family/clients/${clientId}/home`) });
   return (
     <Status q={q}>{q.data ? <div className="space-y-4">
       <h1 className="text-2xl font-semibold text-violet-950">{q.data.home.clientName}</h1>
+      {sig.data?.canSign && sig.data.awaiting > 0 ? <NavLink to={`/portal/${clientId}/visits?show=needs`} role="alert" className="flex min-h-14 items-center justify-between rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 font-semibold text-amber-950"><span>{awaitingText(sig.data.awaiting)}</span><span className="text-sm underline">Review &amp; Sign</span></NavLink> : null}
       <Card title="Next visit">
         {q.data.nextVisits[0] ? (() => { const v = q.data!.nextVisits[0]!; const [label, cls] = chip(v)!; return (
           <div data-testid="next-visit"><p className="text-lg font-medium">{when(v.startsAt)} – {hm(v.endsAt)}</p>
@@ -302,7 +310,8 @@ function SignRoute({ api, clientId }: { api: AwsApiClient; clientId: string }) {
 function VisitsScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) {
   const q = useQuery({ queryKey: ["family-visits", clientId], retry: false, queryFn: () => api.get<{ visits: Array<{ visitId: string; serviceDate: string; timeIn: string; timeOut: string | null; workedMinutes: number | null; serviceName: string; caregiverFirstName: string | null; confirmation: string; signatureState?: string; canSign?: boolean }> }>(`/v1/family/clients/${clientId}/visits`) });
   const navigate = useNavigate();
-  const [filter, setFilter] = useState<SignatureFilter>("all");
+  const [params] = useSearchParams();
+  const [filter, setFilter] = useState<SignatureFilter>(params.get("show") === "needs" ? "needs" : "all");
   const words: Record<string, string> = { confirmed: "Confirmed", under_review: "Under review by the office", awaiting_confirmation: "Waiting for confirmation", in_progress: "In progress" };
   return (
     <div className="space-y-3"><h1 className="text-xl font-semibold">Visit history</h1>
@@ -321,17 +330,20 @@ function VisitsScreen({ api, clientId }: { api: AwsApiClient; clientId: string }
 
 function NotificationsScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) {
   const cache = useQueryClient();
+  const sig = useSignatureSummary(api, clientId);
   const q = useQuery({ queryKey: ["family-notes", clientId], retry: false, queryFn: () => api.get<{ notifications: Array<{ requestId: string; stage: string; serviceName: string; startsAt: string; reason: string | null; changedAt: string; unread: boolean }> }>(`/v1/family/clients/${clientId}/notifications`) });
   const mark = useMutation({ mutationFn: () => api.post(`/v1/family/clients/${clientId}/notifications/read`, {}), onSuccess: () => void cache.invalidateQueries({ queryKey: ["family-notes", clientId] }) });
   const text: Record<string, string> = { reviewing: "was received. The agency is reviewing it.", finding: "was accepted. The agency is finding a caregiver; it is not scheduled yet.", confirmed: "is confirmed. A caregiver is assigned.", declined: "was declined.", cancelled: "was cancelled.", closed: "could not be fulfilled." };
   return (
     <div className="space-y-3"><div className="flex items-center justify-between"><h1 className="text-xl font-semibold">Notifications</h1>
       <button type="button" onClick={() => mark.mutate()} disabled={mark.isPending || !q.data?.notifications.some((n) => n.unread)} className="min-h-11 rounded-lg px-3 text-sm underline disabled:opacity-40">Mark all as read</button></div>
-      <Status q={q}>{q.data && (q.data.notifications.length === 0 ? <Card><p className="text-sm text-slate-700">No notifications.</p></Card> :
+      {sig.data?.canSign && sig.data.awaiting > 0 ? <Card className="border-amber-300 bg-amber-50"><p className="text-sm font-semibold">{awaitingText(sig.data.awaiting)}</p>
+        <NavLink to={`/portal/${clientId}/visits?show=needs`} className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-violet-800 px-4 font-semibold text-white">Review &amp; Sign</NavLink></Card> : null}
+      <Status q={q}>{q.data && (q.data.notifications.length === 0 && !(sig.data?.canSign && sig.data.awaiting > 0) ? <Card><p className="text-sm text-slate-700">No notifications.</p></Card> :
         <ul className="space-y-2">{q.data.notifications.map((n) => <li key={`${n.requestId}:${n.stage}`}><Card className={n.unread ? "border-teal-300" : ""}>
           <p className="text-sm"><strong>{n.serviceName}</strong> on {when(n.startsAt)} {text[n.stage] ?? ""}</p>{n.reason ? <p className="mt-1 text-sm text-slate-700">Reason: {n.reason}</p> : null}
           <p className="mt-1 text-xs text-slate-600">{when(n.changedAt)}{n.unread ? " · New" : ""}</p></Card></li>)}</ul>)}</Status>
-      <p className="text-xs text-slate-600">Notifications appear here. Email notices are not switched on yet.</p>
+      <p className="text-xs text-slate-600">Notifications appear here. If you are authorised to sign visits, the agency may also email you a reminder that contains no client details.</p>
     </div>
   );
 }

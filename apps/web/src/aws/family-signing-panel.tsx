@@ -1,0 +1,57 @@
+// 0143 (R65, switch familySigning): the agency's view of visits waiting for an authorised family signer, and the reminder intervals. Shown under Visits & EVV > Checked out without signature.
+// It appears only when the server answers (the feature is on and the person may read visits). It reads and sets reminders; it never changes hours, payroll, billing or Sandata.
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@carelik/ui";
+import { useOrganization } from "@/providers/organization-provider";
+import { useAwsApi } from "./aws-workspace";
+import { relationshipLabel } from "./family-portal";
+
+interface Row { visitId: string; visitNumber: string | null; serviceDate: string; clientCode: string; caregiverName: string | null; serviceName: string; timeIn: string; timeOut: string; workedMinutes: number | null; status: string; signerName: string | null; signerRelationship: string | null; lastReminderAt: string | null; lastReminderStage: string | null; nextReminderAt: string | null; signedAt: string | null; needsOfficeFollowup: boolean }
+interface Settings { firstReminderHours: number; secondReminderHours: number; emailEnabled: boolean }
+const STATUS: Record<string, string> = { needs_signature: "Awaiting signer", reported: "Problem reported", signed: "Signed (portal)" };
+const STAGE: Record<string, string> = { initial: "Notified", first: "1st reminder", second: "2nd reminder" };
+const stamp = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
+const hours = (m: number | null) => (m ? `${Math.floor(m / 60)} h ${m % 60} min` : "—");
+const input = "min-h-11 rounded-lg border border-slate-300 bg-white px-2";
+const rel = (s: string | null) => (s ? s.split(", ").map((r) => relationshipLabel(r)).join(", ") : "—");
+
+export function FamilySigningPanel() {
+  const api = useAwsApi();
+  const cache = useQueryClient();
+  const { activeOrganizationId, hasPermission } = useOrganization();
+  const org = activeOrganizationId;
+  const list = useQuery({ queryKey: ["family-signing-unsigned", org], retry: false, enabled: !!org, queryFn: async () => (await api.get<{ visits: Row[] }>("/v1/family-signing/unsigned", { organizationId: org })).visits });
+  const settings = useQuery({ queryKey: ["family-signing-settings", org], retry: false, enabled: !!org && list.isSuccess, queryFn: async () => (await api.get<{ settings: Settings }>("/v1/family-signing/settings", { organizationId: org })).settings });
+  const [first, setFirst] = useState("24"); const [second, setSecond] = useState("48"); const [email, setEmail] = useState(true);
+  useEffect(() => { if (settings.data) { setFirst(String(settings.data.firstReminderHours)); setSecond(String(settings.data.secondReminderHours)); setEmail(settings.data.emailEnabled); } }, [settings.data]);
+  const save = useMutation({
+    mutationFn: () => api.post("/v1/family-signing/settings", { organizationId: org, firstReminderHours: Number(first), secondReminderHours: Number(second), emailEnabled: email }),
+    onSuccess: () => void cache.invalidateQueries({ queryKey: ["family-signing-settings", org] }),
+  });
+  if (!list.isSuccess) return null;
+  const invalid = !(Number(first) >= 1 && Number(second) > Number(first) && Number(second) <= 720);
+  return (
+    <section className="space-y-3 border-t border-slate-200 pt-4" aria-label="Family signature reminders">
+      <h2 className="text-lg font-semibold">Waiting for a family signer</h2>
+      <p className="text-sm text-slate-600">Visits an authorised family member can sign in the Parent Portal. A signature here is a response for the office to review; it changes no hours, payroll, billing approval or Sandata record.</p>
+      {settings.data ? <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm font-medium">First reminder after (hours)<input type="number" min={1} max={719} value={first} onChange={(e) => setFirst(e.target.value)} disabled={!hasPermission("visits.manage")} className={`${input} block w-28`} /></label>
+        <label className="text-sm font-medium">Second reminder, then office follow-up (hours)<input type="number" min={2} max={720} value={second} onChange={(e) => setSecond(e.target.value)} disabled={!hasPermission("visits.manage")} className={`${input} block w-28`} /></label>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} disabled={!hasPermission("visits.manage")} className="h-5 w-5" /> Email verified signers (no client details)</label>
+        {hasPermission("visits.manage") ? <Button type="button" disabled={invalid || save.isPending} onClick={() => save.mutate()}>Save reminders</Button> : null}
+        {invalid ? <p role="alert" className="text-sm text-red-700">The second reminder must come after the first, within 30 days.</p> : null}
+        {save.isError ? <p role="alert" className="text-sm text-red-700">Not saved. Try again.</p> : null}
+        {save.isSuccess ? <p role="status" className="text-sm text-teal-800">Saved.</p> : null}
+      </div> : null}
+      {list.data.length === 0 ? <p className="text-sm">No visits are waiting for a family signer.</p> : <div className="overflow-x-auto"><table className="min-w-full text-left text-sm" aria-label="Waiting for a family signer">
+        <thead><tr>{["Client", "Caregiver", "Date", "Hours", "Status", "Signer", "Relationship", "Last reminder", "Next reminder", "Signed", "Follow-up"].map((h) => <th key={h} className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
+        <tbody>{list.data.map((r) => <tr key={r.visitId} className="align-top odd:bg-slate-50">
+          <td className="px-2 py-2">{r.clientCode}</td><td className="px-2 py-2">{r.caregiverName ?? "—"}</td><td className="px-2 py-2">{r.serviceDate.slice(0, 10)}</td><td className="px-2 py-2">{hours(r.workedMinutes)}</td>
+          <td className="px-2 py-2">{STATUS[r.status] ?? r.status}</td><td className="px-2 py-2">{r.signerName ?? "No authorised signer"}</td><td className="px-2 py-2">{rel(r.signerRelationship)}</td>
+          <td className="px-2 py-2">{r.lastReminderStage ? `${STAGE[r.lastReminderStage] ?? r.lastReminderStage}, ${stamp(r.lastReminderAt)}` : "—"}</td><td className="px-2 py-2">{stamp(r.nextReminderAt)}</td>
+          <td className="px-2 py-2">{stamp(r.signedAt)}</td><td className="px-2 py-2">{r.needsOfficeFollowup || (r.status === "needs_signature" && !r.signerName) ? <strong className="text-amber-800">Office follow-up</strong> : "—"}</td>
+        </tr>)}</tbody></table></div>}
+    </section>
+  );
+}

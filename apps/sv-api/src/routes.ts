@@ -3759,6 +3759,39 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0143 (switch familySigning, R65): what a signer sees is derived from the visit's state, so it stops by itself when the visit is signed, reported, cancelled or the person is revoked.
+  "GET /v1/family/clients/{clientId}/signature-summary": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const [r] = await tx((db) => rows(db, "select * from ogevia_api.family_signature_summary($1)", [uuid(p(event).clientId, "clientId")]));
+      return { awaiting: Number(r?.awaiting ?? 0), oldestTimeOut: r?.oldestTimeOut ?? null, canSign: r?.canSign === true };
+    },
+  },
+
+  // Agency: reminder intervals and the "Checked out without signature" list (Visits & EVV). Permissions are checked by the database.
+  "GET /v1/family-signing/settings": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ settings: (await tx((db) => rows(db, "select * from ogevia_api.get_family_signing_settings($1)", [orgParam(event)])))[0] }),
+  },
+
+  "POST /v1/family-signing/settings": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const first = wholeNumber(body.firstReminderHours, "firstReminderHours", 1, 720);
+      const second = wholeNumber(body.secondReminderHours, "secondReminderHours", 1, 720);
+      if (second <= first) throw new ApiError(422, "validation_failed", "The second reminder must come after the first.");
+      await tx((db) => db.query("select ogevia_api.set_family_signing_settings($1,$2,$3,$4)", [org, first, second, booleanValue(body.emailEnabled, "emailEnabled")]));
+      return { saved: true };
+    },
+  },
+
+  "GET /v1/family-signing/unsigned": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ visits: await tx((db) => rows(db, "select * from ogevia_api.list_checked_out_without_signature($1)", [orgParam(event)])) }),
+  },
+
   "GET /v1/family/clients/{clientId}/notifications": {
     mutating: false,
     handle: async ({ event, tx }) => {

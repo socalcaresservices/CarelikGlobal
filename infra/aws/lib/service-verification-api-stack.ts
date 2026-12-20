@@ -421,6 +421,10 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/family-access/entitlements/{entitlementId}/details", feature: "familySigning" },
   { method: apigw.HttpMethod.GET, path: "/v1/family/clients/{clientId}/visits/{visitId}/signing", feature: "familySigning" },
   { method: apigw.HttpMethod.POST, path: "/v1/family/clients/{clientId}/visits/{visitId}/sign", feature: "familySigning" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family/clients/{clientId}/signature-summary", feature: "familySigning" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family-signing/settings", feature: "familySigning" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family-signing/settings", feature: "familySigning" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family-signing/unsigned", feature: "familySigning" },
   // Signing-link email (needs notificationEmail + notifications so the API has an email function). OFF until the owner releases it.
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-link-email", feature: "signatureEmail" },
   { method: apigw.HttpMethod.GET, path: "/v1/offices", feature: "offices" },
