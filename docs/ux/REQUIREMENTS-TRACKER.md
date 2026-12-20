@@ -210,3 +210,7 @@ The image supplied is labelled sample data (Client A to E, synthetic respite); i
 - Known items the pilot build keeps (from #156 not being included): long Spanish labels in the mobile bottom bar may clip (P1-1); English server error text can show in the Spanish request-care banner; the office panel labels a portal signature "Paper form" (D1, cosmetic). The owner has to accept these for the pilot or hold the pilot for a later release.
 - Not decided and not approved: the merge of #155, any production action.
 - **ACCEPTED by the owner, 2026-12-20:** the three known items above (Spanish bottom-bar clipping, English server error text in the Spanish request-care banner, "Paper form" label for portal signatures) are accepted for the pilot. They are fixed on PR #156 (draft) for a later release. Still not decided or approved: the merge of #155 and every production action.
+
+### G4 TEST checks (pilot gate), owner-reported, AWS TEST build `e5dba76`, synthetic data
+- G4-1 (hours-only person cannot sign): **PASS** (2026-12-20). Owner-reported; not an automated test.
+- G4-2 to G4-6: NOT RUN yet.
