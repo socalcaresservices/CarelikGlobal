@@ -11,17 +11,9 @@ import { clientName, useClients } from "./client-admin";
 import { nameWithCode } from "./name-label";
 import { useAwsApi } from "./aws-workspace";
 import type { StaffRow } from "./staff-pages";
+import { rankMatch } from "./global-search-model";
 
 const MAX = 6;
-/** 0 = name starts with the text, 1 = a name word starts with it, 2 = name contains it, 3 = only the code matches, null = no match. Names always beat codes. */
-export function rankMatch(name: string | null | undefined, code: string | null | undefined, needle: string): number | null {
-  const n = (name ?? "").toLowerCase(), c = (code ?? "").toLowerCase();
-  if (n.startsWith(needle)) return 0;
-  if (n.split(/\s+/).some((w) => w.startsWith(needle))) return 1;
-  if (n.includes(needle)) return 2;
-  if (c.includes(needle)) return 3;
-  return null;
-}
 function top<T>(rows: T[], rank: (r: T) => number | null, label: (r: T) => string): T[] {
   return rows.map((r) => ({ r, k: rank(r) })).filter((x): x is { r: T; k: number } => x.k !== null)
     .sort((a, b) => a.k - b.k || label(a.r).localeCompare(label(b.r), undefined, { sensitivity: "base" })).slice(0, MAX).map((x) => x.r);

@@ -1,7 +1,7 @@
 // Global search in the office header: names before codes, grouped results, direct links, permissions, and honest empty/error states. SYNTHETIC data only.
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { rankMatch } from "./global-search";
+import { rankMatch } from "./global-search-model";
 import { json, renderAws } from "./test-support";
 
 afterEach(() => cleanup());
