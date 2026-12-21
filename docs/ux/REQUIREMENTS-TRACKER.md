@@ -468,3 +468,7 @@ Code review plus existing automated tests; nothing deployed or accepted.
 | C2.6 | Clock-in/out vs office-approved adjustment in the calendar | NOT BUILT (blocked): the shifts API exposes `visitWorkedMinutes` and `visitStatus` only, with no adjustment flag; the started-shift time edit (pending 0137) is the only adjustment record. Showing it needs an additive API field | awaiting approval (API field after 0137 is on TEST) |
 
 **Navigation (verified, no change):** `nav.test.tsx` (31) and `nav-caregiver-holds.test.tsx` (2) pass: one current item, agreed group order, every earlier destination reachable, caregiver menu limited to the caregiver's own day, Verify Visit absent from the manager menu, permission-gated Staff/Roles/Agency items. TESTED automated only.
+
+### 2026-12-22 (exports): C7.2 first step
+
+BUILT and AUTOMATED-TESTED on PR #156 (not DEPLOYED, not ACCEPTED). The Client utilisation CSV/Excel now records the filters in force and the hours definitions in notes AFTER the data (header row stays first), via an optional `notes` argument on the shared export helper (`report-export.ts`, `export-menu.tsx`; test `report-export-notes.test.ts`). Other report exports are unchanged and still PENDING for the same treatment (C7.2 remains PARTIAL: filters and definitions are not yet consistent on every report).

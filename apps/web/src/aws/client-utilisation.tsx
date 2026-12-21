@@ -53,7 +53,7 @@ export function ClientUtilisation({ rows, scopeLine, exportName, failedMonths, l
     <Card className="space-y-2 p-3" data-testid="client-utilisation">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-og-ink">Client utilisation</h2>
-        <ExportMenu basename={exportName} sheet="Client utilisation" columns={COLUMNS} rows={exportRowsData} disabled={failedMonths.length > 0 || !!blockReason || shown.length === 0} />
+        <ExportMenu basename={exportName} sheet="Client utilisation" columns={COLUMNS} rows={exportRowsData} notes={[`Filters: ${scopeLine}`, "Worked, Verified, Billable and Billing-Approved Hours are separate measures and are not added together.", "Available now is the current month only; Historical unused is completed months only."]} disabled={failedMonths.length > 0 || !!blockReason || shown.length === 0} />
       </div>
       <p className="text-xs text-og-sub" data-testid="client-util-scope">Scope: {scopeLine}. Search and the utilisation band narrow this table only.</p>
       <details className="text-xs text-og-sub" data-testid="client-util-definitions"><summary className="min-h-11 cursor-pointer py-2 font-semibold md:min-h-6 md:py-0">What each column means</summary>
