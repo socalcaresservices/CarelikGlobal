@@ -1,4 +1,4 @@
--- READ-ONLY verification of pending migrations 0113-0144. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0149. Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
@@ -169,6 +169,52 @@ union all
 select 'app_users preferred_language ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'app_users' and column_name = 'preferred_language')
             else exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'app_users' and column_name = 'preferred_language') end, '' where :'mig' = '0144'
+-- Release 3 (0145-0149). 0145 and 0146 and 0148 REPLACE earlier functions, so their checks name only the objects they ADD or the signature they change.
+union all
+select 'function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null else to_regprocedure(sig) is not null end, ''
+  from (values ('ogevia.service_delivery_rows(uuid,date,date)')) v(sig) where :'mig' = '0145'
+union all
+select 'api function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null
+            else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
+  from (values ('ogevia_api.list_service_delivery(uuid,date,date,uuid,uuid,uuid,text,boolean)')) v(sig) where :'mig' = '0145'
+union all
+select 'function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null else to_regprocedure(sig) is not null end, ''
+  from (values ('ogevia.shift_same_day_arrival_ok(uuid,timestamptz)')) v(sig) where :'mig' = '0146'
+union all
+select 'table ' || rel || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass(rel) is null else to_regclass(rel) is not null end, ''
+  from (values ('ogevia.visit_time_change_notes')) v(rel) where :'mig' = '0146'
+union all
+select 'api function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null
+            else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
+  from (values ('ogevia_api.record_visit_time_change(uuid,uuid,text,boolean,uuid)'),('ogevia_api.list_visit_time_change_notes(uuid,uuid)')) v(sig) where :'mig' = '0146'
+union all
+select 'table ' || rel || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass(rel) is null else to_regclass(rel) is not null end, ''
+  from (values ('ogevia.utilisation_settings'),('ogevia.utilisation_plans')) v(rel) where :'mig' = '0147'
+union all
+select 'api function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null
+            else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
+  from (values ('ogevia_api.save_utilisation_plan(uuid,uuid,uuid,integer,text)'),('ogevia_api.get_utilisation_settings(uuid)'),('ogevia_api.save_utilisation_settings(uuid,integer[],integer,integer)'),('ogevia_api.get_monthly_utilisation(uuid,date,date,uuid,uuid)')) v(sig) where :'mig' = '0147'
+union all
+select 'api function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null
+            else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
+  from (values ('ogevia_api.record_punch(text,uuid,text,uuid,uuid,numeric,numeric,integer,uuid,boolean,text)'),('ogevia_api.client_qr_checkin(text,uuid,uuid,uuid,numeric,numeric,integer,boolean)')) v(sig) where :'mig' = '0148'
+union all
+select 'visit_punches.channel ' || :'expect',
+       (exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'visit_punches' and column_name = 'channel')) = (:'expect' = 'present'), '' where :'mig' = '0148'
+union all
+select 'client_qr_checkin 4-argument form ' || case when :'expect' = 'present' then 'replaced' else 'still present' end,
+       (to_regprocedure('ogevia_api.client_qr_checkin(text,uuid,uuid,uuid)') is not null) = (:'expect' = 'absent'), '' where :'mig' = '0148'
+union all
+select 'list_assigned_visit_clients returns next_scheduled_shift_id ' || :'expect',
+       (coalesce(pg_get_function_result(to_regprocedure('ogevia_api.list_assigned_visit_clients(uuid)')), '') like '%next_scheduled_shift_id%') = (:'expect' = 'present'), '' where :'mig' = '0149'
 union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')

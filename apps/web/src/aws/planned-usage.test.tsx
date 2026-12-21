@@ -90,3 +90,22 @@ describe("planned usage helpers", () => {
     for (const s of ["on_track", "at_risk", "behind_pace", "no_planned_target", "monitoring", "not_started", "month_closed", "over_authorization", "projected_over", "no_authorized_time"]) expect(statusWord(s)).not.toBe(s);
   });
 });
+
+describe("Dashboard planned-usage follow-ups", () => {
+  it("lists only clients that need a follow-up, counts clients without a target without judging them, and links to the page", async () => {
+    renderAws("/?tab=utilisation", PERMS, {
+      ...base([row({ clientName: "Pat Follow", status: "behind_pace", attentionReasons: ["behind_pace"] }), row({ clientId: "c2", clientCode: "K2", clientName: "Ona Track", status: "on_track", needsAttention: false, attentionReasons: [] }),
+        row({ clientId: "c3", clientCode: "K3", clientName: "Nia Notarget", hasPlannedTarget: false, plannedMinutes: null, status: "no_planned_target", needsAttention: false, attentionReasons: [] })]),
+      "GET /v1/reports/utilisation": () => json(200, { services: [] }),
+    });
+    const card = await screen.findByTestId("planned-followups");
+    await within(card).findByTestId("planned-followup-row");
+    const rows = within(card).getAllByTestId("planned-followup-row");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("Pat Follow");
+    expect(card).not.toHaveTextContent("Ona Track");
+    expect(card).toHaveTextContent(/1 has no planned target yet/);
+    expect(card).not.toHaveTextContent(/Nia Notarget.*behind/);
+    expect(within(card).getByRole("link", { name: "Open Planned usage" })).toHaveAttribute("href", "/planned-usage");
+  });
+});

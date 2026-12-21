@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { useOrganization } from "@/providers/organization-provider";
 import { ClientUtilisation } from "./client-utilisation";
 import { HoursKpis } from "./dashboard-kpis";
+import { PlannedUsageFollowUps } from "./planned-usage-followups";
 import { useOffices } from "./offices-data";
 import { DEFAULT_SCOPE, MULTIPLE, RANGES, UNASSIGNED, rangeMonths, scopeFromParams, scopeText, scopeToParams, type RangeKey, type Scope } from "./utilisation-scope";
 import { useScopedRows } from "./utilisation-scope-data";
@@ -64,6 +65,7 @@ export function UtilisationTab({ current }: { current: string }) {
           </ul></details>
       </section>
       <HoursKpis rows={rangeRows} currentRows={currentRows} months={months} current={current} scopeLine={line} failedMonths={failedRange} currentFailed={data.failedMonths.includes(current)} blockReason={blockReason} loading={data.loading} />
+      <PlannedUsageFollowUps current={current} />
       <ClientUtilisation rows={rangeRows} current={current} months={months} blockReason={blockReason} scopeLine={line} exportName={`client-utilisation-${months[0] ?? "none"}${months.length > 1 ? `-to-${months[months.length - 1]}` : ""}`} failedMonths={failedRange} loading={data.loading} />
     </div>
   );
