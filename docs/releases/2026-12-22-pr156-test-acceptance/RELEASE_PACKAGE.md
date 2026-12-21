@@ -84,7 +84,7 @@ CI results on GitHub for the final commit are stated in the READY report.
 | Item | Class |
 |---|---|
 | CI `postgres` red only on the release-pin test | **RELEASE BLOCKER for a green CI** — cleared by the pin refresh in section 5 (owner approval). Not a code defect. |
-| TEST migration ledger not yet supplied | **NON-BLOCKING for this web-only release** (features degrade explicitly). Needed only to decide which filters will show data on TEST. |
+| TEST migration ledger not yet supplied | **not a blocker for deploying the web increment** (features degrade explicitly). Needed only to decide which filters will show data on TEST. |
 | Real-device phone test; email/SMS delivery; deployed behaviour | **Open verification**, performed during TEST acceptance; not claimed. |
 | C2.6 office-corrected times in the calendar | BUILT (web, from the existing correction record); office-RECORDED visit times still class 3 (needs a visit-source field) |
 | Partial-month utilisation ranges (owner-deferred); payer per authorisation row; month-end snapshot; responsible-shift-office; training types beyond CPR/TB; server-side nav tier counts; pickup-decline feedback; `/checkin` client name; shift-overlap DB backstop; `list_my_shifts` | NON-BLOCKING ENHANCEMENTS (each needs a migration or API change; owner approval) |
