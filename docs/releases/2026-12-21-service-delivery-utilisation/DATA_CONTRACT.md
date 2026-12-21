@@ -24,3 +24,10 @@ Direct Hire coverage view = `list_service_delivery`. EOR monthly view = `get_mon
 - Targets are set with `save_utilisation_plan(org, client, service, planned_minutes, pattern)` (`clients.manage`, audited; null or 0 clears). Thresholds and checkpoints stay `save_utilisation_settings` (`organization.update`, agency administrators).
 - All advisory: the functions are read-only apart from the settings and plan saves, and never create shifts, change authorizations, contact families or touch billing.
 - No API routes exist yet for utilisation or delivery classification; adding them changes the API route set and needs the owner's OK.
+
+
+## One model (integration branch, 2026-12-22)
+- **Planned-usage screens and follow-ups** read ONLY `GET /v1/utilisation` (database function `get_monthly_utilisation`, 0147), which is built on the same 0079 single-bucket accounting as the monthly-chain report. Measures: authorised (maximum), planned target, scheduled/reserved, worked, verified delivered, billable, authorised remaining. Billing-approved hours are NOT part of this read and are never shown by it.
+- **Dashboard > Utilisation client table (#156)** stays on the monthly-chain report. It is not changed. Where both appear for the same client and month, verified-delivered must equal the chain's verified figure; a numeric cross-check test is still to be written (PENDING).
+- **Status words** come only from the server (`status`, `attentionReasons`). The browser never recomputes at-risk or behind-pace. With no planned target the status is `no_planned_target`: remaining authorised time and potential unused capacity are shown and the client is never called behind.
+- Routes (feature switch `homeLabels`, same as 0148): `GET /v1/utilisation` (visits.read), `POST /v1/utilisation/settings` (organization.update), `POST /v1/utilisation/plans` (clients.manage). All tenant and permission checks are in the database functions.

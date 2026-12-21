@@ -31,6 +31,7 @@ import { ShiftAuthorizationContext } from "./shift-authorization-context";
 import { HourLimitsPanel, MakeupForm } from "./scheduling-extras";
 import { useClientAuthorizations } from "./client-admin";
 import { useAssignments } from "./assignments-data";
+import { ClientCalendarHours } from "./client-calendar-hours";
 import { ACTIVE_FILTERS, applyFilters, DISPLAY_BADGE, DISPLAY_LABEL, hasFilters, isHistoryShift, isMonthly, monthTotals, stateOfShift, stepAnchor, viewRange, type CalendarView, type ShiftFilters } from "./schedule-model";
 import { FilterBar, MonthGrid, ReplacementSuggestions, ViewTabs } from "./schedule-views";
 import { Drawer } from "./ui/drawer";
@@ -699,6 +700,7 @@ export function SchedulePage() {
           <strong>{totals.shifts}</strong> {totals.shifts === 1 ? "shift" : "shifts"} · Scheduled <strong>{formatDuration(totals.scheduledMinutes)}</strong> · Worked per visit records <strong>{formatDuration(totals.workedMinutes)}</strong> · Unfilled <strong>{totals.unfilled}</strong> · Cancelled <strong>{totals.cancelled}</strong>
         </p>
       ) : null}
+      {!coverageOnly && monthly && filters.client ? <ClientCalendarHours clientId={filters.client} month={from.slice(0, 7)} /> : null}
       {!coverageOnly && view === "month" && shifts.data ? <MonthGrid anchor={from} shifts={filtered.filter((s) => !onlyOpen || stateOfShift(s) === "needs_coverage")} onPickDay={(d) => { setView("day"); setFrom(d); }} /> : null}
       {!coverageOnly && view !== "month" && shifts.data && byDay.size === 0 ? <p className="text-sm text-slate-600">{hasFilters(filters) ? "No other shifts match these filters." : uncovered.length > 0 ? `No other shifts this ${unit}.` : `No shifts this ${unit}.`}</p> : null}
       {!coverageOnly && view !== "month" ? [...byDay.entries()].map(([d, list], i) => (

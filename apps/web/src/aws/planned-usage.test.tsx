@@ -109,3 +109,24 @@ describe("Dashboard planned-usage follow-ups", () => {
     expect(within(card).getByRole("link", { name: "Open Planned usage" })).toHaveAttribute("href", "/planned-usage");
   });
 });
+
+describe("Client calendar hours line (schedule, one client, month or list view)", () => {
+  const sched = { "GET /v1/shifts": () => json(200, { shifts: [] }), "GET /v1/verification-settings": () => json(200, { settings: {} }) };
+  it("shows authorised, delivered (verified), scheduled/reserved and available hours for the chosen client, per service, with the planned target only when one exists", async () => {
+    const { calls } = renderAws("/schedule?client=c1", ["shifts.manage", "visits.read"], { ...sched, "GET /v1/utilisation": () => json(200, { settings: SETTINGS, rows: [row()] }) }, "manager");
+    fireEvent.click(await screen.findByRole("button", { name: "List" }, { timeout: 15000 }));
+    const line = await screen.findByTestId("client-calendar-hours-row", {}, { timeout: 15000 });
+    expect(line).toHaveTextContent(/Respite · Authorised 100 hr · Delivered \(verified\) 20 hr · Scheduled \/ reserved 10 hr · Available 80 hr · Planned target 50 hr/);
+    expect(calls.find((c) => c.path === "/v1/utilisation")!.query.get("clientId")).toBe("c1");
+  }, 40000);
+  it("a failed read says so instead of showing zeros; no client chosen means no line", async () => {
+    renderAws("/schedule?client=c1", ["shifts.manage", "visits.read"], { ...sched, "GET /v1/utilisation": () => json(500, { error: { code: "boom", message: "x" } }) }, "manager");
+    fireEvent.click(await screen.findByRole("button", { name: "List" }, { timeout: 15000 }));
+    expect(await screen.findByText(/could not be loaded for this client/, {}, { timeout: 15000 })).toBeInTheDocument();
+    cleanup();
+    renderAws("/schedule", ["shifts.manage", "visits.read"], { ...sched, "GET /v1/utilisation": () => json(200, { settings: SETTINGS, rows: [row()] }) }, "manager");
+    fireEvent.click(await screen.findByRole("button", { name: "List" }, { timeout: 15000 }));
+    await screen.findByTestId("month-totals", {}, { timeout: 15000 });
+    expect(screen.queryByTestId("client-calendar-hours")).toBeNull();
+  }, 60000);
+});
