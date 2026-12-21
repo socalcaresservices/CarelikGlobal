@@ -38,3 +38,14 @@ Mark the PR ready, merge it, retitle it, or delete the branch. PR #156 stays dra
 
 ## Stop conditions
 Any red check on `REL`; a non-empty diff between `a16b058d` and `REL`; `release_pins.py` failing on `REL` → G2 stays OPEN; I report the exact line.
+
+---
+## UPDATE 2026-12-21 (read-only re-check; supersedes the head and review facts above)
+- **PR #155 head moved from `a16b058d` to `83b855d7`** (5 commits pushed by another Claude session after my check): a rollback fix in the TEST helper script `TEST_PARENT_PORTAL.sh`, a test, and tracker/runbook text. **Application files, `infra/aws/lib`, packages and migrations are unchanged versus the TEST build `e5dba76`** (VERIFIED: the non-test diff `e5dba76..83b855d` is empty). CI on `83b855d7`: validate, postgres, harness all success.
+- **Codex re-review of `a16b058d` returned (2026-12-20 22:39): no P1; three P2:**
+  1. TEST helper `TEST_PARENT_PORTAL.sh` rolled back the wrong capture when two switches were deployed. **Already fixed** in `d39bf46` (part of the new head). TEST tooling only; not production.
+  2. Migration 0142: an unsigned visit aged 91–120 days (or beyond the 100-row cap) is counted and reminded but missing from the family's history list, so a "sign" link could show nothing. **Open.** Pilot relevance: only if a pilot client has unsigned completed visits older than 90 days. UNKNOWN; the office can check the family's visit list before inviting.
+  3. Migration 0143: the reminder sweep takes the first 500 signers each run and never advances. **Open.** Irrelevant at 2–3 pilot families; matters beyond 500 signers.
+  Fixing 2 or 3 changes a migration that TEST has already run: it needs a new migration or an edited 0142/0143, a TEST re-apply and re-acceptance. **Recommendation:** merge for the pilot with these two P2 recorded as known limits (owner decision), and schedule the fix before the pilot grows. The owner decides; I have changed nothing.
+- G3 Part B script now expects `83b855d7` as the PR head (updated; it will say so if the merge commit's tree differs).
+- **Branch hygiene:** commits are being pushed to both `claude/family-portal-test` and `claude/inspiring-pascal-m27iyc` by another session, including a merge of #155 into this dev branch. Re-read the head before merging; `REL` must be checked by `G3_PART_B_CHECK.sh`, not assumed.
