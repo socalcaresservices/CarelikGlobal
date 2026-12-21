@@ -9,7 +9,7 @@ import { ContinuityStatusCard } from "./continuity-page";
 import { useOrganization } from "@/providers/organization-provider";
 import { streams, TONE, useAttentionOverview, type Stream } from "./attention";
 import { UtilisationHistory } from "./utilisation-history";
-import { ClientUtilisation } from "./client-utilisation";
+import { UtilisationTab } from "./utilisation-tab";
 import { WorkforceTab } from "./workforce-tab";
 import { DashboardKpis } from "./dashboard-kpis";
 import { DashboardSearch } from "./dashboard-search";
@@ -260,7 +260,7 @@ export function AwsHomePage() {
         title="Dashboard"
         action={
           <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">
+          {tab !== "utilisation" ? <><label className="flex items-center gap-2 text-xs font-semibold text-og-sub">
             Month
             <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="block min-h-[44px] md:min-h-[32px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink [@media(pointer:coarse)]:min-h-[44px]" />
           </label>
@@ -268,8 +268,8 @@ export function AwsHomePage() {
               {([["This month", agencyMonth(tz)], ["Last month", monthList(agencyMonth(tz), 1)[0]!]] as const).map(([label, value]) => (
                 <button key={label} type="button" aria-pressed={month === value} onClick={() => setMonth(value)} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${month === value ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{label}</button>
               ))}
-            </span>
-            {officesOn && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
+            </span></>  : null}
+            {tab !== "utilisation" && officesOn && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
               <select value={office} onChange={(e) => chooseOffice(e.target.value)} className="block min-h-[44px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[32px]" data-testid="dashboard-location">
                 <option value="">All locations</option>
                 {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}
@@ -289,8 +289,8 @@ export function AwsHomePage() {
       </div>
       <DashboardSearch />
       <p className="text-xs"><Link className="font-semibold text-og-link underline" to="/reports" data-testid="all-reports-link">All reports</Link></p>
-      {tab === "utilisation" ? <><DashboardKpis month={month} kind="hours" /><ClientUtilisation month={month} /></> : null}
-      {tab === "workforce" ? <><DashboardKpis month={month} kind="people" /><WorkforceTab /></> : null}
+      {tab === "utilisation" ? <UtilisationTab current={agencyMonth(tz)} /> : null}
+      {tab === "workforce" ? <><DashboardKpis kind="people" /><WorkforceTab /></> : null}
       {tab === "trends" ? <UtilisationHistory currentMonth={agencyMonth(tz)} office={office} /> : null}
       {tab === "financial" && isOwnerFinance ? <FinancialTab moneyBars={moneyBars} missingRates={finance.missingRates} style={chartStyle} colors={colors} loading={utilisation.isLoading} failed={utilisation.isError} /> : null}
       {tab === "operations" ? <>

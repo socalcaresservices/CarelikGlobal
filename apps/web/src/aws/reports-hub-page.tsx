@@ -29,7 +29,7 @@ function ReconciliationCheck({ month }: { month: string }) {
   return (
     <div data-testid="reconcile" className={`rounded-md border p-2 text-sm ${r.agrees ? "border-og-line" : "border-red-600 bg-og-alert"}`}>
       <p className="font-semibold text-og-ink">{r.agrees ? "✓ The Dashboard and the Reports agree for this month." : "● The Dashboard and the Reports differ for this month."}</p>
-      <p className="text-xs text-og-sub">Authorised: Dashboard {formatDuration(d.authorized)}, Reports {formatDuration(c.authorized)}. Billable-eligible: Dashboard {formatDuration(d.billable)}, Reports {formatDuration(c.billable)}.{r.agrees ? "" : ` Difference: authorised ${r.authorizedDiff} min, billable ${r.billableDiff} min. Report this to support with the month; do not rely on either figure until it is explained.`}</p>
+      <p className="text-xs text-og-sub">Authorised: Dashboard {formatDuration(d.authorized)}, Reports {formatDuration(c.authorized)}. Billable Hours: Dashboard {formatDuration(d.billable)}, Reports {formatDuration(c.billable)}.{r.agrees ? "" : ` Difference: authorised ${r.authorizedDiff} min, billable ${r.billableDiff} min. Report this to support with the month; do not rely on either figure until it is explained.`}</p>
     </div>
   );
 }

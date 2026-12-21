@@ -1,9 +1,9 @@
 // Per-client utilisation for one month, built ONLY from the existing monthly-chain rows (GET /v1/reports/monthly-chain). No new rule, no new endpoint.
 // Four different quantities, never interchangeable (directive 2026-12-21):
 //   Worked    = time actually worked on visits (workedMinutes).
-//   Verified  = verified-delivered: time with a client/representative confirmation (confirmedMinutes).
-//   Billable  = billable-eligible: signed visits and accepted late confirmations (billableMinutes; 0079's Billable bucket). Not an approval.
-//   Approved  = billing-approved by a person (humanApprovedMinutes). null (shown "—") when this role may not see it; never shown as 0.
+//   Verified  = Verified Hours: time with a client/representative confirmation (confirmedMinutes).
+//   Billable  = Billable Hours: signed visits and accepted late confirmations (billableMinutes; 0079's Billable bucket). Not an approval.
+//   Approved  = Billing-Approved Hours by a person (humanApprovedMinutes). null (shown "—") when this role may not see it; never shown as 0.
 // Hours left and Over limit are kept apart per authorization (0079): a negative balance is shown as Over limit, never netted against another authorization's unused time.
 // Utilisation % = Verified / Authorised. A client or service with no authorised time shows "—".
 // Services stay separate: a client authorised for several services keeps one row per service under the client's totals.

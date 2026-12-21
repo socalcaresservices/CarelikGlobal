@@ -9,10 +9,11 @@ import { useAwsApi } from "./aws-workspace";
 import { useCaregivers } from "./care-team-admin";
 import { useClients } from "./client-admin";
 import { clientRows } from "./client-utilisation-model";
+import { HOURS_TERMS } from "./hours-terms";
+import type { TaggedRow } from "./utilisation-scope";
 import { kpiTotals, multiServiceCount } from "./dashboard-kpi-model";
-import { useMonthChain } from "./month-chain-data";
 import { InfoTip } from "./ui/info-tip";
-import { monthList, percent } from "./utilisation-history-model";
+import { percent } from "./utilisation-history-model";
 import type { ApprovalLite } from "./workforce-model";
 
 function Card({ id, label, value, def, to, unavailable }: { id: string; label: string; value: string; def: string; to: string; unavailable?: boolean }) {
@@ -25,35 +26,43 @@ function Card({ id, label, value, def, to, unavailable }: { id: string; label: s
   );
 }
 
-export function DashboardKpis({ month, kind }: { month: string; kind: "hours" | "people" }) {
+/** The hours cards. Every figure is the sum of the SAME scoped rows the client table shows (see utilisation-scope.ts), so cards and table always reconcile. */
+export function HoursKpis({ rows, months, current, scopeLine, failedMonths, loading }: { rows: readonly TaggedRow[]; months: readonly string[]; current: string; scopeLine: string; failedMonths: readonly string[]; loading: boolean }) {
+  const { hasPermission } = useOrganization();
+  const t = useMemo(() => kpiTotals(clientRows(rows, "all")), [rows]);
+  // Unused = hours left at the end of each COMPLETED month in the range. The current month is not complete, so it is left out.
+  const completed = useMemo(() => months.filter((m) => m < current), [months, current]);
+  const unused = useMemo(() => kpiTotals(clientRows(rows.filter((r) => r.month < current), "all")).left, [rows, current]);
+  if (!hasPermission("visits.read")) return null;
+  const bad = failedMonths.length > 0 || months.length === 0;
+  const waiting = loading && !bad;
+  const d = (m: number | null | undefined) => (waiting || m === null || m === undefined ? "—" : formatDuration(m));
+  const q = new URLSearchParams({ tab: "hours" }).toString();
+  return (
+    <section aria-label="Hours for the selected scope" className="space-y-1">
+      <p className="text-xs text-og-sub" data-testid="kpi-scope">Scope: {scopeLine}.{bad && failedMonths.length > 0 ? ` ${failedMonths.join(", ")} could not be loaded, so the totals are unavailable.` : ""}</p>
+      <ul className="grid grid-cols-2 gap-1.5 md:grid-cols-4" data-testid="kpi-hours">
+        <Card id="authorized" label="Authorised" value={d(t.authorized)} unavailable={bad} def="Authorised time in force in the selected months, summed over every authorization. Not a forecast." to={`/reporting?${q}&rows=authorized`} />
+        <Card id="verified" label={HOURS_TERMS.verified.label} value={d(t.verified)} unavailable={bad} def={`${HOURS_TERMS.verified.def} Not the same as Billable or Billing-Approved Hours.`} to={`/reporting?${q}&rows=confirmed`} />
+        <Card id="reserved" label="Scheduled / reserved" value={d(t.reserved)} unavailable={bad} def="Time held for shifts ahead, under way, or ended and awaiting reconciliation." to={`/reporting?${q}&rows=reserved`} />
+        <Card id="available" label="Available" value={d(t.left)} unavailable={bad} def="Hours left, worked out for each authorization and each month and never netted against another's overage. Over limit is shown separately." to={`/reporting?${q}&rows=left`} />
+        <Card id="utilisation" label="Utilisation" value={bad || waiting ? "—" : percent(t.utilisation)} unavailable={bad} def="Verified Hours ÷ Authorised. “—” when nothing is authorised. Not a revenue figure." to={`/reporting?${q}`} />
+        <Card id="over" label="Over limit" value={d(t.over)} unavailable={bad} def="Time beyond an authorization's limit. Shown, never hidden or offset." to={`/reporting?${q}&rows=over`} />
+        <Card id="unused" label={completed.length === 0 ? "Unused (no completed month)" : "Unused, completed months"} value={completed.length === 0 ? "—" : d(unused)} unavailable={bad} def="Hours left at the end of each completed month in the range, added together. This is a CURRENT calculation of those months (it includes later corrections), not a stored month-end snapshot. The cause of unused hours is not recorded." to="/?tab=trends" />
+      </ul>
+    </section>
+  );
+}
+
+export function DashboardKpis({ kind }: { kind: "people" }) {
   const { hasPermission } = useOrganization();
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
   const { today } = useAgencyClock();
-  const previous = monthList(month, 1)[0]!;
-  const cur = useMonthChain(month);
-  const prev = useMonthChain(previous);
   const clients = useClients();
   const caregivers = useCaregivers();
   const approvals = useQuery({ queryKey: ["caregiver-services", activeOrganizationId, "all"], enabled: kind === "people" && !!activeOrganizationId && hasPermission("caregiver_services.read"), queryFn: async () => (await api.get<{ approvals: ApprovalLite[] }>("/v1/caregiver-services", { organizationId: activeOrganizationId })).approvals });
-  const t = useMemo(() => (cur.data ? kpiTotals(clientRows(cur.data, "all")) : null), [cur.data]);
-  const unusedPrev = useMemo(() => (prev.data ? kpiTotals(clientRows(prev.data, "all")).left : null), [prev.data]);
   if (!hasPermission("visits.read")) return null;
-  const d = (m: number | null | undefined) => (m === null || m === undefined ? "—" : formatDuration(m));
-  if (kind === "hours") {
-    const bad = cur.isError;
-    return (
-      <ul className="grid grid-cols-2 gap-1.5 md:grid-cols-4" data-testid="kpi-hours" aria-label="Hours for the month">
-        <Card id="authorized" label="Authorised" value={d(t?.authorized)} unavailable={bad} def="Authorised time in force this month, summed over every authorization. Not a forecast." to="/reporting?tab=hours&rows=authorized" />
-        <Card id="verified" label="Verified-delivered" value={d(t?.verified)} unavailable={bad} def="Worked time with a client or representative confirmation. Not the same as billable or billing-approved." to="/reporting?tab=hours&rows=confirmed" />
-        <Card id="reserved" label="Scheduled / reserved" value={d(t?.reserved)} unavailable={bad} def="Time held for shifts ahead, under way, or ended and awaiting reconciliation." to="/reporting?tab=hours&rows=reserved" />
-        <Card id="available" label="Available" value={d(t?.left)} unavailable={bad} def="Hours left, worked out for each authorization and never netted against another's overage. Over limit is shown separately." to="/reporting?tab=hours&rows=left" />
-        <Card id="utilisation" label="Utilisation" value={bad ? "—" : percent(t?.utilisation ?? null)} unavailable={bad} def="Verified-delivered ÷ Authorised. “—” when nothing is authorised. Not a revenue figure." to="/reporting?tab=hours" />
-        <Card id="over" label="Over limit" value={d(t?.over)} unavailable={bad} def="Time beyond an authorization's limit. Shown, never hidden or offset." to="/reporting?tab=hours&rows=over" />
-        <Card id="unused-prev" label={`Unused, ${previous}`} value={prev.isError ? "—" : d(unusedPrev)} unavailable={prev.isError} def="Hours left at the end of the last completed month (each authorization's unused time). The cause is not recorded, so none is shown." to="/?tab=trends" />
-      </ul>
-    );
-  }
   const activeClients = clients.data ? clients.data.filter((c) => c.status === "active").length : null;
   const activeCaregivers = caregivers.data ? caregivers.data.filter((c) => c.status === "active").length : null;
   const multi = caregivers.data && approvals.data ? multiServiceCount(caregivers.data, approvals.data, today) : null;

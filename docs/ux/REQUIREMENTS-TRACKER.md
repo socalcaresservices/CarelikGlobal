@@ -376,3 +376,28 @@ BUILT / AUTOMATED-TESTED on PR #156; not DEPLOYED, not ACCEPTED.
 | C5.1, C5.7 | **KPI cards with definitions and "See the rows" links**: Utilisation tab (Authorised, Verified-delivered, Scheduled/reserved, Available, Utilisation, Over limit, Unused for the last completed month); Workforce tab (Active clients, Active caregivers, Multi-service caregivers). Hours cards are summed from the same per-client rows as the Client utilisation table, so a card always equals the table. A failed report shows "Unavailable", never 0. Unused (last completed month) is hours left; the cause is not recorded. | `dashboard-kpis.test.tsx` | "Delivered" is shown as Verified-delivered; the owner's earlier "Delivered" wording needs confirmation. |
 | C5.7 | **Date presets**: This month / Last month beside the month picker. **Client status** filter (Active / Inactive / Discharged) on Client utilisation. **Global search** (clients and caregivers by name or code) with links to the client's calendar or the record. County, service, client search and utilisation bands already built. | `dashboard-kpis.test.tsx` | **Custom date range: NOT BUILT.** Every hours report is one month (the authorization period); a range would need a new server report (migration, not prepared). **Programme filter: NOT BUILT.** No programme field exists on the monthly report; `program` exists only on the authorization worklist rows (pending 0125, behind a switch) and "client type" is not the same thing. |
 | C6.2 | Workforce search by approved service, status, capacity, hold, county; Active / multi-service counts. | `workforce.test.tsx`, `dashboard-kpis.test.tsx` | Training and office filters (see earlier notes). |
+
+### 2026-12-21 (night): Product Owner decisions, Manager Dashboard and Reporting
+
+Status key: BUILT / TESTED (automated) on PR #156. DEPLOYED to TEST: none. ACCEPTED: none.
+
+| # | Decision | Status | Evidence / note |
+|---|---|---|---|
+| D1 | Date ranges (This month, Last month, Last 3/6/12, Custom) | BUILT, TESTED | whole calendar months, summed per month from the existing monthly report; no migration. Partial-month dates NOT built (authorised/available are monthly only). Design: `DESIGN-date-ranges-and-office-attribution.md`. Tests: `utilisation-scope.test.tsx`. |
+| D2 | Programme filter | BUILT, TESTED | programme = authorization payer via the worklist (pending 0125); "Not recorded" bucket; filter replaced by an explanation where the worklist is not live. Client type never used. Limit: two programmes for one client/service in a month map to one (needs payer on the monthly report: design only). |
+| D3 | Terminology | BUILT, TESTED (Utilisation tab, Utilisation by month, exports, hub) | Worked / Verified / Billable / Billing-Approved Hours with the owner's definitions (`hours-terms.ts`). Operations-tab blocks keep their existing labels until the layout is accepted. |
+| D4 | Office attribution | DESIGNED; filter BUILT for Client Primary Office only | Responsible Service/Shift Office is not recorded (shifts carry no office); shown as Unassigned, never guessed. Schema design only, not applied. |
+| D5 | Historical unused hours | BUILT (labelling), snapshot NOT BUILT | no stored month-end snapshot exists; figures are labelled "current calculation". Snapshot table is design only. |
+| D6 | Filter consistency | BUILT, TESTED | one scope (`applyScope`) feeds the cards, table and export; scope line on each; failed month = Unavailable. People KPIs and the Workforce table are NOT yet on this scope (County is filtered inside Workforce only); this is stated, not hidden. |
+| D7 | TEST migration verification | UNKNOWN until the owner supplies output | see procedure below |
+| D8 | Dashboard clean-up | PROPOSAL only, nothing moved | `PROPOSAL-dashboard-cleanup.md` |
+
+**D7 procedure (repository helpers; nothing applied by Claude Code, which has no AWS access).** In CloudShell (us-west-2), with the repository checked out at the PR #156 commit:
+
+1. `bash infra/aws/slice/ledger-check-readonly.sh test`
+   - Required access: the existing CloudShell role that can describe stacks and read the RDS master secret, and open an SSM session to the admin host. It changes no AWS resource and no security group; the only side effects are audit records (a secret read and a port-forward session). The SQL is one read-only transaction: `select version, checksum from ogevia_meta.schema_migrations where version >= '0053' order by version`.
+   - Expected output: `~/ogevia-ledger-check-test-<UTC>/RESULT.txt` listing the database name `ogevia_sv_test` and the applied versions at or above 0053. Compare the list with `infra/aws/db/pending/migrations` (0110, 0111, 0113, 0118, 0125, 0128, 0130, 0132 …).
+2. If it stops with "admin host cannot reach the database", the earlier run on 2026-11-01 showed the RDS security group accepts 5432 from the application group only. The only repository variant that can read the ledger then is `ledger-check-temp-access.sh`, which adds and removes one temporary inbound rule. That is a security-group change and needs your explicit approval; it has not been requested or run here.
+3. No-change fallback (indirect evidence only, not the ledger): signed in as an owner on TEST, the Utilisation tab's Programme filter explanation, the Offices/County filters and the Workforce County filter appear only when the matching endpoints respond; their absence suggests the migration is not applied but does not prove it.
+
+Send RESULT.txt (it contains no credentials) and the tracker will be updated with VERIFIED versions.

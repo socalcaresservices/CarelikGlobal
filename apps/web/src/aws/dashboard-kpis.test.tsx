@@ -62,18 +62,16 @@ describe("Dashboard", () => {
     fireEvent.change(input, { target: { value: "zzzz" } });
     expect(within(box).getByTestId("dash-search-none")).toBeInTheDocument();
   }, 60000);
-  it("month presets select this month and last month; the client-status filter narrows the table", async () => {
+  it("the client-status filter narrows the table AND the cards together", async () => {
     renderAws("/?tab=utilisation", ["visits.read"], { ...quiet, "GET /v1/clients": () => json(200, { clients: [client("c1", "Ann", "active"), client("c2", "Bob", "discharged")] }), "GET /v1/reports/monthly-chain": () => json(200, { rows: [r({}), r({ clientId: "c2", clientCode: "K2", clientName: "Client Two" })] }) });
-    const presets = await screen.findByTestId("month-presets", {}, { timeout: 20000 });
-    expect(within(presets).getByRole("button", { name: "This month" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(within(presets).getByRole("button", { name: "Last month" }));
-    expect(within(presets).getByRole("button", { name: "Last month" })).toHaveAttribute("aria-pressed", "true");
-    const box = await screen.findByTestId("client-utilisation");
+    const box = await screen.findByTestId("client-utilisation", {}, { timeout: 20000 });
     await within(box).findAllByTestId("client-util-row", {}, { timeout: 20000 });
-    const sel = await within(box).findByLabelText("Client status", {}, { timeout: 20000 });
-    fireEvent.change(sel, { target: { value: "discharged" } });
+    expect(await screen.findByTestId("kpi-authorized")).toHaveTextContent("200 hr");
+    fireEvent.change(await screen.findByLabelText("Client status", {}, { timeout: 20000 }), { target: { value: "discharged" } });
     const rows = within(box).getAllByTestId("client-util-row");
     expect(rows.length).toBe(1);
     expect(rows[0]).toHaveTextContent("Client Two");
+    expect(screen.getByTestId("kpi-authorized")).toHaveTextContent("100 hr");
+    expect(screen.getByTestId("kpi-scope")).toHaveTextContent("Discharged clients");
   }, 60000);
 });
