@@ -74,7 +74,7 @@ export function ClientUtilisation({ rows, scopeLine, exportName, failedMonths, l
       {failedMonths.length > 0 ? <p data-testid="client-util-failed" className="text-sm text-red-700">Client utilisation could not be loaded for {failedMonths.join(", ")}. The totals are unavailable, not zero, and the export is switched off.</p> : null}
       {!loading && failedMonths.length === 0 && !blockReason && shown.length === 0 ? <p className="text-sm text-og-sub" data-testid="client-util-empty">No clients match.</p> : null}
       {failedMonths.length === 0 && !blockReason && shown.length > 0 ? (
-        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Client utilisation (scrolls sideways on small screens)">
+        <div className="relative max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Client utilisation (scrolls sideways on small screens)">
           <table className="w-full min-w-[980px] border-collapse text-sm">
             <caption className="sr-only">Client utilisation for the selected scope</caption>
             <thead><tr className="border-b border-og-line text-left text-xs font-semibold text-og-sub"><th scope="col" className="py-1 pr-2">Client / service</th>{["Authorised", "Worked Hours", "Verified Hours", "Billable Hours", "Billing-Approved Hours", "Scheduled / reserved in period", ...(showNow ? ["Available now"] : []), ...(showUnused ? ["Historical unused"] : []), "Over limit", "Utilisation"].map((c) => <th key={c} scope="col" className="px-2 py-1 text-right">{c}</th>)}<th scope="col" className="py-1 pl-2"><span className="sr-only">Action</span></th></tr></thead>

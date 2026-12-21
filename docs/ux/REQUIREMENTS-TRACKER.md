@@ -444,3 +444,14 @@ BUILT and AUTOMATED-TESTED on PR #156. DEPLOYED to TEST: none. ACCEPTED: none. R
 | R3 | Full web suite | TESTED | 215 files / 1862 tests passed locally |
 
 AWAITING APPROVAL (consolidated; work continues meanwhile): TEST ledger output / temporary SG window; whether 0110–0132 are on TEST; release-pin refresh at TEST deployment; migrations for pickup-decline feedback, shift-overlap DB backstop, `list_my_shifts`, `/checkin` client name, server-side nav tier counts, payer on monthly-chain rows, month-end snapshot, responsible-shift-office column, extra training record types; Service-approval check ON and per-agency hour policy (C4.2/C4.3); Location any-office vs primary-office on Operations; C3.6; G5 Spanish review.
+
+### 2026-12-22 (browser checks): automated Chromium at 390 px and 1280 px
+
+BUILT and AUTOMATED-TESTED (headless Chromium, synthetic data, production bundle). NOT real-device testing. DEPLOYED: none. ACCEPTED: none.
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| B1 | Defect found and fixed: on the Utilisation tab at 390 px the page scrolled sideways (screen-reader-only text inside the client table escaped its scroll area) | FIXED, TESTED | `client-utilisation.tsx` (`relative` scroll container); `reports-dashboard-responsive.mjs` now covers the Utilisation and Workforce tabs |
+| B2 | Stale browser check updated: it expected the Operations hours cards that the owner-approved clean-up removed | UPDATED | same script |
+| B3 | Dashboard, Reports, Utilisation, Workforce: no sideways scroll, touch-sized controls, totals agree, at both widths | PASS (all checks) | script run |
+| C7.4 | Server refusal of dollar fields to manager: existing DB test "manager approves; scheduler and caregiver are refused; the manager sees no dollar amounts" (`apps/sv-api/test/workflow.db.test.ts`) | TESTED in CI postgres job (not re-run locally) | CI `postgres` job fails only on the release-pin test |

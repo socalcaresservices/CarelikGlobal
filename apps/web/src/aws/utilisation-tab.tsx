@@ -35,7 +35,7 @@ export function UtilisationTab({ current }: { current: string }) {
   const customBad = scope.range === "custom" && months.length === 0;
   const pickRange = (range: RangeKey) => set(range === "custom" && !scope.from ? { range, from: current, to: current } : { range });
   return (
-    <div className="space-y-3" data-testid="utilisation-tab">
+    <div className="min-w-0 max-w-full space-y-3" data-testid="utilisation-tab">
       <section aria-label="Filters" className="space-y-2 rounded-og border border-og-line bg-og-card p-3" data-testid="scope-bar">
         <div role="group" aria-label="Date range" className="flex flex-wrap items-end gap-1.5" data-testid="range-presets">
           {RANGES.map((r) => <button key={r.key} type="button" aria-pressed={scope.range === r.key} onClick={() => pickRange(r.key)} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${scope.range === r.key ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{r.label}</button>)}
