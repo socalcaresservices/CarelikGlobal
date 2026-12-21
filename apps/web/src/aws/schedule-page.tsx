@@ -30,7 +30,7 @@ import { ShiftAuthorizationContext } from "./shift-authorization-context";
 import { HourLimitsPanel, MakeupForm } from "./scheduling-extras";
 import { useClientAuthorizations } from "./client-admin";
 import { useAssignments } from "./assignments-data";
-import { ACTIVE_FILTERS, applyFilters, DISPLAY_BADGE, DISPLAY_LABEL, hasFilters, isHistoryShift, stateOfShift, stepAnchor, viewRange, type CalendarView, type ShiftFilters } from "./schedule-model";
+import { ACTIVE_FILTERS, applyFilters, DISPLAY_BADGE, DISPLAY_LABEL, hasFilters, isHistoryShift, isMonthly, monthTotals, stateOfShift, stepAnchor, viewRange, type CalendarView, type ShiftFilters } from "./schedule-model";
 import { FilterBar, MonthGrid, ReplacementSuggestions, ViewTabs } from "./schedule-views";
 import { Drawer } from "./ui/drawer";
 import { InfoTip } from "./ui/info-tip";
@@ -590,6 +590,8 @@ export function SchedulePage() {
   if (!canManage && !hasPermission("visits.manage") && hasPermission("availability.manage_own")) return <Navigate to={`/my-shifts${params.get("shift") ? `?shift=${encodeURIComponent(params.get("shift")!)}` : ""}`} replace />;
   if (!canManage && !hasPermission("visits.manage")) return <p className="text-sm text-slate-600">You do not have access to the schedule.</p>;
   const unit = view === "day" ? "day" : view === "week" ? "week" : "month";
+  const monthly = isMonthly(view);
+  const totals = monthTotals(applyFilters(shifts.data ?? [], { ...filters, show: "all" }, today));   // every shift of the month for the chosen client/caregiver/service, finished ones included
   const link = "inline-flex min-h-11 items-center px-1 text-sm font-medium text-og-link underline underline-offset-2 md:min-h-8";
   const pastCount = past.data?.length ?? 0;
   const coverageOnly = params.get("coverage") === "1";
@@ -666,9 +668,9 @@ export function SchedulePage() {
       {showLimits ? <Card className="p-3"><h2 className="mb-2 text-base font-semibold text-slate-950">Hours and limits</h2><HourLimitsPanel from={rangeFrom} to={to} canManage={canManage} /></Card> : null}
       {coverageOnly ? <h2 className="text-base font-semibold">Coverage date range</h2> : null}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <ViewTabs view={view} onChange={(v) => { setView(v); if (v === "week") setFrom((f) => (view === "month" ? (f.slice(0, 7) === today.slice(0, 7) ? today : `${f.slice(0, 7)}-01`) : f)); }} />
+        <ViewTabs view={view} onChange={(v) => { setView(v); if (v === "week") setFrom((f) => (monthly ? (f.slice(0, 7) === today.slice(0, 7) ? today : `${f.slice(0, 7)}-01`) : f)); }} />
         <Button type="button" variant="secondary" className="min-h-11 md:min-h-8 md:py-0" onClick={() => setFrom(stepAnchor(view, from, -1))}>← Previous {unit}</Button>
-        <div className="flex items-center gap-1.5"><label htmlFor="sh-from" className="text-xs font-medium text-slate-700">{view === "day" ? "Day" : view === "week" ? "Week starting" : "Month"}</label>{view === "month"
+        <div className="flex items-center gap-1.5"><label htmlFor="sh-from" className="text-xs font-medium text-slate-700">{view === "day" ? "Day" : view === "week" ? "Week starting" : "Month"}</label>{monthly
           ? <input id="sh-from" type="month" value={from.slice(0, 7)} onChange={(e) => e.target.value && setFrom(`${e.target.value}-01`)} className="block min-h-11 rounded-lg border border-slate-200 px-2 text-base md:min-h-8 md:py-0 md:text-sm" />
           : <input id="sh-from" type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className="block min-h-11 rounded-lg border border-slate-200 px-2 text-base md:min-h-8 md:py-0 md:text-sm" />}</div>
         <Button type="button" variant="secondary" className="min-h-11 md:min-h-8 md:py-0" onClick={() => setFrom(stepAnchor(view, from, 1))}>Next {unit} →</Button>
@@ -684,6 +686,11 @@ export function SchedulePage() {
           </details>
         ) : null}
       </div>
+      {!coverageOnly && monthly && shifts.data ? (
+        <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800" data-testid="month-totals">
+          <strong>{totals.shifts}</strong> {totals.shifts === 1 ? "shift" : "shifts"} · Scheduled <strong>{formatDuration(totals.scheduledMinutes)}</strong> · Worked per visit records <strong>{formatDuration(totals.workedMinutes)}</strong> · Unfilled <strong>{totals.unfilled}</strong> · Cancelled <strong>{totals.cancelled}</strong>
+        </p>
+      ) : null}
       {!coverageOnly && view === "month" && shifts.data ? <MonthGrid anchor={from} shifts={filtered.filter((s) => !onlyOpen || stateOfShift(s) === "needs_coverage")} onPickDay={(d) => { setView("day"); setFrom(d); }} /> : null}
       {!coverageOnly && view !== "month" && shifts.data && byDay.size === 0 ? <p className="text-sm text-slate-600">{hasFilters(filters) ? "No other shifts match these filters." : uncovered.length > 0 ? `No other shifts this ${unit}.` : `No shifts this ${unit}.`}</p> : null}
       {!coverageOnly && view !== "month" ? [...byDay.entries()].map(([d, list], i) => (

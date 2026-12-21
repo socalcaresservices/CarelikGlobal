@@ -16,9 +16,9 @@ import { eligibleReplacements, type Candidate, type Matches } from "./replacemen
 export function ViewTabs({ view, onChange }: { view: CalendarView; onChange: (v: CalendarView) => void }) {
   return (
     <div role="group" aria-label="Calendar view" className="inline-flex overflow-hidden rounded-lg border border-slate-300">
-      {(["day", "week", "month"] as const).map((v) => (
+      {(["day", "week", "month", "list"] as const).map((v) => (
         <button key={v} type="button" aria-pressed={view === v} onClick={() => onChange(v)} className={`min-h-[44px] px-4 text-sm font-semibold md:min-h-[40px] ${view === v ? "bg-og-accent text-og-on-accent" : "bg-og-card text-slate-900 hover:bg-slate-50"}`}>
-          {v === "day" ? "Day" : v === "week" ? "Week" : "Month"}
+          {v === "day" ? "Day" : v === "week" ? "Week" : v === "month" ? "Month" : "List"}
         </button>
       ))}
     </div>

@@ -2,7 +2,9 @@
 import { nameWithCode } from "./name-label";
 import type { Shift } from "./schedule-page";
 
-export type CalendarView = "day" | "week" | "month";
+export type CalendarView = "day" | "week" | "month" | "list";
+/** The month view and the list view both cover one whole month. */
+export const isMonthly = (view: CalendarView) => view === "month" || view === "list";
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 export const monthStart = (d: string) => `${d.slice(0, 7)}-01`;
 export const monthEnd = (d: string) => { const [y, m] = d.split("-").map(Number) as [number, number]; return new Date(Date.UTC(y, m, 0, 12)).toISOString().slice(0, 10); };
@@ -16,6 +18,24 @@ export function viewRange(view: CalendarView, anchor: string): { from: string; t
 }
 export function stepAnchor(view: CalendarView, anchor: string, direction: 1 | -1): string {
   return view === "day" ? addDays(anchor, direction) : view === "week" ? addDays(anchor, 7 * direction) : addMonths(anchor, direction);
+}
+
+/**
+ * The totals line above a month: what was scheduled, what the visits recorded as worked, and how many shifts are unfilled or cancelled. These are operational hours, not billable hours
+ * and not authorisation balances; "Worked" is only the time the visit records show for shifts in the list, never a delivered or billing-approved total.
+ */
+export interface MonthTotals { shifts: number; scheduledMinutes: number; workedMinutes: number; unfilled: number; cancelled: number }
+export function monthTotals(shifts: ReadonlyArray<Pick<Shift, "startsAt" | "endsAt" | "coverageState" | "scheduledMinutes" | "visitWorkedMinutes"> & { displayState?: string | null }>): MonthTotals {
+  const t: MonthTotals = { shifts: 0, scheduledMinutes: 0, workedMinutes: 0, unfilled: 0, cancelled: 0 };
+  for (const s of shifts) {
+    const state = stateOfShift(s);
+    t.shifts += 1;
+    if (state === "cancelled") { t.cancelled += 1; continue; }
+    t.scheduledMinutes += s.scheduledMinutes ?? Math.max(0, Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000));
+    t.workedMinutes += s.visitWorkedMinutes ?? 0;
+    if (state === "needs_coverage") t.unfilled += 1;
+  }
+  return t;
 }
 
 export const DISPLAY_LABEL: Record<string, string> = {
