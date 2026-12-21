@@ -142,9 +142,9 @@ describe("Clients screens", () => {
     expect(Object.keys(post.headers).map((h) => h.toLowerCase())).toContain("idempotency-key");
   });
 
-  it("caregiver: no Clients menu and the page refuses", async () => {
+  it("caregiver: no Clients menu and the page sends them to Verify Visit", async () => {
     renderAt("/clients", "caregiver");
-    expect(await screen.findByText("You do not have access to client records.")).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Verify Visit" })).toHaveAttribute("aria-current", "page"), { timeout: 15000 });
     expect(screen.queryByRole("link", { name: "Clients" })).not.toBeInTheDocument();
   });
 

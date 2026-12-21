@@ -19,6 +19,7 @@ import { caregiverDifferenceNote } from "@/lib/hours-accounting";
 import { caregiverClientLabel, caregiverClientShort, sharedNames } from "@/lib/caregiver-client-label";
 import { CaregiverAccessHelp } from "@/components/caregiver-access-help";
 import { localizedFailure } from "@/lib/localized-failure";
+import { RecentVisits } from "@/components/recent-visits";
 import { useOrganization } from "@/providers/organization-provider";
 import { SignaturePad } from "@/components/signature-pad";
 import {
@@ -1640,6 +1641,9 @@ export function ServiceVerificationPage() {
           </footer>
         </div>
       </Card>
+      {backend.kind === "aws" && phase === "select" && user && activeOrganizationId ? (
+        <RecentVisits backend={backend} organizationId={activeOrganizationId} userId={user.id} clientNames={new Map((clientsQuery.data ?? []).map((c) => [c.client_id, c.client_name]))} />
+      ) : null}
       {backend.kind === "aws" && phase === "select" ? <CaregiverAccessHelp /> : null}
     </div>
   );

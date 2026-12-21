@@ -43,6 +43,7 @@ import { refreshAfterShiftChange } from "./shift-refresh";
 import { type CoverShiftSummary } from "./cover-shift-status";
 import { schedulingRefusal } from "./scheduling-refusal";
 import { useCgT } from "./cg-shell-i18n";
+import { localizedFailure } from "@/lib/localized-failure";
 import { caregiverClientLabel, sharedNames } from "@/lib/caregiver-client-label";
 
 /**
@@ -817,7 +818,7 @@ function OpenShiftsSection({ onPicked, focusId }: { onPicked: (text: string) => 
 
 /** Caregiver: upcoming shifts (next 14 days) and "I can't make it". */
 export function MyShiftsPage() {
-  const { t, locale } = useCgT();
+  const { t, locale, language } = useCgT();
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId } = useOrganization();
@@ -882,7 +883,7 @@ export function MyShiftsPage() {
       {alertShift ? <AlertShiftStatus shiftId={alertShift} /> : null}
       <OpenShiftsSection focusId={alertShift} onPicked={(text) => setState({ busy: false, error: null, done: text })} />
       {shifts.isLoading ? <p className="text-sm text-slate-500">{t("common.loading")}</p> : null}
-      {shifts.isError ? <p role="alert" className="text-sm text-red-700">{(shifts.error as Error).message}</p> : null}
+      {shifts.isError ? <p role="alert" className="text-sm text-red-700">{localizedFailure(shifts.error, t("common.couldNotLoad"), t, language)}</p> : null}
       {shifts.data && visible.length === 0 ? <p className="text-sm text-og-sub">{t("cg.shell.sched.noShifts")}</p> : null}
       <ul className="space-y-1.5">
         {visible.map((s) => (
@@ -901,6 +902,7 @@ export function MyShiftsPage() {
                 {t(({ covered: "cg.shell.sched.status.booked", scheduled: "cg.shell.sched.status.scheduled", cancelled: "cg.shell.sched.status.cancelled", completed: "cg.shell.sched.status.completed", called_out: "cg.shell.sched.status.calledOut", needs_coverage: "cg.shell.sched.status.needsCoverage" } as const)[s.coverageState as "covered"] ?? "cg.shell.sched.status.scheduled")}
               </span>
               {s.coverageState === "called_out" ? <p className="text-sm font-semibold text-amber-900">{t("cg.shell.sched.youCalledOut")}</p> : null}
+              {!s.canCallOut && s.coverageState !== "called_out" ? <p className="basis-full text-sm text-slate-700" data-testid="contact-office-note">{t("cg.shell.sched.contactOffice")}</p> : null}
               {s.canCallOut && open !== s.shiftId ? (
                 <button type="button" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-og-card px-4 text-sm font-medium text-slate-900 hover:bg-slate-50" onClick={() => { setOpen(s.shiftId); setState({ busy: false, error: null, done: null }); }}>{t("cg.shell.sched.cantMakeIt")}</button>
               ) : null}

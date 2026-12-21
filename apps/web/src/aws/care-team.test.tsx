@@ -217,9 +217,9 @@ describe("Care Team", () => {
     expect(await screen.findByText(/2 assignments ended\. Their sign-in is suspended for this agency\./)).toBeInTheDocument();
   });
 
-  it("caregivers have no Care Team or Services menu and the pages refuse", async () => {
+  it("caregivers have no Care Team or Services menu and the page sends them to Verify Visit", async () => {
     renderAt("/care-team", "caregiver");
-    expect(await screen.findByText("You do not have access to the Care Team.")).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Verify Visit" })).toHaveAttribute("aria-current", "page"), { timeout: 15000 });
     expect(screen.queryByRole("link", { name: "Care Team" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Services" })).not.toBeInTheDocument();
   });

@@ -169,11 +169,12 @@ describe("Clients page views", () => {
     expect(await screen.findByRole("list", { name: "Clients as cards" })).toBeInTheDocument();
   });
 
-  it("a person without access to client names sees no list in either view and no view switch", async () => {
+  it("a caregiver is sent to Verify Visit: no list in either view and no view switch", async () => {
     renderAt("caregiver");
-    expect(await screen.findByText("You do not have access to client records.", undefined, { timeout: COLD })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 1500));   // the caregiver is redirected away from this office page; the page never renders its refusal or any list
+    expect(screen.queryByText("You do not have access to client records.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Cards" })).toBeNull();
     expect(screen.queryByText(/Alpha|Bravo|Charlie/)).toBeNull();
     await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
-  });
+  }, 30000);
 });

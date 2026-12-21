@@ -13,6 +13,7 @@ import { ClientScheduleReportPage } from "./client-schedule-report";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CognitoAuthProvider, useAuth } from "@carelik/auth";
 import { useMemo, useState, type PropsWithChildren } from "react";
+import { useCaregiverView } from "./cg-shell-i18n";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import type { AwsApiClient } from "@/lib/aws-api";
 import type { AwsRuntime } from "./aws-runtime";
@@ -74,6 +75,15 @@ function OwnAvailabilityOnly({ children }: PropsWithChildren) {
   return hasPermission("availability.manage_own") ? <>{children}</> : <Navigate to="/" replace />;
 }
 
+/** The pages a caregiver can use. Anything else is an office page: a caregiver who opens one (an old bookmark, a shared link) goes to Verify Visit instead of a page that cannot load. The data is protected by the server regardless. */
+const CAREGIVER_PATHS = ["/", "/checkin", "/l", "/verify-signin-email", "/service-verification", "/my-shifts", "/availability", "/documents", "/profile", "/notifications", "/schedule", "/settings/appearance"] as const;
+const isCaregiverPath = (pathname: string) => CAREGIVER_PATHS.some((p) => pathname === p || (p !== "/" && pathname === `${p}/`));
+function CaregiverPathGuard({ children }: PropsWithChildren) {
+  const caregiver = useCaregiverView();
+  const { pathname } = useLocation();
+  return caregiver && !isCaregiverPath(pathname) ? <Navigate to="/service-verification" replace /> : <>{children}</>;
+}
+
 function AwsBackendProvider({ api, children }: PropsWithChildren<{ api: AwsApiClient }>) {
   const { organizations } = useOrganization();
   const backend = useMemo(
@@ -117,6 +127,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
             <AwsOrganizationProvider api={api}>
               <AwsBackendProvider api={api}>
                 <AwsShell>
+                  <CaregiverPathGuard>
                   <Routes>
                     <Route path="/" element={<AwsLanding home={<AwsHomePage />} />} />
                     <Route path="/checkin" element={<ClientQrCheckin />} />
@@ -171,6 +182,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/settings/visit-rules" element={<VisitRulesPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>
+                  </CaregiverPathGuard>
                 </AwsShell>
               </AwsBackendProvider>
             </AwsOrganizationProvider>
