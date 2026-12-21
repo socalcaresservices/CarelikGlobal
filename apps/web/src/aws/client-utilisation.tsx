@@ -10,6 +10,7 @@ import { useAwsApi } from "./aws-workspace";
 import { ExportMenu } from "./export-menu";
 import type { ChainRow } from "./monthly-chain-report";
 import { clientLabel } from "./name-label";
+import { countyMatches, usePeopleFacets } from "./offices-data";
 import { BANDS, clientRows, inBand, type Band, type ClientUtilRow, type Figures } from "./client-utilisation-model";
 import { percent } from "./utilisation-history-model";
 
@@ -36,6 +37,9 @@ export function ClientUtilisation({ month }: { month: string }) {
   const [band, setBand] = useState<Band>("all");
   const [sort, setSort] = useState<SortKey>("utilisation");
   const [picked, setPicked] = useState<string | null>(null);
+  // County is the client's own service county (one per client), so it never double-counts. It appears only where the county data is live.
+  const [county, setCounty] = useState("");
+  const facets = usePeopleFacets(true);
   const monthStart = `${month}-01`;
   const q = useQuery({ queryKey: ["monthly-chain", activeOrganizationId, monthStart], enabled: !!activeOrganizationId && hasPermission("visits.read"),
     queryFn: async () => (await api.get<{ rows: ChainRow[] }>("/v1/reports/monthly-chain", { organizationId: activeOrganizationId, monthStart })).rows });
@@ -44,10 +48,11 @@ export function ClientUtilisation({ month }: { month: string }) {
   const shown = useMemo(() => {
     const needle = text.trim().toLowerCase();
     const label = (r: ClientUtilRow) => clientLabel(r) ?? "";
-    const list = all.filter((r) => inBand(r.utilisation, band) && (!needle || `${label(r)} ${r.clientCode} ${r.serviceNames}`.toLowerCase().includes(needle)));
+    const list = all.filter((r) => inBand(r.utilisation, band) && countyMatches(county, facets.clientCounty.get(r.clientId)) && (!needle || `${label(r)} ${r.clientCode} ${r.serviceNames}`.toLowerCase().includes(needle)));
     const key = (r: ClientUtilRow) => sort === "name" ? 0 : sort === "utilisation" ? (r.utilisation ?? Infinity) : sort === "over" || sort === "left" ? (sort === "over" ? -r.over : r.left) : r[sort];
     return list.sort((a, b) => sort === "name" ? label(a).localeCompare(label(b)) : key(a) - key(b) || label(a).localeCompare(label(b)));
-  }, [all, band, text, sort]);
+  }, [all, band, text, sort, county, facets.clientCounty]);
+  const counties = useMemo(() => [...new Set(facets.clientCounty.values())].sort((a, b) => a.localeCompare(b)), [facets.clientCounty]);
   if (!hasPermission("visits.read")) return null;
   const sel = shown.find((r) => r.clientId === picked) ?? null;
   const fig = (f: Figures) => ({ authorizedH: h(f.authorized), workedH: h(f.worked), verifiedH: h(f.verified), billableH: h(f.billable), approvedH: h(f.approved), reservedH: h(f.reserved), leftH: h(f.left), overH: h(f.over), utilisationText: percent(f.utilisation) });
@@ -69,6 +74,7 @@ export function ClientUtilisation({ month }: { month: string }) {
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-xs font-semibold text-og-sub">Search<input value={text} onChange={(e) => setText(e.target.value)} className={field} placeholder="Name, code or service" /></label>
         <label className="text-xs font-semibold text-og-sub">Service<select value={service} onChange={(e) => setService(e.target.value)} className={field}><option value="all">All services</option>{services.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        {facets.ready ? <label className="text-xs font-semibold text-og-sub">County<select value={county} onChange={(e) => setCounty(e.target.value)} className={field}><option value="">All counties</option>{counties.map((c) => <option key={c} value={c}>{c}</option>)}<option value="none">No county set</option></select></label> : null}
         <label className="text-xs font-semibold text-og-sub">Utilisation<select value={band} onChange={(e) => setBand(e.target.value as Band)} className={field}>{BANDS.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}</select></label>
         <label className="text-xs font-semibold text-og-sub">Sort by<select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={field}>
           <option value="utilisation">Utilisation, lowest first</option><option value="available">Available, least first</option><option value="authorized">Authorised</option><option value="delivered">Delivered</option><option value="reserved">Scheduled / reserved</option><option value="name">Client name</option></select></label>

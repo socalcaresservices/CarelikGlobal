@@ -18,6 +18,7 @@ import { weeklySummary } from "./readiness/format";
 import { eligibleReplacements, type Matches } from "./replacement-model";
 import type { Shift } from "./schedule-page";
 import type { ComplianceHolds } from "./compliance/queries";
+import { countyMatches, usePeopleFacets } from "./offices-data";
 import { filterWorkforce, weekStartOf, workforceRows, type ApprovalLite, type Capacity, type LoadLite, type PolicyLite, type WorkforceRow } from "./workforce-model";
 
 const field = "block min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
@@ -105,11 +106,15 @@ export function WorkforceTab() {
   const d = useWorkforceData();
   const [f, setF] = useState({ text: "", serviceId: "all", status: "all", hasCapacity: false, complianceIssue: false });
   const [shownAvail, setShownAvail] = useState<string | null>(null);
+  // A caregiver may serve several counties: ANY match counts (the same rule as every County filter). Shown only where the county data is live.
+  const [county, setCounty] = useState("");
+  const facets = usePeopleFacets(true);
+  const counties = useMemo(() => [...new Set([...facets.caregiverCounties.values()].flat())].sort((a, b) => a.localeCompare(b)), [facets.caregiverCounties]);
   const policy = d.policy.data;
   const rows = useMemo(() => workforceRows(d.roster.data ?? [], d.approvals.data ?? [], d.load.data ?? [], policy, (d.holds.data?.holds ?? []).map((h) => ({ caregiverRecordId: h.caregiverRecordId, reasons: h.reasons })), d.today, caregiverName), [d.roster.data, d.approvals.data, d.load.data, policy, d.holds.data, d.today]);
   const caps = useMemo(() => new Map(rows.map((r) => [r.caregiverRecordId, r.capacity])), [rows]);
   const services = useMemo(() => { const m = new Map<string, string>(); for (const a of d.approvals.data ?? []) m.set(a.serviceId, a.serviceName); return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1])); }, [d.approvals.data]);
-  const shown = useMemo(() => filterWorkforce(rows, f).sort((a, b) => a.name.localeCompare(b.name)), [rows, f]);
+  const shown = useMemo(() => filterWorkforce(rows, f).filter((r) => countyMatches(county, facets.caregiverCounties.get(r.caregiverRecordId))).sort((a, b) => a.name.localeCompare(b.name)), [rows, f, county, facets.caregiverCounties]);
   if (!hasPermission("shifts.manage") && !hasPermission("visits.manage")) return null;
   const failed = [d.roster.isError && "caregivers", d.approvals.isError && "service approvals", d.load.isError && "scheduled hours", d.policy.isError && "the hour policy", d.holds.isError && "compliance holds"].filter(Boolean) as string[];
   return (
@@ -123,6 +128,7 @@ export function WorkforceTab() {
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs font-semibold text-og-sub">Search<input value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} className={field} placeholder="Name or code" /></label>
           <label className="text-xs font-semibold text-og-sub">Approved service<select value={f.serviceId} onChange={(e) => setF({ ...f, serviceId: e.target.value })} className={field}><option value="all">All services</option>{services.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
+          {facets.ready ? <label className="text-xs font-semibold text-og-sub">County<select value={county} onChange={(e) => setCounty(e.target.value)} className={field}><option value="">All counties</option>{counties.map((c) => <option key={c} value={c}>{c}</option>)}<option value="none">No county set</option></select></label> : null}
           <label className="text-xs font-semibold text-og-sub">Status<select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} className={field}><option value="all">All</option><option value="active">Active</option><option value="ready">Ready</option><option value="onboarding">Onboarding</option><option value="pending_documents">Pending documents</option><option value="inactive">Inactive</option></select></label>
           <label className="flex min-h-11 items-center gap-2 text-sm text-og-ink md:min-h-8"><input type="checkbox" checked={f.hasCapacity} onChange={(e) => setF({ ...f, hasCapacity: e.target.checked })} />Has capacity this week</label>
           <label className="flex min-h-11 items-center gap-2 text-sm text-og-ink md:min-h-8"><input type="checkbox" checked={f.complianceIssue} onChange={(e) => setF({ ...f, complianceIssue: e.target.checked })} />Compliance hold</label>

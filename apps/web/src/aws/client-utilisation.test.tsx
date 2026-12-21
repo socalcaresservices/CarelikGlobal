@@ -97,3 +97,24 @@ describe("Dashboard tabs", () => {
     expect(await screen.findByRole("heading", { name: /potential revenue opportunities/i }, { timeout: 20000 })).toBeInTheDocument();
   }, 60000);
 });
+
+describe("County filter", () => {
+  it("appears only where county data is live, uses each client's own county, and never changes a client's figures", async () => {
+    const facets = { clientOffices: [], caregiverOffices: [], clientCounties: [{ clientId: "c1", county: "Orange" }, { clientId: "c2", county: "Los Angeles" }], caregiverCounties: [], caregiverColors: [] };
+    renderAws("/?tab=utilisation", ["visits.read"], { ...quiet, "GET /v1/people-facets": () => json(200, { facets }), "GET /v1/reports/monthly-chain": () => json(200, { rows: [r({}), r({ clientId: "c2", clientCode: "K2", clientName: "Client Two", confirmedMinutes: 5700, billableMinutes: 5700 })] }), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
+    const box = await screen.findByTestId("client-utilisation", {}, { timeout: 20000 });
+    const sel = await within(box).findByLabelText("County", {}, { timeout: 20000 });
+    await within(box).findAllByTestId("client-util-row", {}, { timeout: 20000 });
+    fireEvent.change(sel, { target: { value: "Orange" } });
+    const rows = within(box).getAllByTestId("client-util-row");
+    expect(rows.length).toBe(1);
+    expect(rows[0]).toHaveTextContent("Client One");
+    expect(rows[0]).toHaveTextContent("50%");
+  }, 40000);
+  it("without county data the filter is absent (not an empty list)", async () => {
+    renderAws("/?tab=utilisation", ["visits.read"], { ...quiet, "GET /v1/people-facets": () => json(404, { error: { code: "not_found", message: "no" } }), "GET /v1/reports/monthly-chain": () => json(200, { rows: [r({})] }), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
+    const box = await screen.findByTestId("client-utilisation", {}, { timeout: 20000 });
+    await within(box).findAllByTestId("client-util-row", {}, { timeout: 20000 });
+    expect(within(box).queryByLabelText("County")).toBeNull();
+  }, 40000);
+});

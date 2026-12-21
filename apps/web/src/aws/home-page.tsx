@@ -279,6 +279,7 @@ export function AwsHomePage() {
       <div role="group" aria-label="Dashboard sections" className="flex flex-wrap gap-1.5" data-testid="dash-tabs">
         {tabs.map((t) => <button key={t.key} type="button" aria-pressed={tab === t.key} onClick={() => chooseTab(t.key)} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${tab === t.key ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{t.label}</button>)}
       </div>
+      <p className="text-xs"><Link className="font-semibold text-og-link underline" to="/reports" data-testid="all-reports-link">All reports</Link></p>
       {tab === "utilisation" ? <ClientUtilisation month={month} /> : null}
       {tab === "workforce" ? <WorkforceTab /> : null}
       {tab === "trends" ? <UtilisationHistory currentMonth={agencyMonth(tz)} office={office} /> : null}
