@@ -10,12 +10,23 @@ import { useAwsApi } from "./aws-workspace";
 import { ExportMenu } from "./export-menu";
 import type { ChainRow } from "./monthly-chain-report";
 import { clientLabel } from "./name-label";
-import { BANDS, clientRows, inBand, type Band, type ClientUtilRow } from "./client-utilisation-model";
+import { BANDS, clientRows, inBand, type Band, type ClientUtilRow, type Figures } from "./client-utilisation-model";
 import { percent } from "./utilisation-history-model";
 
-type SortKey = "name" | "authorized" | "delivered" | "reserved" | "available" | "utilisation";
-const COLUMNS = [["Client", "client"], ["Service", "services"], ["Authorised (h)", "authorizedH"], ["Delivered (h)", "deliveredH"], ["Scheduled / reserved (h)", "reservedH"], ["Available (h)", "availableH"], ["Utilisation", "utilisationText"]] as const;
-const h = (m: number) => (m / 60).toFixed(1);
+type SortKey = "name" | "authorized" | "worked" | "verified" | "billable" | "reserved" | "left" | "over" | "utilisation";
+const COLUMNS = [["Client", "client"], ["Service", "services"], ["Authorised (h)", "authorizedH"], ["Worked (h)", "workedH"], ["Verified-delivered (h)", "verifiedH"], ["Billable-eligible (h)", "billableH"], ["Billing-approved (h)", "approvedH"], ["Scheduled / reserved (h)", "reservedH"], ["Hours left (h)", "leftH"], ["Over limit (h)", "overH"], ["Utilisation (verified)", "utilisationText"]] as const;
+const h = (m: number | null) => (m === null ? "" : (m / 60).toFixed(1));
+const dur = (m: number | null) => (m === null ? "—" : formatDuration(m));
+
+function FigureCells({ f }: { f: Figures }) {
+  return <>
+    <td className="px-2 py-1 text-right">{dur(f.authorized)}</td><td className="px-2 py-1 text-right">{dur(f.worked)}</td><td className="px-2 py-1 text-right">{dur(f.verified)}</td>
+    <td className="px-2 py-1 text-right">{dur(f.billable)}</td><td className="px-2 py-1 text-right">{dur(f.approved)}</td><td className="px-2 py-1 text-right">{dur(f.reserved)}</td>
+    <td className="px-2 py-1 text-right">{dur(f.left)}</td>
+    <td className={`px-2 py-1 text-right ${f.over > 0 ? "font-semibold text-red-700" : ""}`}>{f.over > 0 ? <span aria-hidden="true">● </span> : null}{dur(f.over)}</td>
+    <td className="px-2 py-1 text-right">{percent(f.utilisation)}</td>
+  </>;
+}
 
 export function ClientUtilisation({ month }: { month: string }) {
   const api = useAwsApi();
@@ -33,13 +44,14 @@ export function ClientUtilisation({ month }: { month: string }) {
   const shown = useMemo(() => {
     const needle = text.trim().toLowerCase();
     const label = (r: ClientUtilRow) => clientLabel(r) ?? "";
-    const list = all.filter((r) => inBand(r.utilisation, band) && (!needle || `${label(r)} ${r.clientCode} ${r.services}`.toLowerCase().includes(needle)));
-    const key = (r: ClientUtilRow) => sort === "name" ? 0 : sort === "utilisation" ? (r.utilisation ?? Infinity) : r[sort];
+    const list = all.filter((r) => inBand(r.utilisation, band) && (!needle || `${label(r)} ${r.clientCode} ${r.serviceNames}`.toLowerCase().includes(needle)));
+    const key = (r: ClientUtilRow) => sort === "name" ? 0 : sort === "utilisation" ? (r.utilisation ?? Infinity) : sort === "over" || sort === "left" ? (sort === "over" ? -r.over : r.left) : r[sort];
     return list.sort((a, b) => sort === "name" ? label(a).localeCompare(label(b)) : key(a) - key(b) || label(a).localeCompare(label(b)));
   }, [all, band, text, sort]);
   if (!hasPermission("visits.read")) return null;
   const sel = shown.find((r) => r.clientId === picked) ?? null;
-  const exportRowsData = shown.map((r) => ({ client: clientLabel(r) ?? "", services: r.services, authorizedH: h(r.authorized), deliveredH: h(r.delivered), reservedH: h(r.reserved), availableH: h(r.available), utilisationText: percent(r.utilisation) }));
+  const fig = (f: Figures) => ({ authorizedH: h(f.authorized), workedH: h(f.worked), verifiedH: h(f.verified), billableH: h(f.billable), approvedH: h(f.approved), reservedH: h(f.reserved), leftH: h(f.left), overH: h(f.over), utilisationText: percent(f.utilisation) });
+  const exportRowsData = shown.flatMap((r) => [{ client: clientLabel(r) ?? "", services: r.services.length > 1 ? "All services" : r.serviceNames, ...fig(r) }, ...(r.services.length > 1 ? r.services.map((x) => ({ client: clientLabel(r) ?? "", services: x.serviceName, ...fig(x) })) : [])]);
   const field = "block min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
   return (
     <Card className="space-y-2 p-3" data-testid="client-utilisation">
@@ -47,7 +59,13 @@ export function ClientUtilisation({ month }: { month: string }) {
         <h2 className="text-base font-semibold text-og-ink">Client utilisation</h2>
         <ExportMenu basename={`client-utilisation-${month}`} sheet="Client utilisation" columns={COLUMNS} rows={exportRowsData} />
       </div>
-      <p className="text-xs text-og-sub">One row per client for {month}. Delivered is billable time; Utilisation is Delivered ÷ Authorised, and shows “—” when a client has no authorised time. Location is not shown because services are not recorded against one office.</p>
+      <details className="text-xs text-og-sub" data-testid="client-util-definitions"><summary className="min-h-11 cursor-pointer py-2 font-semibold md:min-h-6 md:py-0">What each column means</summary>
+        <ul className="list-disc space-y-0.5 pl-5">
+          <li><strong>Worked</strong>: time actually worked on visits.</li><li><strong>Verified-delivered</strong>: worked time with a client or representative confirmation.</li>
+          <li><strong>Billable-eligible</strong>: signed visits and accepted late confirmations. Not an approval.</li><li><strong>Billing-approved</strong>: approved for billing by a person. “—” where your role cannot see it.</li>
+          <li><strong>Hours left</strong> and <strong>Over limit</strong> are worked out for each authorization and never netted against each other; a negative balance is shown as Over limit.</li>
+          <li>Utilisation is Verified-delivered ÷ Authorised, and “—” when there is no authorised time. A client with several services shows each service under the client’s totals. Location is not shown because services are not recorded against one office.</li>
+        </ul></details>
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-xs font-semibold text-og-sub">Search<input value={text} onChange={(e) => setText(e.target.value)} className={field} placeholder="Name, code or service" /></label>
         <label className="text-xs font-semibold text-og-sub">Service<select value={service} onChange={(e) => setService(e.target.value)} className={field}><option value="all">All services</option>{services.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
@@ -60,20 +78,23 @@ export function ClientUtilisation({ month }: { month: string }) {
       {q.data && shown.length === 0 ? <p className="text-sm text-og-sub" data-testid="client-util-empty">No clients match.</p> : null}
       {shown.length > 0 ? (
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Client utilisation (scrolls sideways on small screens)">
-          <table className="w-full min-w-[640px] border-collapse text-sm">
+          <table className="w-full min-w-[980px] border-collapse text-sm">
             <caption className="sr-only">Client utilisation for {month}</caption>
-            <thead><tr className="border-b border-og-line text-left text-xs font-semibold text-og-sub"><th scope="col" className="py-1 pr-2">Client</th><th scope="col" className="px-2 py-1">Service</th><th scope="col" className="px-2 py-1 text-right">Authorised</th><th scope="col" className="px-2 py-1 text-right">Delivered</th><th scope="col" className="px-2 py-1 text-right">Scheduled / reserved</th><th scope="col" className="px-2 py-1 text-right">Available</th><th scope="col" className="px-2 py-1 text-right">Utilisation</th><th scope="col" className="py-1 pl-2"><span className="sr-only">Action</span></th></tr></thead>
+            <thead><tr className="border-b border-og-line text-left text-xs font-semibold text-og-sub"><th scope="col" className="py-1 pr-2">Client / service</th>{["Authorised", "Worked", "Verified-delivered", "Billable-eligible", "Billing-approved", "Scheduled / reserved", "Hours left", "Over limit", "Utilisation"].map((c) => <th key={c} scope="col" className="px-2 py-1 text-right">{c}</th>)}<th scope="col" className="py-1 pl-2"><span className="sr-only">Action</span></th></tr></thead>
             <tbody className="font-og-mono tabular-nums text-og-ink">
-              {shown.map((r) => (
+              {shown.flatMap((r) => [
                 <tr key={r.clientId} className="border-b border-og-line" data-testid="client-util-row">
-                  <th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{clientLabel(r)}</th>
-                  <td className="px-2 py-1 font-sans">{r.services}</td>
-                  <td className="px-2 py-1 text-right">{formatDuration(r.authorized)}</td><td className="px-2 py-1 text-right">{formatDuration(r.delivered)}</td>
-                  <td className="px-2 py-1 text-right">{formatDuration(r.reserved)}</td><td className="px-2 py-1 text-right">{formatDuration(r.available)}</td>
-                  <td className="px-2 py-1 text-right">{percent(r.utilisation)}</td>
+                  <th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{clientLabel(r)}<span className="block text-xs font-normal text-og-sub">{r.services.length > 1 ? `${r.services.length} services` : r.serviceNames}</span></th>
+                  <FigureCells f={r} />
                   <td className="py-1 pl-2 text-right font-sans"><button type="button" aria-pressed={picked === r.clientId} onClick={() => setPicked(picked === r.clientId ? null : r.clientId)} className="min-h-11 text-sm font-semibold text-og-link underline md:min-h-8">Review<span className="sr-only"> scheduling for {clientLabel(r)}</span></button></td>
-                </tr>
-              ))}
+                </tr>,
+                ...(r.services.length > 1 ? r.services.map((x) => (
+                  <tr key={`${r.clientId}-${x.serviceId}`} className="border-b border-og-line bg-og-page/50 text-xs" data-testid="client-util-service-row">
+                    <th scope="row" className="py-1 pl-4 pr-2 text-left font-sans font-normal">{x.serviceName}</th>
+                    <FigureCells f={x} />
+                    <td />
+                  </tr>)) : []),
+              ])}
             </tbody>
           </table>
         </div>
@@ -81,7 +102,7 @@ export function ClientUtilisation({ month }: { month: string }) {
       {sel ? (
         <section aria-label="Review Scheduling Opportunity" data-testid="scheduling-review" className="space-y-1 rounded-md border border-og-line p-3 text-sm">
           <h3 className="font-semibold text-og-ink">Review Scheduling Opportunity: {clientLabel(sel)}</h3>
-          <p className="text-og-sub">{sel.services}. Authorised {formatDuration(sel.authorized)}, delivered {formatDuration(sel.delivered)}, scheduled / reserved {formatDuration(sel.reserved)}, available {formatDuration(sel.available)} ({percent(sel.utilisation)} used).</p>
+          <p className="text-og-sub">{sel.serviceNames}. Authorised {dur(sel.authorized)}, worked {dur(sel.worked)}, verified-delivered {dur(sel.verified)}, billable-eligible {dur(sel.billable)}, scheduled / reserved {dur(sel.reserved)}, hours left {dur(sel.left)}{sel.over > 0 ? `, over limit ${dur(sel.over)}` : ""} ({percent(sel.utilisation)} verified).</p>
           <p className="text-og-sub">Open the calendar to see which days are covered or unfilled. Nothing is scheduled, called or messaged from here, and no reason for unused hours is stated because none is recorded.</p>
           <Link className="inline-flex min-h-11 items-center font-semibold text-og-link underline md:min-h-8" to={`/schedule?client=${encodeURIComponent(sel.clientId)}`}>Open calendar</Link>
         </section>

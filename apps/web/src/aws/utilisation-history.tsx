@@ -1,4 +1,4 @@
-// "Utilisation by month" on the Dashboard: authorised, delivered, scheduled/reserved, available and unused hours for each month, with the change from the previous full month.
+// "Utilisation by month" on the Dashboard: authorised, worked, billable-eligible, billing-approved, scheduled/reserved, available, over-limit and unused hours for each month, with the change from the previous full month.
 // Built from the existing one-month report (see utilisation-history-model.ts for every definition). Hours only: no money here.
 import { useState } from "react";
 import { useQueries } from "@tanstack/react-query";
@@ -10,7 +10,7 @@ import { monthFigures, monthList, percent, pointsChange, type HistoryRow } from 
 
 const RANGES = [{ n: 1, label: "Last month" }, { n: 3, label: "Last 3 months" }, { n: 6, label: "Last 6 months" }, { n: 12, label: "Last 12 months" }] as const;
 const monthName = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-const COLUMNS = [["Month", "monthLabel"], ["Status", "status"], ["Authorised (h)", "authorizedH"], ["Delivered (h)", "deliveredH"], ["Scheduled / reserved (h)", "reservedH"], ["Available (h)", "availableH"], ["Unused (h)", "unusedH"], ["Utilisation", "utilisationText"], ["Change vs previous full month (points)", "change"]] as const;
+const COLUMNS = [["Month", "monthLabel"], ["Status", "status"], ["Authorised (h)", "authorizedH"], ["Worked (h)", "workedH"], ["Billable-eligible (h)", "billableH"], ["Billing-approved (h)", "approvedH"], ["Scheduled / reserved (h)", "reservedH"], ["Available (h)", "availableH"], ["Over limit (h)", "overH"], ["Unused (h)", "unusedH"], ["Utilisation", "utilisationText"], ["Change vs previous full month (points)", "change"]] as const;
 
 export function UtilisationHistory({ currentMonth, office }: { currentMonth: string; office: string }) {
   const api = useAwsApi();
@@ -30,10 +30,10 @@ export function UtilisationHistory({ currentMonth, office }: { currentMonth: str
   const rows: HistoryRow[] = months.flatMap((m, i) => (results[i]?.data ? [{ month: m, open: m === currentMonth, ...monthFigures(results[i]!.data!) }] : []));
   const closed = rows.filter((r) => !r.open);
   const closedAuthorized = closed.reduce((t, r) => t + r.authorized, 0);
-  const closedDelivered = closed.reduce((t, r) => t + r.delivered, 0);
+  const closedBillable = closed.reduce((t, r) => t + r.billable, 0);
   const closedUnused = closed.reduce((t, r) => t + r.unused, 0);
   const exportRowsData = rows.map((r, i) => ({
-    monthLabel: monthName(r.month), status: r.open ? "Month to date" : "Completed", authorizedH: (r.authorized / 60).toFixed(1), deliveredH: (r.delivered / 60).toFixed(1), reservedH: (r.reserved / 60).toFixed(1),
+    monthLabel: monthName(r.month), status: r.open ? "Month to date" : "Completed", authorizedH: (r.authorized / 60).toFixed(1), workedH: (r.worked / 60).toFixed(1), billableH: (r.billable / 60).toFixed(1), approvedH: r.approved === null ? "" : (r.approved / 60).toFixed(1), overH: (r.over / 60).toFixed(1), reservedH: (r.reserved / 60).toFixed(1),
     availableH: (r.available / 60).toFixed(1), unusedH: (r.unused / 60).toFixed(1), utilisationText: percent(r.utilisation), change: pointsChange(rows[i - 1], r) ?? "",
   }));
   return (
@@ -50,11 +50,11 @@ export function UtilisationHistory({ currentMonth, office }: { currentMonth: str
       {failed > 0 ? <p role="alert" className="text-sm text-red-700" data-testid="history-failed">{failed} {failed === 1 ? "month" : "months"} could not be loaded and {failed === 1 ? "is" : "are"} left out. They are not shown as zero. Use Refresh on the Dashboard to try again.</p> : null}
       {rows.length > 0 ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-left text-sm">
-            <caption className="sr-only">Authorised, delivered, scheduled or reserved, available and unused hours for each month, oldest first</caption>
+          <table className="w-full min-w-[56rem] text-left text-sm">
+            <caption className="sr-only">Authorised, worked, billable-eligible, billing-approved, scheduled or reserved, available, over-limit and unused hours for each month, oldest first</caption>
             <thead><tr className="border-b border-og-line text-xs uppercase tracking-wide text-og-sub">
-              <th scope="col" className="py-1 pr-2">Month</th><th scope="col" className="px-2 text-right">Authorised</th><th scope="col" className="px-2 text-right">Delivered</th><th scope="col" className="px-2 text-right">Scheduled / reserved</th>
-              <th scope="col" className="px-2 text-right">Available</th><th scope="col" className="px-2 text-right">Unused</th><th scope="col" className="px-2 text-right">Utilisation</th><th scope="col" className="pl-2 text-right">Change</th>
+              <th scope="col" className="py-1 pr-2">Month</th><th scope="col" className="px-2 text-right">Authorised</th><th scope="col" className="px-2 text-right">Worked</th><th scope="col" className="px-2 text-right">Billable-eligible</th><th scope="col" className="px-2 text-right">Billing-approved</th><th scope="col" className="px-2 text-right">Scheduled / reserved</th>
+              <th scope="col" className="px-2 text-right">Available</th><th scope="col" className="px-2 text-right">Over limit</th><th scope="col" className="px-2 text-right">Unused</th><th scope="col" className="px-2 text-right">Billable utilisation</th><th scope="col" className="pl-2 text-right">Change</th>
             </tr></thead>
             <tbody>
               {rows.map((r, i) => {
@@ -63,9 +63,12 @@ export function UtilisationHistory({ currentMonth, office }: { currentMonth: str
                   <tr key={r.month} className="border-b border-og-line last:border-0" data-testid={`history-${r.month}`}>
                     <th scope="row" className="py-1 pr-2 font-medium text-slate-900">{monthName(r.month)}{r.open ? <span className="block text-xs font-normal text-og-sub">month to date</span> : null}</th>
                     <td className="px-2 text-right tabular-nums">{hoursLabel(r.authorized)}</td>
-                    <td className="px-2 text-right tabular-nums">{hoursLabel(r.delivered)}</td>
+                    <td className="px-2 text-right tabular-nums">{hoursLabel(r.worked)}</td>
+                    <td className="px-2 text-right tabular-nums">{hoursLabel(r.billable)}</td>
+                    <td className="px-2 text-right tabular-nums">{r.approved === null ? "—" : hoursLabel(r.approved)}</td>
                     <td className="px-2 text-right tabular-nums">{hoursLabel(r.reserved)}</td>
                     <td className="px-2 text-right tabular-nums">{hoursLabel(r.available)}</td>
+                    <td className={`px-2 text-right tabular-nums ${r.over > 0 ? "font-semibold text-red-700" : ""}`}>{r.over > 0 ? <span aria-hidden="true">● </span> : null}{hoursLabel(r.over)}</td>
                     <td className="px-2 text-right tabular-nums">{hoursLabel(r.unused)}</td>
                     <td className="px-2 text-right tabular-nums">{percent(r.utilisation)}</td>
                     <td className="pl-2 text-right tabular-nums">{change === null ? "—" : `${change > 0 ? "+" : ""}${change} pts`}</td>
@@ -78,7 +81,7 @@ export function UtilisationHistory({ currentMonth, office }: { currentMonth: str
       ) : null}
       {closed.length > 0 ? (
         <p className="text-sm text-slate-800" data-testid="history-summary">
-          Completed months shown: authorised <strong>{hoursLabel(closedAuthorized)}</strong>, delivered <strong>{hoursLabel(closedDelivered)}</strong>, unused <strong>{hoursLabel(closedUnused)}</strong>{closedAuthorized > 0 ? ` (${percent(closedDelivered / closedAuthorized)} utilised)` : ""}.
+          Completed months shown: authorised <strong>{hoursLabel(closedAuthorized)}</strong>, billable-eligible <strong>{hoursLabel(closedBillable)}</strong>, unused <strong>{hoursLabel(closedUnused)}</strong>{closedAuthorized > 0 ? ` (${percent(closedBillable / closedAuthorized)} utilised)` : ""}.
         </p>
       ) : null}
       <p className="text-xs text-og-sub" data-testid="history-cause">Why hours went unused (staffing shortage, cancellations, client choice): <strong>Reason not recorded</strong>. No cause is stored against unused hours yet, so none is shown or assumed. Unused hours are not confirmed lost revenue.</p>
@@ -86,11 +89,14 @@ export function UtilisationHistory({ currentMonth, office }: { currentMonth: str
         <summary className="min-h-[44px] cursor-pointer font-semibold text-og-ink md:min-h-[28px]">What these figures mean</summary>
         <ul className="list-disc space-y-0.5 pl-5">
           <li><strong>Authorised</strong>: the authorised time in force that month.</li>
-          <li><strong>Delivered</strong>: signed visits plus accepted late confirmations. Not billing-approved and not merely worked.</li>
+          <li><strong>Worked</strong>: time actually worked.</li>
+          <li><strong>Billable-eligible</strong>: signed visits plus accepted late confirmations. Not billing-approved and not merely worked.</li>
+          <li><strong>Billing-approved</strong>: approved for billing by a person. “—” where your role cannot see it. Verified-delivered time is in Client utilisation.</li>
+          <li><strong>Over limit</strong>: beyond an authorisation, never netted against another’s unused time.</li>
           <li><strong>Scheduled / reserved</strong>: time held for shifts ahead, under way, or ended and awaiting reconciliation.</li>
-          <li><strong>Available</strong>: hours left after delivered, approved rounding and reserved time.</li>
+          <li><strong>Available</strong>: hours left after billable, approved rounding and reserved time.</li>
           <li><strong>Unused</strong>: each authorisation's unused time after those. For a completed month this is the historical unused time. A completed month with reserved time still open is not settled.</li>
-          <li><strong>Utilisation</strong>: delivered divided by authorised. The current month is month to date and is not compared with a full month.</li>
+          <li><strong>Billable utilisation</strong>: billable-eligible divided by authorised. The current month is month to date and is not compared with a full month.</li>
         </ul>
       </details>
       <ExportMenu basename="utilisation-by-month" sheet="Utilisation by month" columns={COLUMNS} rows={exportRowsData} />

@@ -6,16 +6,16 @@ import { monthFigures, monthList, percent, pointsChange, type HistoryRow } from 
 
 afterEach(() => cleanup());
 const row = (over: Record<string, unknown>) => ({ serviceId: "s1", serviceCode: "PC", serviceName: "Personal care", clientCount: 1, authorizedMinutes: 6000, scheduledMinutes: 0, reservedMinutes: 0, workedMinutes: 0, billableMinutes: 0, reviewMinutes: 0, approvedMinutes: 0, remainingMinutes: 0, hoursLeftMinutes: 0, ...over }) as never;
-const H = (over: Partial<HistoryRow>): HistoryRow => ({ month: "2026-10", open: false, authorized: 6000, delivered: 4500, reserved: 0, available: 1500, unused: 1500, utilisation: 0.75, ...over });
+const H = (over: Partial<HistoryRow>): HistoryRow => ({ month: "2026-10", open: false, authorized: 6000, worked: 4600, billable: 4500, approved: null, over: 0, reserved: 0, available: 1500, unused: 1500, utilisation: 0.75, ...over });
 
 describe("model", () => {
-  it("sums the service rows; utilisation is delivered over authorised; unused is each authorisation's unused time", () => {
+  it("sums the service rows; utilisation is billable over authorised; unused is each authorisation's unused time", () => {
     const f = monthFigures([row({ authorizedMinutes: 6000, billableMinutes: 4500, remainingMinutes: 1500, hoursLeftMinutes: 1500 }), row({ serviceId: "s2", authorizedMinutes: 600, billableMinutes: 600, remainingMinutes: 0, hoursLeftMinutes: 0 })]);
-    expect(f).toEqual({ authorized: 6600, delivered: 5100, reserved: 0, available: 1500, unused: 1500, utilisation: 5100 / 6600 });
+    expect(f).toEqual({ authorized: 6600, worked: 0, billable: 5100, approved: 0, over: 0, reserved: 0, available: 1500, unused: 1500, utilisation: 5100 / 6600 });
   });
   it("no authorised time: utilisation is null, never 0% or NaN; no rows: all zeros", () => {
     expect(monthFigures([row({ authorizedMinutes: 0 })]).utilisation).toBeNull();
-    expect(monthFigures([])).toMatchObject({ authorized: 0, delivered: 0, utilisation: null });
+    expect(monthFigures([])).toMatchObject({ authorized: 0, billable: 0, utilisation: null });
     expect(percent(null)).toBe("—");
     expect(percent(0.756)).toBe("75.6%");
   });
@@ -29,6 +29,14 @@ describe("model", () => {
     expect(pointsChange(H({}), H({ month: "2026-12", open: true }))).toBeNull();
     expect(pointsChange(H({ utilisation: null }), H({ month: "2026-11" }))).toBeNull();
     expect(pointsChange(undefined, H({}))).toBeNull();
+  });
+});
+
+describe("model: worked, billable, approved and over limit stay apart", () => {
+  it("approved is null when no row carries it; over limit is summed apart from unused and never netted", () => {
+    const f = monthFigures([row({ workedMinutes: 700, billableMinutes: 500, approvedMinutes: 400, remainingMinutes: 100, overLimitMinutes: 0, hoursLeftMinutes: 100, hoursOverLimitMinutes: 0 }), row({ serviceId: "s2", workedMinutes: 300, billableMinutes: 300, approvedMinutes: 0, remainingMinutes: 0, overLimitMinutes: 60, hoursLeftMinutes: 0, hoursOverLimitMinutes: 60 })]);
+    expect(f).toMatchObject({ worked: 1000, billable: 800, approved: 400, over: 60, available: 100, unused: 100 });
+    expect(monthFigures([row({ approvedMinutes: undefined as never })]).approved).toBeNull();
   });
 });
 
