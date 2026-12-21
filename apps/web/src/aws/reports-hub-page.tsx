@@ -1,35 +1,65 @@
 // One reporting hub: every existing report, grouped, searchable, with a live check that the Dashboard and the Reports agree on the month's totals.
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Card } from "@carelik/ui";
 import { formatDuration } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { agencyMonth, useAgencyClock } from "./agency-clock";
-import { useAwsApi, type UtilisationRow } from "./aws-workspace";
+import { AwsApiContext, useAwsApi, type UtilisationRow } from "./aws-workspace";
+import { useWorklistAvailable, type WorklistRow } from "./authorization-worklist-data";
+import { useQueueTiers } from "./action-queue-data";
+import { addDays, addMonths, monthTotals } from "./schedule-model";
+import type { Shift } from "./schedule-page";
+import { buildChecks, summarise } from "./reconciliation-model";
 import type { ChainRow } from "./monthly-chain-report";
 import { PageHeader } from "./ui/page-header";
-import { REPORT_GROUPS, reconcile, visibleReports } from "./reports-catalog";
+import { REPORT_GROUPS, visibleReports } from "./reports-catalog";
 
-const n = (v: number | null | undefined) => Number(v ?? 0);
 
+const sym = { agrees: "✓", differs: "●", unavailable: "—", info: "ⓘ" } as const;
+const word = { agrees: "Agree", differs: "Differ", unavailable: "Could not check", info: "Different measures" } as const;
+
+/** Dashboard, Client utilisation, Reports, Authorisations and Scheduling checked against each other for one month (reconciliation-model.ts). */
 function ReconciliationCheck({ month }: { month: string }) {
   const api = useAwsApi();
+  const rawApi = useContext(AwsApiContext);
   const { activeOrganizationId, hasPermission } = useOrganization();
   const monthStart = `${month}-01`;
+  const monthEnd = addDays(addMonths(monthStart, 1), -1);
   const enabled = !!activeOrganizationId && hasPermission("visits.read");
-  const dash = useQuery({ queryKey: ["aws-utilisation", activeOrganizationId, monthStart, ""], enabled, queryFn: async () => (await api.get<{ services: UtilisationRow[] }>("/v1/reports/utilisation", { organizationId: activeOrganizationId, monthStart })).services });
+  const dash = useQuery({ queryKey: ["aws-utilisation", activeOrganizationId, monthStart, ""], enabled, queryFn: async () => (await api.get<{ services: UtilisationRow[] }>("/v1/reports/utilisation", { organizationId: activeOrganizationId, month: monthStart })).services });
   const chain = useQuery({ queryKey: ["monthly-chain", activeOrganizationId, monthStart], enabled, queryFn: async () => (await api.get<{ rows: ChainRow[] }>("/v1/reports/monthly-chain", { organizationId: activeOrganizationId, monthStart })).rows });
+  const wl = useWorklistAvailable(enabled);
+  const worklist = useQuery({ queryKey: ["authorization-worklist", { organizationId: activeOrganizationId, month: monthStart, scope: "programme-map" }], enabled: enabled && wl.available, retry: false, queryFn: async () => (await rawApi!.get<{ rows: WorklistRow[] }>("/v1/authorization-worklist", { organizationId: activeOrganizationId, month: monthStart })).rows });
+  const canSchedule = hasPermission("shifts.manage") || hasPermission("visits.manage");
+  const shifts = useQuery({ queryKey: ["aws-shifts", activeOrganizationId, monthStart, monthEnd], enabled: enabled && canSchedule, queryFn: async () => (await api.get<{ shifts: Shift[] }>("/v1/shifts", { organizationId: activeOrganizationId, from: monthStart, to: monthEnd })).shifts });
+  const tiers = useQueueTiers();
   if (!enabled) return null;
   if (dash.isError || chain.isError) return <p data-testid="reconcile-failed" className="text-sm text-red-700">The check could not be run because a report did not load. Nothing is assumed to agree.</p>;
   if (!dash.data || !chain.data) return <p className="text-sm text-og-sub">Checking the Dashboard against the Reports…</p>;
-  const d = { authorized: dash.data.reduce((t, r) => t + n(r.authorizedMinutes), 0), billable: dash.data.reduce((t, r) => t + n(r.hoursBillableMinutes ?? r.billableMinutes), 0) };
-  const c = { authorized: chain.data.reduce((t, r) => t + n(r.authorizedMinutes), 0), billable: chain.data.reduce((t, r) => t + n(r.hoursBillableMinutes ?? r.billableMinutes), 0) };
-  const r = reconcile(d, c);
+  const checks = buildChecks({
+    month, dash: dash.data, chain: chain.data,
+    worklist: wl.available && worklist.data ? worklist.data : null,
+    shiftMinutes: canSchedule && shifts.data ? monthTotals(shifts.data).scheduledMinutes : null,
+    tier: tiers.counts && tiers.query.data ? { urgent: tiers.counts.urgent, actionNeeded: tiers.query.data.counts?.actionNeeded ?? null, partial: tiers.partial } : null,
+  });
+  const sm = summarise(checks);
+  const ok = sm.differing === 0;
+  const val = (v: number | null, unit?: "count") => (v === null ? "—" : unit === "count" ? String(v) : formatDuration(v));
   return (
-    <div data-testid="reconcile" className={`rounded-md border p-2 text-sm ${r.agrees ? "border-og-line" : "border-red-600 bg-og-alert"}`}>
-      <p className="font-semibold text-og-ink">{r.agrees ? "✓ The Dashboard and the Reports agree for this month." : "● The Dashboard and the Reports differ for this month."}</p>
-      <p className="text-xs text-og-sub">Authorised: Dashboard {formatDuration(d.authorized)}, Reports {formatDuration(c.authorized)}. Billable Hours: Dashboard {formatDuration(d.billable)}, Reports {formatDuration(c.billable)}.{r.agrees ? "" : ` Difference: authorised ${r.authorizedDiff} min, billable ${r.billableDiff} min. Report this to support with the month; do not rely on either figure until it is explained.`}</p>
+    <div data-testid="reconcile" className={`space-y-2 rounded-md border p-2 text-sm ${ok ? "border-og-line" : "border-red-600 bg-og-alert"}`}>
+      <p className="font-semibold text-og-ink">{ok ? "✓ The Dashboard and the Reports agree for this month." : `● The Dashboard and the Reports differ for this month (${sm.differing} ${sm.differing === 1 ? "check" : "checks"}).`}</p>
+      <p className="text-xs text-og-sub">{sm.agreeing} agree · {sm.differing} differ · {sm.unavailable} could not be checked. Where two views measure different things the reason is given and no pass or fail is claimed. Each figure links to the records behind it.</p>
+      <ul className="divide-y divide-og-line" data-testid="reconcile-checks">
+        {checks.map((c) => (
+          <li key={c.id} className="space-y-0.5 py-1" data-testid={`check-${c.id}`} data-status={c.status}>
+            <p className="font-semibold text-og-ink"><span aria-hidden="true">{sym[c.status]} </span>{c.title}: <span className={c.status === "differs" ? "text-red-700" : "text-og-sub"}>{word[c.status]}</span></p>
+            <p className="text-xs text-og-ink"><Link className="underline" to={c.left.to}>{c.left.label}</Link> {val(c.left.value, c.unit)} · <Link className="underline" to={c.right.to}>{c.right.label}</Link> {val(c.right.value, c.unit)}{c.diff !== null && c.diff !== 0 ? ` · difference ${(c.unit === "count" ? String(Math.abs(c.diff)) : formatDuration(Math.abs(c.diff)))}` : ""}</p>
+            <p className="text-xs text-og-sub">{c.why}</p>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

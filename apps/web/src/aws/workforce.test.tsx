@@ -1,7 +1,8 @@
 // Workforce tab: approvals, capacity, compliance, filters, unfilled shifts with eligible caregivers; no assignment is ever made here. SYNTHETIC data only.
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { json, renderAws } from "./test-support";
+import { complianceCounts, complianceGroups } from "./workforce-compliance";
 import { approvedServices, filterWorkforce, weekCapacity, weekStartOf, workforceRows, type ApprovalLite, type LoadLite } from "./workforce-model";
 
 afterEach(() => cleanup());
@@ -98,4 +99,86 @@ describe("Workforce tab", () => {
     const tabs = await screen.findByTestId("dash-tabs", {}, { timeout: 20000 });
     expect(within(tabs).queryByRole("button", { name: "Workforce" })).toBeNull();
   }, 60000);
+
+  const facets = { clientOffices: [], clientCounties: [{ clientId: "c1", county: "Orange" }], caregiverCounties: [{ caregiverRecordId: "g1", county: "Orange" }, { caregiverRecordId: "g2", county: "Los Angeles" }], caregiverColors: [],
+    caregiverOffices: [{ caregiverRecordId: "g1", caregiverCode: "C1", officeId: "oT", isPrimary: true }, { caregiverRecordId: "g1", caregiverCode: "C1", officeId: "oM", isPrimary: false }, { caregiverRecordId: "g2", caregiverCode: "C2", officeId: "oM", isPrimary: true }] };
+  const offices = { offices: [{ officeId: "oT", name: "Temecula", isActive: true, clientCount: 0 }, { officeId: "oM", name: "Moreno Valley", isActive: true, clientCount: 0 }] };
+  it("a caregiver in two offices appears under each; All offices counts them once; the note says office totals overlap and workload is agency-wide", async () => {
+    const h = { ...handlers, "GET /v1/people-facets": () => json(200, { facets }), "GET /v1/offices": () => json(200, offices) };
+    renderAws("/?tab=workforce&cgoffice=oT", PERMS, h);
+    const box = await screen.findByTestId("workforce-tab", {}, { timeout: 20000 });
+    await waitFor(() => expect(within(box).getAllByTestId("workforce-row")).toHaveLength(1), { timeout: 20000 });
+    expect(within(box).getByTestId("workforce-row")).toHaveTextContent("Ana");
+    expect(within(box).getByTestId("workforce-row")).toHaveTextContent("Temecula, Moreno Valley");
+    expect(within(box).getByTestId("workforce-county-note")).toHaveTextContent(/never add them/);
+    expect(within(box).getByTestId("workforce-county-note")).toHaveTextContent(/not per office/);
+    cleanup();
+    renderAws("/?tab=workforce&cgoffice=oM", PERMS, h);
+    await waitFor(async () => expect(await screen.findAllByTestId("workforce-row")).toHaveLength(2), { timeout: 20000 });
+    cleanup();
+    renderAws("/?tab=workforce", PERMS, h);
+    await waitFor(async () => expect(await screen.findAllByTestId("workforce-row")).toHaveLength(2), { timeout: 20000 });
+    expect(screen.getByTestId("cg-compliant")).toBeInTheDocument();
+  }, 90000);
+  it("an office or county filter whose data is unavailable shows Unavailable, not zero and not 'No caregivers match', and not the unfiltered table", async () => {
+    renderAws("/?tab=workforce&cgoffice=oT", PERMS, { ...handlers, "GET /v1/people-facets": () => json(404, { error: { code: "not_found", message: "no" } }), "GET /v1/offices": () => json(404, { error: { code: "not_found", message: "no" } }) });
+    expect(await screen.findByTestId("workforce-blocked", {}, { timeout: 20000 })).toHaveTextContent(/Unavailable.*could not be calculated/);
+    expect(screen.queryByTestId("workforce-empty")).toBeNull();
+    expect(screen.queryAllByTestId("workforce-row")).toHaveLength(0);
+    expect(screen.getByTestId("kpi-active-caregivers")).toHaveTextContent("Unavailable");
+  }, 60000);
+  it("states whether the service-approval check is on, from the readiness setting; multi-service rows say eligibility is per shift", async () => {
+    const ready = (state: "On" | "Off") => ({ "GET /v1/readiness": () => json(200, { readiness: { enforcementActive: true, serviceChecks: { label: "Service checks", state, enabled: state === "On", offHeadline: null, offMessage: null, action: "x" }, setupGaps: [], setupComplete: true, caregivers: { readyOrActive: 2, withDocumentGaps: 0, availabilityNotProvided: 0, servicePairsToReview: 0 }, futureWork: {}, affectedShiftsCount: 0 } }) });
+    renderAws("/?tab=workforce", PERMS, { ...handlers, ...ready("Off") });
+    const note = await screen.findByTestId("service-check-state", {}, { timeout: 20000 });
+    await waitFor(() => expect(note).toHaveTextContent(/does NOT block/), { timeout: 20000 });
+    expect((await screen.findAllByText(/eligibility is decided per shift/)).length).toBeGreaterThan(0);
+    cleanup();
+    renderAws("/?tab=workforce", PERMS, { ...handlers, ...ready("On") });
+    await waitFor(() => expect(screen.getByTestId("service-check-state")).toHaveTextContent(/refuses to assign/), { timeout: 20000 });
+  }, 60000);
+  it("the compliance summary comes from the document-readiness records: expiring, missing, pending, hold, fully compliant; unavailable without documents.read", async () => {
+    const future = (n: number) => new Date(NOW + n * 86400_000).toISOString().slice(0, 10);
+    renderAws("/?tab=workforce", [...PERMS, "documents.read"], { ...handlers, "GET /v1/document-readiness/all": () => json(200, { caregivers: [
+      { caregiverRecordId: "g1", cprStatus: "ok", cprValidUntil: future(10), tbStatus: "ok", tbValidUntil: future(300), futureShiftsAtRisk: 0 },
+      { caregiverRecordId: "g2", cprStatus: "missing", cprValidUntil: null, tbStatus: "awaiting_review", tbValidUntil: null, futureShiftsAtRisk: 0 }] }) });
+    await waitFor(() => expect(screen.getByTestId("cg-expiring")).toHaveTextContent("1"), { timeout: 20000 });
+    expect(screen.getByTestId("cg-missing")).toHaveTextContent("1");
+    expect(screen.getByTestId("cg-pending")).toHaveTextContent("1");
+    expect(screen.getByTestId("cg-hold")).toHaveTextContent("1");
+    expect(screen.getByTestId("cg-compliant")).toHaveTextContent("0");
+    fireEvent.click(screen.getByTestId("cg-missing"));
+    expect(screen.getAllByTestId("workforce-row")).toHaveLength(1);
+    expect(screen.getByTestId("workforce-row")).toHaveTextContent("Bo");
+    cleanup();
+    renderAws("/?tab=workforce", PERMS, handlers);
+    expect(await screen.findByTestId("docs-unavailable", {}, { timeout: 20000 })).toBeInTheDocument();
+    expect(screen.getByTestId("cg-missing")).toHaveTextContent("—");
+  }, 90000);
+});
+
+describe("Caregiver record", () => {
+  it("shows Services and qualifications: employment status, approvals, documents and hold kept apart, and never says the caregiver is eligible", async () => {
+    renderAws("/care-team/g2?tab=assignments", [...PERMS, "documents.read", "caregivers.manage"], { ...handlers,
+      "GET /v1/document-readiness": () => json(200, { readiness: { requirements: [{ requirement: "cpr", status: "expired", validUntil: null }, { requirement: "tb", status: "ok", validUntil: "2027-06-01" }] } }) });
+    const box = await screen.findByTestId("qualifications", {}, { timeout: 20000 });
+    await waitFor(() => expect(within(box).getByTestId("q-hold")).toHaveTextContent(/On hold: CPR expired/), { timeout: 20000 });
+    expect(within(box).getByTestId("q-employment")).toHaveTextContent(/active/i);
+    await waitFor(() => expect(within(box).getByTestId("q-docs")).toHaveTextContent(/TB: valid to/), { timeout: 20000 });
+    expect(within(box).getByTestId("q-note")).toHaveTextContent(/None of them makes this caregiver eligible for a particular shift/);
+    expect(within(box).queryByText(/^Eligible$/)).toBeNull();
+  }, 60000);
+});
+
+describe("compliance model", () => {
+  const doc = (o: object) => ({ caregiverRecordId: "g", cprStatus: "ok", cprValidUntil: "2027-12-01", tbStatus: "ok", tbValidUntil: "2027-12-01", ...o });
+  it("groups are independent; unknown documents are never 'compliant'; setup gaps are not compliant", () => {
+    expect(complianceGroups(doc({}), false, "2026-12-21")).toEqual(["compliant"]);
+    expect(complianceGroups(doc({ cprValidUntil: "2027-01-10" }), false, "2026-12-21")).toEqual(["expiring"]);
+    expect(complianceGroups(doc({ cprStatus: "expired" }), true, "2026-12-21")).toEqual(["hold", "missing"]);
+    expect(complianceGroups(doc({ tbStatus: "awaiting_review" }), false, "2026-12-21")).toEqual(["pending"]);
+    expect(complianceGroups(doc({ cprStatus: "type_not_set" }), false, "2026-12-21")).toEqual([]);
+    expect(complianceGroups(undefined, false, "2026-12-21")).toBeNull();
+    expect(complianceCounts([{ groups: ["expiring", "pending"] }, { groups: null }, { groups: ["compliant"] }])).toEqual({ counts: { compliant: 1, expiring: 1, missing: 0, pending: 1, hold: 0 }, unknown: 1 });
+  });
 });

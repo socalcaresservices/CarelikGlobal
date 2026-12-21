@@ -26,16 +26,18 @@ export function approvedServices(approvals: readonly ApprovalLite[], caregiverRe
   return [...seen.entries()].map(([serviceId, serviceName]) => ({ serviceId, serviceName })).sort((a, b) => a.serviceName.localeCompare(b.serviceName));
 }
 
-export interface Capacity { scheduled: number; weeklyLimit: number | null; remaining: number | null; over: number; enforced: "blocks" | "reports" | "none" }
+export interface Capacity { scheduled: number; weeklyLimit: number | null; remaining: number | null; over: number; enforced: "blocks" | "reports" | "none"; busiestDay: number; dailyLimit: number | null }
 /** Remaining permitted capacity for the week: the caregiver's own limit, else the agency policy, else none (shown "No limit set", never as unlimited hours). */
 export function weekCapacity(load: LoadLite | undefined, policy: PolicyLite | undefined): Capacity {
   const scheduled = Number(load?.scheduledMinutes ?? 0);
   const own = load?.maxWeeklyMinutes ?? null;
   const fromPolicy = policy?.applies ? policy.maxWeeklyMinutes ?? null : null;
   const weeklyLimit = own ?? fromPolicy;
-  if (weeklyLimit === null) return { scheduled, weeklyLimit: null, remaining: null, over: 0, enforced: "none" };
+  const busiestDay = Number(load?.busiestDayMinutes ?? 0);
+  const dailyLimit = load?.maxDailyMinutes ?? (policy?.applies ? policy.maxDailyMinutes ?? null : null);
+  if (weeklyLimit === null) return { scheduled, weeklyLimit: null, remaining: null, over: 0, enforced: "none", busiestDay, dailyLimit };
   const remaining = weeklyLimit - scheduled;
-  return { scheduled, weeklyLimit, remaining, over: Math.max(-remaining, 0), enforced: own !== null ? (load?.mode === "block" ? "blocks" : "reports") : "blocks" };
+  return { scheduled, weeklyLimit, remaining, over: Math.max(-remaining, 0), enforced: own !== null ? (load?.mode === "block" ? "blocks" : "reports") : "blocks", busiestDay, dailyLimit };
 }
 
 export interface WorkforceRow {

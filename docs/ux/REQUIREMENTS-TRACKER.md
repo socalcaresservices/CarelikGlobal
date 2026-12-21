@@ -418,3 +418,17 @@ BUILT and AUTOMATED-TESTED on PR #156 (not DEPLOYED to TEST, not ACCEPTED). Part
 ### 2026-12-22: People KPIs and Workforce on one county scope
 
 BUILT and AUTOMATED-TESTED on PR #156 (not DEPLOYED, not ACCEPTED). One `?county=` selection now drives the People cards (Active clients by service county; Active and Multi-service caregivers by ANY county they serve), the unfilled shifts (by the shift's client county) and the caregiver table. A scope line states this on the cards and the table. If a county is chosen but county data is unavailable, the cards read "Unavailable" and unfilled shifts are not shown unfiltered. PENDING: caregiver office filter (caregivers have many offices; needs the owner's rule), training/non-hold document roll-up. Test: `dashboard-kpis.test.tsx` "one county selection …".
+
+### 2026-12-22 (later): Workforce eligibility/compliance, caregiver office filter, reconciliation, Services and qualifications
+
+BUILT and AUTOMATED-TESTED on PR #156. DEPLOYED to TEST: none. ACCEPTED: none.
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| C6.2 | Caregiver office filter: ANY existing office association; a two-office caregiver appears under each, All offices counts once; note says office totals overlap and workload is agency-wide; association is not proof of assignment. One `?cgoffice=` scope drives People cards, unfilled shifts and the table. No migration. | BUILT, TESTED | `workforce-scope.ts`, `workforce.test.tsx` |
+| C6.2 | Filter data unavailable → "Unavailable" with explanation, no zero counts, no "No caregivers match", no unfiltered table | BUILT, TESTED | `workforce-blocked`, `people-blocked` |
+| C6.1 | Eight things kept apart (employment status, service approval, availability, compliance, training, weekly/daily capacity, coverage area, actual eligibility). Multi-service rows say eligibility is per shift. Service-approval check state (On/Off/Unknown) read from `/v1/readiness`; Off says the server does NOT block. Caregiver record: "Services and qualifications". | BUILT, TESTED | `workforce-tab.tsx`, `readiness/caregiver-qualifications.tsx` |
+| C6.3 | Daily and weekly capacity per caregiver, agency-wide (busiest day vs daily limit) | BUILT, TESTED | `workforce-model.ts` |
+| C6.2 | Compliance summary (fully compliant, expiring ≤30 days, missing, pending review, active holds) from `/v1/document-readiness/all` + `/v1/compliance/holds`; groups independent; unknown never "compliant"; "training" = CPR/TB only (no other training records exist) | BUILT, TESTED | `workforce-compliance.ts` |
+| C7.3 | One reconciliation across Dashboard, Client utilisation, Reports, Authorisations worklist, Scheduling and the Action tier, shown on the Reports hub with status, reason and links; "explained" checks for measures that differ by design | BUILT, TESTED | `reconciliation-model.ts`, `reconciliation.test.tsx` |
+PENDING (owner-controlled): training records beyond CPR/TB would need a new record type (design only).

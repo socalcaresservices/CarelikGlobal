@@ -6,7 +6,7 @@ import { REPORTS, REPORT_GROUPS, reconcile, visibleReports } from "./reports-cat
 
 afterEach(() => cleanup());
 const row = { serviceId: "s1", serviceCode: "PC", serviceName: "Personal care", clientCount: 1, authorizedMinutes: 6000, scheduledMinutes: 0, reservedMinutes: 0, workedMinutes: 4000, billableMinutes: 3000, reviewMinutes: 0, approvedMinutes: 0, remainingMinutes: 3000, lineagesWithoutRate: 0, billableValueCents: null, approvedValueCents: null, unusedValueCents: null };
-const chain = (o: Record<string, unknown> = {}) => ({ clientId: "c1", clientCode: "K1", serviceId: "s1", serviceName: "Personal care", authorizationLineageId: "a", periodStart: "2026-12-01", periodEnd: "2026-12-31", authorizedMinutes: 6000, billableMinutes: 3000, ...o });
+const chain = (o: Record<string, unknown> = {}) => ({ clientId: "c1", clientCode: "K1", serviceId: "s1", serviceName: "Personal care", authorizationLineageId: "a", periodStart: "2026-12-01", periodEnd: "2026-12-31", authorizedMinutes: 6000, workedMinutes: 4000, billableMinutes: 3000, ...o });
 
 describe("catalog", () => {
   it("every report is listed once, in one of the six groups, with an internal link", () => {

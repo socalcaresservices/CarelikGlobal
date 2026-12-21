@@ -1,8 +1,8 @@
 // KPI cards with their definitions and a link to the rows behind each figure. Figures come from the per-client rows (same source as the Client utilisation table).
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
-import { countyMatches, usePeopleFacets } from "./offices-data";
+import { Link } from "react-router-dom";
+import { useWorkforceScope } from "./workforce-scope";
 import { formatDuration } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAgencyClock } from "./agency-clock";
@@ -66,26 +66,23 @@ export function DashboardKpis({ kind }: { kind: "people" }) {
   const { today } = useAgencyClock();
   const clients = useClients();
   const caregivers = useCaregivers();
-  const [params] = useSearchParams();
-  const county = params.get("county") ?? "";
-  const facets = usePeopleFacets(true);
+  const scope = useWorkforceScope();
   const approvals = useQuery({ queryKey: ["caregiver-services", activeOrganizationId, "all"], enabled: kind === "people" && !!activeOrganizationId && hasPermission("caregiver_services.read"), queryFn: async () => (await api.get<{ approvals: ApprovalLite[] }>("/v1/caregiver-services", { organizationId: activeOrganizationId })).approvals });
   if (!hasPermission("visits.read")) return null;
-  // County (shared with the Workforce table): clients by service county, caregivers by ANY county they serve. If a county is chosen but county data is unavailable, the cards say so instead of showing agency-wide numbers.
-  const blocked = !!county && !facets.ready;
-  const cgIn = (id: string) => countyMatches(county, facets.caregiverCounties.get(id));
-  const scopedClients = (clients.data ?? []).filter((c) => countyMatches(county, facets.clientCounty.get(c.clientId)));
-  const scopedCaregivers = (caregivers.data ?? []).filter((c) => cgIn(c.caregiverRecordId));
-  const activeClients = clients.data && !blocked ? scopedClients.filter((c) => c.status === "active").length : null;
+  // The same scope as the Workforce table (county; caregiver office). Clients are filtered by county only: a caregiver office says nothing about a client.
+  const blocked = scope.blocked;
+  const scopedClients = (clients.data ?? []).filter((c) => scope.clientIn(c.clientId));
+  const scopedCaregivers = (caregivers.data ?? []).filter((c) => scope.caregiverIn(c.caregiverRecordId));
+  const activeClients = clients.data && !scope.countyBlocked ? scopedClients.filter((c) => c.status === "active").length : null;
   const activeCaregivers = caregivers.data && !blocked ? scopedCaregivers.filter((c) => c.status === "active").length : null;
   const multi = caregivers.data && approvals.data && !blocked ? multiServiceCount(scopedCaregivers, approvals.data, today) : null;
-  const scopeLine = county ? `${county === "none" ? "No county set" : `${county} County`}. Clients by service county; caregivers by any county they serve` : "All counties";
+  const scopeLine = scope.scopeLine;
   return (
     <section aria-label="People" className="space-y-1">
-      <p className="text-xs text-og-sub" data-testid="people-scope">Scope: {scopeLine}. Multi-service counts caregivers approved today for two or more services.</p>
-      {blocked ? <p className="text-sm text-red-700" data-testid="people-blocked">A county is selected but county data is not available right now, so these counts cannot be filtered. They are not shown agency-wide.</p> : null}
+      <p className="text-xs text-og-sub" data-testid="people-scope">Scope: {scopeLine}. Clients are filtered by county only. Multi-service counts caregivers approved today for two or more services.</p>
+      {blocked ? <p className="text-sm text-red-700" data-testid="people-blocked">{scope.reason} The counts are Unavailable, not zero.</p> : null}
     <ul className="grid grid-cols-2 gap-1.5 md:grid-cols-3" data-testid="kpi-people" aria-label="People">
-      <Card id="active-clients" label="Active clients" value={String(activeClients ?? "—")} unavailable={clients.isError || blocked} def="Clients whose status is Active. Inactive and discharged clients are not counted." to="/clients" />
+      <Card id="active-clients" label="Active clients" value={String(activeClients ?? "—")} unavailable={clients.isError || scope.countyBlocked} def="Clients whose status is Active. Inactive and discharged clients are not counted." to="/clients" />
       <Card id="active-caregivers" label="Active caregivers" value={String(activeCaregivers ?? "—")} unavailable={caregivers.isError || blocked} def="Caregivers whose status is Active. Onboarding, ready and inactive staff are not counted." to="/care-team" />
       <Card id="multi" label="Multi-service caregivers" value={String(multi ?? "—")} unavailable={blocked || approvals.isError || (!approvals.data && hasPermission("caregiver_services.read") === false)} def="Active caregivers approved today for two or more services. Approval is not the same as availability or compliance; see the table below." to="/?tab=workforce" />
     </ul>
