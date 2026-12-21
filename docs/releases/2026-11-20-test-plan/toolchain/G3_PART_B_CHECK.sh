@@ -7,7 +7,7 @@
 # Exit 0 only if every check passes. Changes nothing.
 set -uo pipefail
 REL="${1:-}"; [[ "$REL" =~ ^[0-9a-f]{7,40}$ ]] || { echo "STOP: give the merge commit id (7-40 hex)" >&2; exit 2; }
-TEST_BUILD=e5dba76; PIN=f47d33497dff; HEAD155=a16b058d2f4ad0370677ef3552cfd8198e6d2143
+TEST_BUILD=e5dba76; PIN=f47d33497dff; HEAD155=83b855d7f4b8f399ee4e775f363a8adf82ba0baf   # PR #155 head as of 2026-12-21 (was a16b058d; later commits changed only a TEST helper script, tests and docs: no application, infra-lib or migration file)
 fail=0; OUT="$(mktemp)"
 ok()  { echo "PASS  $*"; }
 bad() { echo "FAIL  $*"; fail=1; }
