@@ -1,6 +1,17 @@
-# Ogevia TEST release package — PR #156 (web-only increment on top of PR #155)
+# Ogevia TEST release package — PR #156 (web increment plus one additive API change, on top of PR #155)
 
 PREPARED. NOT APPROVED. NOT RUN. Nothing here has been merged, deployed, migrated or pinned. Status words: BUILT / TESTED (automated) / DEPLOYED (TEST) / ACCEPTED. Today everything below is BUILT and TESTED only.
+
+## 0. READINESS — four separate statements (revised 2026-12-22; supersedes the earlier "web-only, non-blocking" wording)
+
+**This package does NOT mean the full Ogevia application is complete.** Four things are stated separately:
+
+1. **Web-increment release readiness (PR #156 on TEST).** BUILT and AUTOMATED-TESTED locally (section 9). One correction to section 2: PR #156 is no longer purely web. `apps/sv-api/src/exports.ts` gained an additive, optional `serviceId` filter for the Monthly Calendar CSV (no migration, no new route, no switch). The web build alone sends `serviceId`; an API that has not been redeployed ignores it, so the server-made calendar CSV would list all services until the API is deployed. Deploying the API is an owner-approved step (CDK/Lambda), listed in the approval list below. Web deployment through `TEST_WEB_FIX.sh` is still independent and reversible.
+2. **Completion of ALL approved functionality.** NOT COMPLETE. The authoritative five-way classification is the tracker block "2026-12-22 (FULL RECONCILIATION…)" in `docs/ux/REQUIREMENTS-TRACKER.md`. Class 3 (NOT FULLY IMPLEMENTED) still lists work that I am continuing, including items that need a migration (prepared, not applied): pickup-decline feedback, `/checkin` client name, overlap database backstop, `list_my_shifts`, document status precedence, office-recorded visit times, server-stored chart settings. Class 2 and class 4 rows are also open. Only class 5 (two owner deferrals) is excluded.
+3. **Owner-controlled dependencies (ONE list).** (a) TEST migration-ledger output (`ledger-check-readonly.sh test`, no infrastructure change) and, if wanted, the security-group window; (b) approval to apply pending migrations 0103–0144 on TEST in order with `TEST_PENDING_LEDGER.sh`; (c) release-pin refresh, only after the scope is confirmed (`refresh-release-pins.sh`, prepared, not run; CI `postgres` stays red on the three pin tests until then, by design); (d) API deploy for the Calendar Service CSV filter; (e) web deploy to TEST; (f) one physical NFC tap (R52); (g) R57 / R58 release approvals; (h) policy decisions C4.2 and C4.3, C3.6, Location filter, G5 Spanish review; (i) R22 / R29 information.
+4. **Final integrated TEST acceptance readiness.** NOT READY to request. It needs items 2 and 3 first; nothing is TEST-VERIFIED or ACCEPTED.
+
+New since the first package (all BUILT and AUTOMATED-TESTED, none DEPLOYED): Monthly Calendar Service selector; R68 names; C2.6 corrected-time marker; C4.4 Find caregivers; header global search; Accounts redesign; Chart settings (one store, five chart types, ten palettes plus custom, contrast validation, Save Chart Settings); Agency branding layout. Browser check of these at 390 and 1280 px: `apps/web/e2e/new-screens-responsive.mjs`, 30 checks pass (local Chromium, synthetic data; not a real phone).
 
 ## 1. Source commit
 - **Application commit (last change to application files, test files excluded):** `0d614750df96c26f3663f3e56f2b21148c777966` on `claude/inspiring-pascal-m27iyc`. Every later commit on the branch changes only documents, tests or the release-pin files.
@@ -75,6 +86,6 @@ CI results on GitHub for the final commit are stated in the READY report.
 | CI `postgres` red only on the release-pin test | **RELEASE BLOCKER for a green CI** — cleared by the pin refresh in section 5 (owner approval). Not a code defect. |
 | TEST migration ledger not yet supplied | **NON-BLOCKING for this web-only release** (features degrade explicitly). Needed only to decide which filters will show data on TEST. |
 | Real-device phone test; email/SMS delivery; deployed behaviour | **Open verification**, performed during TEST acceptance; not claimed. |
-| C2.6 office-adjusted times in the calendar (needs an API field after 0137) | NON-BLOCKING ENHANCEMENT |
+| C2.6 office-corrected times in the calendar | BUILT (web, from the existing correction record); office-RECORDED visit times still class 3 (needs a visit-source field) |
 | Partial-month utilisation ranges (owner-deferred); payer per authorisation row; month-end snapshot; responsible-shift-office; training types beyond CPR/TB; server-side nav tier counts; pickup-decline feedback; `/checkin` client name; shift-overlap DB backstop; `list_my_shifts` | NON-BLOCKING ENHANCEMENTS (each needs a migration or API change; owner approval) |
 | Service-approval check default OFF (C4.3); per-agency 8/40 hour policy (C4.2) | owner business decisions; unchanged by this release |
