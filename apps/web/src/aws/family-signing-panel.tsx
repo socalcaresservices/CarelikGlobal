@@ -6,6 +6,7 @@ import { Button } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { relationshipLabel } from "./family-portal";
+import { useClientLabelByCode } from "./person-labels";
 
 interface Row { visitId: string; visitNumber: string | null; serviceDate: string; clientCode: string; caregiverName: string | null; serviceName: string; timeIn: string; timeOut: string; workedMinutes: number | null; status: string; signerName: string | null; signerRelationship: string | null; lastReminderAt: string | null; lastReminderStage: string | null; nextReminderAt: string | null; signedAt: string | null; needsOfficeFollowup: boolean }
 interface Settings { firstReminderHours: number; secondReminderHours: number; emailEnabled: boolean }
@@ -21,6 +22,7 @@ export function FamilySigningPanel() {
   const cache = useQueryClient();
   const { activeOrganizationId, hasPermission } = useOrganization();
   const org = activeOrganizationId;
+  const clientLabel = useClientLabelByCode();
   const list = useQuery({ queryKey: ["family-signing-unsigned", org], retry: false, enabled: !!org, queryFn: async () => (await api.get<{ visits: Row[] }>("/v1/family-signing/unsigned", { organizationId: org })).visits });
   const settings = useQuery({ queryKey: ["family-signing-settings", org], retry: false, enabled: !!org && list.isSuccess, queryFn: async () => (await api.get<{ settings: Settings }>("/v1/family-signing/settings", { organizationId: org })).settings });
   const [first, setFirst] = useState("24"); const [second, setSecond] = useState("48"); const [email, setEmail] = useState(true);
@@ -47,7 +49,7 @@ export function FamilySigningPanel() {
       {list.data.length === 0 ? <p className="text-sm">No visits are waiting for a family signer.</p> : <div className="overflow-x-auto"><table className="min-w-full text-left text-sm" aria-label="Waiting for a family signer">
         <thead><tr>{["Client", "Caregiver", "Date", "Hours", "Status", "Signer", "Relationship", "Last reminder", "Next reminder", "Signed", "Follow-up"].map((h) => <th key={h} className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
         <tbody>{list.data.map((r) => <tr key={r.visitId} className="align-top odd:bg-slate-50">
-          <td className="px-2 py-2">{r.clientCode}</td><td className="px-2 py-2">{r.caregiverName ?? "—"}</td><td className="px-2 py-2">{r.serviceDate.slice(0, 10)}</td><td className="px-2 py-2">{hours(r.workedMinutes)}</td>
+          <td className="px-2 py-2">{clientLabel(r.clientCode)}</td><td className="px-2 py-2">{r.caregiverName ?? "—"}</td><td className="px-2 py-2">{r.serviceDate.slice(0, 10)}</td><td className="px-2 py-2">{hours(r.workedMinutes)}</td>
           <td className="px-2 py-2">{STATUS[r.status] ?? r.status}</td><td className="px-2 py-2">{r.signerName ?? "No authorised signer"}</td><td className="px-2 py-2">{rel(r.signerRelationship)}</td>
           <td className="px-2 py-2">{r.lastReminderStage ? `${STAGE[r.lastReminderStage] ?? r.lastReminderStage}, ${stamp(r.lastReminderAt)}` : "—"}</td><td className="px-2 py-2">{stamp(r.nextReminderAt)}</td>
           <td className="px-2 py-2">{stamp(r.signedAt)}</td><td className="px-2 py-2">{r.needsOfficeFollowup || (r.status === "needs_signature" && !r.signerName) ? <strong className="text-amber-800">Office follow-up</strong> : "—"}</td>

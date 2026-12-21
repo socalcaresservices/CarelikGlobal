@@ -439,9 +439,9 @@ BUILT and AUTOMATED-TESTED on PR #156. DEPLOYED to TEST: none. ACCEPTED: none. R
 
 | ID | Item | Status | Evidence |
 |---|---|---|---|
-| R1 | Role-based Dashboard views: manager sees no dollars, no Financial tab, no billing pointer; owner with billing.read sees Financial tab + pointer; no Workforce tab without schedule permission; empty agency shows "—", no sample names | BUILT, TESTED | `apps/web/src/aws/role-views.test.tsx` (4 tests) |
-| R2 | TEST acceptance pack: feature→migration dependency matrix, owner-controlled actions, rollback outline, role checklist, not-verified list | BUILT (document) | `docs/releases/2026-12-22-pr156-test-acceptance/README.md` |
-| R3 | Full web suite | TESTED | 215 files / 1862 tests passed locally |
+| REL-1 | Role-based Dashboard views: manager sees no dollars, no Financial tab, no billing pointer; owner with billing.read sees Financial tab + pointer; no Workforce tab without schedule permission; empty agency shows "—", no sample names | BUILT, TESTED | `apps/web/src/aws/role-views.test.tsx` (4 tests) |
+| REL-2 | TEST acceptance pack: feature→migration dependency matrix, owner-controlled actions, rollback outline, role checklist, not-verified list | BUILT (document) | `docs/releases/2026-12-22-pr156-test-acceptance/README.md` |
+| REL-3 | Full web suite | TESTED | 215 files / 1862 tests passed locally |
 
 AWAITING APPROVAL (consolidated; work continues meanwhile): TEST ledger output / temporary SG window; whether 0110–0132 are on TEST; release-pin refresh at TEST deployment; migrations for pickup-decline feedback, shift-overlap DB backstop, `list_my_shifts`, `/checkin` client name, server-side nav tier counts, payer on monthly-chain rows, month-end snapshot, responsible-shift-office column, extra training record types; Service-approval check ON and per-agency hour policy (C4.2/C4.3); Location any-office vs primary-office on Operations; C3.6; G5 Spanish review.
 

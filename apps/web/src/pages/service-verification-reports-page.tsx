@@ -750,6 +750,16 @@ export function ServiceVerificationReportsPage() {
     return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
   }, [rows, clientDirectoryQuery.data]);
 
+  // Every client in the directory (any status), by id: the stored name where this role may see it, else the code. Used to name clients in lists that only carry a code (R68).
+  const clientLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of clientDirectoryQuery.data ?? []) {
+      const name = [c.legalFirstName, c.legalLastName].filter(Boolean).join(" ");
+      if (name) map.set(c.clientId, visitClientLabel({ client_legal_name: name, client_code: c.clientCode, client_name_duplicate: c.duplicateName }));
+    }
+    return map;
+  }, [clientDirectoryQuery.data]);
+
   const caregiverOptions = useMemo(() => {
     const map = new Map<string, string>();
     rows.forEach((row) => map.set(row.caregiver_user_id, row.caregiver_name));
@@ -2886,7 +2896,7 @@ export function ServiceVerificationReportsPage() {
         </>
       ) : null}
 
-      {reportView === "exceptions" ? <MissingScheduledVisits filters={{ clientId: clientFilter || null, serviceId: serviceFilter || null, caregiverUserId: caregiverFilter || null, dateFrom: dateFrom || null, dateTo: dateTo || null, status: null }} /> : null}
+      {reportView === "exceptions" ? <MissingScheduledVisits clientLabel={(id, code) => clientLabelById.get(id) ?? `Client ${code}`} filters={{ clientId: clientFilter || null, serviceId: serviceFilter || null, caregiverUserId: caregiverFilter || null, dateFrom: dateFrom || null, dateTo: dateTo || null, status: null }} /> : null}
       {reportView === "exceptions" && incompleteVisits.length > 0 ? (
         <Card>
           <h3 className="font-semibold text-slate-950">
