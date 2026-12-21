@@ -9,6 +9,7 @@ import { ContinuityStatusCard } from "./continuity-page";
 import { useOrganization } from "@/providers/organization-provider";
 import { streams, TONE, useAttentionOverview, type Stream } from "./attention";
 import { UtilisationHistory } from "./utilisation-history";
+import { ClientUtilisation } from "./client-utilisation";
 import { hoursLabel, moneyLabel, useAwsApi, useUtilisation, type UtilisationRow } from "./aws-workspace";
 import { financeView } from "./finance-view";
 import { Chart } from "./ui/chart";
@@ -260,6 +261,7 @@ export function AwsHomePage() {
       <BusinessComplianceTile />
       <TodaysVisits />
       <UtilisationHistory currentMonth={agencyMonth(tz)} office={office} />
+      <ClientUtilisation month={agencyMonth(tz)} />
       {rows.length > 0 ? <HoursSummaryCards authorizedMinutes={sum(rows, "authorizedMinutes")} workedMinutes={sum(rows, "workedMinutes")} availableMinutes={availableMinutes} office={office} colors={colors} /> : null}
       <ExpiringHours showMoney={isOwnerFinance} />
 
