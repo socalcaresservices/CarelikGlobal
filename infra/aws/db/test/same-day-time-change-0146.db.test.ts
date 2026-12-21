@@ -176,6 +176,9 @@ describe("0146 double-count guard and rollback", () => {
   });
   it("rollback restores the earlier behaviour (early arrival refused again), refuses while notes exist, and re-applies cleanly", async (ctx) => {
     if (localHour > 20) ctx.skip();
+    // 0148 and 0147 sit on top of 0146: take them off first (newest first), then put them back at the end
+    { const c = await db.admin.connect(); try { await c.query("set session_replication_role = replica"); await c.query("update ogevia.visit_punches set channel = null"); await c.query("reset session_replication_role"); } finally { c.release(); } }
+    await runSql(readFileSync(new URL("../pending/rollback/0148_three_ways_in.down.sql", import.meta.url), "utf8"));
     const n = await scenario(); const nv = await punch(w.caregiverA1, { hash: sha(n.label.token), intent: "arrival" });
     await call(w.caregiverA1, "select ogevia_api.record_visit_time_change($1,$2,$3)", [w.orgA, nv.visitId, "Client asked to start earlier"]);
     await expectPgError(runSql(readFileSync(DOWN, "utf8")), "OGC09");     // a note exists
@@ -185,6 +188,7 @@ describe("0146 double-count guard and rollback", () => {
     const s = await scenario(); await shiftTimes(s.shift, 120, 180);
     expect(await punch(w.caregiverA1, { hash: sha(s.label.token), intent: "arrival" })).toMatchObject({ outcome: "not_saved", reason: "too_early" });
     await runSql(readFileSync(new URL("0146_same_day_time_change.sql", PENDING), "utf8"));
+    await runSql(readFileSync(new URL("0148_three_ways_in.sql", PENDING), "utf8"));
     const s2 = await scenario(); await shiftTimes(s2.shift, 120, 180);
     expect(await punch(w.caregiverA1, { hash: sha(s2.label.token), intent: "arrival" })).toMatchObject({ outcome: "saved" });
   });

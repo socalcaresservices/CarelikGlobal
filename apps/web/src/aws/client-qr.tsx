@@ -7,6 +7,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useAwsApi } from "./aws-workspace";
 import { AwsProtectedRoute } from "./aws-auth-pages";
+import { currentFix } from "./label-punch-page";
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const STORAGE = "ogevia.checkin.pending";
@@ -99,7 +100,9 @@ export function ClientQrCard({ clientId }: { clientId: string }) {
 }
 
 type Checkin = {
-  state: "unavailable" | "empty" | "scheduled" | "active" | "confirmation";
+  state: "unavailable" | "empty" | "scheduled" | "active" | "confirmation" | "needs_confirmation" | "not_saved";
+  message?: string;
+  reason?: string;
   organizationId?: string;
   clientCode?: string;
   visitId?: string;
@@ -138,14 +141,22 @@ export function ClientQrCheckin() {
       if (!token || !result?.organizationId) return;
       if (result.state === "active") {
         if (!result.visitId) return;
-        const ended = await api.post<Checkin>("/v1/checkin", { token, visitId: result.visitId });
-        if (ended.state !== "confirmation") throw new Error("Unable to end this visit.");
+        // The same punch workflow as a label or the visit screen: the phone location (if allowed) travels with the action, a retry key protects it, and an early end asks first.
+        const fix = await currentFix();
+        const where = fix ? { latitude: fix.latitude, longitude: fix.longitude, accuracyM: fix.accuracyM } : {};
+        let ended = await api.post<Checkin>("/v1/checkin", { token, visitId: result.visitId, ...where, channel: "qr" }, { idempotencyKey: newIdempotencyKey() });
+        if (ended.state === "needs_confirmation" && window.confirm(ended.message ?? "End this visit now?")) {
+          ended = await api.post<Checkin>("/v1/checkin", { token, visitId: result.visitId, ...where, confirm: true, channel: "qr" }, { idempotencyKey: newIdempotencyKey() });
+        }
+        if (ended.state !== "confirmation") throw new Error(ended.message ?? "Unable to end this visit.");
       } else if (result.state === "scheduled") {
         const selected = result.shifts?.length === 1 ? result.shifts[0]?.id : shift;
         if (!selected) return;
         if (request.current?.shift !== selected) request.current = { shift: selected, key: newIdempotencyKey() };
-        const started = await api.post<Checkin>("/v1/checkin", { token, shiftId: selected }, { idempotencyKey: request.current.key });
-        if (started.state !== "active") throw new Error("No scheduled visit found.");
+        const fix = await currentFix();
+        const where = fix ? { latitude: fix.latitude, longitude: fix.longitude, accuracyM: fix.accuracyM } : {};
+        const started = await api.post<Checkin>("/v1/checkin", { token, shiftId: selected, ...where, channel: "qr" }, { idempotencyKey: request.current.key });
+        if (started.state !== "active") throw new Error(started.message ?? "No scheduled visit found.");
       }
       setActiveOrganizationId(result.organizationId);
       await cache.invalidateQueries({ queryKey: ["active-service-visit-v3"] });

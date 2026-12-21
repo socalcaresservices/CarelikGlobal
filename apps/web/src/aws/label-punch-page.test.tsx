@@ -65,7 +65,7 @@ describe("home label page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Clock in" }, { timeout: 15000 }));
     await screen.findByTestId("saved-title");
     const punch = requests.find((r) => r.path === "/v1/label-punch")!;
-    expect(punch.body).toEqual({ token: TOKEN, intent: "arrival" });                        // jsdom has no geolocation: no coordinates are sent, the server records "unavailable"
+    expect(punch.body).toEqual({ token: TOKEN, intent: "arrival", channel: "nfc" });                        // jsdom has no geolocation: no coordinates are sent, the server records "unavailable"
     expect(punch.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(screen.getByTestId("saved-time")).toHaveTextContent(/Saved/);
     expect(screen.getByText(/location was not available/i)).toBeInTheDocument();
@@ -109,8 +109,8 @@ describe("home label page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Yes, clock out now" }));
     await screen.findByTestId("saved-title");
     const sent = requests.filter((r) => r.path === "/v1/label-punch");
-    expect(sent[0]!.body).toEqual({ token: TOKEN, intent: "departure" });
-    expect(sent[1]!.body).toEqual({ token: TOKEN, intent: "departure", confirm: true });
+    expect(sent[0]!.body).toEqual({ token: TOKEN, intent: "departure", channel: "nfc" });
+    expect(sent[1]!.body).toEqual({ token: TOKEN, intent: "departure", confirm: true, channel: "nfc" });
     expect(sent[0]!.key).not.toBe(sent[1]!.key);
     expect(screen.getByText(/office will confirm this visit with the client directly/i)).toBeInTheDocument();
     expect(screen.getByText(/not at the expected place/i)).toBeInTheDocument();
@@ -187,16 +187,26 @@ describe("home label page", () => {
   });
 });
 
-describe("QR opens Ogevia for sign-in only", () => {
-  it("a QR scan (even one that carries a sticker link) makes no preview request and no punch, drops the link, and sends the signed-in person to their own visit screen", async () => {
+describe("QR and NFC open the same visit preview", () => {
+  it("a QR scan that carries a sticker link previews like an NFC tap, punches nothing until a button is pressed, and then marks the channel as qr", async () => {
     window.history.pushState({}, "", "/l?src=qr#" + TOKEN);
+    sessionStorage.removeItem("ogevia.label.pending");
+    const { requests } = renderPage({ preview: () => json(200, READY_ARRIVAL) });
+    await screen.findByRole("button", { name: "Clock in" }, { timeout: 15000 });
+    expect(requests.filter((r) => r.path === "/v1/label-punch")).toEqual([]);
+    expect(JSON.stringify(requests.filter((r) => r.path === "/v1/label-punch/preview").map((r) => r.body))).toContain(TOKEN);
+    expect(window.location.search).toBe(""); expect(window.location.hash).toBe("");
+    window.history.pushState({}, "", "/");
+  });
+  it("a generic QR with no sticker link only opens Ogevia for sign-in: no preview request, no punch", async () => {
+    window.history.pushState({}, "", "/l?src=qr");
+    sessionStorage.removeItem("ogevia.label.pending");
     sessionStorage.removeItem("ogevia.label.pending");
     const { requests } = renderPage({ preview: () => json(200, READY_ARRIVAL) });
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Visit check-in" })).toBeNull(), { timeout: 15000 });
     await waitFor(() => expect(screen.queryByText(/Checking your schedule/)).toBeNull());
     expect(requests.filter((r) => r.path.startsWith("/v1/label-punch"))).toEqual([]);
-    expect(sessionStorage.getItem("ogevia.label.pending")).toBeNull();                      // the link was never kept
-    expect(JSON.stringify(requests)).not.toContain(TOKEN);                                  // and never sent anywhere
+    expect(sessionStorage.getItem("ogevia.label.pending")).toBeNull();
     expect(window.location.search).toBe("");
     window.history.pushState({}, "", "/");
   });
