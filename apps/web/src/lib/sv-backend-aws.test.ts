@@ -94,9 +94,26 @@ describe("AWS Service Verification backend", () => {
       expect(post).toHaveBeenCalledWith("/v1/visits", { organizationId: ORG, clientId: "c", serviceId: "s" }, { idempotencyKey: KEY });
     });
 
-    it("switch ON with no scheduled shift: the provisional, reason-required start keeps /v1/visits", async () => {
-      const post = vi.fn().mockResolvedValue({ visitId: VISIT });
+    it("switch ON with no scheduled shift (0150): the provisional start goes through /v1/visit-punch/unscheduled with the reason, the client, the service and the retry key; it never uses /v1/visits", async () => {
+      const post = vi.fn().mockResolvedValue({ result: { outcome: "saved", visitId: VISIT, savedAt: "2026-12-21T17:00:00Z", provisional: true } });
       const b = createAwsServiceVerificationBackend({ get: switchOn(), post } as unknown as AwsApiClient, () => null);
+      await expect(start(b, null)).resolves.toBe(VISIT);
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(post.mock.calls[0]![0]).toBe("/v1/visit-punch/unscheduled");
+      expect(post.mock.calls[0]![1]).toMatchObject({ organizationId: ORG, clientId: "c", serviceId: "s", intent: "arrival", channel: "manual", unscheduledReason: "Not on the schedule" });
+      expect(post.mock.calls[0]![2]).toEqual({ idempotencyKey: KEY });
+    });
+
+    it("switch ON with no scheduled shift: a refusal (for example a missing reason, or not assigned) is shown and nothing falls back to /v1/visits", async () => {
+      const post = vi.fn().mockResolvedValue({ result: { outcome: "not_saved", message: "A reason is required.", visitId: null } });
+      const b = createAwsServiceVerificationBackend({ get: switchOn(), post } as unknown as AwsApiClient, () => null);
+      await expect(start(b, null)).rejects.toThrow("A reason is required.");
+      expect(post.mock.calls.every((c) => c[0] === "/v1/visit-punch/unscheduled")).toBe(true);
+    });
+
+    it("switch OFF with no scheduled shift: the existing provisional start on /v1/visits is unchanged", async () => {
+      const post = vi.fn().mockResolvedValue({ visitId: VISIT });
+      const b = createAwsServiceVerificationBackend({ get: switchOff(), post } as unknown as AwsApiClient, () => null);
       await start(b, null);
       expect(post.mock.calls[0]![0]).toBe("/v1/visits");
       expect(post.mock.calls[0]![1]).toMatchObject({ unscheduledReason: "Not on the schedule" });

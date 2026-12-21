@@ -94,9 +94,9 @@ export function createAwsServiceVerificationBackend(
   }
   interface PunchResult { outcome: "saved" | "needs_choice" | "needs_confirmation" | "not_saved"; message?: string; visitId?: string | null; savedAt?: string | null; locationResult?: string | null }
   const PUNCH_FAILED = "That could not be saved. Nothing was recorded. Try again, or contact your office.";
-  async function punch(organizationId: string, body: Record<string, unknown>, idempotencyKey: string): Promise<PunchResult> {
+  async function punch(organizationId: string, body: Record<string, unknown>, idempotencyKey: string, path = "/v1/visit-punch"): Promise<PunchResult> {
     const fix = await currentFix();
-    const send = (confirm: boolean) => api.post<{ result: PunchResult }>("/v1/visit-punch",
+    const send = (confirm: boolean) => api.post<{ result: PunchResult }>(path,
       { organizationId, ...body, channel: "manual", ...(fix ? { latitude: fix.latitude, longitude: fix.longitude, accuracyM: fix.accuracyM } : {}), ...(confirm ? { confirm: true } : {}) },
       { idempotencyKey: confirm ? randomKey() : idempotencyKey });
     let { result } = await send(false);
@@ -143,10 +143,15 @@ export function createAwsServiceVerificationBackend(
       });
     },
     async startVisit({ organizationId, clientId, serviceId, scheduledShiftId, unscheduledReason, idempotencyKey }) {
-      // Switch ON and a scheduled shift is known: the verified punch path (server time, phone location evidence, expected-place rules). A refusal is shown to the caregiver; it never falls back to /v1/visits.
-      // A start with NO scheduled shift is the provisional, reason-required visit (a different case, not a fallback) and keeps using /v1/visits.
-      if (scheduledShiftId && (await verifiedPunchPath(organizationId))) {
-        const r = await punch(organizationId, { intent: "arrival", shiftId: scheduledShiftId }, idempotencyKey);
+      // Switch ON: the verified punch path (server time, phone location evidence, expected-place rules), for a scheduled shift AND for an unscheduled start. A refusal is shown to the caregiver; it
+      // never falls back to /v1/visits. An unscheduled start (0150) is still the provisional, reason-required visit: it needs a reason and goes to review, with location evidence recorded.
+      if (await verifiedPunchPath(organizationId)) {
+        if (scheduledShiftId) {
+          const r = await punch(organizationId, { intent: "arrival", shiftId: scheduledShiftId }, idempotencyKey);
+          if (!r.visitId) throw new Error(PUNCH_FAILED);
+          return r.visitId;
+        }
+        const r = await punch(organizationId, { intent: "arrival", clientId, serviceId, unscheduledReason: unscheduledReason ?? "" }, idempotencyKey, "/v1/visit-punch/unscheduled");
         if (!r.visitId) throw new Error(PUNCH_FAILED);
         return r.visitId;
       }

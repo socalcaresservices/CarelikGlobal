@@ -1,4 +1,4 @@
--- READ-ONLY verification of pending migrations 0113-0149. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0150. Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
@@ -215,6 +215,11 @@ select 'client_qr_checkin 4-argument form ' || case when :'expect' = 'present' t
 union all
 select 'list_assigned_visit_clients returns next_scheduled_shift_id ' || :'expect',
        (coalesce(pg_get_function_result(to_regprocedure('ogevia_api.list_assigned_visit_clients(uuid)')), '') like '%next_scheduled_shift_id%') = (:'expect' = 'present'), '' where :'mig' = '0149'
+union all
+select 'api function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null
+            else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
+  from (values ('ogevia_api.record_unscheduled_manual_start(uuid,uuid,uuid,text,numeric,numeric,integer,uuid)')) v(sig) where :'mig' = '0150'
 union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')

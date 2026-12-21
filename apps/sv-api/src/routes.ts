@@ -5158,6 +5158,20 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0150: a manual start with NO scheduled shift, on the same verified path: a provisional visit (a reason is required), the phone location compared with the client's places, exceptions for anything
+  // that is not within range. It never invents a schedule and never makes the visit billable; it stays in review exactly like the older ad hoc start.
+  "POST /v1/visit-punch/unscheduled": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      const a = punchFields(body);
+      const reason = text(body.unscheduledReason, "unscheduledReason", 500, { required: true })!;
+      return tx(async (db) => (await first(db, "select ogevia_api.record_unscheduled_manual_start($1,$2,$3,$4,$5,$6,$7,$8) as r", [
+        uuid(body.organizationId, "organizationId"), uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"), reason, a.lat, a.lng, a.acc, key])).r);
+    },
+  },
+
   "POST /v1/visits/{visitId}/signature-session": {
     mutating: true,
     handle: async ({ event, tx }) => {

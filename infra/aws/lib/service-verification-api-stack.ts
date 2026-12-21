@@ -362,6 +362,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/label-punch/preview", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/label-punch", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visit-punch", feature: "homeLabels" },
+  { method: apigw.HttpMethod.POST, path: "/v1/visit-punch/unscheduled", feature: "homeLabels" },
   { method: apigw.HttpMethod.GET, path: "/v1/utilisation", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/utilisation/settings", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/utilisation/plans", feature: "homeLabels" },
