@@ -29,7 +29,7 @@ describe("model", () => {
 describe("Dashboard section", () => {
   const rows = [r({}), r({ clientId: "c2", clientCode: "K2", clientName: "Client Two", billableMinutes: 5700, remainingMinutes: 300, reservedMinutes: 0 })];
   const open = async (perms = ["visits.read"]) => {
-    renderAws("/", perms, { ...quiet, "GET /v1/reports/monthly-chain": () => json(200, { rows }), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
+    renderAws("/?tab=utilisation", perms, { ...quiet, "GET /v1/reports/monthly-chain": () => json(200, { rows }), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
     return screen.findByTestId("client-utilisation", {}, { timeout: 20000 });
   };
   it("lowest utilisation first; a band filters; search narrows", async () => {
@@ -51,11 +51,32 @@ describe("Dashboard section", () => {
     expect(panel).toHaveTextContent(/Nothing is scheduled, called or messaged/);
   }, 40000);
   it("a failed load says unavailable, not zero; no visits.read hides the section", async () => {
-    renderAws("/", ["visits.read"], { ...quiet, "GET /v1/reports/monthly-chain": () => json(500, { error: { code: "x", message: "boom" } }), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
+    renderAws("/?tab=utilisation", ["visits.read"], { ...quiet, "GET /v1/reports/monthly-chain": () => json(500, { error: { code: "x", message: "boom" } }), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
     expect(await screen.findByTestId("client-util-failed", {}, { timeout: 20000 })).toHaveTextContent(/not as zero/);
     cleanup();
     renderAws("/", ["clients.read"], quiet);
     await new Promise((x) => setTimeout(x, 500));
     expect(screen.queryByTestId("client-utilisation")).toBeNull();
   }, 40000);
+});
+
+describe("Dashboard tabs", () => {
+  it("Operations is the default and keeps the existing Home; Utilisation and Trends hold the new tables; Financial is offered only with billing.read; a forbidden tab falls back", async () => {
+    renderAws("/", ["visits.read"], { ...quiet, "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
+    const tabs = await screen.findByTestId("dash-tabs", {}, { timeout: 20000 });
+    expect(within(tabs).getAllByRole("button").map((b) => b.textContent)).toEqual(["Operations", "Utilisation", "Trends"]);
+    expect(within(tabs).getByRole("button", { name: "Operations" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("client-utilisation")).toBeNull();
+    fireEvent.click(within(tabs).getByRole("button", { name: "Utilisation" }));
+    expect(await screen.findByTestId("client-utilisation")).toBeInTheDocument();
+    cleanup();
+    renderAws("/?tab=financial", ["visits.read"], { ...quiet, "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
+    const t2 = await screen.findByTestId("dash-tabs", {}, { timeout: 20000 });
+    expect(within(t2).getByRole("button", { name: "Operations" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("financial-tab")).toBeNull();
+    cleanup();
+    renderAws("/?tab=financial", ["visits.read", "billing.read"], { ...quiet, "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
+    await screen.findByTestId("financial-tab", {}, { timeout: 20000 });
+    expect(await screen.findByRole("heading", { name: /potential revenue opportunities/i }, { timeout: 20000 })).toBeInTheDocument();
+  }, 60000);
 });

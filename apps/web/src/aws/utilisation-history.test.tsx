@@ -36,7 +36,7 @@ describe("Dashboard section", () => {
   const PERMS = ["visits.read"];
   const monthsOf = (url: URL) => url.searchParams.get("monthStart") ?? "";
   it("lists each month in calendar order with the previous-month change, the cause note and the definitions; zero months show as such", async () => {
-    renderAws("/", PERMS, {
+    renderAws("/?tab=trends", PERMS, {
       "GET /v1/reports/utilisation": ({ url }) => {
         const m = monthsOf(url);
         return json(200, { services: [row({ authorizedMinutes: 6000, billableMinutes: m < "2026-11" ? 3000 : 4800, remainingMinutes: 1000, hoursLeftMinutes: 1000 })] });
@@ -55,7 +55,7 @@ describe("Dashboard section", () => {
     expect(within(box).getByTestId("history-summary")).toHaveTextContent(/Completed months shown/);
   }, 40000);
   it("a month that fails to load is called out and not shown as zero", async () => {
-    renderAws("/", PERMS, {
+    renderAws("/?tab=trends", PERMS, {
       "GET /v1/reports/utilisation": ({ url }) => (monthsOf(url) < "2026-06" ? json(500, { error: { code: "x", message: "boom" } }) : json(200, { services: [row({ billableMinutes: 3000 })] })),
       "GET /v1/action-issues": () => json(200, { asOf: "x", matching: 0, limit: 50, offset: 0, counts: { total: 0, critical: 0, urgent: 0, routine: 0, actionNeeded: 0, byQueue: {} }, issues: [] }),
     });

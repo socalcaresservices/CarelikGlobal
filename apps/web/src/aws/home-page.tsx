@@ -174,6 +174,30 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "re
  * Home for owners, managers and schedulers: what needs attention (four purposes, each with its own page), then the month's hours.
  * Dollar values appear only when the server returns them (billing.read: owner). Definitions sit behind "How these are calculated".
  */
+function FinancialTab({ moneyBars, missingRates, style, colors, loading, failed }: { moneyBars: Array<{ label: string; cents: number }>; missingRates: number; style: Parameters<typeof DashboardVisual>[0]["style"]; colors: readonly string[]; loading: boolean; failed: boolean }) {
+  return (
+    <section aria-label="Financial" className="space-y-2" data-testid="financial-tab">
+      {loading ? <p className="text-sm text-og-sub">Loading…</p> : null}
+      {failed ? <p role="alert" className="text-sm text-red-700">The figures could not be loaded. They are not shown as zero.</p> : null}
+      {!loading && !failed ? <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4">
+        <h2 className="text-lg font-bold text-og-ink">Billing and potential revenue opportunities</h2>
+        <DashboardVisual title="Approved billing and potential unused value" style={style} colors={colors} current="bar"
+          data={moneyBars.map(({ label, cents }) => ({ label, value: cents, display: moneyLabel(cents) ?? "Unavailable" }))} />
+        {moneyBars.length === 0 ? <p className="text-sm text-og-sub">No rated authorizations cover this month, so no dollar figures are available.</p> : null}
+        {moneyBars.length === 1 ? <p className="text-sm text-og-sub">Only available dollar amounts are shown.</p> : null}
+        <InfoTip label="About these figures">Potential value is an estimate of unused hours at the recorded rates. It is an opportunity, not revenue or cash. Approved billing does not show payment received.</InfoTip>
+        <Link className={linkClass} to="/reporting?tab=hours&rows=left" data-testid="drill-unused-value">See the rows behind the unused value (hours left × rate)</Link>
+        <Link className={linkClass} to="/reporting?tab=billing">Billing readiness</Link>
+        {missingRates > 0 ? <p className="text-sm text-amber-900">{missingRates} authorizations lack a rate. The estimate may be incomplete.</p> : null}
+      </article> : null}
+    </section>
+  );
+}
+
+type DashTab = "operations" | "utilisation" | "financial" | "trends";
+const DASH_TABS: ReadonlyArray<{ key: DashTab; label: string }> = [
+  { key: "operations", label: "Operations" }, { key: "utilisation", label: "Utilisation" }, { key: "financial", label: "Financial" }, { key: "trends", label: "Trends" },
+];
 export function AwsHomePage() {
   const { hasPermission } = useOrganization();
   const { tz } = useAgencyClock();
@@ -187,6 +211,10 @@ export function AwsHomePage() {
   // "All locations" (0132): the hours and money figures are cut by the client's office on the server. Kept in the address (?office=) so a reload and a shared link open the same view.
   const [search, setSearch] = useSearchParams();
   const office = search.get("office") ?? "";
+  // Dashboard tabs (kept in the address, ?tab=). Operations is the existing Home, unchanged. Financial exists only for people who can see money; an unknown or forbidden tab falls back to Operations.
+  const tabs = DASH_TABS.filter((t) => t.key !== "financial" || hasPermission("billing.read"));
+  const tab: DashTab = tabs.some((t) => t.key === search.get("tab")) ? (search.get("tab") as DashTab) : "operations";
+  const chooseTab = (key: DashTab) => { const next = new URLSearchParams(search); if (key === "operations") next.delete("tab"); else next.set("tab", key); setSearch(next, { replace: true }); };
   const { offices, available: officesOn } = useOffices(true);
   const chooseOffice = (v: string) => { const next = new URLSearchParams(search); if (v) next.set("office", v); else next.delete("office"); setSearch(next, { replace: true }); };
   const utilisation = useUtilisation(`${month}-01`, office);
@@ -247,6 +275,13 @@ export function AwsHomePage() {
         <RefreshStatus overview={overview.data} loading={overview.isLoading} failed={overview.isError || issues.isError} refreshing={overview.isFetching || utilisation.isFetching} onRefresh={refresh} />
       </div>
 
+      <div role="group" aria-label="Dashboard sections" className="flex flex-wrap gap-1.5" data-testid="dash-tabs">
+        {tabs.map((t) => <button key={t.key} type="button" aria-pressed={tab === t.key} onClick={() => chooseTab(t.key)} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${tab === t.key ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{t.label}</button>)}
+      </div>
+      {tab === "utilisation" ? <ClientUtilisation month={month} /> : null}
+      {tab === "trends" ? <UtilisationHistory currentMonth={agencyMonth(tz)} office={office} /> : null}
+      {tab === "financial" && isOwnerFinance ? <FinancialTab moneyBars={moneyBars} missingRates={finance.missingRates} style={chartStyle} colors={colors} loading={utilisation.isLoading} failed={utilisation.isError} /> : null}
+      {tab === "operations" ? <>
       <section aria-label="What needs attention">
         {overview.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
         {tiles.length > 0 || utilisation.isError || rows.length > 0 ? (
@@ -260,8 +295,6 @@ export function AwsHomePage() {
       <TopIssues />
       <BusinessComplianceTile />
       <TodaysVisits />
-      <UtilisationHistory currentMonth={agencyMonth(tz)} office={office} />
-      <ClientUtilisation month={agencyMonth(tz)} />
       {rows.length > 0 ? <HoursSummaryCards authorizedMinutes={sum(rows, "authorizedMinutes")} workedMinutes={sum(rows, "workedMinutes")} availableMinutes={availableMinutes} office={office} colors={colors} /> : null}
       <ExpiringHours showMoney={isOwnerFinance} />
 
@@ -413,6 +446,7 @@ export function AwsHomePage() {
       <ContinuityStatusCard />
         </div>
       </details>
+      </> : null}
     </div>
   );
 }
