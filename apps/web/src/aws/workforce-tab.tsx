@@ -4,7 +4,7 @@
 // Nothing here assigns, messages or schedules anyone. The server still checks overlap, the hour policy and service approval on every assignment.
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Card } from "@carelik/ui";
 import { formatDuration } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
@@ -60,7 +60,7 @@ function Eligible({ shift, caps }: { shift: Shift; caps: Map<string, Capacity> }
   );
 }
 
-function Unfilled({ caps }: { caps: Map<string, Capacity> }) {
+function Unfilled({ caps, county, clientCounty, countyReady }: { caps: Map<string, Capacity>; county: string; clientCounty: ReadonlyMap<string, string>; countyReady: boolean }) {
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
   const { today, dayLabel, time } = useAgencyClock();
@@ -70,10 +70,11 @@ function Unfilled({ caps }: { caps: Map<string, Capacity> }) {
   if (q.isLoading) return <p className="text-sm text-og-sub">Loading unfilled shifts…</p>;
   if (q.isError) return <p data-testid="unfilled-error" className="text-sm text-red-700">Unfilled shifts could not be loaded. They are not shown as none.</p>;
   const now = Date.now();
-  const unfilled = (q.data ?? []).filter((s) => s.coverageState === "needs_coverage" && Date.parse(s.endsAt) >= now).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  if (county && !countyReady) return <p data-testid="unfilled-county-blocked" className="text-sm text-red-700">A county is selected but county data is not available right now, so unfilled shifts cannot be filtered. They are not shown unfiltered.</p>;
+  const unfilled = (q.data ?? []).filter((s) => s.coverageState === "needs_coverage" && Date.parse(s.endsAt) >= now && countyMatches(county, clientCounty.get(s.clientId))).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   return (
     <section aria-label="Unfilled shifts" className="space-y-1" data-testid="unfilled-shifts">
-      <h3 className="text-sm font-semibold text-og-ink">Unfilled shifts, next 7 days: <span className="font-og-mono tabular-nums">{unfilled.length}</span></h3>
+      <h3 className="text-sm font-semibold text-og-ink">Unfilled shifts, next 7 days{county ? ` (clients in ${county === "none" ? "no county" : `${county} County`})` : ""}: <span className="font-og-mono tabular-nums">{unfilled.length}</span></h3>
       {unfilled.length === 0 ? <p className="text-sm text-og-sub">Every shift in the next 7 days has a caregiver.</p> : (
         <ul className="space-y-1">
           {unfilled.map((s) => (
@@ -107,7 +108,10 @@ export function WorkforceTab() {
   const [f, setF] = useState({ text: "", serviceId: "all", status: "all", hasCapacity: false, complianceIssue: false });
   const [shownAvail, setShownAvail] = useState<string | null>(null);
   // A caregiver may serve several counties: ANY match counts (the same rule as every County filter). Shown only where the county data is live.
-  const [county, setCounty] = useState("");
+  // The county lives in the address (?county=) so the People cards above, the unfilled shifts and this table all use the SAME selection.
+  const [params, setParams] = useSearchParams();
+  const county = params.get("county") ?? "";
+  const setCounty = (v: string) => { const n = new URLSearchParams(params); if (v) n.set("county", v); else n.delete("county"); setParams(n, { replace: true }); };
   const facets = usePeopleFacets(true);
   const counties = useMemo(() => [...new Set([...facets.caregiverCounties.values()].flat())].sort((a, b) => a.localeCompare(b)), [facets.caregiverCounties]);
   const policy = d.policy.data;
@@ -121,7 +125,7 @@ export function WorkforceTab() {
     <Card className="space-y-3 p-3" data-testid="workforce-tab">
       <h2 className="text-base font-semibold text-og-ink">Workforce</h2>
       <p className="text-xs text-og-sub">Who can cover unfilled care. Nothing is assigned, called or messaged from here; the server still checks service approval, availability, compliance, overlap and the hour policy when you assign someone.</p>
-      <Unfilled caps={caps} />
+      <Unfilled caps={caps} county={county} clientCounty={facets.clientCounty} countyReady={facets.ready} />
       <section aria-label="Caregivers" className="space-y-2">
         <h3 className="text-sm font-semibold text-og-ink">Caregivers</h3>
         {failed.length > 0 ? <p data-testid="workforce-failed" className="text-sm text-red-700">Could not load {failed.join(", ")}. Those columns are shown as unavailable, not as empty or zero.</p> : null}
@@ -146,6 +150,7 @@ export function WorkforceTab() {
             </table>
           </div>
         ) : null}
+        <p className="text-xs text-og-sub" data-testid="workforce-county-note">County: caregivers match any county they serve; unfilled shifts and the client cards match the client's service county. The same selection applies to the cards above.</p>
         <p className="text-xs text-og-sub" data-testid="workforce-notes">Remaining capacity is the caregiver's own weekly limit, else the agency policy ({policy?.applies && policy.maxWeeklyMinutes ? `${formatDuration(policy.maxWeeklyMinutes)} a week` : "no weekly policy set"}); “No limit set” means none is recorded, not unlimited hours. Training and other documents are on each caregiver's record (Care team), not summarised here.</p>
       </section>
     </Card>

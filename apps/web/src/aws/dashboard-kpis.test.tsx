@@ -1,5 +1,5 @@
 // Dashboard KPI cards, global search, month presets and the client-status filter. SYNTHETIC data only.
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { json, renderAws } from "./test-support";
 import { clientRows } from "./client-utilisation-model";
@@ -73,5 +73,25 @@ describe("Dashboard", () => {
     expect(rows[0]).toHaveTextContent("Client Two");
     expect(screen.getByTestId("kpi-authorized")).toHaveTextContent("100 hr");
     expect(screen.getByTestId("kpi-scope")).toHaveTextContent("Discharged clients");
+  }, 60000);
+  it("Workforce: one county selection filters the People cards, the unfilled shifts and the caregiver table together; no county data blocks instead of showing agency-wide numbers", async () => {
+    const facets = { clientOffices: [], caregiverOffices: [], clientCounties: [{ clientId: "1", county: "Orange" }, { clientId: "2", county: "Los Angeles" }], caregiverCounties: [{ caregiverRecordId: "1", county: "Orange" }, { caregiverRecordId: "2", county: "Los Angeles" }, { caregiverRecordId: "2", county: "Orange" }], caregiverColors: [] };
+    const handlers = { ...quiet, "GET /v1/people-facets": () => json(200, { facets }),
+      "GET /v1/clients": () => json(200, { clients: [client("1", "Ann", "active"), client("2", "Bob", "active")] }),
+      "GET /v1/caregivers": () => json(200, { caregivers: [cg("1", "Cy", "active"), cg("2", "Di", "active")] }),
+      "GET /v1/caregiver-services": () => json(200, { approvals: [{ caregiverRecordId: "2", serviceId: "a", serviceName: "Respite", state: "approved", effectiveFrom: "2026-01-01", effectiveUntil: null }, { caregiverRecordId: "2", serviceId: "b", serviceName: "Personal Assistance", state: "approved", effectiveFrom: "2026-01-01", effectiveUntil: null }] }),
+      "GET /v1/shifts": () => json(200, { shifts: [] }), "GET /v1/caregiver-load": () => json(200, { load: [] }), "GET /v1/work-hour-policy": () => json(200, { policy: { applies: false } }) };
+    renderAws("/?tab=workforce&county=Los%20Angeles", ["visits.read", "shifts.manage", "caregiver_services.read"], handlers);
+    const box = await screen.findByTestId("kpi-people", {}, { timeout: 20000 });
+    await waitFor(() => expect(within(box).getByTestId("kpi-active-clients")).toHaveTextContent("1"), { timeout: 20000 });
+    expect(within(box).getByTestId("kpi-active-caregivers")).toHaveTextContent("1");
+    expect(within(box).getByTestId("kpi-multi")).toHaveTextContent("1");
+    expect(screen.getByTestId("people-scope")).toHaveTextContent("Los Angeles County");
+    expect((await screen.findAllByTestId("workforce-row", {}, { timeout: 20000 })).map((r) => r.textContent).join(" ")).toMatch(/Di/);
+    expect(screen.getAllByTestId("workforce-row")).toHaveLength(1);
+    cleanup();
+    renderAws("/?tab=workforce&county=Orange", ["visits.read", "shifts.manage", "caregiver_services.read"], { ...handlers, "GET /v1/people-facets": () => json(404, { error: { code: "not_found", message: "no" } }) });
+    expect(await screen.findByTestId("people-blocked", {}, { timeout: 20000 })).toBeInTheDocument();
+    expect(screen.getByTestId("kpi-active-clients")).toHaveTextContent("Unavailable");
   }, 60000);
 });
