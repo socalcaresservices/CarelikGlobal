@@ -223,3 +223,102 @@ The image supplied is labelled sample data (Client A to E, synthetic respite); i
 ### Owner decision 2026-12-20: reminders in the pilot (G6)
 - Accepted: **manual follow-up** during the pilot. No time-compressed TEST reminder run. The 24 h and 48 h reminders stay NOT OBSERVED, NOT VERIFIED (R65). The initial missing-signature notification is owner-reported PASS.
 - Operating rule for the pilot: a named office owner checks the agency follow-up report of unsigned visits each working day and contacts families by hand. Whether reminder email is switched off at pilot start is the owner's choice at that time (a settings change in the app, no deployment).
+
+## 2026-12-21 — CONSOLIDATED IMPLEMENTATION TRACKER (owner directive; supersedes no earlier row, adds the plan for what is still open)
+Scope: the seven agreed sections. Status columns follow the owner's scale. **BUILT** = code on a branch. **TESTED** = automated tests pass (not the same as working in TEST). **DEPLOYED** = on the AWS TEST stack (owner-run; nothing is on production). **ACCEPTED** = the owner has accepted it. **PENDING** = not built. A "–" means no. Audit findings and proposals are NOT counted as built. Branches: Parent Portal on `claude/family-portal-test` (PR #155, draft); Caregiver Portal and everything below on `claude/inspiring-pascal-m27iyc` (PR #156, isolated dev branch). No merge, no production deployment, no migration without the owner's approval.
+
+Evidence key: audit = read-only code reading on 2026-12-21 (a subagent report, spot-checked for the Needs Action finding only); owner-reported = owner ran it on TEST.
+
+### 1. Parent Portal (R63–R67) — preserved, not reopened
+| ID | Requirement | BUILT | TESTED | DEPLOYED | ACCEPTED | PENDING |
+|---|---|---|---|---|---|---|
+| C1.1 | Family access, schedules, care requests, visit history, signatures, notifications | yes (#155) | automated pass | TEST `e5dba76b` (owner-reported) | G4-1…G4-6 PASS, signing, admin receipt, initial notification (owner-reported) | Go-live gates G2, G3, G5, G7, G8, G9, G10; 24 h/48 h reminders DEFERRED (manual follow-up, G6); production tooling DEFERRED by the owner |
+| C1.2 | NFC sticker (R52, R59, `/l`, `/checkin`) | yes | automated pass | TEST (owner-reported) | NFC acceptance record 2026-12-20 | Not to be rebuilt or retested unless a change touches it |
+
+### 2. Client Management, including individual client calendars
+| ID | Requirement | BUILT | TESTED | DEPLOYED | ACCEPTED | PENDING |
+|---|---|---|---|---|---|---|
+| C2.1 | Client profiles, authorisations, service locations, documents, family access | existing (audit) | existing tests | in released builds; not re-checked here | per earlier rows | Reconcile with the new views below |
+| C2.2 | Individual client calendar kept: Day, Week, Month views | partial: the Schedule has day/week/month with a client filter (`?client=`); a separate per-client month grid exists in Reports > Calendar (audit) | existing | not re-checked | – | Confirm both are the SAME calendar for the client; one entry point each way |
+| C2.3 | **List view** of a client's visits | not found (audit) | – | – | – | PENDING |
+| C2.4 | Caregiver names, service names, times, scheduled / completed hours, cancelled, unfilled, exception status in the calendar | unverified; some in the Schedule (audit) | – | – | – | PENDING: verify each, add what is missing |
+| C2.5 | **Monthly hours totals within each calendar** (scheduled, delivered, available) | not found | – | – | – | PENDING |
+| C2.6 | Clock-in/out records distinguished from office-approved adjustments in the calendar | unverified | – | – | – | PENDING |
+| C2.7 | Direct navigation to the client calendar from FOUR places: Clients → Client Calendar; Client Profile → Schedule; Scheduling → filter by client; Manager Dashboard → Client Utilisation → Open Calendar | 2 of 4 exist (Profile "Full schedule" link; Scheduling client filter). Clients list link and Dashboard link not found (audit). A legacy page uses `?clientId=` while the Schedule reads `?client=` | – | – | – | PENDING: add the two links, fix the legacy parameter, one test per entry point |
+| C2.8 | Clicking a shift opens its existing details and actions; calendar is never replaced by a report | existing in the Schedule | – | – | – | Keep; regression test |
+
+### 3. Caregiver Portal (Phase 2, branch #156)
+| ID | Requirement | BUILT | TESTED | DEPLOYED | ACCEPTED | PENDING |
+|---|---|---|---|---|---|---|
+| C3.1 | Batch 1: four-tab bottom bar, Notifications in the Account drawer, document-status cache fix, recognisable client names | yes (`bbc2dfbe`) | automated pass, both fixes shown to fail without the change | – | – | TEST verification by the owner |
+| C3.2 | Batch 2: Spanish for Profile, documents status, experience, approved services, invitations, sign-in help, signature pad, sort control, hours note, offer status, visible language-save failure; mobile text and touch targets | yes (`fbd78ccc`) | automated pass (full web suite, lint, typecheck) | – | – | Phone check on TEST; G5 bilingual review of the Spanish draft |
+| C3.3 | Pre-login pages in Spanish (sign-in, callback, change sign-in email) with an EN\|ES choice | yes (`58aa5929`) | automated pass | – | – | Phone check on TEST |
+| C3.4 | Batch 3: feedback when a pickup is declined; availability decision shown to the caregiver; Recent visits under Verify Visit (own visits, last 7 days); Today landing; invitation-status detail for the office; caregiver redirect away from office routes; notice on care-request shifts without a call-out button; Contact the office note | – | – | – | – | PENDING (next) |
+| C3.5 | `/checkin` shows a client name (needs an API change) and the shift-overlap database backstop, `list_my_shifts` showing ended/cancelled shifts, document status precedence (migration batch) | – | – | – | – | PENDING owner approval of scope, compatibility, tests, rollback |
+| C3.6 | Open owner decisions: name vs code on open shifts; reviewer approving their own availability; MFA first-login help text | – | – | – | – | PENDING owner |
+
+### 4. Scheduling and Coverage
+| ID | Requirement | BUILT | TESTED | DEPLOYED | ACCEPTED | PENDING |
+|---|---|---|---|---|---|---|
+| C4.1 | Overlap prevention, server-side | yes (in the server function under a caregiver lock; no database exclusion constraint) (audit) | existing | not re-checked | – | Database backstop is in C3.5 |
+| C4.2 | 8 h/day and 40 h/week, server-side | yes (trigger and readiness check), but the policy row is seeded only for `socal-care-services`; other agencies enforce only if a limit is set to block (audit) | existing | not re-checked | – | Owner to confirm the policy for each agency |
+| C4.3 | Service-approval check at assignment | yes, but the "Service checks" switch defaults to OFF (audit) | existing | not re-checked | – | Owner decision on switching it on |
+| C4.4 | Care Match kept; recommendations list eligible caregivers for a client with available hours, confirmed vs missing/unverified eligibility, never auto-assign | Care Match exists (audit); recommendation from a client row does not | – | – | – | PENDING (Batch 3 below) |
+
+### 5. Manager and Owner Dashboards (new approved scope)
+Everything in this section is PENDING unless a row says otherwise. Nothing here is built.
+| ID | Requirement | BUILT | TESTED | DEPLOYED | ACCEPTED | PENDING |
+|---|---|---|---|---|---|---|
+| C5.1 | **Authorised, delivered, scheduled/reserved, available hours** as separate figures, never interchangeable; billing-approved hours separate | The 0079 breakdown exists for ONE month, org-wide and by service (Authorized, Billable, Rounding, Pending, Reserved, Hours left) (audit). The Delivered definition for the dashboard (which visit status counts) is not yet fixed | existing DB tests | not re-checked | – | PENDING: write the exact definitions from 0079 into the tracker, then build the KPI cards each with a definition and a link to detail |
+| C5.2 | **Monthly historical unused hours**, Last Month / 3 / 6 / 12, month by month in calendar order, with a cause where one is documented and "Reason not recorded" otherwise | MISSING: every endpoint takes one month (audit) | – | – | – | PENDING: needs a multi-month read; a new database function means a migration, so scope and rollback are presented for approval first |
+| C5.3 | **Utilisation by client, location, county and service** | Client-by-month and service exist; office only through pending 0132; county MISSING (audit) | – | – | – | PENDING (rules in the attribution section below) |
+| C5.4 | **Comparison with previous months**, equal periods (month-to-date vs month-to-date for an open month) | MISSING | – | – | – | PENDING |
+| C5.5 | **Client follow-up opportunities**: sortable, searchable table (Client, Location, Service, Authorised, Delivered, Scheduled, Available, Utilisation, Action); configurable thresholds; "Review Scheduling Opportunity" panel with existing appointments, qualified caregivers, prior follow-up, link to the client calendar; follow-up outcome recorded in existing notes/audit; nothing is called, messaged or scheduled automatically | partial pieces: authorisation worklist (per client, service, authorisation, office column) exists behind a switch and pending 0125 (audit) | – | – | – | PENDING; the threshold setting and the follow-up record need a scoped decision (existing notes/audit first, a migration only if they cannot hold it) |
+| C5.6 | **Unified Action Queue**: ONE definition and ONE count source for the Dashboard, Scheduling and the header badge, in three groups: Urgent, Upcoming (next 7 days), Historical backlog; nothing hidden or deleted | MISSING as one queue. VERIFIED cause of the 0 vs 32 mismatch: the Dashboard drops `routine` severity (`home-extras.tsx:147`), and shifts that ended with no visit record are emitted as `routine` (migration 0084); Scheduling counts that same list (`shifts-to-reconcile`) plus "not signed in" caregivers. There are 3–4 count definitions (audit) | existing agreement tests cover the old definitions | – | – | PENDING: first dashboard batch; SQL only if a count cannot be formed from the existing routes |
+| C5.7 | Five tabs (Operations, Utilisation, Workforce, Financial for financial roles only, Trends); global search; filters (office, county, service type, service code, programme, client status, date presets and custom range) applied to every figure | MISSING: today a month picker and a Location filter (audit) | – | – | – | PENDING |
+| C5.8 | Row-level links from every Action Queue item to its exact record | partial (existing Action Needed page links) | – | – | – | PENDING |
+| C5.9 | No invented figures: mockup numbers and names are never shown in production reporting | – | – | – | – | Test: zero-data, missing-data and no-sample-data cases |
+
+### 6. Staff Operations (multi-service caregivers, workforce)
+| ID | Requirement | BUILT | TESTED | DEPLOYED | ACCEPTED | PENDING |
+|---|---|---|---|---|---|---|
+| C6.1 | **Multi-service qualification**: Services & Qualifications section (service, approval, required compliance, scheduling eligibility); qualification, employment status and eligibility stay separate | Approvals are per caregiver and per service (migration 0040) and listed per caregiver in the UI; there is no cross-caregiver view (audit) | existing | not re-checked | – | PENDING: build from the existing approval data; gaps will be listed separately, no migration without approval |
+| C6.2 | **Workforce search** by approved services, multi-service, office, county, availability, training, credentials, compliance, hours scheduled, remaining capacity, assignments | MISSING (availability list exists) | – | – | – | PENDING |
+| C6.3 | **Caregiver capacity**: scheduled this week, worked, remaining under the 8/40 rule, additional availability | MISSING as a view (limits are enforced server-side, C4.2) | – | – | – | PENDING |
+| C6.4 | Eligibility and hour limits enforced on the server, not only in the page | server side yes (C4.1–C4.3); the new views must read the same checks, not recompute them in the browser | – | – | – | Test per view |
+
+### 7. Billing, Reports and Analytics
+| ID | Requirement | BUILT | TESTED | DEPLOYED | ACCEPTED | PENDING |
+|---|---|---|---|---|---|---|
+| C7.1 | One reporting hub with six groups (Operations, Client Utilisation, Workforce, Compliance, Visits & EVV, Billing & Finance), no report under two names | MISSING as a hub: two report pages (`/reporting`, which has no sidebar entry, and `/service-verification/reports`), plus the client-schedule report, the authorisation worklist and the verification report (audit) | – | – | – | PENDING (last batch, after the figures are fixed) |
+| C7.2 | Every report: date range, office, county, service, client, caregiver where relevant, status, sorting, correct totals, CSV and Excel, plain-language metric definitions, calendar-ordered months | Exports exist: server CSV (permission `reports.export`) and browser CSV/Excel on some pages (audit). Filters and definitions are not consistent across them | existing | not re-checked | – | PENDING |
+| C7.3 | Consistent totals across Dashboard, Scheduling, Authorisations and Reports | MISSING: reconciliation tests exist for part of the Dashboard (`dashboard-reconciliation`, office 0132) (audit) | partial | – | – | PENDING: one reconciliation test across all four |
+| C7.4 | **Operational and financial permissions separated**: dollar values, rates and potential-revenue figures only with `billing.read` (owner-only today); the Financial tab and any "potential revenue opportunity" label hidden and refused by the API for everyone else; operational hours visible to Manager and Scheduler | The permission split exists in the API (audit) | – | – | – | PENDING: tests that the API refuses financial fields to a manager and a scheduler, and that the Financial tab is absent |
+| C7.5 | Operational hours vs billable vs billing-approved hours labelled separately | exists in the 0079 breakdown | existing | – | – | Carry the same labels into the new views |
+
+### Attribution rules (no double-counting) — PROPOSED, NOT APPROVED, nothing is calculated by them yet
+**Verified facts (migrations 0111, 0113, 0118, 0132; audit):**
+- A client has zero or more offices with exactly one primary; `clients.service_county` holds ONE county (the county where the client is served). A caregiver has several offices and several counties.
+- A **shift carries no office or county column.** The only office on a shift is `shifts.coordinating_office_id` (pending 0113), which exists to route notifications and is set only when a multi-office client's shift is alerted.
+- The pending Dashboard office filter (0132) matches a client if ANY of its offices matches, so a multi-office client appears under each office and per-office figures can add up to more than the all-locations figure. That rule is therefore not suitable for attributing hours.
+- The primary office is NOT verified as the office that actually serves or manages a client's shifts. It is not used as a universal rule.
+
+**Proposed rules (each needs your confirmation, because they depend on how work is really assigned):**
+1. **Count once.** Every authorised hour, shift and visit is counted exactly once in the all-locations total. The sum of the location rows plus the "unassigned" rows must equal the total; a test enforces it.
+2. **County = the client's service county** (where care is delivered). Not the office's county, not the caregiver's. No county recorded → "County not recorded" row.
+3. **Office, for a shift:** the shift's coordinating office if one is set; otherwise the client's only office if it has one; otherwise, if the client has several offices and no coordinating office, the hours go to a visible **"Multiple offices, not assigned"** row (not silently to the primary). No office at all → "No office".
+4. **Office, for authorised hours (no shift yet):** the client's only office; several offices → the same "Multiple offices, not assigned" row.
+5. Showing the primary office as a display option, or allocating the "Multiple offices" row by a rule, is an owner choice, made after seeing how large that row is on real TEST data.
+6. Month and period boundaries follow the agency-local month already used by the 0079 hours breakdown (verified).
+7. Authorisation amendments, cancellations and replacement shifts follow the 0079 buckets; a cancelled shift is counted in no delivered or reserved figure; a replacement counts only through the shift that was actually worked.
+
+**Questions that decide the rules (only you can answer):** (a) For a client with several offices, who decides which office serves a shift, and is that recorded anywhere you rely on (coordinating office, or something else)? (b) Is the pending migration 0113 (coordinating office) applied on TEST? (the TEST ledger read will show it).
+
+### Delivery order (owner-approved batches; each reported FINDING / CHANGE / tests / preserved / limits / deployment status)
+1. Finish the Caregiver Portal corrections: Batch 3 (C3.4), then the C3.5 scope for approval.
+2. Dashboard Batch A: unified Action Queue (C5.6) and KPI definitions (C5.1) on existing endpoints, tests C5.9, C7.4.
+3. Dashboard Batch B: filters, tabs, search, utilisation by client/service/office/county (after the attribution rules are confirmed), month comparisons; the multi-month history after migration approval.
+4. Client Management Batch: C2.2–C2.8 (all four calendar entry points, list view, monthly totals) and the client follow-up table and panel (C5.5).
+5. Multi-service caregiver view and capacity (C6.1–C6.3).
+6. Reports hub consolidation and reconciliation (C7.1–C7.3).
+Deployment to TEST, merge and production remain separate owner approvals.
