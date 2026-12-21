@@ -19,7 +19,16 @@ Status: BUILT and AUTOMATED-TESTED on `claude/inspiring-pascal-m27iyc` (PR #156)
 
 **If a full server-side range is ever required** (one request, any date, all columns): a new read-only report function over `authorizations`, `visits` and the reservation ledger with an explicit proration rule agreed by the owner. That is a migration (new function) and is design-only: it would need compatibility tests against the monthly report (a whole-month range must equal today's figures exactly), RLS review (organization_id on every table read), and rollback = drop the function (no data change). Not prepared further because no need is demonstrated.
 
-## 2. Programme filter
+## 2. Payer filter (was "Programme")
+
+**Verified terminology (2026-12-21 correction B).** The field is `authorizations.payer`, free text required on entry ("Enter the payer", migration 0022), shown as "Program" in the authorization worklist. It is a PAYER as typed, not a controlled programme or funding-source list, so the filter is now labelled **Payer**. Internally the key is still `programme`; the address parameter is `?payer=`.
+
+- A client/service with authorizations under different payers in one month is classed **Multiple payers**; it is never folded into one payer.
+- If a payer is selected and payer data is unavailable (worklist not live or failed), NO totals are shown: cards read "Unavailable", the table is empty and the export is off, with the reason stated. Unfiltered totals are never shown as if filtered.
+
+(Earlier text below describes the original design.)
+
+## 2a. Programme filter (original design)
 
 - **Definition.** Programme = the authorization's payer/programme (`authorizations.payer`, migrations 0004/0022). Client type is never substituted.
 - **Source (VERIFIED).** The authorization worklist (`GET /v1/authorization-worklist`, pending migration 0125, behind a release switch) returns `program` per client/service/authorization for a month. The monthly report does not.
@@ -47,3 +56,20 @@ Three different things, kept apart:
 - The "Unused" figure for a completed month is a CURRENT calculation (hours left by the same report, recalculated now, including any later corrections). VERIFIED: no stored month-end snapshot exists in the repository (no table or job writes one).
 - The screens say so: the Unused card and the Utilisation by month table say "current calculation, not a stored month-end snapshot".
 - Corrections/adjustments after month-end are not itemised, because nothing records them as a separate series. A true month-end snapshot would need a scheduled job writing one row per authorization per month (new table, design only: append-only, no updates, `organization_id` + RLS, written on the first run after month end, never back-filled and labelled "captured on <date>"). Not prepared further until you want it.
+
+## 5. Hours terms across a range (2026-12-21 correction A)
+
+| Card / column | Meaning | Depends on range? |
+|---|---|---|
+| Currently available | hours left to schedule in the CURRENT month, same filters | No (current month is always read) |
+| Historical unused | hours left at the end of each COMPLETED month in the range, added | Yes; "—" if no completed month |
+| Scheduled / reserved in period | reserved in the selected months | Yes |
+The table shows "Available now" only when the current month is in the range and "Historical unused" only when a completed month is. They are never added together.
+
+## 6. What each office filter means
+
+| Filter | Where | Meaning |
+|---|---|---|
+| Client primary office | Utilisation tab | the one primary office on the client; each client once |
+| Location (any associated office) | Operations / Financial header | every office linked to the client; a two-office client counts under both |
+| Responsible service/shift office | nowhere | not recorded; nothing attributed |

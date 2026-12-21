@@ -8,7 +8,7 @@ import { useClients } from "./client-admin";
 import { type WorklistRow, useWorklistAvailable } from "./authorization-worklist-data";
 import type { ChainRow } from "./monthly-chain-report";
 import { usePeopleFacets } from "./offices-data";
-import { applyScope, programKey, type Scope, type ScopeContext, type TaggedRow } from "./utilisation-scope";
+import { MULTIPLE, applyScope, programKey, type Scope, type ScopeContext, type TaggedRow } from "./utilisation-scope";
 
 export function useScopedRows(scope: Scope, months: readonly string[]) {
   const api = useAwsApi();
@@ -29,7 +29,7 @@ export function useScopedRows(scope: Scope, months: readonly string[]) {
   const programReady = wl.available && programs.length > 0 && programs.every((p) => p.isSuccess);
   const ctx: ScopeContext = useMemo(() => {
     const prog = new Map<string, string>();
-    if (programReady) months.forEach((m, i) => { for (const w of programs[i]!.data ?? []) if (w.program) prog.set(programKey(m, w.clientId, w.serviceId), w.program); });
+    if (programReady) months.forEach((m, i) => { for (const w of programs[i]!.data ?? []) if (w.program) { const k = programKey(m, w.clientId, w.serviceId); const had = prog.get(k); prog.set(k, had === undefined || had === w.program ? w.program : MULTIPLE); } });
     return {
       clientCounty: facets.clientCounty,
       clientPrimaryOffice: new Map([...facets.clientOffices.entries()].flatMap(([id, offices]) => (offices[0] ? [[id, offices[0]] as const] : []))),
@@ -48,6 +48,8 @@ export function useScopedRows(scope: Scope, months: readonly string[]) {
     loading: chain.some((c) => c.isLoading),
     failedMonths,
     ready: facets.ready, programAvailable: programReady,
+    /** A payer filter is chosen but payer data is not (yet) available: totals must NOT be shown as if it were applied. */
+    payerBlocked: !!scope.programme && !programReady,
     clientsLoaded: !!clients.data,
   };
 }

@@ -6,7 +6,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { ClientUtilisation } from "./client-utilisation";
 import { HoursKpis } from "./dashboard-kpis";
 import { useOffices } from "./offices-data";
-import { DEFAULT_SCOPE, RANGES, UNASSIGNED, rangeMonths, scopeFromParams, scopeText, scopeToParams, type RangeKey, type Scope } from "./utilisation-scope";
+import { DEFAULT_SCOPE, MULTIPLE, RANGES, UNASSIGNED, rangeMonths, scopeFromParams, scopeText, scopeToParams, type RangeKey, type Scope } from "./utilisation-scope";
 import { useScopedRows } from "./utilisation-scope-data";
 
 const field = "block min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
@@ -17,7 +17,13 @@ export function UtilisationTab({ current }: { current: string }) {
   const [params, setParams] = useSearchParams();
   const scope = useMemo(() => scopeFromParams(params), [params]);
   const months = useMemo(() => rangeMonths(scope, current), [scope, current]);
-  const data = useScopedRows(scope, months);
+  // The current month is always read too, so "Currently available" never depends on the chosen range.
+  const fetchMonths = useMemo(() => [...new Set([...months, current])].sort(), [months, current]);
+  const data = useScopedRows(scope, fetchMonths);
+  const rangeRows = useMemo(() => data.rows.filter((r) => months.includes(r.month)), [data.rows, months]);
+  const currentRows = useMemo(() => data.rows.filter((r) => r.month === current), [data.rows, current]);
+  const failedRange = data.failedMonths.filter((m) => months.includes(m));
+  const blockReason = data.payerBlocked ? "A payer filter is selected but payer data is not available right now (the authorization worklist is not live or failed to load), so totals cannot be filtered by payer." : null;
   const { offices } = useOffices(true);
   const set = (patch: Partial<Scope>) => setParams(scopeToParams(params, { ...scope, ...patch }), { replace: true });
   const counties = useMemo(() => [...new Set(data.ctx.clientCounty.values())].sort((a, b) => a.localeCompare(b)), [data.ctx.clientCounty]);
@@ -45,13 +51,20 @@ export function UtilisationTab({ current }: { current: string }) {
           {offices.length > 0 ? <label className={label}>Client primary office<select value={scope.office} onChange={(e) => set({ office: e.target.value })} className={field} data-testid="scope-office"><option value="">All offices</option>{offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}<option value="none">Unassigned</option></select></label> : null}
           <label className={label}>Service<select value={scope.service} onChange={(e) => set({ service: e.target.value })} className={field} data-testid="scope-service"><option value="all">All services</option>{services.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
           {data.clientsLoaded ? <label className={label}>Client status<select value={scope.status} onChange={(e) => set({ status: e.target.value })} className={field} data-testid="scope-status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="discharged">Discharged</option></select></label> : null}
-          {data.programAvailable ? <label className={label}>Programme<select value={scope.programme} onChange={(e) => set({ programme: e.target.value })} className={field} data-testid="scope-programme"><option value="">All programmes</option>{programmes.map((p) => <option key={p} value={p}>{p}</option>)}<option value={UNASSIGNED}>Not recorded</option></select></label> : <p className="text-xs text-og-sub" data-testid="programme-unavailable">Programme filter: not available in this environment yet (programme comes from the authorization, via the authorization worklist). Nothing is guessed from client type.</p>}
+          {data.programAvailable || scope.programme ? <label className={label}>Payer<select value={scope.programme} onChange={(e) => set({ programme: e.target.value })} className={field} data-testid="scope-programme"><option value="">All payers</option>{programmes.filter((p) => p !== MULTIPLE).map((p) => <option key={p} value={p}>{p}</option>)}<option value={MULTIPLE}>Multiple payers</option><option value={UNASSIGNED}>Not recorded</option></select></label> : <p className="text-xs text-og-sub" data-testid="programme-unavailable">Payer filter: not available in this environment yet (the payer comes from the authorization, via the authorization worklist). Nothing is guessed from client type.</p>}
           {JSON.stringify(scope) !== JSON.stringify(DEFAULT_SCOPE) ? <button type="button" onClick={() => setParams(scopeToParams(params, DEFAULT_SCOPE), { replace: true })} className="min-h-11 text-sm font-semibold text-og-link underline md:min-h-8">Reset filters</button> : null}
         </div>
-        <p className="text-xs text-og-sub">Office means the client's primary office (one per client, so no hours are counted twice). The office that is responsible for a given shift is not recorded yet, so it is not used.</p>
+        <details className="text-xs text-og-sub" data-testid="filter-meanings"><summary className="min-h-11 cursor-pointer py-2 font-semibold md:min-h-6 md:py-0">What each filter means</summary>
+          <ul className="list-disc space-y-0.5 pl-5">
+            <li><strong>Client primary office</strong>: the one office marked primary on the client. Each client is counted once.</li>
+            <li><strong>Any associated office</strong> (the Location filter on the Operations tab): every office linked to the client, so a client with two offices counts under both.</li>
+            <li>The office responsible for a shift is not recorded, so it is not used and nothing is attributed to it.</li>
+            <li><strong>County</strong>: the client's service county.</li>
+            <li><strong>Payer</strong>: the free-text payer entered on the authorization. It is not a programme or funding-source list. “Multiple payers” means that client's authorizations for a service carry different payers that month.</li>
+          </ul></details>
       </section>
-      <HoursKpis rows={data.rows} months={months} current={current} scopeLine={line} failedMonths={data.failedMonths} loading={data.loading} />
-      <ClientUtilisation rows={data.rows} scopeLine={line} exportName={`client-utilisation-${months[0] ?? "none"}${months.length > 1 ? `-to-${months[months.length - 1]}` : ""}`} failedMonths={data.failedMonths} loading={data.loading} />
+      <HoursKpis rows={rangeRows} currentRows={currentRows} months={months} current={current} scopeLine={line} failedMonths={failedRange} currentFailed={data.failedMonths.includes(current)} blockReason={blockReason} loading={data.loading} />
+      <ClientUtilisation rows={rangeRows} current={current} months={months} blockReason={blockReason} scopeLine={line} exportName={`client-utilisation-${months[0] ?? "none"}${months.length > 1 ? `-to-${months[months.length - 1]}` : ""}`} failedMonths={failedRange} loading={data.loading} />
     </div>
   );
 }

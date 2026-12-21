@@ -10,7 +10,8 @@
 // Location is deliberately NOT a column: shifts carry no office, and the attribution rule is awaiting the owner's decision.
 import type { ChainRow } from "./monthly-chain-report";
 
-export interface Figures { authorized: number; worked: number; verified: number; billable: number; approved: number | null; reserved: number; left: number; over: number; utilisation: number | null }
+// `unused` = hours left at the end of COMPLETED months (historical); `availNow` = hours left in the CURRENT month (what can still be scheduled). `left` is their sum and is kept only for the all-months total; never present it as "available".
+export interface Figures { authorized: number; worked: number; verified: number; billable: number; approved: number | null; reserved: number; left: number; unused: number; availNow: number; over: number; utilisation: number | null }
 export interface ServiceRow extends Figures { serviceId: string; serviceName: string }
 export interface ClientUtilRow extends Figures { clientId: string; clientCode: string; clientName: string | null; duplicateName: boolean; services: ServiceRow[]; serviceNames: string }
 export type Band = "all" | "lt60" | "lt75" | "lt85" | "gt90";
@@ -18,9 +19,9 @@ export const BANDS: ReadonlyArray<{ key: Band; label: string }> = [
   { key: "all", label: "All clients" }, { key: "lt60", label: "Below 60%" }, { key: "lt75", label: "Below 75%" }, { key: "lt85", label: "Below 85%" }, { key: "gt90", label: "Above 90%" },
 ];
 const n = (v: number | null | undefined) => Number(v ?? 0);
-const zero = (): Figures => ({ authorized: 0, worked: 0, verified: 0, billable: 0, approved: null, reserved: 0, left: 0, over: 0, utilisation: null });
+const zero = (): Figures => ({ authorized: 0, worked: 0, verified: 0, billable: 0, approved: null, reserved: 0, left: 0, unused: 0, availNow: 0, over: 0, utilisation: null });
 
-function add(f: Figures, r: ChainRow): void {
+function add(f: Figures, r: ChainRow, current?: string): void {
   const hasHours = r.hoursLeftMinutes !== undefined && r.hoursLeftMinutes !== null;
   const signed = n(hasHours ? r.hoursLeftMinutes : r.remainingMinutes);
   f.authorized += n(r.authorizedMinutes);
@@ -29,19 +30,21 @@ function add(f: Figures, r: ChainRow): void {
   f.billable += n(r.hoursBillableMinutes ?? r.billableMinutes);
   f.reserved += n(r.hoursReservedMinutes ?? r.reservedMinutes);
   f.left += Math.max(signed, 0);
+  const month = (r as { month?: string }).month;
+  if (current && month) { if (month < current) f.unused += Math.max(signed, 0); else f.availNow += Math.max(signed, 0); }
   f.over += Math.max(-signed, 0) || n(r.hoursOverLimitMinutes ?? r.overLimitMinutes);
   if (r.humanApprovedMinutes !== null && r.humanApprovedMinutes !== undefined) f.approved = (f.approved ?? 0) + r.humanApprovedMinutes;
 }
 const finish = (f: Figures): Figures => ({ ...f, utilisation: f.authorized > 0 ? f.verified / f.authorized : null });
 
-export function clientRows(rows: readonly ChainRow[], serviceId: string): ClientUtilRow[] {
+export function clientRows(rows: readonly ChainRow[], serviceId: string, current?: string): ClientUtilRow[] {
   const by = new Map<string, { head: Omit<ClientUtilRow, keyof Figures | "services" | "serviceNames">; total: Figures; services: Map<string, { name: string; f: Figures }> }>();
   for (const r of rows) {
     if (serviceId !== "all" && r.serviceId !== serviceId) continue;
     const e = by.get(r.clientId) ?? { head: { clientId: r.clientId, clientCode: r.clientCode, clientName: r.clientName ?? null, duplicateName: !!r.duplicateName }, total: zero(), services: new Map() };
-    add(e.total, r);
+    add(e.total, r, current);
     const s = e.services.get(r.serviceId) ?? { name: r.serviceName, f: zero() };
-    add(s.f, r);
+    add(s.f, r, current);
     e.services.set(r.serviceId, s);
     by.set(r.clientId, e);
   }

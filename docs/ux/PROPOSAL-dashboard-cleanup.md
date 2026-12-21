@@ -29,3 +29,6 @@ Goal: one clear Dashboard with one place for each figure. Existing Operations bl
 **Location filter:** replace the any-office match with Client primary office everywhere, or label it "any office". Needs your decision because it changes existing Operations figures for clients with two offices.
 
 **Risk if accepted:** Tests that assert the Operations blocks (for example `sidebar-home.test.tsx`) would be updated with the move, not deleted. Nothing is removed before you accept.
+
+## Status (2026-12-21, owner approved on the dev branch)
+BUILT: Operations no longer shows the three "Hours summary" cards (duplicate of the Utilisation tab and of the two articles below them) or the dollar chart (now only on the Financial tab; Operations keeps a pointer). Every drill-down link that was kept still exists: `drill-available`, `drill-worked`; the dollar drill `drill-unused-value` lives on the Financial tab. Location is now labelled "any associated office". Needs-action rows gain a Client calendar link. Not changed: Operations KPI row, Today's visits, Hours ending soon, hours-by-service table, nav badges.

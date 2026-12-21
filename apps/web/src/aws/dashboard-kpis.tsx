@@ -26,29 +26,33 @@ function Card({ id, label, value, def, to, unavailable }: { id: string; label: s
   );
 }
 
-/** The hours cards. Every figure is the sum of the SAME scoped rows the client table shows (see utilisation-scope.ts), so cards and table always reconcile. */
-export function HoursKpis({ rows, months, current, scopeLine, failedMonths, loading }: { rows: readonly TaggedRow[]; months: readonly string[]; current: string; scopeLine: string; failedMonths: readonly string[]; loading: boolean }) {
+/** The hours cards. Authorised, Verified, Reserved, Over limit and Utilisation are sums of the SAME scoped rows the client table shows (the selected months).
+ *  Two different "left over" figures are never mixed: Currently available = what is left to schedule THIS month under the same filters (independent of the range);
+ *  Historical unused = hours left at the end of each COMPLETED month in the range, added together, which cannot be scheduled any more. */
+export function HoursKpis({ rows, currentRows, months, current, scopeLine, failedMonths, currentFailed, blockReason, loading }: { rows: readonly TaggedRow[]; currentRows: readonly TaggedRow[]; months: readonly string[]; current: string; scopeLine: string; failedMonths: readonly string[]; currentFailed: boolean; blockReason: string | null; loading: boolean }) {
   const { hasPermission } = useOrganization();
-  const t = useMemo(() => kpiTotals(clientRows(rows, "all")), [rows]);
-  // Unused = hours left at the end of each COMPLETED month in the range. The current month is not complete, so it is left out.
-  const completed = useMemo(() => months.filter((m) => m < current), [months, current]);
-  const unused = useMemo(() => kpiTotals(clientRows(rows.filter((r) => r.month < current), "all")).left, [rows, current]);
+  const t = useMemo(() => kpiTotals(clientRows(rows, "all", current)), [rows, current]);
+  const now = useMemo(() => kpiTotals(clientRows(currentRows, "all", current)), [currentRows, current]);
+  const hasCompleted = months.some((m) => m < current);
   if (!hasPermission("visits.read")) return null;
-  const bad = failedMonths.length > 0 || months.length === 0;
+  const bad = failedMonths.length > 0 || months.length === 0 || !!blockReason;
+  const nowBad = currentFailed || !!blockReason;
   const waiting = loading && !bad;
   const d = (m: number | null | undefined) => (waiting || m === null || m === undefined ? "—" : formatDuration(m));
-  const q = new URLSearchParams({ tab: "hours" }).toString();
+  const q = "tab=hours";
+  const multi = months.length > 1;
   return (
     <section aria-label="Hours for the selected scope" className="space-y-1">
-      <p className="text-xs text-og-sub" data-testid="kpi-scope">Scope: {scopeLine}.{bad && failedMonths.length > 0 ? ` ${failedMonths.join(", ")} could not be loaded, so the totals are unavailable.` : ""}</p>
+      <p className="text-xs text-og-sub" data-testid="kpi-scope">Scope: {scopeLine}.{failedMonths.length > 0 ? ` ${failedMonths.join(", ")} could not be loaded, so the totals are unavailable.` : ""}</p>
+      {blockReason ? <p className="text-sm text-red-700" data-testid="kpi-blocked">{blockReason}</p> : null}
       <ul className="grid grid-cols-2 gap-1.5 md:grid-cols-4" data-testid="kpi-hours">
         <Card id="authorized" label="Authorised" value={d(t.authorized)} unavailable={bad} def="Authorised time in force in the selected months, summed over every authorization. Not a forecast." to={`/reporting?${q}&rows=authorized`} />
         <Card id="verified" label={HOURS_TERMS.verified.label} value={d(t.verified)} unavailable={bad} def={`${HOURS_TERMS.verified.def} Not the same as Billable or Billing-Approved Hours.`} to={`/reporting?${q}&rows=confirmed`} />
-        <Card id="reserved" label="Scheduled / reserved" value={d(t.reserved)} unavailable={bad} def="Time held for shifts ahead, under way, or ended and awaiting reconciliation." to={`/reporting?${q}&rows=reserved`} />
-        <Card id="available" label="Available" value={d(t.left)} unavailable={bad} def="Hours left, worked out for each authorization and each month and never netted against another's overage. Over limit is shown separately." to={`/reporting?${q}&rows=left`} />
+        <Card id="reserved" label={multi ? "Scheduled / reserved in period" : "Scheduled / reserved"} value={d(t.reserved)} unavailable={bad} def="Time held for shifts in the selected months: ahead, under way, or ended and awaiting reconciliation. For a past month it is what was still held when the month closed, not time you can schedule." to={`/reporting?${q}&rows=reserved`} />
+        <Card id="available" label="Currently available" value={d(now.availNow)} unavailable={nowBad} def="Hours left to schedule in the CURRENT month under the same filters, worked out for each authorization and never netted against another's overage. It does not depend on the date range." to={`/reporting?${q}&rows=left`} />
         <Card id="utilisation" label="Utilisation" value={bad || waiting ? "—" : percent(t.utilisation)} unavailable={bad} def="Verified Hours ÷ Authorised. “—” when nothing is authorised. Not a revenue figure." to={`/reporting?${q}`} />
         <Card id="over" label="Over limit" value={d(t.over)} unavailable={bad} def="Time beyond an authorization's limit. Shown, never hidden or offset." to={`/reporting?${q}&rows=over`} />
-        <Card id="unused" label={completed.length === 0 ? "Unused (no completed month)" : "Unused, completed months"} value={completed.length === 0 ? "—" : d(unused)} unavailable={bad} def="Hours left at the end of each completed month in the range, added together. This is a CURRENT calculation of those months (it includes later corrections), not a stored month-end snapshot. The cause of unused hours is not recorded." to="/?tab=trends" />
+        <Card id="unused" label="Historical unused" value={hasCompleted ? d(t.unused) : "—"} unavailable={bad} def="Hours left unused at the end of each COMPLETED month in the range, added together. These hours can no longer be scheduled. It is a CURRENT calculation of those months (it includes later corrections), not a stored month-end snapshot. The cause is not recorded. “—” when the range has no completed month." to="/?tab=trends" />
       </ul>
     </section>
   );

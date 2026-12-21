@@ -401,3 +401,16 @@ Status key: BUILT / TESTED (automated) on PR #156. DEPLOYED to TEST: none. ACCEP
 3. No-change fallback (indirect evidence only, not the ledger): signed in as an owner on TEST, the Utilisation tab's Programme filter explanation, the Offices/County filters and the Workforce County filter appear only when the matching endpoints respond; their absence suggests the migration is not applied but does not prove it.
 
 Send RESULT.txt (it contains no credentials) and the tracker will be updated with VERIFIED versions.
+
+### 2026-12-21 (late night): owner corrections A–D and Dashboard clean-up
+
+BUILT and AUTOMATED-TESTED on PR #156 (not DEPLOYED to TEST, not ACCEPTED). Partial-month ranges deferred by the owner; day-level calendar and visit reporting untouched.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| A | Currently available vs Historical unused vs Scheduled/reserved in period | BUILT, TESTED | `dashboard-kpis.tsx`, `client-utilisation.tsx`; test "Currently available … and Historical unused … are separate" |
+| B | Payer terminology (field is `authorizations.payer`, free text); Multiple payers bucket; blocked (not unfiltered) when payer data unavailable | BUILT, TESTED | `utilisation-scope*.ts`, `utilisation-scope.test.tsx` |
+| C | Client Primary Office vs Any Associated Office documented in the UI and design doc | BUILT, TESTED (copy-length), docs | `utilisation-tab.tsx` "What each filter means"; Operations Location labelled "any associated office" |
+| D | Action Queue: one definition (Urgent / Upcoming ≤7 days / Historical backlog / Later) on Dashboard, Schedule and Action needed; each issue opens its record AND the client calendar | BUILT, TESTED | `issueCalendar`, `queue-tier-line.tsx` scope label, Schedule scope note; `action-queue.test.tsx`. PENDING: nav badges remain per-area server counts (labelled "where"); server-side tier counts would need a migration design (not prepared). |
+| E | Dashboard clean-up (Operations) | BUILT, TESTED | duplicate Hours summary cards and dollar chart removed from Operations; Financial tab is the one home; see `PROPOSAL-dashboard-cleanup.md` status |
+| Ledger | TEST migration ledger | on the release-readiness checklist; UNKNOWN until supplied; no security-group change without approval | D7 procedure above |

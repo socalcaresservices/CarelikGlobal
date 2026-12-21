@@ -6,7 +6,7 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { formatClockTime, formatNumericDate } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
-import { CATEGORY_LABEL, QUEUE_GROUPS, issueCaregiver, issueClient, issueDestination, KIND_LABEL, QUEUE_LABEL, reasonPhrase, SEVERITY_TONE, type ActionIssue, type IssueList } from "./action-issues";
+import { CATEGORY_LABEL, QUEUE_GROUPS, issueCaregiver, issueClient, issueCalendar, issueDestination, KIND_LABEL, QUEUE_LABEL, reasonPhrase, SEVERITY_TONE, type ActionIssue, type IssueList } from "./action-issues";
 import { classifyIssue, TIERS } from "./action-queue";
 import { useNow } from "./home-data";
 import { TONE } from "./attention";
@@ -31,6 +31,7 @@ function IssueCard({ issue }: { issue: ActionIssue }) {
   const { activeOrganizationId } = useOrganization();
   const [open, setOpen] = useState(false);
   const dest = issueDestination(issue);
+  const calendar = issueCalendar(issue);
   const tone = SEVERITY_TONE[issue.severity];
   const history = useQuery({
     queryKey: ["action-issue-history", issue.issueKey], enabled: open && !!activeOrganizationId,
@@ -53,6 +54,7 @@ function IssueCard({ issue }: { issue: ActionIssue }) {
         </p>
         <div className="flex items-center gap-x-3 md:justify-end">
           <Link className={rowLink} to={dest.to}>{dest.label}</Link>
+          {calendar ? <Link className={rowLink} to={calendar} data-testid="issue-calendar">Client calendar<span className="sr-only"> for {issueClient(issue) ?? "this client"}</span></Link> : null}
           <button type="button" className="inline-flex min-h-[44px] items-center text-sm text-og-sub underline md:min-h-[28px]" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide history" : "History"}</button>
         </div>
       </div>

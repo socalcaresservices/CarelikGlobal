@@ -269,7 +269,7 @@ export function AwsHomePage() {
                 <button key={label} type="button" aria-pressed={month === value} onClick={() => setMonth(value)} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${month === value ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{label}</button>
               ))}
             </span></>  : null}
-            {tab !== "utilisation" && officesOn && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
+            {tab !== "utilisation" && officesOn && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location (any associated office)
               <select value={office} onChange={(e) => chooseOffice(e.target.value)} className="block min-h-[44px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[32px]" data-testid="dashboard-location">
                 <option value="">All locations</option>
                 {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}
@@ -278,7 +278,7 @@ export function AwsHomePage() {
           </div>
         }
       />
-      {office ? <p role="note" className="text-xs text-og-sub" data-testid="location-note">The location applies to the hours and money figures. Needs action, Today's visits and Hours ending soon show all locations.</p> : null}
+      {office ? <p role="note" className="text-xs text-og-sub" data-testid="location-note">Location matches ANY associated office, so a client with two offices counts under both. It applies to the hours and money figures. Needs action, Today's visits and Hours ending soon show all locations.</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0">
         <QuickActions />
         <RefreshStatus overview={overview.data} loading={overview.isLoading} failed={overview.isError || issues.isError} refreshing={overview.isFetching || utilisation.isFetching} onRefresh={refresh} />
@@ -307,7 +307,6 @@ export function AwsHomePage() {
       <TopIssues />
       <BusinessComplianceTile />
       <TodaysVisits />
-      {rows.length > 0 ? <HoursSummaryCards authorizedMinutes={sum(rows, "authorizedMinutes")} workedMinutes={sum(rows, "workedMinutes")} availableMinutes={availableMinutes} office={office} colors={colors} /> : null}
       <ExpiringHours showMoney={isOwnerFinance} />
 
       {rows.length > 0 ? <section aria-label="Hours and money to watch" className={`grid gap-3 lg:grid-cols-2 ${isOwnerFinance ? "xl:grid-cols-3" : ""}`}>
@@ -322,14 +321,10 @@ export function AwsHomePage() {
           <p className="text-sm text-og-sub">{ending} {ending === 1 ? "authorization ends" : "authorizations end"} within 30 days. Review end dates to see which unused hours may expire.</p>
           <Link className={linkClass} to="/service-verification/reports?view=reconciliation">Review client authorizations</Link>
         </article>
-        {isOwnerFinance ? <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4">
+        {isOwnerFinance ? <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4" data-testid="billing-pointer">
           <h2 className="text-lg font-bold text-og-ink">Billing and potential value</h2>
-          <DashboardVisual title="Approved billing and potential unused value" style={chartStyle} colors={colors} current="bar"
-            data={moneyBars.map(({ label, cents }) => ({ label, value: cents, display: moneyLabel(cents) ?? "Unavailable" }))} />
-          {moneyBars.length < 2 ? <p className="text-sm text-og-sub">Only available dollar amounts are shown.</p> : null}
-          <InfoTip label="About these figures">Unused value is an estimate based on recorded rates. Approved billing does not show payment received.</InfoTip>
-          <Link className={linkClass} to="/reporting?tab=hours&rows=left" data-testid="drill-unused-value">See the rows behind the unused value (hours left × rate)</Link>
-          {finance.missingRates > 0 ? <p className="text-sm text-amber-900">{finance.missingRates} authorizations lack a rate. The estimate may be incomplete.</p> : null}
+          <p className="text-sm text-og-sub">Approved billing and the estimated value of unused hours now live in one place.</p>
+          <Link className={linkClass} to="/?tab=financial" data-testid="to-financial-tab">Open the Financial tab</Link>
         </article> : null}
         <article className="space-y-3 rounded-og border border-og-line bg-og-card p-4">
           <h2 className="text-lg font-bold text-og-ink">Worked vs authorized hours</h2>
@@ -464,29 +459,6 @@ export function AwsHomePage() {
 }
 
 /** The mockup's three hours cards: Authorized, Worked and Available to schedule, each with a "View breakdown" link to the authorization rows behind it (same office/location choice). */
-function HoursSummaryCards({ authorizedMinutes, workedMinutes, availableMinutes, office, colors }: { authorizedMinutes: number; workedMinutes: number; availableMinutes: number; office: string; colors: readonly string[] }) {
-  const link = (metric: string) => `/reporting?tab=hours&rows=${metric}${office ? `&office=${encodeURIComponent(office)}` : ""}`;
-  const pct = (part: number) => (authorizedMinutes > 0 ? Math.min(100, Math.max(0, Math.round((part / authorizedMinutes) * 100))) : 0);
-  const cards = [
-    { key: "authorized", title: "Authorized hours", minutes: authorizedMinutes, share: 100, metric: "authorized", color: colors[0] },
-    { key: "worked", title: "Worked hours", minutes: workedMinutes, share: pct(workedMinutes), metric: "worked", color: colors[1] },
-    { key: "available", title: "Available to schedule", minutes: availableMinutes, share: pct(availableMinutes), metric: "left", color: colors[2] },
-  ] as const;
-  return (
-    <section aria-label="Hours summary" className="grid gap-3 sm:grid-cols-3" data-testid="hours-summary-cards">
-      {cards.map((c) => (
-        <article key={c.key} className="space-y-2 rounded-og border border-og-line bg-og-card p-4" data-testid={`summary-${c.key}`}>
-          <h2 className="text-sm font-bold text-og-ink">{c.title}</h2>
-          <p className="font-og-mono text-2xl font-bold tabular-nums text-og-ink">{hoursLabel(c.minutes)}</p>
-          <div className="h-2 overflow-hidden rounded-full bg-og-line" aria-hidden="true"><div className="h-full rounded-full" style={{ width: `${c.share}%`, backgroundColor: c.color }} /></div>
-          <p className="text-xs text-og-sub">{c.key === "authorized" ? "All authorizations this month" : `${c.share}% of authorized`}</p>
-          <Link className={linkClass} to={link(c.metric)} aria-label={`View breakdown: ${c.title} ${hoursLabel(c.minutes)}`}>View breakdown</Link>
-        </article>
-      ))}
-    </section>
-  );
-}
-
 /** "Hours by service" with the shared sort (each column). Module-level so the hook is not called after the page's early returns. */
 export function HoursByServiceTable({ rows: input, hasHoursData }: { rows: UtilisationRow[]; hasHoursData: boolean }) {
   const { rows, sort } = useSortedRows(input, {
