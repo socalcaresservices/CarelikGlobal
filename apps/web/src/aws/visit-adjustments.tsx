@@ -1,35 +1,12 @@
 // C2.6: the calendar tells a visit's times as RECORDED (the caregiver's clock-in and clock-out) apart from times an office CORRECTED afterwards.
 // Evidence is the existing correction record only (is_corrected on the visit report, and each correction's before/after snapshot, written by the server when an authorised person corrects a visit).
 // Nothing is inferred and nothing is changed here: no record is edited, and a corrected time is never shown as a clock-in or clock-out.
-import { createContext, useContext, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { formatClockTime, formatNumericDate } from "@/lib/service-verification";
-import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { Drawer } from "./ui/drawer";
 
-export interface AdjustedVisit { visitId: string }
-/** Key of a shift's visit in the visit report: the client and the scheduled start the visit is linked to. */
-export const adjustmentKey = (clientId: string, scheduledStartsAt: string) => `${clientId}|${new Date(scheduledStartsAt).getTime()}`;
-const Ctx = createContext<ReadonlyMap<string, AdjustedVisit>>(new Map());
-export const AdjustmentsProvider = Ctx.Provider;
-export const useAdjustedVisit = (clientId: string, startsAt: string): AdjustedVisit | null => useContext(Ctx).get(adjustmentKey(clientId, startsAt)) ?? null;
-
-interface VisitRow { id: string; clientId: string; scheduledStartsAt: string | null; isCorrected: boolean }
-/** The corrected visits in a date range, keyed by client + scheduled start. A failed load shows no marker (the shift list itself is unaffected). */
-export function useVisitAdjustments(from: string, to: string): ReadonlyMap<string, AdjustedVisit> {
-  const api = useAwsApi();
-  const { activeOrganizationId, hasPermission } = useOrganization();
-  const q = useQuery({
-    queryKey: ["aws-visit-adjustments", activeOrganizationId, from, to],
-    queryFn: async () => (await api.get<{ visits: VisitRow[] }>("/v1/visits", { organizationId: activeOrganizationId, dateFrom: from, dateTo: to })).visits,
-    enabled: !!activeOrganizationId && hasPermission("visits.read"),
-    retry: false,
-  });
-  const map = new Map<string, AdjustedVisit>();
-  for (const v of q.data ?? []) if (v.isCorrected && v.scheduledStartsAt) map.set(adjustmentKey(v.clientId, v.scheduledStartsAt), { visitId: v.id });
-  return map;
-}
 
 interface Snapshot { timeIn: string | null; timeOut: string | null; workedMinutes: number; billableMinutes: number }
 interface Correction { id: string; correctedByName: string; reason: string; beforeSnapshot: Snapshot; afterSnapshot: Snapshot; createdAt: string }
