@@ -562,7 +562,7 @@ export function ServiceVerificationPage() {
         organizationId: activeOrganizationId,
         clientId: selectedClient.client_id,
         serviceId: selectedService.service_id,
-        scheduledShiftId: selectedShiftId,
+        scheduledShiftId: selectedShiftId ?? (selectedClient.next_scheduled_service_id === selectedService.service_id ? selectedClient.next_scheduled_shift_id ?? null : null),
         unscheduledReason: needsUnscheduledReason ? unscheduledReason.trim() : null,
         idempotencyKey: startKey.current,
       });
@@ -589,7 +589,7 @@ export function ServiceVerificationPage() {
     setSaving(true);
     setError(null);
     try {
-      const ended = await backend.endVisit(visitId);
+      const ended = await backend.endVisit(visitId, activeOrganizationId ?? undefined);
       setEndedVisit({
         timeIn: ended.time_in,
         timeOut: ended.time_out,
