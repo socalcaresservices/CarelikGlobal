@@ -22,7 +22,7 @@ function view(language: "en" | "es", listVisits: () => Promise<unknown[]>) {
 describe("RecentVisits", () => {
   it("asks only for this caregiver's last 7 days and shows name, service, time and status", async () => {
     const backend = view("en", async () => [visit("v1"), visit("v2", { status: "administrator_review", worked_minutes: null })]);
-    expect(await screen.findByText("Rosa S. · Personal care", { selector: "p" }, { timeout: 5000 }).catch(() => screen.findAllByText(/Rosa S\. · Personal care/))).toBeTruthy();
+    expect((await screen.findAllByText(/Rosa S\. · Personal care/)).length).toBe(2);
     expect(screen.getByText("Signed")).toBeInTheDocument();
     expect(screen.getByText("In review")).toBeInTheDocument();
     const filters = (backend.listVisits as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]![1] as { caregiverUserId: string; dateFrom: string };
