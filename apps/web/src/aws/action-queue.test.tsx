@@ -7,6 +7,8 @@ import { classifyIssue, tierCounts } from "./action-queue";
 afterEach(() => cleanup());
 const NOW = Date.parse("2026-12-21T12:00:00Z");
 const iso = (hours: number) => new Date(NOW + hours * 3600_000).toISOString();
+// Rendered pages classify against the real clock, so page tests build deadlines from the current time; classifyIssue tests keep the fixed NOW.
+const isoLive = (hours: number) => new Date(Date.now() + hours * 3600_000).toISOString();
 const issue = (o: Record<string, unknown>) => ({ issueKey: String(Math.random()), kind: "shift", reason: "x", queue: "upcoming_staffing", category: "coverage", severity: "routine", deadline: null, since: null, shiftId: "s", visitId: null, entityId: "e", caregiverRecordId: null, clientId: "c1", serviceId: null, clientCode: "K1", caregiverCode: null, serviceCode: null, status: "open", firstSeenAt: null, reopenCount: null, action: "assign_caregiver", recommendedAction: "Do it", ...o });
 
 describe("classifyIssue", () => {
@@ -55,7 +57,7 @@ describe("Dashboard and Action needed", () => {
     expect((await screen.findAllByRole("link", { name: "Choose a caregiver" }, { timeout: 15000 })).length).toBe(1);
   }, 40000);
   it("every client issue row also opens that client's own calendar at the issue's date; a non-client issue has no calendar link", async () => {
-    renderAws("/action-needed?tier=upcoming", PERMS, { "GET /v1/action-issues": () => json(200, list([issue({ deadline: iso(5), clientId: "c9" }), issue({ deadline: iso(6), clientId: null, kind: "business_document", action: "renew_document" })])) });
+    renderAws("/action-needed?tier=upcoming", PERMS, { "GET /v1/action-issues": () => json(200, list([issue({ deadline: isoLive(5), clientId: "c9" }), issue({ deadline: isoLive(6), clientId: null, kind: "business_document", action: "renew_document" })])) });
     const links = await screen.findAllByTestId("issue-calendar", {}, { timeout: 15000 });
     expect(links).toHaveLength(1);
     expect(links[0]!.getAttribute("href")).toMatch(/^\/schedule\?client=c9&at=/);
