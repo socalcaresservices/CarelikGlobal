@@ -54,4 +54,14 @@ describe("Dashboard and Action needed", () => {
     fireEvent.click(within(chip).getByRole("link", { name: "Show everything" }));
     expect((await screen.findAllByRole("link", { name: "Choose a caregiver" }, { timeout: 15000 })).length).toBe(1);
   }, 40000);
+  it("every client issue row also opens that client's own calendar at the issue's date; a non-client issue has no calendar link", async () => {
+    renderAws("/action-needed?tier=upcoming", PERMS, { "GET /v1/action-issues": () => json(200, list([issue({ deadline: iso(5), clientId: "c9" }), issue({ deadline: iso(6), clientId: null, kind: "business_document", action: "renew_document" })])) });
+    const links = await screen.findAllByTestId("issue-calendar", {}, { timeout: 15000 });
+    expect(links).toHaveLength(1);
+    expect(links[0]!.getAttribute("href")).toMatch(/^\/schedule\?client=c9&at=/);
+  }, 40000);
+  it("the Schedule says its tier counts are agency-wide and its list is for the visible period", async () => {
+    renderAws("/schedule", PERMS, { "GET /v1/action-issues": () => json(200, list(backlog)) });
+    expect(await screen.findByTestId("queue-tiers-scope", {}, { timeout: 15000 })).toHaveTextContent(/Agency-wide/);
+  }, 40000);
 });

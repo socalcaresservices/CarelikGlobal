@@ -366,3 +366,116 @@ Source of the results: the Product Owner's reports of 2026-12-20/21 on AWS TEST 
 
 Go-live gates for PR #155 (the pilot release): G1 DONE, G4 DONE, G6 DONE; G2, G3, G5, G7, G8, G9, G10 OPEN (see `PILOT_RELEASE_RUNBOOK.md` on the #156 branch). Finding 2026-12-21: the production tooling that runbook sections 3.1 to 3.6 call (`PRD_PENDING_LEDGER.sh` for 0139 to 0144, `production-r2-release.sh family` and `rollback-family`, `PRD_PARENT_PORTAL_READ.sh`, `PRD_EMAIL_CONFIG_READ.sh`, `G3_PART_B_CHECK.sh`, with their tests) exists only on the #156 branch, so the merge commit of #155 does not contain it. Needs an owner decision before G3, G7 and G9 can close. Known and not fixed in the pilot build: Codex P2 items 2 and 3 on PR #155 (unsigned visits aged 91 to 120 days or beyond 100 rows are counted but not listed; the reminder sweep takes the first 500 signers).
 
+
+### 2026-12-21 (evening) — Dashboard filters and KPI cards (C5.1, C5.7, C6.2)
+
+BUILT / AUTOMATED-TESTED on PR #156; not DEPLOYED, not ACCEPTED.
+
+| Row | Update | Evidence | Still open |
+|---|---|---|---|
+| C5.1, C5.7 | **KPI cards with definitions and "See the rows" links**: Utilisation tab (Authorised, Verified-delivered, Scheduled/reserved, Available, Utilisation, Over limit, Unused for the last completed month); Workforce tab (Active clients, Active caregivers, Multi-service caregivers). Hours cards are summed from the same per-client rows as the Client utilisation table, so a card always equals the table. A failed report shows "Unavailable", never 0. Unused (last completed month) is hours left; the cause is not recorded. | `dashboard-kpis.test.tsx` | "Delivered" is shown as Verified-delivered; the owner's earlier "Delivered" wording needs confirmation. |
+| C5.7 | **Date presets**: This month / Last month beside the month picker. **Client status** filter (Active / Inactive / Discharged) on Client utilisation. **Global search** (clients and caregivers by name or code) with links to the client's calendar or the record. County, service, client search and utilisation bands already built. | `dashboard-kpis.test.tsx` | **Custom date range: NOT BUILT.** Every hours report is one month (the authorization period); a range would need a new server report (migration, not prepared). **Programme filter: NOT BUILT.** No programme field exists on the monthly report; `program` exists only on the authorization worklist rows (pending 0125, behind a switch) and "client type" is not the same thing. |
+| C6.2 | Workforce search by approved service, status, capacity, hold, county; Active / multi-service counts. | `workforce.test.tsx`, `dashboard-kpis.test.tsx` | Training and office filters (see earlier notes). |
+
+### 2026-12-21 (night): Product Owner decisions, Manager Dashboard and Reporting
+
+Status key: BUILT / TESTED (automated) on PR #156. DEPLOYED to TEST: none. ACCEPTED: none.
+
+| # | Decision | Status | Evidence / note |
+|---|---|---|---|
+| D1 | Date ranges (This month, Last month, Last 3/6/12, Custom) | BUILT, TESTED | whole calendar months, summed per month from the existing monthly report; no migration. Partial-month dates NOT built (authorised/available are monthly only). Design: `DESIGN-date-ranges-and-office-attribution.md`. Tests: `utilisation-scope.test.tsx`. |
+| D2 | Programme filter | BUILT, TESTED | programme = authorization payer via the worklist (pending 0125); "Not recorded" bucket; filter replaced by an explanation where the worklist is not live. Client type never used. Limit: two programmes for one client/service in a month map to one (needs payer on the monthly report: design only). |
+| D3 | Terminology | BUILT, TESTED (Utilisation tab, Utilisation by month, exports, hub) | Worked / Verified / Billable / Billing-Approved Hours with the owner's definitions (`hours-terms.ts`). Operations-tab blocks keep their existing labels until the layout is accepted. |
+| D4 | Office attribution | DESIGNED; filter BUILT for Client Primary Office only | Responsible Service/Shift Office is not recorded (shifts carry no office); shown as Unassigned, never guessed. Schema design only, not applied. |
+| D5 | Historical unused hours | BUILT (labelling), snapshot NOT BUILT | no stored month-end snapshot exists; figures are labelled "current calculation". Snapshot table is design only. |
+| D6 | Filter consistency | BUILT, TESTED | one scope (`applyScope`) feeds the cards, table and export; scope line on each; failed month = Unavailable. People KPIs and the Workforce table are NOT yet on this scope (County is filtered inside Workforce only); this is stated, not hidden. |
+| D7 | TEST migration verification | UNKNOWN until the owner supplies output | see procedure below |
+| D8 | Dashboard clean-up | PROPOSAL only, nothing moved | `PROPOSAL-dashboard-cleanup.md` |
+
+**D7 procedure (repository helpers; nothing applied by Claude Code, which has no AWS access).** In CloudShell (us-west-2), with the repository checked out at the PR #156 commit:
+
+1. `bash infra/aws/slice/ledger-check-readonly.sh test`
+   - Required access: the existing CloudShell role that can describe stacks and read the RDS master secret, and open an SSM session to the admin host. It changes no AWS resource and no security group; the only side effects are audit records (a secret read and a port-forward session). The SQL is one read-only transaction: `select version, checksum from ogevia_meta.schema_migrations where version >= '0053' order by version`.
+   - Expected output: `~/ogevia-ledger-check-test-<UTC>/RESULT.txt` listing the database name `ogevia_sv_test` and the applied versions at or above 0053. Compare the list with `infra/aws/db/pending/migrations` (0110, 0111, 0113, 0118, 0125, 0128, 0130, 0132 …).
+2. If it stops with "admin host cannot reach the database", the earlier run on 2026-11-01 showed the RDS security group accepts 5432 from the application group only. The only repository variant that can read the ledger then is `ledger-check-temp-access.sh`, which adds and removes one temporary inbound rule. That is a security-group change and needs your explicit approval; it has not been requested or run here.
+3. No-change fallback (indirect evidence only, not the ledger): signed in as an owner on TEST, the Utilisation tab's Programme filter explanation, the Offices/County filters and the Workforce County filter appear only when the matching endpoints respond; their absence suggests the migration is not applied but does not prove it.
+
+Send RESULT.txt (it contains no credentials) and the tracker will be updated with VERIFIED versions.
+
+### 2026-12-21 (late night): owner corrections A–D and Dashboard clean-up
+
+BUILT and AUTOMATED-TESTED on PR #156 (not DEPLOYED to TEST, not ACCEPTED). Partial-month ranges deferred by the owner; day-level calendar and visit reporting untouched.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| A | Currently available vs Historical unused vs Scheduled/reserved in period | BUILT, TESTED | `dashboard-kpis.tsx`, `client-utilisation.tsx`; test "Currently available … and Historical unused … are separate" |
+| B | Payer terminology (field is `authorizations.payer`, free text); Multiple payers bucket; blocked (not unfiltered) when payer data unavailable | BUILT, TESTED | `utilisation-scope*.ts`, `utilisation-scope.test.tsx` |
+| C | Client Primary Office vs Any Associated Office documented in the UI and design doc | BUILT, TESTED (copy-length), docs | `utilisation-tab.tsx` "What each filter means"; Operations Location labelled "any associated office" |
+| D | Action Queue: one definition (Urgent / Upcoming ≤7 days / Historical backlog / Later) on Dashboard, Schedule and Action needed; each issue opens its record AND the client calendar | BUILT, TESTED | `issueCalendar`, `queue-tier-line.tsx` scope label, Schedule scope note; `action-queue.test.tsx`. PENDING: nav badges remain per-area server counts (labelled "where"); server-side tier counts would need a migration design (not prepared). |
+| E | Dashboard clean-up (Operations) | BUILT, TESTED | duplicate Hours summary cards and dollar chart removed from Operations; Financial tab is the one home; see `PROPOSAL-dashboard-cleanup.md` status |
+| Ledger | TEST migration ledger | on the release-readiness checklist; UNKNOWN until supplied; no security-group change without approval | D7 procedure above |
+
+### 2026-12-22: People KPIs and Workforce on one county scope
+
+BUILT and AUTOMATED-TESTED on PR #156 (not DEPLOYED, not ACCEPTED). One `?county=` selection now drives the People cards (Active clients by service county; Active and Multi-service caregivers by ANY county they serve), the unfilled shifts (by the shift's client county) and the caregiver table. A scope line states this on the cards and the table. If a county is chosen but county data is unavailable, the cards read "Unavailable" and unfilled shifts are not shown unfiltered. PENDING: caregiver office filter (caregivers have many offices; needs the owner's rule), training/non-hold document roll-up. Test: `dashboard-kpis.test.tsx` "one county selection …".
+
+### 2026-12-22 (later): Workforce eligibility/compliance, caregiver office filter, reconciliation, Services and qualifications
+
+BUILT and AUTOMATED-TESTED on PR #156. DEPLOYED to TEST: none. ACCEPTED: none.
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| C6.2 | Caregiver office filter: ANY existing office association; a two-office caregiver appears under each, All offices counts once; note says office totals overlap and workload is agency-wide; association is not proof of assignment. One `?cgoffice=` scope drives People cards, unfilled shifts and the table. No migration. | BUILT, TESTED | `workforce-scope.ts`, `workforce.test.tsx` |
+| C6.2 | Filter data unavailable → "Unavailable" with explanation, no zero counts, no "No caregivers match", no unfiltered table | BUILT, TESTED | `workforce-blocked`, `people-blocked` |
+| C6.1 | Eight things kept apart (employment status, service approval, availability, compliance, training, weekly/daily capacity, coverage area, actual eligibility). Multi-service rows say eligibility is per shift. Service-approval check state (On/Off/Unknown) read from `/v1/readiness`; Off says the server does NOT block. Caregiver record: "Services and qualifications". | BUILT, TESTED | `workforce-tab.tsx`, `readiness/caregiver-qualifications.tsx` |
+| C6.3 | Daily and weekly capacity per caregiver, agency-wide (busiest day vs daily limit) | BUILT, TESTED | `workforce-model.ts` |
+| C6.2 | Compliance summary (fully compliant, expiring ≤30 days, missing, pending review, active holds) from `/v1/document-readiness/all` + `/v1/compliance/holds`; groups independent; unknown never "compliant"; "training" = CPR/TB only (no other training records exist) | BUILT, TESTED | `workforce-compliance.ts` |
+| C7.3 | One reconciliation across Dashboard, Client utilisation, Reports, Authorisations worklist, Scheduling and the Action tier, shown on the Reports hub with status, reason and links; "explained" checks for measures that differ by design | BUILT, TESTED | `reconciliation-model.ts`, `reconciliation.test.tsx` |
+PENDING (owner-controlled): training records beyond CPR/TB would need a new record type (design only).
+
+### 2026-12-22 (release preparation): role views and TEST acceptance pack
+
+BUILT and AUTOMATED-TESTED on PR #156. DEPLOYED to TEST: none. ACCEPTED: none. Real-device testing: not done.
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| REL-1 | Role-based Dashboard views: manager sees no dollars, no Financial tab, no billing pointer; owner with billing.read sees Financial tab + pointer; no Workforce tab without schedule permission; empty agency shows "—", no sample names | BUILT, TESTED | `apps/web/src/aws/role-views.test.tsx` (4 tests) |
+| REL-2 | TEST acceptance pack: feature→migration dependency matrix, owner-controlled actions, rollback outline, role checklist, not-verified list | BUILT (document) | `docs/releases/2026-12-22-pr156-test-acceptance/README.md` |
+| REL-3 | Full web suite | TESTED | 215 files / 1862 tests passed locally |
+
+AWAITING APPROVAL (consolidated; work continues meanwhile): TEST ledger output / temporary SG window; whether 0110–0132 are on TEST; release-pin refresh at TEST deployment; migrations for pickup-decline feedback, shift-overlap DB backstop, `list_my_shifts`, `/checkin` client name, server-side nav tier counts, payer on monthly-chain rows, month-end snapshot, responsible-shift-office column, extra training record types; Service-approval check ON and per-agency hour policy (C4.2/C4.3); Location any-office vs primary-office on Operations; C3.6; G5 Spanish review.
+
+### 2026-12-22 (browser checks): automated Chromium at 390 px and 1280 px
+
+BUILT and AUTOMATED-TESTED (headless Chromium, synthetic data, production bundle). NOT real-device testing. DEPLOYED: none. ACCEPTED: none.
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| B1 | Defect found and fixed: on the Utilisation tab at 390 px the page scrolled sideways (screen-reader-only text inside the client table escaped its scroll area) | FIXED, TESTED | `client-utilisation.tsx` (`relative` scroll container); `reports-dashboard-responsive.mjs` now covers the Utilisation and Workforce tabs |
+| B2 | Stale browser check updated: it expected the Operations hours cards that the owner-approved clean-up removed | UPDATED | same script |
+| B3 | Dashboard, Reports, Utilisation, Workforce: no sideways scroll, touch-sized controls, totals agree, at both widths | PASS (all checks) | script run |
+| C7.4 | Server refusal of dollar fields to manager: existing DB test "manager approves; scheduler and caregiver are refused; the manager sees no dollar amounts" (`apps/sv-api/test/workflow.db.test.ts`) | TESTED in CI postgres job (not re-run locally) | CI `postgres` job fails only on the release-pin test |
+
+### 2026-12-22 (Client Management calendar review): C2.2, C2.4, C2.6, C2.8
+
+Code review plus existing automated tests; nothing deployed or accepted.
+
+| ID | Item | Status | Evidence / recommendation |
+|---|---|---|---|
+| C2.4 | Calendar shows caregiver, service, time range, status (Covered, Unfilled, Completed, Cancelled, No-show, in review), unfilled/cancelled counts, scheduled vs worked totals | VERIFIED in code, TESTED | `schedule-page.tsx` row/drawer; `schedule.test.tsx` (Unfilled badge, caregiver name, service), `schedule-list-view.test.tsx` (totals). Exception detail beyond status chips stays in the Action Queue links. |
+| C2.8 | Clicking a shift opens its own details and actions (drawer with client, time, service, caregiver, status); the calendar is not replaced by a report | VERIFIED, TESTED | `schedule.test.tsx` "records a call-out…" opens the shift drawer from the row; summary asserted |
+| C2.2 | Duplicate calendar decision | RECOMMENDATION (no code change): keep the Schedule (`?client=`) as the one calendar; keep Reports > Calendar as an audit view that links into the Schedule; do not add a third | awaiting owner approval; work continues |
+| C2.6 | Clock-in/out vs office-approved adjustment in the calendar | NOT BUILT (blocked): the shifts API exposes `visitWorkedMinutes` and `visitStatus` only, with no adjustment flag; the started-shift time edit (pending 0137) is the only adjustment record. Showing it needs an additive API field | awaiting approval (API field after 0137 is on TEST) |
+
+**Navigation (verified, no change):** `nav.test.tsx` (31) and `nav-caregiver-holds.test.tsx` (2) pass: one current item, agreed group order, every earlier destination reachable, caregiver menu limited to the caregiver's own day, Verify Visit absent from the manager menu, permission-gated Staff/Roles/Agency items. TESTED automated only.
+
+### 2026-12-22 (exports): C7.2 first step
+
+BUILT and AUTOMATED-TESTED on PR #156 (not DEPLOYED, not ACCEPTED). The Client utilisation CSV/Excel now records the filters in force and the hours definitions in notes AFTER the data (header row stays first), via an optional `notes` argument on the shared export helper (`report-export.ts`, `export-menu.tsx`; test `report-export-notes.test.ts`). Other report exports are unchanged and still PENDING for the same treatment (C7.2 remains PARTIAL: filters and definitions are not yet consistent on every report).
+
+### 2026-12-22 (TEST release package): readiness for TEST deployment
+
+BUILT and TESTED (automated). DEPLOYED to TEST: none. ACCEPTED: none. Package: `docs/releases/2026-12-22-pr156-test-acceptance/RELEASE_PACKAGE.md` (+ `README.md`, `refresh-release-pins.sh`).
+- PR chain VERIFIED: #155 (draft, CI green) is an ancestor of #156; #156 changes web only (no API, migration, route or switch change) so the TEST deployment is web-only through the existing `TEST_WEB_FIX.sh` with its captured rollback.
+- Release-pin refresh procedure prepared and dry-run on a scratch worktree (PINS OK, 5 pin tests pass); NOT applied (needs owner approval).
+- Local verification: typecheck 7/7, lint 6/6, web 1864 tests, workspaces unit tests, sv-api DB tests 319 (tenant isolation, permissions, scheduling, authorisation), infra DB tests 1620; only failure anywhere = release-pin test. Browser (Chromium 390/1280 px): 48 checks pass. `readiness-mobile.mjs` and `aws-slice-smoke.mjs` time out identically on the unmodified #155 build (stale scripts, not a regression).

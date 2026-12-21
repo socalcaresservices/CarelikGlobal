@@ -2,14 +2,14 @@
 // Definitions (the same words appear on screen):
 //   Authorised          = the authorised time in force that month (the server's partial-period handling).
 //   Worked              = time actually worked on visits.
-//   Billable-eligible   = signed visits plus accepted late confirmations (the 0079 Billable bucket). NOT merely worked, and NOT billing-approved.
-//   Billing-approved    = approved for billing by a person (approvedMinutes); null where the role cannot see it. A separate figure, never folded into Billable.
-//   (Verified-delivered, i.e. confirmed time, comes only from the per-client monthly-chain report, so it is shown in Client utilisation, not here.)
+//   Billable Hours   = signed visits plus accepted late confirmations (the 0079 Billable bucket). NOT merely worked, and NOT billing-approved.
+//   Billing-Approved Hours    = approved for billing by a person (approvedMinutes); null where the role cannot see it. A separate figure, never folded into Billable.
+//   (Verified Hours, i.e. confirmed time, comes only from the per-client monthly-chain report, so it is shown in Client utilisation, not here.)
 //   Scheduled/Reserved  = time held for shifts ahead, under way, or ended and awaiting reconciliation.
 //   Available           = hours left after billable, approved rounding and reserved time (per authorisation, never netted against another).
 //   Unused              = the sum of each authorisation's unused time after billable, rounding and reserved. For a COMPLETED month it is the historical unused hours.
 //   Over limit          = what an authorisation is beyond its limit; shown, never netted against another authorisation's unused time.
-//   Billable utilisation = Billable-eligible / Authorised. Not a revenue figure.
+//   Billable utilisation = Billable Hours / Authorised. Not a revenue figure.
 import type { UtilisationRow } from "./aws-workspace";
 
 export interface MonthFigures { authorized: number; worked: number; billable: number; approved: number | null; over: number; reserved: number; available: number; unused: number; utilisation: number | null }

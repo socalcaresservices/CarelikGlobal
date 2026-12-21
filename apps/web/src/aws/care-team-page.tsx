@@ -563,7 +563,7 @@ function AssignmentsTab({ c, canManage }: { c: Caregiver; canManage: boolean }) 
   return (
     <div className="space-y-3">
       <AssignmentsCard caregiverRecordId={c.caregiverRecordId} />
-      <CaregiverReadiness caregiverRecordId={c.caregiverRecordId} />
+      <CaregiverReadiness caregiverRecordId={c.caregiverRecordId} employmentStatus={c.status} />
       {canManage && available ? (
         <ProfileBlock title="Scheduling preferences">
           <EditableRow testId="row-schedule-color" label="Schedule color" canEdit

@@ -62,7 +62,7 @@ describe("Dashboard section", () => {
   }, 40000);
   it("a failed load says unavailable, not zero; no visits.read hides the section", async () => {
     renderAws("/?tab=utilisation", ["visits.read"], { ...quiet, "GET /v1/reports/monthly-chain": () => json(500, { error: { code: "x", message: "boom" } }), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
-    expect(await screen.findByTestId("client-util-failed", {}, { timeout: 20000 })).toHaveTextContent(/not as zero/);
+    expect(await screen.findByTestId("client-util-failed", {}, { timeout: 20000 })).toHaveTextContent(/unavailable, not zero/);
     cleanup();
     renderAws("/", ["clients.read"], quiet);
     await new Promise((x) => setTimeout(x, 500));
@@ -108,7 +108,7 @@ describe("County filter", () => {
     const facets = { clientOffices: [], caregiverOffices: [], clientCounties: [{ clientId: "c1", county: "Orange" }, { clientId: "c2", county: "Los Angeles" }], caregiverCounties: [], caregiverColors: [] };
     renderAws("/?tab=utilisation", ["visits.read"], { ...quiet, "GET /v1/people-facets": () => json(200, { facets }), "GET /v1/reports/monthly-chain": () => json(200, { rows: [r({}), r({ clientId: "c2", clientCode: "K2", clientName: "Client Two", confirmedMinutes: 5700, billableMinutes: 5700 })] }), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
     const box = await screen.findByTestId("client-utilisation", {}, { timeout: 20000 });
-    const sel = await within(box).findByLabelText("County", {}, { timeout: 20000 });
+    const sel = await screen.findByLabelText("County", {}, { timeout: 20000 });
     await within(box).findAllByTestId("client-util-row", {}, { timeout: 20000 });
     fireEvent.change(sel, { target: { value: "Orange" } });
     const rows = within(box).getAllByTestId("client-util-row");
@@ -120,6 +120,6 @@ describe("County filter", () => {
     renderAws("/?tab=utilisation", ["visits.read"], { ...quiet, "GET /v1/people-facets": () => json(404, { error: { code: "not_found", message: "no" } }), "GET /v1/reports/monthly-chain": () => json(200, { rows: [r({})] }), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
     const box = await screen.findByTestId("client-utilisation", {}, { timeout: 20000 });
     await within(box).findAllByTestId("client-util-row", {}, { timeout: 20000 });
-    expect(within(box).queryByLabelText("County")).toBeNull();
+    expect(screen.queryByLabelText("County")).toBeNull();
   }, 40000);
 });

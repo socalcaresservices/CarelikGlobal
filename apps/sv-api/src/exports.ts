@@ -76,7 +76,9 @@ export async function buildReportCsv(db: Queryable, org: string, report: ReportK
   }
   if (report === "client_service_calendar" || report === "monthly_service_reconciliation") {
     if (report === "client_service_calendar" && !p.clientId) throw new Error("A client is required for the client service calendar.");
-    const summary = orderMonthlyServiceRows(await rowsOf(db, "select * from ogevia_api.list_monthly_service_summary($1, $2, $3)", [org, p.monthStart, p.clientId ?? null]));
+    // An optional service narrows the file to that service's rows (the Monthly Calendar's Service selector). Absent = every service, exactly as before.
+    const summary = orderMonthlyServiceRows(await rowsOf(db, "select * from ogevia_api.list_monthly_service_summary($1, $2, $3)", [org, p.monthStart, p.clientId ?? null]))
+      .filter((r) => !p.serviceId || String(r.serviceId) === p.serviceId);
     const names = await clientNames(db, org);
     const n = withNames(summary, names);
     const recon = report === "monthly_service_reconciliation";

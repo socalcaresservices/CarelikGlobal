@@ -42,7 +42,8 @@ describe("dashboard (R4)", () => {
     expect(within(queue).getByRole("button", { name: /^Documents\b/ })).toHaveAttribute("aria-pressed", "true");
     const rows = within(queue).getAllByTestId("top-issue");
     expect(rows).toHaveLength(1);
-    expect(within(rows[0]!).getAllByRole("link")).toHaveLength(1);
+    // one record action per row, plus the client calendar link where the issue is about a client
+    expect(within(rows[0]!).getAllByRole("link").filter((a) => !a.hasAttribute("data-testid") || a.getAttribute("data-testid") !== "issue-calendar")).toHaveLength(1);
     fireEvent.click(within(queue).getByRole("button", { name: /^Authorization\b/ }));
     expect(within(queue).getByText("Nothing in this group is critical or urgent.")).toBeInTheDocument();
     fireEvent.click(within(queue).getByRole("button", { name: /^All\b/ }));
