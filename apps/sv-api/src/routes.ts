@@ -2678,6 +2678,40 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // Service delivery (0145) and same-day time changes (0146). Read-only classification of each scheduled shift (visits.read); the note records WHY the times differ from the schedule and changes neither the
+  // schedule nor the visit times (visits.manage, or the caregiver on that visit). Names are added only for callers who may see them.
+  "GET /v1/service-delivery": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      const from = date(q(event).from, "from"), to = date(q(event).to, "to");
+      if (from > to) throw new ApiError(400, "bad_request", "The start date is after the end date.");
+      const status = q(event).status ? oneOf(q(event).status, "status", ["completed", "completed_time_changed", "partial_service", "in_progress", "unverified", "cancelled", "needs_review_multiple_matches", "reviewed_not_delivered", "delivered_unverified", "held_review", "confirmed_missed", "called_out", "upcoming", "start_not_verified", "overdue_start", "possible_missed"] as const) : null;
+      const clientId = optionalUuid(q(event).clientId, "clientId") ?? null;
+      const serviceId = optionalUuid(q(event).serviceId, "serviceId") ?? null;
+      return tx(async (db) => {
+        const list = await rows(db, "select * from ogevia_api.list_service_delivery($1, $2, $3, $4, $5, null, $6, $7)", [org, from, to, clientId, serviceId, status, q(event).attentionOnly === "true"]);
+        return { rows: list.length === 0 ? list : withClientNames(list, await nameDirectory(db, org)) };
+      });
+    },
+  },
+
+  "POST /v1/visits/{visitId}/time-change": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      const reason = text(body.reason, "reason", 500, { required: true })!;
+      const clientRequested = body.clientRequested === undefined ? true : booleanValue(body.clientRequested, "clientRequested");
+      return { noteId: await tx(async (db) => (await first(db, "select ogevia_api.record_visit_time_change($1,$2,$3,$4,$5) as id", [uuid(body.organizationId, "organizationId"), uuid(p(event).visitId, "visitId"), reason, clientRequested, key])).id) };
+    },
+  },
+
+  "GET /v1/visits/{visitId}/time-changes": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ notes: await tx((db) => rows(db, "select * from ogevia_api.list_visit_time_change_notes($1, $2)", [orgParam(event), uuid(p(event).visitId, "visitId")])) }),
+  },
+
   "GET /v1/visits/active": {
     mutating: false,
     handle: async ({ event, tx }) => {
