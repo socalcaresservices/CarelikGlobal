@@ -10,7 +10,10 @@ const TC = fileURLToPath(new URL("../../../docs/releases/2026-11-20-test-plan/to
 const sh = (cmd: string, cwd?: string) => spawnSync("bash", ["-c", cmd], { encoding: "utf8", ...(cwd ? { cwd } : {}) });
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), "pp-")); const repo = join(dir, "repo"); const tc = join(dir, "tc"); const bin = join(dir, "bin"); const home = join(dir, "home");
+  // the helper refuses any path that mentions "prd" or "production" (by design); a random folder name can contain "prd" by chance (CI hit "pp-7jpRDR"), so draw again until it cannot
+  let dir = mkdtempSync(join(tmpdir(), "pp-"));
+  while (/prd|production/i.test(dir)) { rmSync(dir, { recursive: true, force: true }); dir = mkdtempSync(join(tmpdir(), "pp-")); }
+  const repo = join(dir, "repo"); const tc = join(dir, "tc"); const bin = join(dir, "bin"); const home = join(dir, "home");
   for (const d of [repo, tc, bin, home]) mkdirSync(d, { recursive: true });
   for (const m of ["0141_family_relationship_and_signing_authority", "0142_family_visit_signing", "0143_family_signing_reminders", "0144_user_language"]) {
     mkdirSync(join(repo, "infra/aws/db/pending/migrations"), { recursive: true }); mkdirSync(join(repo, "infra/aws/db/pending/rollback"), { recursive: true });
