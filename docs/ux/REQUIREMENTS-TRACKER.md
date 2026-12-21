@@ -472,3 +472,10 @@ Code review plus existing automated tests; nothing deployed or accepted.
 ### 2026-12-22 (exports): C7.2 first step
 
 BUILT and AUTOMATED-TESTED on PR #156 (not DEPLOYED, not ACCEPTED). The Client utilisation CSV/Excel now records the filters in force and the hours definitions in notes AFTER the data (header row stays first), via an optional `notes` argument on the shared export helper (`report-export.ts`, `export-menu.tsx`; test `report-export-notes.test.ts`). Other report exports are unchanged and still PENDING for the same treatment (C7.2 remains PARTIAL: filters and definitions are not yet consistent on every report).
+
+### 2026-12-22 (TEST release package): readiness for TEST deployment
+
+BUILT and TESTED (automated). DEPLOYED to TEST: none. ACCEPTED: none. Package: `docs/releases/2026-12-22-pr156-test-acceptance/RELEASE_PACKAGE.md` (+ `README.md`, `refresh-release-pins.sh`).
+- PR chain VERIFIED: #155 (draft, CI green) is an ancestor of #156; #156 changes web only (no API, migration, route or switch change) so the TEST deployment is web-only through the existing `TEST_WEB_FIX.sh` with its captured rollback.
+- Release-pin refresh procedure prepared and dry-run on a scratch worktree (PINS OK, 5 pin tests pass); NOT applied (needs owner approval).
+- Local verification: typecheck 7/7, lint 6/6, web 1864 tests, workspaces unit tests, sv-api DB tests 319 (tenant isolation, permissions, scheduling, authorisation), infra DB tests 1620; only failure anywhere = release-pin test. Browser (Chromium 390/1280 px): 48 checks pass. `readiness-mobile.mjs` and `aws-slice-smoke.mjs` time out identically on the unmodified #155 build (stale scripts, not a regression).

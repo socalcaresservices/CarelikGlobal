@@ -52,8 +52,22 @@ Check what TEST has (read-only): `bash infra/aws/slice/ledger-check-readonly.sh 
 - **Database:** nothing to roll back (no migration in this package). If the owner separately applies a pending migration, use `TEST_PENDING_LEDGER.sh rollback <nnnn>`, newest first, after the fresh snapshot.
 - Production is never touched by any command in this package.
 
-## 9. CI and verification evidence
-Filled in the READY report from the final commit. Procedure used: `pnpm typecheck`, `pnpm lint`, web suite (vitest), `turbo test --force` for the other workspaces, `apps/sv-api` `test:db` against a local PostgreSQL, headless-Chromium script at 390 px and 1280 px.
+## 9. Verification evidence (all LOCAL / automated; run on application commit `0d614750`; none of it proves the deployed TEST environment)
+| Check | Result |
+|---|---|
+| `pnpm typecheck` | 7/7 tasks pass |
+| `pnpm lint` | 6/6 tasks pass |
+| Web unit/component/role/permission/scheduling/reconciliation tests (`apps/web`, vitest) | 216 files, 1864 tests pass |
+| `@carelik/shared`, `auth`, `ui`, `sv-api` unit tests (`turbo test --force`) | 15/120, 10/155, 20/73, 13/151 files/tests pass |
+| `apps/sv-api` API tests against a real local PostgreSQL 16 (`test:db`: tenant isolation sweep, permissions, scheduling, authorisation, visits, billing approval, family access) | 60 files, 319 tests pass |
+| `infra/aws` database tests (`test:db`, PostgreSQL 16) | 161 files, 1620 tests pass |
+| `infra/aws` unit tests | 101 of 102 files pass; the one failing file is `test/release-pins.test.ts` (3 tests): "application files changed since the pinned commit f47d33497dff" = the expected release-pin guard, section 5 |
+| Headless Chromium, production bundle, synthetic data, 390 px and 1280 px (`reports-dashboard-responsive.mjs`) | 48 checks pass, 0 fail (Dashboard, Needs action, hours, Utilisation, Workforce, Reports; no sideways scroll; touch sizes; totals agree) |
+| Headless Chromium Parent Portal at 390 px (`family-mobile.mjs`) | 0 failures |
+| `readiness-mobile.mjs`, `aws-slice-smoke.mjs` | TIME OUT waiting for an element — **the same timeouts occur on the unmodified PR #155 build**, so these two scripts are stale against the accepted UI, not a #156 regression. Their areas are covered by the unit and DB suites above. Listed as a known limitation. |
+| Environment | local DB tests run on PostgreSQL 16; CI runs PostgreSQL 18 (CI is the authoritative DB run). The CI-only TLS and `pg_dump` 18 steps were not reproduced locally. |
+| Not done | real-device phone testing; deployed TEST behaviour; email/SMS delivery |
+CI results on GitHub for the final commit are stated in the READY report.
 
 ## 10. Classification
 | Item | Class |
