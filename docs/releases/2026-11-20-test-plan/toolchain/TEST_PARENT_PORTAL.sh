@@ -167,7 +167,10 @@ rollback)
   case "${3:-}" in web|routes|api) ;; *) stop "usage: rollback <familySigning|language> <web|routes|api>";; esac
   preflight no-snapshot skip-disk
   : "${OGEVIA_EXTRA_RECIPIENT:?set OGEVIA_EXTRA_RECIPIENT as for the deploy}"
-  RT="${RT2N8_DIR:-$(ls -d "$REFS"/rt2n8-2* 2>/dev/null | sort | tail -1)}"; [[ -n "$RT" && -d "$RT" ]] || stop "no capture found in $REFS (set RT2N8_DIR to the capture of the run to undo)"
+  # the capture of THIS switch only: never "the newest folder" (after both switches are deployed that is the other switch's capture)
+  RT="${RT2N8_DIR:-}"
+  if [[ -z "$RT" && -s "$REFS/rt2n8-$ARG.done" ]]; then RT="$(awk '{print $2}' "$REFS/rt2n8-$ARG.done")"; fi
+  [[ -n "$RT" && -d "$RT" ]] || stop "no recorded capture for $ARG (it has no completed deploy in $REFS). Set RT2N8_DIR to the capture folder of the $ARG run to undo, e.g. ls -d $REFS/rt2n8-2*"
   echo "Using capture $RT"; export REPO OGEVIA_DEPLOY_APPROVAL
   case "$ARG" in familySigning) ON_DEFAULT="homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,familyAccess";;
     language) ON_DEFAULT="homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,familyAccess,familySigning";; esac
