@@ -3,6 +3,8 @@ import { HOURS_DEFINITIONS, HOURS_EQUATION_TEXT, HOURS_TOTAL_NOTE } from "@/lib/
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useDashboardAppearance, type DashboardChartStyle } from "./appearance/appearance-hooks";
+import { resolveChart } from "./appearance/appearance";
+import { treemap } from "./appearance/treemap";
 import { Link, useSearchParams } from "react-router-dom";
 import { useOffices } from "./offices-data";
 import { ContinuityStatusCard } from "./continuity-page";
@@ -34,20 +36,13 @@ const sum = (rows: UtilisationRow[], key: keyof UtilisationRow) => rows.reduce((
 /** Zero-state sentences ("Nothing overdue...") are not worth a line on a compact tile: the zero and the unit already say it. */
 type DashboardDatum = { label: string; value: number; display: string };
 
-/** Divide each area in proportion to the values, alternating the split axis. */
-function treemap(data: DashboardDatum[], x = 0, y = 0, w = 100, h = 100): { row: DashboardDatum; x: number; y: number; w: number; h: number }[] {
-  if (data.length < 2) return data.map((row) => ({ row, x, y, w, h }));
-  const [first, ...rest] = data;
-  if (!first) return [];
-  const ratio = first.value / data.reduce((sum, row) => sum + row.value, 0);
-  return w >= h
-    ? [{ row: first, x, y, w: w * ratio, h }, ...treemap(rest, x + w * ratio, y, w * (1 - ratio), h)]
-    : [{ row: first, x, y, w, h: h * ratio }, ...treemap(rest, x, y + h * ratio, w, h * (1 - ratio))];
-}
 function DashboardVisual({ title, data, style, current, colors }: {
   title: string; data: DashboardDatum[]; style: DashboardChartStyle; current: "segmented" | "bar"; colors: readonly string[];
 }) {
-  const mode = style === "current" ? current : style;
+  // A choice that does not fit the data (a line for parts of a whole) is never ignored silently: bars are drawn and the reason is shown below.
+  const resolved = style === "current" ? null : resolveChart(style, "parts-of-whole");
+  const mode: string = style === "current" ? current : (resolved?.kind ?? current);
+  const note = resolved?.note ?? null;
   const total = data.reduce((acc, row) => acc + Math.max(0, row.value), 0);
   const max = Math.max(1, ...data.map((row) => row.value));
   let angle = 0;
@@ -63,8 +58,8 @@ function DashboardVisual({ title, data, style, current, colors }: {
           left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, backgroundColor: colors[data.indexOf(row) % colors.length],
         }} />)}
     </div> : null}
-    {total > 0 && mode === "pie" ? <div aria-hidden="true" className="mx-auto h-28 w-28 rounded-full ring-2 ring-og-card"
-      style={{ background: `conic-gradient(${stops.join(", ")})` }} /> : null}
+    {total > 0 && (mode === "pie" || mode === "donut") ? <div aria-hidden="true" className="relative mx-auto h-28 w-28 rounded-full ring-2 ring-og-card" data-testid={mode}
+      style={{ background: `conic-gradient(${stops.join(", ")})` }}>{mode === "donut" ? <div className="absolute inset-5 rounded-full bg-og-card" /> : null}</div> : null}
     {total > 0 && mode === "segmented" ? <div aria-hidden="true" className="flex h-5 overflow-hidden rounded-full">
       {data.map((row, i) => <div key={row.label} style={{ width: `${Math.max(0, row.value) / total * 100}%`, backgroundColor: colors[i % colors.length] }} />)}
     </div> : null}
@@ -77,6 +72,7 @@ function DashboardVisual({ title, data, style, current, colors }: {
         </div> : null}
       </li>)}
     </ul>
+    {note ? <p className="text-xs text-og-sub" data-testid="chart-note">{note}</p> : null}
   </figure>;
 }
 const QUIET = /^(Nothing|Every)\b/;

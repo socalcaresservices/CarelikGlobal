@@ -19,21 +19,23 @@ const GROUPS: Group[] = [
   { key: "density", legend: "Density", options: DENSITIES, label: (v) => DENSITY_LABEL[v as keyof typeof DENSITY_LABEL] },
   { key: "textSize", legend: "Text size", options: TEXT_SIZES, label: (v) => TEXT_LABEL[v as keyof typeof TEXT_LABEL] },
   { key: "layout", legend: "Layout", options: LAYOUTS, label: (v) => LAYOUT_LABEL[v as keyof typeof LAYOUT_LABEL], hint: "Minimal flattens boxes and borders. Nothing is hidden or removed; every alert, action and detail stays on the page." },
-  { key: "chartType", legend: "Charts", options: CHART_TYPES, label: (v) => CHART_LABEL[v as keyof typeof CHART_LABEL], hint: "Used where it fits the data: line only for change over time, donut only for parts of a whole. Otherwise bars." },
+  { key: "chartType", legend: "Default chart", options: CHART_TYPES, label: (v) => CHART_LABEL[v as keyof typeof CHART_LABEL], hint: "Used where it fits the data: line only for change over time, donut only for parts of a whole. Otherwise bars." },
 ];
 
 /** One level of choices. "Default" clears the choice so the next level applies. */
 function ChoiceForm({ level, current, defaultLabel }: { level: "me" | "organization"; current: PartialAppearance; defaultLabel: string }) {
   const [draft, setDraft] = useState<PartialAppearance>(current);
   const save = useSaveAppearance(level);
-  const dirty = GROUPS.some((g) => draft[g.key] !== current[g.key]);
+  // The personal chart type is chosen once, under Chart settings (one place, with preview and Save). Only the agency default is chosen here.
+  const groups = level === "me" ? GROUPS.filter((g) => g.key !== "chartType") : GROUPS;
+  const dirty = groups.some((g) => draft[g.key] !== current[g.key]);
   return (
     <form
       className="space-y-1"
       aria-label={level === "me" ? "My view" : "Agency defaults"}
       onSubmit={(e) => { e.preventDefault(); if (dirty && !save.isPending) save.mutate(draft); }}
     >
-      {GROUPS.map((g) => (
+      {groups.map((g) => (
         <fieldset key={g.key} className="min-w-0 md:flex md:items-start md:gap-3">
           <legend className="text-sm font-semibold text-og-ink md:float-left md:w-24 md:pt-1">{g.legend}</legend>
           <div className="flex flex-wrap gap-1.5 md:flex-1">
@@ -61,7 +63,7 @@ function ChoiceForm({ level, current, defaultLabel }: { level: "me" | "organizat
       {save.isError ? <p role="alert" className="text-sm text-red-700">{actionError(save.error, "The appearance could not be saved.")}</p> : null}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" className="min-h-[44px] md:min-h-[32px]" disabled={!dirty || save.isPending}>{save.isPending ? "Saving…" : "Save"}</Button>
-        {level === "me" ? <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => { setDraft(SYSTEM_DEFAULTS); save.mutate(SYSTEM_DEFAULTS); }}>Use standard appearance</Button> : null}
+        {level === "me" ? <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => { const standard = { ...SYSTEM_DEFAULTS, chartType: current.chartType }; setDraft(standard); save.mutate(standard); }}>Use standard appearance</Button> : null}
         {save.isSuccess && !dirty ? <p role="status" className="text-sm text-og-sub">Saved.</p> : null}
       </div>
     </form>
