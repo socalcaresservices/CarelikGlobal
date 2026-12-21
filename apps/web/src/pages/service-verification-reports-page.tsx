@@ -306,6 +306,8 @@ interface CalendarEntry {
   workedMinutes: number;
   billableMinutes: number;
   needsReview: boolean;
+  /** C2.6: at least one visit in this entry has times an office corrected (the server's is_corrected flag). */
+  corrected: boolean;
 }
 
 function buildMonthCalendar(rows: VisitReportRow[], monthValue: string) {
@@ -339,10 +341,12 @@ function buildMonthCalendar(rows: VisitReportRow[], monthValue: string) {
       workedMinutes: 0,
       billableMinutes: 0,
       needsReview: false,
+      corrected: false,
     };
     entry.workedMinutes += row.worked_minutes ?? 0;
     entry.billableMinutes += row.billable_minutes ?? 0;
     entry.needsReview ||= row.status === "administrator_review";
+    entry.corrected ||= row.is_corrected;
     dayEntries.set(serviceKey, entry);
     entriesByDate.set(row.service_date, dayEntries);
   }
@@ -2198,6 +2202,9 @@ export function ServiceVerificationReportsPage() {
                                   <p className="text-[11px] font-medium tabular-nums text-slate-700 print:text-[9px]">
                                     {formatDuration(entry.workedMinutes)}
                                   </p>
+                                  {entry.corrected ? (
+                                    <p className="text-[10px] font-medium text-amber-900 print:text-[8px]" data-testid="calendar-corrected">Includes office-corrected times</p>
+                                  ) : null}
                                   {entry.billableMinutes !== entry.workedMinutes ? (
                                     <p className="text-[10px] tabular-nums text-slate-500 print:text-[8px]">
                                       Billable {formatDuration(entry.billableMinutes)}

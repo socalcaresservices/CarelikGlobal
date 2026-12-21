@@ -34,6 +34,7 @@ import { useAssignments } from "./assignments-data";
 import { ACTIVE_FILTERS, applyFilters, DISPLAY_BADGE, DISPLAY_LABEL, hasFilters, isHistoryShift, isMonthly, monthTotals, stateOfShift, stepAnchor, viewRange, type CalendarView, type ShiftFilters } from "./schedule-model";
 import { FilterBar, MonthGrid, ReplacementSuggestions, ViewTabs } from "./schedule-views";
 import { Drawer } from "./ui/drawer";
+import { AdjustedTimesChip, AdjustmentsProvider, useAdjustedVisit, useVisitAdjustments } from "./visit-adjustments";
 import { InfoTip } from "./ui/info-tip";
 import { SortButton, SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
@@ -373,7 +374,8 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
   }
   const pick = (a: Exclude<Action, null>) => setAction(action === a && (a === "history" || a === "makeup") ? null : a);
   const stateKey = stateOfShift(s);
-  const chip = <span data-testid="shift-state" className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${DISPLAY_BADGE[stateKey] ?? STATE_BADGE[s.coverageState]}`}>{DISPLAY_LABEL[stateKey] ?? STATE_LABEL[s.coverageState]}</span>;
+  const adjusted = useAdjustedVisit(s.clientId, s.startsAt);
+  const chip = <><span data-testid="shift-state" className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${DISPLAY_BADGE[stateKey] ?? STATE_BADGE[s.coverageState]}`}>{DISPLAY_LABEL[stateKey] ?? STATE_LABEL[s.coverageState]}</span>{adjusted ? <AdjustedTimesChip visitId={adjusted.visitId} /> : null}</>;
   const clientText = nameWithCode(s.clientName, s.clientCode, s.duplicateName);
   const clientCell = <td className="py-1 px-2"><Link className="underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center" to={`/clients/${s.clientId}`}>{clientText}</Link></td>;
   const timeCell = <td className="whitespace-nowrap py-1 px-2 font-semibold text-slate-950">{withDate ? when(s.startsAt) : time(s.startsAt)}–{time(s.endsAt)}</td>;
@@ -562,6 +564,7 @@ export function SchedulePage() {
     enabled: !!activeOrganizationId && (canManage || hasPermission("visits.manage")),
   });
   const past = useShiftsToReconcile();
+  const adjustments = useVisitAdjustments(rangeFrom, to);
   const filtered = useMemo(() => applyFilters(shifts.data ?? [], filters, today), [shifts.data, filters, today]);
   const hiddenInHistory = useMemo(() => (filters.show === "active" ? (shifts.data ?? []).filter((s) => isHistoryShift(s, today)).length : 0), [shifts.data, filters.show, today]);
   // Upcoming shifts without a caregiver, by start time. They are listed once, in the first group; the day lists below hold everything else.
@@ -599,6 +602,7 @@ export function SchedulePage() {
   const exceptionCount = uncovered.length + pastCount + notSignedIn.length;
   const exceptionsUnavailable = shifts.isError || past.isError;
   return (
+    <AdjustmentsProvider value={adjustments}>
     <div className="max-w-5xl space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Schedule</h1><InfoTip label="About Schedule" title="Schedule">Pick a day, week or month. Items that need action are in one list above the calendar. Add shift opens a side panel; repeating shifts and hours and limits are under More.</InfoTip></div>
@@ -703,6 +707,7 @@ export function SchedulePage() {
         </section>
       )) : null}
     </div>
+    </AdjustmentsProvider>
   );
 }
 

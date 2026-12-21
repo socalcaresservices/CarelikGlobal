@@ -39,11 +39,11 @@ const row = (serviceId: string, serviceName: string, lineage: string, authorized
 });
 const SUMMARY = [row(S_PC, "Personal Care", "l1", 1200, 60), row(S_RS, "Respite", "l2", 2400, 120), row(S_UNUSED, "Adult Day", "l3", 600, 0)];
 
-function setup(post?: ReturnType<typeof vi.fn>) {
+function setup(post?: ReturnType<typeof vi.fn>, visits: unknown[] = VISITS) {
   mockedUseOrganization.mockReturnValue({ activeOrganizationId: ORG, activeOrganization: { displayName: "Acme Care" }, hasPermission: vi.fn(() => true) } as never);
   const backend = {
     kind: post ? "aws" : "supabase",
-    listVisits: vi.fn().mockResolvedValue(VISITS),
+    listVisits: vi.fn().mockResolvedValue(visits),
     getLetterhead: vi.fn().mockResolvedValue({ legal_name: "Acme Care LLC", display_name: "Acme Care" }),
     listClientLocations: vi.fn().mockResolvedValue([]),
     listCorrections: vi.fn().mockResolvedValue([]),
@@ -161,5 +161,13 @@ describe("Client Monthly Calendar: Service selector", () => {
     expect(saved).not.toContain("Respite");
     expect(saved).not.toContain("Adult Day");
     vi.unstubAllGlobals();
+  });
+
+  it("C2.6: a day entry says when it includes office-corrected times, and only then", async () => {
+    setup(undefined, [{ ...VISITS[0]!, is_corrected: true }, VISITS[1]!]);
+    await chooseClient();
+    const marks = await screen.findAllByTestId("calendar-corrected");
+    expect(marks).toHaveLength(1);                                            // the Respite day was not corrected
+    expect(marks[0]!.closest("div")).toHaveTextContent("Personal Care");
   });
 });
