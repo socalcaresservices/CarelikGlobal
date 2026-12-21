@@ -383,7 +383,9 @@ function punchFields(body: Record<string, unknown>) {
   if ((lat === null) !== (lng === null)) throw new ApiError(400, "bad_request", "Send both latitude and longitude, or neither.");
   const acc = body.accuracyM === undefined || body.accuracyM === null ? null : Math.round(Number(body.accuracyM));
   if (acc !== null && (!Number.isFinite(acc) || acc < 0 || acc > 1_000_000)) throw new ApiError(400, "bad_request", "accuracyM is not valid.");
-  return { intent: oneOf(body.intent, "intent", ["arrival", "departure"] as const), shift: optionalUuid(body.shiftId, "shiftId"), visit: optionalUuid(body.visitId, "visitId"), lat, lng, acc, confirm: body.confirm === true };
+  return { intent: oneOf(body.intent, "intent", ["arrival", "departure"] as const), shift: optionalUuid(body.shiftId, "shiftId"), visit: optionalUuid(body.visitId, "visitId"), lat, lng, acc, confirm: body.confirm === true,
+    /** What the phone says it used (evidence only, never an input to any permission). */
+    channel: body.channel === undefined || body.channel === null ? null : oneOf(body.channel, "channel", ["nfc", "qr", "manual"] as const) };
 }
 
 /** 0124 reports: the database function, its filters and the CSV columns (the same columns the screen shows; nothing sensitive exists in a row to omit). */
@@ -2691,10 +2693,12 @@ export const ROUTES: Record<string, Route> = {
       const shift = body.shiftId === undefined ? null : uuid(body.shiftId, "shiftId");
       const end = body.visitId === undefined ? null : uuid(body.visitId, "visitId");
       if (shift && end) throw new ApiError(400, "bad_request", "Choose one visit action.");
-      const key = shift ? idempotencyKey(event.headers) : null;
-      if (shift && !key) throw new ApiError(400, "bad_request", "Retry key is required.");
-      return tx(async (db) => (await first(db, "select ogevia_api.client_qr_checkin($1,$2,$3,$4) as result",
-        [qrDigest(body.token as string), shift, key, end])).result);
+      // Start and end go through the same punch workflow as a label or the visit screen: they need a retry key and carry the phone location (if any).
+      const key = shift || end ? idempotencyKey(event.headers) : null;
+      if ((shift || end) && !key) throw new ApiError(400, "bad_request", "Retry key is required.");
+      const fix = shift || end ? punchFields({ ...body, intent: shift ? "arrival" : "departure" }) : null;
+      return tx(async (db) => (await first(db, "select ogevia_api.client_qr_checkin($1,$2,$3,$4,$5,$6,$7,$8) as result",
+        [qrDigest(body.token as string), shift, key, end, fix?.lat ?? null, fix?.lng ?? null, fix?.acc ?? null, fix?.confirm ?? false])).result);
     },
   },
   "POST /v1/visits": {
@@ -4790,8 +4794,8 @@ export const ROUTES: Record<string, Route> = {
       const key = idempotencyKey(event.headers);
       if (typeof body.token !== "string" || !LABEL_TOKEN.test(body.token)) throw new ApiError(400, "bad_request", "That label link is not valid.");
       const a = punchFields(body);
-      return tx(async (db) => (await first(db, "select ogevia_api.record_punch($1,null,$2,$3,$4,$5,$6,$7,$8,$9) as r", [
-        hashLabelToken(body.token as string), a.intent, a.shift, a.visit, a.lat, a.lng, a.acc, key, a.confirm])).r);
+      return tx(async (db) => (await first(db, "select ogevia_api.record_punch($1,null,$2,$3,$4,$5,$6,$7,$8,$9,$10) as r", [
+        hashLabelToken(body.token as string), a.intent, a.shift, a.visit, a.lat, a.lng, a.acc, key, a.confirm, a.channel ?? "nfc"])).r);
     },
   },
 
@@ -4803,7 +4807,7 @@ export const ROUTES: Record<string, Route> = {
       const key = idempotencyKey(event.headers);
       const a = punchFields(body);
       if (a.intent === "arrival" && !a.shift) throw new ApiError(400, "bad_request", "shiftId is required to clock in from the visit screen.");
-      return tx(async (db) => (await first(db, "select ogevia_api.record_punch(null,$1,$2,$3,$4,$5,$6,$7,$8,$9) as r", [
+      return tx(async (db) => (await first(db, "select ogevia_api.record_punch(null,$1,$2,$3,$4,$5,$6,$7,$8,$9,'manual') as r", [
         uuid(body.organizationId, "organizationId"), a.intent, a.shift, a.visit, a.lat, a.lng, a.acc, key, a.confirm])).r);
     },
   },

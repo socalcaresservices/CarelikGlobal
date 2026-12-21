@@ -1,0 +1,35 @@
+diff --git a/apps/web/src/aws/action-queue.test.tsx b/apps/web/src/aws/action-queue.test.tsx
+index fa5f63d6..6a369fed 100644
+--- a/apps/web/src/aws/action-queue.test.tsx
++++ b/apps/web/src/aws/action-queue.test.tsx
+@@ -7,6 +7,8 @@ import { classifyIssue, tierCounts } from "./action-queue";
+ afterEach(() => cleanup());
+ const NOW = Date.parse("2026-12-21T12:00:00Z");
+ const iso = (hours: number) => new Date(NOW + hours * 3600_000).toISOString();
++// Rendered pages classify against the real clock, so page tests build deadlines from the current time; classifyIssue tests keep the fixed NOW.
++const isoLive = (hours: number) => new Date(Date.now() + hours * 3600_000).toISOString();
+ const issue = (o: Record<string, unknown>) => ({ issueKey: String(Math.random()), kind: "shift", reason: "x", queue: "upcoming_staffing", category: "coverage", severity: "routine", deadline: null, since: null, shiftId: "s", visitId: null, entityId: "e", caregiverRecordId: null, clientId: "c1", serviceId: null, clientCode: "K1", caregiverCode: null, serviceCode: null, status: "open", firstSeenAt: null, reopenCount: null, action: "assign_caregiver", recommendedAction: "Do it", ...o });
+ 
+ describe("classifyIssue", () => {
+@@ -55,7 +57,7 @@ describe("Dashboard and Action needed", () => {
+     expect((await screen.findAllByRole("link", { name: "Choose a caregiver" }, { timeout: 15000 })).length).toBe(1);
+   }, 40000);
+   it("every client issue row also opens that client's own calendar at the issue's date; a non-client issue has no calendar link", async () => {
+-    renderAws("/action-needed?tier=upcoming", PERMS, { "GET /v1/action-issues": () => json(200, list([issue({ deadline: iso(5), clientId: "c9" }), issue({ deadline: iso(6), clientId: null, kind: "business_document", action: "renew_document" })])) });
++    renderAws("/action-needed?tier=upcoming", PERMS, { "GET /v1/action-issues": () => json(200, list([issue({ deadline: isoLive(5), clientId: "c9" }), issue({ deadline: isoLive(6), clientId: null, kind: "business_document", action: "renew_document" })])) });
+     const links = await screen.findAllByTestId("issue-calendar", {}, { timeout: 15000 });
+     expect(links).toHaveLength(1);
+     expect(links[0]!.getAttribute("href")).toMatch(/^\/schedule\?client=c9&at=/);
+diff --git a/infra/aws/db/test/verify-pending-0124-0125.db.test.ts b/infra/aws/db/test/verify-pending-0124-0125.db.test.ts
+index 921e7e45..1a9099ae 100644
+--- a/infra/aws/db/test/verify-pending-0124-0125.db.test.ts
++++ b/infra/aws/db/test/verify-pending-0124-0125.db.test.ts
+@@ -27,8 +27,6 @@ describe("VERIFY_PENDING.sql for 0124 to 0133", () => {
+     const p5 = verify("0125", "present"); expect(p5.stderr).toBe(""); expect(p5.failing).toEqual(["ledger row 0125 present|f|"]); expect(p5.rows).toBe(5);
+     const p6 = verify("0126", "present"); expect(p6.stderr).toBe(""); expect(p6.failing).toEqual(["ledger row 0126 present|f|"]); expect(p6.rows).toBe(21);
+     const p3 = verify("0133", "present"); expect(p3.stderr).toBe(""); expect(p3.failing).toEqual(["ledger row 0133 present|f|"]); expect(p3.rows).toBe(2);
+-    // 0145 to 0148 (service delivery, same-day time change, utilisation, three ways in) sit on top: newest first
+-    for (const d of ["0148_three_ways_in", "0147_utilisation_projection", "0146_same_day_time_change", "0145_service_delivery_classification"]) await run(readFileSync(new URL(d + ".down.sql", ROLLBACK), "utf8"));
+     await run(readFileSync(new URL("0133_shift_length_limit.down.sql", ROLLBACK), "utf8"));                  // 0133 first: the newest
+     expect(verify("0133", "absent").failing).toEqual([]);
+     expect(verify("0133", "present").failing.length).toBeGreaterThan(1);

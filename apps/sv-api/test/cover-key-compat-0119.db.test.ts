@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { asActor, createTestDb, freshClient, orgToday, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { asActor, createTestDb, testDbUrl, freshClient, orgToday, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 
 const P = (f: string) => readFileSync(new URL(`../../../infra/aws/db/pending/${f}`, import.meta.url), "utf8");
 async function scenario(db: TestDb, w: World, with0119: boolean) {
@@ -33,7 +33,7 @@ describe("0119 alert key compatibility", () => {
     const db = await createTestDb({ includeLiveTest: true });
     try { const w = await seedWorld(db, 1196); const s = await scenario(db, w, false); const k = await s.keys(); expect(k).toHaveLength(2); expect(k[1]).toMatch(/:r0$/);
       // the reviewed clean-up: preview writes nothing; apply archives the duplicate and skips its queued email; the first alert stays untouched
-      const url = `postgres://postgres:postgres@127.0.0.1:5432/${db.name}`; const sql = new URL("../../../docs/releases/2026-11-20-test-plan/toolchain/CLEANUP_DUPLICATE_ALERTS.sql", import.meta.url).pathname;
+      const url = testDbUrl(db.name); const sql = new URL("../../../docs/releases/2026-11-20-test-plan/toolchain/CLEANUP_DUPLICATE_ALERTS.sql", import.meta.url).pathname;
       const psql = (...args: string[]) => spawnSync("psql", ["-X", "-A", "-F", " | ", ...args, "-f", sql, url], { encoding: "utf8" });
       const dupe = () => s.q("select n.archived_at, d.status from ogevia.user_notifications n left join ogevia.notification_deliveries d on d.notification_id = n.id where n.shift_id = $1 and n.recipient_user_id = $2 and n.dedupe_key like '%:r0'", [s.shift, w.caregiverA2.userId]);
       const pre = psql(); expect(pre.stdout, pre.stderr).toContain("duplicate_alerts_found | 2"); expect(pre.stdout).toContain("PREVIEW ONLY"); expect((await dupe())[0]).toMatchObject({ archived_at: null, status: "queued" });

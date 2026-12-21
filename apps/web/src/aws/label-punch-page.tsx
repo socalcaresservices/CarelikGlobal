@@ -10,6 +10,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { AwsProtectedRoute } from "./aws-auth-pages";
 import { VisitSigning } from "./visit-signing";
+import { currentFix } from "./phone-location";
 import { LABEL_STORAGE as STORAGE, LABEL_TOKEN_LIFETIME_MS as TOKEN_LIFETIME_MS } from "./label-address";
 
 const TOKEN = /^[0-9a-f]{64}$/;
@@ -23,14 +24,17 @@ const EXACT_REASONS = new Set(["unverified", "too_early", "window_closed", "alre
 export function LabelPunchGate({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (window.location.pathname === "/l" && new URLSearchParams(window.location.search).get("src") === "qr") {
+    const viaQr = window.location.pathname === "/l" && new URLSearchParams(window.location.search).get("src") === "qr";
+    if (viaQr && !window.location.hash) {
       // A QR scan only opens Ogevia for sign-in. It carries no sticker link, records nothing, and any token in the address is dropped unused.
       try { sessionStorage.removeItem(STORAGE); sessionStorage.setItem(QR_FLAG, String(Date.now() + TOKEN_LIFETIME_MS)); } catch { /* Without session storage the person simply lands on the home page after sign-in. */ }
       window.history.replaceState(window.history.state, "", "/l");
     } else if (window.location.pathname === "/l" && window.location.hash) {
+      // NFC and QR now carry the same sticker link. Opening it only previews; the QR flag records which one the phone used (evidence, never an authorisation).
       const token = window.location.hash.slice(1);
       try {
         sessionStorage.removeItem(STORAGE);
+        if (viaQr) sessionStorage.setItem(QR_FLAG, String(Date.now() + TOKEN_LIFETIME_MS)); else sessionStorage.removeItem(QR_FLAG);
         if (TOKEN.test(token)) sessionStorage.setItem(STORAGE, JSON.stringify({ token, expires: Date.now() + TOKEN_LIFETIME_MS }));
       } catch { /* The preview stays unavailable when session storage is blocked. */ }
       window.history.replaceState(window.history.state, "", "/l");
@@ -49,20 +53,6 @@ function pendingToken(): string | null {
     sessionStorage.removeItem(STORAGE);
   } catch { /* Invalid or unavailable browser storage. */ }
   return null;
-}
-
-interface Fix { latitude: number; longitude: number; accuracyM: number }
-/** The phone location, asked for ONLY at the moment of a punch. Null when it is denied, unavailable or too slow; the punch is still sent and the server records "unavailable". */
-function currentFix(): Promise<Fix | null> {
-  return new Promise((resolve) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) { resolve(null); return; }
-    const timer = window.setTimeout(() => resolve(null), 9000);
-    navigator.geolocation.getCurrentPosition(
-      (p) => { window.clearTimeout(timer); resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracyM: p.coords.accuracy }); },
-      () => { window.clearTimeout(timer); resolve(null); },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
-    );
-  });
 }
 
 interface Preview {
@@ -96,7 +86,7 @@ export function LabelPunchPage() {
   const cache = useQueryClient();
   const { setActiveOrganizationId } = useOrganization();
   const [qr] = useState(qrRequested);
-  const [token] = useState(() => (qrRequested() ? null : pendingToken()));
+  const [token] = useState(pendingToken);
   const [shift, setShift] = useState("");
   const [result, setResult] = useState<PunchResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -127,7 +117,7 @@ export function LabelPunchPage() {
     if (!keys.current.has(id)) keys.current.set(id, newIdempotencyKey());
     try {
       const fix = await currentFix();
-      const answer = await api.post<PunchResult>("/v1/label-punch", { token, intent, ...(extra.shiftId ? { shiftId: extra.shiftId } : {}), ...(extra.confirm ? { confirm: true } : {}),
+      const answer = await api.post<PunchResult>("/v1/label-punch", { token, intent, ...(extra.shiftId ? { shiftId: extra.shiftId } : {}), ...(extra.confirm ? { confirm: true } : {}), channel: qr ? "qr" : "nfc",
         ...(fix ? { latitude: fix.latitude, longitude: fix.longitude, accuracyM: Math.round(fix.accuracyM) } : {}) }, { idempotencyKey: keys.current.get(id)! });
       keys.current.delete(id);
       setResult(answer);

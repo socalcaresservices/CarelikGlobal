@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAwsApiClient } from "@/lib/aws-api";
 import { AwsRoutes } from "./aws-root";
 import { LabelSheet } from "./home-labels-panel";
+import { qrStickerUrl } from "./home-labels-data";
 
 const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
 const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
@@ -209,12 +210,21 @@ describe("home label inventory and the printed label", () => {
       const { unmount, container } = render(<LabelSheet token={"cd".repeat(32)} code="OGL-AAAAAAAA" layout={layout} agencyName="Synthetic Care Co" accent="#0a7c86" />);
       const sheet = screen.getByTestId("label-sheet");
       expect(sheet).toHaveTextContent("OGL-AAAAAAAA");
+      expect(qrStickerUrl("cd".repeat(32))).toBe(`${window.location.origin}/l?src=qr#${"cd".repeat(32)}`);
       expect(sheet).toHaveTextContent("Tap NFC to clock in or out");
-      expect(sheet).toHaveTextContent("Scan QR to sign in to Ogevia");
+      expect(sheet).toHaveTextContent("Scan QR to open this visit");
       expect(sheet).toHaveTextContent(layout === "agency" ? "Synthetic Care Co" : "Ogevia");
       expect(sheet.textContent).not.toMatch(/Way|Street|CL-|Client/);
       expect(container.querySelector("svg")).not.toBeNull();
       unmount();
     }
+  });
+  it("each sticker prints its OWN QR: different stickers give different codes, and one with no link falls back to the sign-in code", () => {
+    const qr = (token?: string) => { const { container, unmount } = render(<LabelSheet {...(token ? { token } : {})} code="OGL-AAAAAAAA" layout="discreet" />); const d = [...container.querySelectorAll("svg path")].map((p) => p.getAttribute("d")).join("|"); unmount(); return d; };
+    const a = qr("ab".repeat(32)), b = qr("cd".repeat(32)), none = qr();
+    expect(a).toBeTruthy();
+    expect(a).not.toBe(b);
+    expect(a).not.toBe(none);
+    expect(qr("ab".repeat(32))).toBe(a);
   });
 });
