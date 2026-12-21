@@ -10,6 +10,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { AwsProtectedRoute } from "./aws-auth-pages";
 import { VisitSigning } from "./visit-signing";
+import { currentFix } from "./phone-location";
 import { LABEL_STORAGE as STORAGE, LABEL_TOKEN_LIFETIME_MS as TOKEN_LIFETIME_MS } from "./label-address";
 
 const TOKEN = /^[0-9a-f]{64}$/;
@@ -52,20 +53,6 @@ function pendingToken(): string | null {
     sessionStorage.removeItem(STORAGE);
   } catch { /* Invalid or unavailable browser storage. */ }
   return null;
-}
-
-interface Fix { latitude: number; longitude: number; accuracyM: number }
-/** The phone location, asked for ONLY at the moment of a punch. Null when it is denied, unavailable or too slow; the punch is still sent and the server records "unavailable". */
-export function currentFix(): Promise<Fix | null> {
-  return new Promise((resolve) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) { resolve(null); return; }
-    const timer = window.setTimeout(() => resolve(null), 9000);
-    navigator.geolocation.getCurrentPosition(
-      (p) => { window.clearTimeout(timer); resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracyM: p.coords.accuracy }); },
-      () => { window.clearTimeout(timer); resolve(null); },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
-    );
-  });
 }
 
 interface Preview {

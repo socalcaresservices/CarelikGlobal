@@ -7,7 +7,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useAwsApi } from "./aws-workspace";
 import { AwsProtectedRoute } from "./aws-auth-pages";
-import { currentFix } from "./label-punch-page";
+import { currentFix } from "./phone-location";
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const STORAGE = "ogevia.checkin.pending";
