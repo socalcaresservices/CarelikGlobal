@@ -366,3 +366,13 @@ Source of the results: the Product Owner's reports of 2026-12-20/21 on AWS TEST 
 
 Go-live gates for PR #155 (the pilot release): G1 DONE, G4 DONE, G6 DONE; G2, G3, G5, G7, G8, G9, G10 OPEN (see `PILOT_RELEASE_RUNBOOK.md` on the #156 branch). Finding 2026-12-21: the production tooling that runbook sections 3.1 to 3.6 call (`PRD_PENDING_LEDGER.sh` for 0139 to 0144, `production-r2-release.sh family` and `rollback-family`, `PRD_PARENT_PORTAL_READ.sh`, `PRD_EMAIL_CONFIG_READ.sh`, `G3_PART_B_CHECK.sh`, with their tests) exists only on the #156 branch, so the merge commit of #155 does not contain it. Needs an owner decision before G3, G7 and G9 can close. Known and not fixed in the pilot build: Codex P2 items 2 and 3 on PR #155 (unsigned visits aged 91 to 120 days or beyond 100 rows are counted but not listed; the reminder sweep takes the first 500 signers).
 
+
+### 2026-12-21 (evening) — Dashboard filters and KPI cards (C5.1, C5.7, C6.2)
+
+BUILT / AUTOMATED-TESTED on PR #156; not DEPLOYED, not ACCEPTED.
+
+| Row | Update | Evidence | Still open |
+|---|---|---|---|
+| C5.1, C5.7 | **KPI cards with definitions and "See the rows" links**: Utilisation tab (Authorised, Verified-delivered, Scheduled/reserved, Available, Utilisation, Over limit, Unused for the last completed month); Workforce tab (Active clients, Active caregivers, Multi-service caregivers). Hours cards are summed from the same per-client rows as the Client utilisation table, so a card always equals the table. A failed report shows "Unavailable", never 0. Unused (last completed month) is hours left; the cause is not recorded. | `dashboard-kpis.test.tsx` | "Delivered" is shown as Verified-delivered; the owner's earlier "Delivered" wording needs confirmation. |
+| C5.7 | **Date presets**: This month / Last month beside the month picker. **Client status** filter (Active / Inactive / Discharged) on Client utilisation. **Global search** (clients and caregivers by name or code) with links to the client's calendar or the record. County, service, client search and utilisation bands already built. | `dashboard-kpis.test.tsx` | **Custom date range: NOT BUILT.** Every hours report is one month (the authorization period); a range would need a new server report (migration, not prepared). **Programme filter: NOT BUILT.** No programme field exists on the monthly report; `program` exists only on the authorization worklist rows (pending 0125, behind a switch) and "client type" is not the same thing. |
+| C6.2 | Workforce search by approved service, status, capacity, hold, county; Active / multi-service counts. | `workforce.test.tsx`, `dashboard-kpis.test.tsx` | Training and office filters (see earlier notes). |

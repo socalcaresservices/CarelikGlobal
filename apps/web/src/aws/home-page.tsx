@@ -11,6 +11,9 @@ import { streams, TONE, useAttentionOverview, type Stream } from "./attention";
 import { UtilisationHistory } from "./utilisation-history";
 import { ClientUtilisation } from "./client-utilisation";
 import { WorkforceTab } from "./workforce-tab";
+import { DashboardKpis } from "./dashboard-kpis";
+import { DashboardSearch } from "./dashboard-search";
+import { monthList } from "./utilisation-history-model";
 import { hoursLabel, moneyLabel, useAwsApi, useUtilisation, type UtilisationRow } from "./aws-workspace";
 import { financeView } from "./finance-view";
 import { Chart } from "./ui/chart";
@@ -261,6 +264,11 @@ export function AwsHomePage() {
             Month
             <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="block min-h-[44px] md:min-h-[32px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink [@media(pointer:coarse)]:min-h-[44px]" />
           </label>
+            <span role="group" aria-label="Month presets" className="flex gap-1.5" data-testid="month-presets">
+              {([["This month", agencyMonth(tz)], ["Last month", monthList(agencyMonth(tz), 1)[0]!]] as const).map(([label, value]) => (
+                <button key={label} type="button" aria-pressed={month === value} onClick={() => setMonth(value)} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${month === value ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{label}</button>
+              ))}
+            </span>
             {officesOn && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
               <select value={office} onChange={(e) => chooseOffice(e.target.value)} className="block min-h-[44px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[32px]" data-testid="dashboard-location">
                 <option value="">All locations</option>
@@ -279,9 +287,10 @@ export function AwsHomePage() {
       <div role="group" aria-label="Dashboard sections" className="flex flex-wrap gap-1.5" data-testid="dash-tabs">
         {tabs.map((t) => <button key={t.key} type="button" aria-pressed={tab === t.key} onClick={() => chooseTab(t.key)} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${tab === t.key ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{t.label}</button>)}
       </div>
+      <DashboardSearch />
       <p className="text-xs"><Link className="font-semibold text-og-link underline" to="/reports" data-testid="all-reports-link">All reports</Link></p>
-      {tab === "utilisation" ? <ClientUtilisation month={month} /> : null}
-      {tab === "workforce" ? <WorkforceTab /> : null}
+      {tab === "utilisation" ? <><DashboardKpis month={month} kind="hours" /><ClientUtilisation month={month} /></> : null}
+      {tab === "workforce" ? <><DashboardKpis month={month} kind="people" /><WorkforceTab /></> : null}
       {tab === "trends" ? <UtilisationHistory currentMonth={agencyMonth(tz)} office={office} /> : null}
       {tab === "financial" && isOwnerFinance ? <FinancialTab moneyBars={moneyBars} missingRates={finance.missingRates} style={chartStyle} colors={colors} loading={utilisation.isLoading} failed={utilisation.isError} /> : null}
       {tab === "operations" ? <>

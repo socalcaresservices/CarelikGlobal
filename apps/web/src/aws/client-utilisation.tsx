@@ -1,14 +1,13 @@
 // "Client utilisation" on the Dashboard: one row per client for the chosen month, with search, a service filter, threshold bands and a sort.
 // Selecting a row opens a Review Scheduling Opportunity panel with a link to that client's calendar. Nothing here calls, messages or schedules anyone.
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Card } from "@carelik/ui";
 import { formatDuration } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
-import { useAwsApi } from "./aws-workspace";
 import { ExportMenu } from "./export-menu";
-import type { ChainRow } from "./monthly-chain-report";
+import { useMonthChain } from "./month-chain-data";
+import { useClients } from "./client-admin";
 import { clientLabel } from "./name-label";
 import { countyMatches, usePeopleFacets } from "./offices-data";
 import { BANDS, clientRows, inBand, type Band, type ClientUtilRow, type Figures } from "./client-utilisation-model";
@@ -30,8 +29,7 @@ function FigureCells({ f }: { f: Figures }) {
 }
 
 export function ClientUtilisation({ month }: { month: string }) {
-  const api = useAwsApi();
-  const { activeOrganizationId, hasPermission } = useOrganization();
+  const { hasPermission } = useOrganization();
   const [text, setText] = useState("");
   const [service, setService] = useState("all");
   const [band, setBand] = useState<Band>("all");
@@ -40,18 +38,19 @@ export function ClientUtilisation({ month }: { month: string }) {
   // County is the client's own service county (one per client), so it never double-counts. It appears only where the county data is live.
   const [county, setCounty] = useState("");
   const facets = usePeopleFacets(true);
-  const monthStart = `${month}-01`;
-  const q = useQuery({ queryKey: ["monthly-chain", activeOrganizationId, monthStart], enabled: !!activeOrganizationId && hasPermission("visits.read"),
-    queryFn: async () => (await api.get<{ rows: ChainRow[] }>("/v1/reports/monthly-chain", { organizationId: activeOrganizationId, monthStart })).rows });
+  const [status, setStatus] = useState("all");
+  const clients = useClients();
+  const statusOf = useMemo(() => new Map((clients.data ?? []).map((c) => [c.clientId, c.status] as const)), [clients.data]);
+  const q = useMonthChain(month);
   const services = useMemo(() => { const m = new Map<string, string>(); for (const r of q.data ?? []) m.set(r.serviceId, r.serviceName); return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1])); }, [q.data]);
   const all = useMemo(() => clientRows(q.data ?? [], service), [q.data, service]);
   const shown = useMemo(() => {
     const needle = text.trim().toLowerCase();
     const label = (r: ClientUtilRow) => clientLabel(r) ?? "";
-    const list = all.filter((r) => inBand(r.utilisation, band) && countyMatches(county, facets.clientCounty.get(r.clientId)) && (!needle || `${label(r)} ${r.clientCode} ${r.serviceNames}`.toLowerCase().includes(needle)));
+    const list = all.filter((r) => inBand(r.utilisation, band) && countyMatches(county, facets.clientCounty.get(r.clientId)) && (status === "all" || statusOf.get(r.clientId) === status) && (!needle || `${label(r)} ${r.clientCode} ${r.serviceNames}`.toLowerCase().includes(needle)));
     const key = (r: ClientUtilRow) => sort === "name" ? 0 : sort === "utilisation" ? (r.utilisation ?? Infinity) : sort === "over" || sort === "left" ? (sort === "over" ? -r.over : r.left) : r[sort];
     return list.sort((a, b) => sort === "name" ? label(a).localeCompare(label(b)) : key(a) - key(b) || label(a).localeCompare(label(b)));
-  }, [all, band, text, sort, county, facets.clientCounty]);
+  }, [all, band, text, sort, county, facets.clientCounty, status, statusOf]);
   const counties = useMemo(() => [...new Set(facets.clientCounty.values())].sort((a, b) => a.localeCompare(b)), [facets.clientCounty]);
   if (!hasPermission("visits.read")) return null;
   const sel = shown.find((r) => r.clientId === picked) ?? null;
@@ -75,6 +74,7 @@ export function ClientUtilisation({ month }: { month: string }) {
         <label className="text-xs font-semibold text-og-sub">Search<input value={text} onChange={(e) => setText(e.target.value)} className={field} placeholder="Name, code or service" /></label>
         <label className="text-xs font-semibold text-og-sub">Service<select value={service} onChange={(e) => setService(e.target.value)} className={field}><option value="all">All services</option>{services.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
         {facets.ready ? <label className="text-xs font-semibold text-og-sub">County<select value={county} onChange={(e) => setCounty(e.target.value)} className={field}><option value="">All counties</option>{counties.map((c) => <option key={c} value={c}>{c}</option>)}<option value="none">No county set</option></select></label> : null}
+        {clients.data ? <label className="text-xs font-semibold text-og-sub">Client status<select value={status} onChange={(e) => setStatus(e.target.value)} className={field}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="discharged">Discharged</option></select></label> : null}
         <label className="text-xs font-semibold text-og-sub">Utilisation<select value={band} onChange={(e) => setBand(e.target.value as Band)} className={field}>{BANDS.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}</select></label>
         <label className="text-xs font-semibold text-og-sub">Sort by<select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={field}>
           <option value="utilisation">Utilisation, lowest first</option><option value="available">Available, least first</option><option value="authorized">Authorised</option><option value="delivered">Delivered</option><option value="reserved">Scheduled / reserved</option><option value="name">Client name</option></select></label>
