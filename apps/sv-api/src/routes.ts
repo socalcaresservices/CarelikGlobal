@@ -2634,6 +2634,50 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // Utilisation and planned usage (0147). Advisory only: nothing here creates shifts, changes authorizations, contacts families or touches billing. Permission and tenant checks are in the
+  // database functions (visits.read to read; clients.manage for a planned target; organization.update for the settings). Names are added only for callers who may see them.
+  "GET /v1/utilisation": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      const monthStart = date(q(event).monthStart, "monthStart");
+      const asOf = q(event).asOf ? date(q(event).asOf, "asOf") : null;
+      const clientId = optionalUuid(q(event).clientId, "clientId") ?? null;
+      const serviceId = optionalUuid(q(event).serviceId, "serviceId") ?? null;
+      return tx(async (db) => {
+        const [settings] = await rows(db, "select * from ogevia_api.get_utilisation_settings($1)", [org]);
+        const list = await rows(db, "select * from ogevia_api.get_monthly_utilisation($1, $2, $3, $4, $5)", [org, monthStart, asOf, clientId, serviceId]);
+        return { settings: settings ?? null, rows: list.length === 0 ? list : withClientNames(list, await nameDirectory(db, org)) };
+      });
+    },
+  },
+
+  "POST /v1/utilisation/settings": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      if (!Array.isArray(body.checkpointDays) || body.checkpointDays.length < 1 || body.checkpointDays.length > 6) throw new ApiError(400, "bad_request", "Choose 1 to 6 checkpoint days.");
+      const days = body.checkpointDays.map((d) => wholeNumber(d, "checkpointDays", 1, 31));
+      const risk = wholeNumber(body.atRiskPercent, "atRiskPercent", 1, 100);
+      const behind = wholeNumber(body.behindPacePercent, "behindPacePercent", 1, 100);
+      await tx((db) => db.query("select ogevia_api.save_utilisation_settings($1,$2,$3,$4)", [uuid(body.organizationId, "organizationId"), days, risk, behind]));
+      return { saved: true };
+    },
+  },
+
+  // A planned usage target for one client and service (null or 0 clears it). The authorization is the maximum allowance; the target is what the client plans to use.
+  "POST /v1/utilisation/plans": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const minutes = body.plannedMinutes === null || body.plannedMinutes === undefined ? null : wholeNumber(body.plannedMinutes, "plannedMinutes", 0, 100000);
+      const pattern = body.pattern === undefined ? "even" : body.pattern;
+      if (pattern !== "even" && pattern !== "scheduled") throw new ApiError(400, "bad_request", "The pattern must be even or scheduled.");
+      await tx((db) => db.query("select ogevia_api.save_utilisation_plan($1,$2,$3,$4,$5)", [uuid(body.organizationId, "organizationId"), uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"), minutes, pattern]));
+      return { saved: true };
+    },
+  },
+
   "GET /v1/visits/active": {
     mutating: false,
     handle: async ({ event, tx }) => {

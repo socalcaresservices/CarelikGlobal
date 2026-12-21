@@ -6,6 +6,7 @@ import { VerifySigninEmailGate, VerifySigninEmailPage } from "./verify-signin-em
 import { CoverageReadinessPage } from "./coverage-readiness-page";
 import { AvailabilityRequestsPage } from "./availability-requests-page";
 import { HomeStickersPage, VerificationReportsPage } from "./verification-reports-page";
+import { PlannedUsagePage } from "./planned-usage-page";
 import { AuthorizationWorklistPage } from "./authorization-worklist-page";
 import { ClientScheduleReportPage } from "./client-schedule-report";
 // AWS build root (VITE_AUTH_PROVIDER=cognito): Cognito managed login (code +
@@ -137,6 +138,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/coverage-readiness" element={<CoverageReadinessPage />} />
                     <Route path="/verification" element={<VerificationReportsPage />} />
                     <Route path="/home-stickers" element={<HomeStickersPage />} />
+                    <Route path="/planned-usage" element={<PlannedUsagePage />} />
                     <Route path="/authorizations/worklist" element={<AuthorizationWorklistPage />} />
                     <Route path="/reports/client-schedule" element={<ClientScheduleReportPage />} />
                     <Route path="/service-verification" element={<ServiceVerificationPage />} />

@@ -1,0 +1,92 @@
+// Planned usage screen (0147 data via GET /v1/utilisation). SYNTHETIC data; the fake API records every request.
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { json, renderAws } from "./test-support";
+import { minutesFromHours, signedDuration, statusWord } from "./planned-usage-model";
+
+afterEach(() => cleanup());
+const month = new Date().toISOString().slice(0, 7);
+const SETTINGS = { checkpointDays: [10, 15, 20, 25], atRiskPercent: 85, behindPacePercent: 15, isDefault: true };
+const row = (o: Record<string, unknown> = {}) => ({
+  clientId: "c1", clientCode: "K1", clientName: "Sam Synthetic", duplicateName: false, serviceId: "s1", serviceName: "Respite", authorizationLineageId: "l1",
+  authorizedMinutes: 6000, plannedMinutes: 3000, planPattern: "even", hasPlannedTarget: true, scheduledAheadMinutes: 600, needsReconciliationMinutes: 0, workedMinutes: 1500,
+  verifiedDeliveredMinutes: 1200, billableMinutes: 1200, hoursLeftMinutes: 4800, expectedByNowMinutes: 2000, paceGapMinutes: -500, projectedMinutes: 2400, projectedUnusedMinutes: 3600, projectedUtilisationPercent: 80,
+  lastCheckpointDay: 15, nextCheckpointDay: 20, checkpointReached: true, monthClosed: false, unsignedVisitCount: 0, reviewVisitCount: 0, status: "at_risk", needsAttention: true, attentionReasons: ["at_risk"], ...o,
+});
+const base = (rows: unknown[], extra: Record<string, (a: { url: URL; body: Record<string, unknown> | null }) => Response> = {}) => ({
+  "GET /v1/verification-settings": () => json(200, { settings: {} }),
+  "GET /v1/utilisation": () => json(200, { settings: SETTINGS, rows }),
+  ...extra,
+});
+const PERMS = ["visits.read", "clients.manage", "organization.update", "clients.names.read"];
+
+describe("Planned usage", () => {
+  it("shows the separate measures, the thresholds and the advisory note; the monthStart is the chosen month", async () => {
+    const { calls } = renderAws("/planned-usage", PERMS, base([row()]));
+    const table = await screen.findByTestId("planned-usage-table");
+    const r = within(table).getByTestId("planned-usage-row");
+    expect(r).toHaveTextContent("Sam Synthetic");
+    for (const t of ["100 hr", "50 hr", "10 hr", "25 hr", "20 hr", "80 hr", "At risk"]) expect(r).toHaveTextContent(t);
+    expect(r).toHaveTextContent("Projected delivery is below the planned target");
+    expect(screen.getByTestId("thresholds")).toHaveTextContent(/day 10, 15, 20, 25.*85%.*15%/);
+    expect(screen.getByText(/does not schedule anyone, change an authorisation, contact a family or change billing/)).toBeInTheDocument();
+    expect(calls.find((c) => c.path === "/v1/utilisation")!.query.get("monthStart")).toBe(`${month}-01`);
+  });
+
+  it("with no planned target it shows remaining authorised time and potential unused capacity, never 'behind pace'", async () => {
+    renderAws("/planned-usage", PERMS, base([row({ hasPlannedTarget: false, plannedMinutes: null, planPattern: null, expectedByNowMinutes: null, paceGapMinutes: null, status: "no_planned_target", needsAttention: false, attentionReasons: [], projectedUtilisationPercent: 40 })]));
+    const r = await screen.findByTestId("planned-usage-row");
+    expect(r).toHaveTextContent("No planned target");
+    expect(r).not.toHaveTextContent(/behind pace/i);
+    expect(r).toHaveTextContent("80 hr");   // authorised remaining
+    expect(r).toHaveTextContent("60 hr");   // potential unused
+  });
+
+  it("saves a planned target with the client, service and spread, and refuses a bad amount without calling the server", async () => {
+    const { calls } = renderAws("/planned-usage", PERMS, base([row()], { "POST /v1/utilisation/plans": () => json(200, { saved: true }) }));
+    const input = await screen.findByLabelText(/Planned hours for Sam Synthetic, Respite/);
+    fireEvent.change(input, { target: { value: "abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save target" }));
+    expect(await screen.findByText(/Enter the planned hours as a number/)).toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/v1/utilisation/plans")).toBe(false);
+    fireEvent.change(input, { target: { value: "42.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save target" }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/v1/utilisation/plans")).toBe(true));
+    expect(calls.find((c) => c.path === "/v1/utilisation/plans")!.body).toMatchObject({ clientId: "c1", serviceId: "s1", plannedMinutes: 2550, pattern: "even" });
+    fireEvent.click(screen.getByRole("button", { name: "Clear target" }));
+    await waitFor(() => expect(calls.filter((c) => c.path === "/v1/utilisation/plans")).toHaveLength(2));
+    expect(calls.filter((c) => c.path === "/v1/utilisation/plans")[1]!.body).toMatchObject({ plannedMinutes: null });
+  });
+
+  it("saves thresholds only when valid", async () => {
+    const { calls } = renderAws("/planned-usage", PERMS, base([row()], { "POST /v1/utilisation/settings": () => json(200, { saved: true }) }));
+    const form = await screen.findByRole("form", { name: "Utilisation thresholds" });
+    fireEvent.change(within(form).getByLabelText("Checkpoint days"), { target: { value: "5, 40" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save thresholds" }));
+    expect(await within(form).findByText(/1 to 6 checkpoint days between 1 and 31/)).toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/v1/utilisation/settings")).toBe(false);
+    fireEvent.change(within(form).getByLabelText("Checkpoint days"), { target: { value: "5, 12" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save thresholds" }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/v1/utilisation/settings")).toBe(true));
+    expect(calls.find((c) => c.path === "/v1/utilisation/settings")!.body).toMatchObject({ checkpointDays: [5, 12], atRiskPercent: 85, behindPacePercent: 15 });
+  });
+
+  it("a read-only user sees the figures but no editors; a failed load says so instead of showing zeros", async () => {
+    renderAws("/planned-usage", ["visits.read", "clients.names.read"], base([row()]));
+    await screen.findByTestId("planned-usage-row");
+    expect(screen.queryByRole("button", { name: "Save target" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Utilisation thresholds" })).toBeNull();
+    cleanup();
+    renderAws("/planned-usage", PERMS, base([], { "GET /v1/utilisation": () => json(500, { error: { code: "boom", message: "x" } }) }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be loaded/);
+    expect(screen.queryByTestId("planned-usage-table")).toBeNull();
+  });
+});
+
+describe("planned usage helpers", () => {
+  it("parses hours, signs the pace gap and words every status", () => {
+    expect(minutesFromHours("")).toBeNull(); expect(minutesFromHours("12.5")).toBe(750); expect(minutesFromHours("1e3")).toBeUndefined(); expect(minutesFromHours("-1")).toBeUndefined(); expect(minutesFromHours("2000")).toBeUndefined();
+    expect(signedDuration(-120, (m) => `${m}m`)).toBe("−120m"); expect(signedDuration(30, (m) => `${m}m`)).toBe("+30m"); expect(signedDuration(null, () => "x")).toBe("—");
+    for (const s of ["on_track", "at_risk", "behind_pace", "no_planned_target", "monitoring", "not_started", "month_closed", "over_authorization", "projected_over", "no_authorized_time"]) expect(statusWord(s)).not.toBe(s);
+  });
+});
