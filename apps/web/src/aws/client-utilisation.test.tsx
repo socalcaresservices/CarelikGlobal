@@ -47,6 +47,11 @@ describe("Dashboard section", () => {
     fireEvent.change(within(box).getByLabelText("Search"), { target: { value: "zzz" } });
     expect(within(box).getByTestId("client-util-empty")).toBeInTheDocument();
   }, 40000);
+  it("every client row links straight to that client's own calendar", async () => {
+    const box = await open();
+    const rowEls = await within(box).findAllByTestId("client-util-row", {}, { timeout: 20000 });
+    expect(rowEls.map((x) => within(x).getByTestId("client-util-calendar").getAttribute("href"))).toEqual(["/schedule?client=c1", "/schedule?client=c2"]);
+  }, 40000);
   it("Review opens the panel with the calendar link and says nothing is scheduled or sent", async () => {
     const box = await open();
     const rowEl = (await within(box).findAllByTestId("client-util-row", {}, { timeout: 20000 }))[0]!;

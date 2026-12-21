@@ -92,7 +92,7 @@ export function ClientUtilisation({ month }: { month: string }) {
                 <tr key={r.clientId} className="border-b border-og-line" data-testid="client-util-row">
                   <th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{clientLabel(r)}<span className="block text-xs font-normal text-og-sub">{r.services.length > 1 ? `${r.services.length} services` : r.serviceNames}</span></th>
                   <FigureCells f={r} />
-                  <td className="py-1 pl-2 text-right font-sans"><button type="button" aria-pressed={picked === r.clientId} onClick={() => setPicked(picked === r.clientId ? null : r.clientId)} className="min-h-11 text-sm font-semibold text-og-link underline md:min-h-8">Review<span className="sr-only"> scheduling for {clientLabel(r)}</span></button></td>
+                  <td className="whitespace-nowrap py-1 pl-2 text-right font-sans"><Link className="mr-3 inline-flex min-h-11 items-center text-sm font-semibold text-og-link underline md:min-h-8" to={`/schedule?client=${encodeURIComponent(r.clientId)}`} data-testid="client-util-calendar">Calendar<span className="sr-only"> for {clientLabel(r)}</span></Link><button type="button" aria-pressed={picked === r.clientId} onClick={() => setPicked(picked === r.clientId ? null : r.clientId)} className="min-h-11 text-sm font-semibold text-og-link underline md:min-h-8">Review<span className="sr-only"> scheduling for {clientLabel(r)}</span></button></td>
                 </tr>,
                 ...(r.services.length > 1 ? r.services.map((x) => (
                   <tr key={`${r.clientId}-${x.serviceId}`} className="border-b border-og-line bg-og-page/50 text-xs" data-testid="client-util-service-row">
