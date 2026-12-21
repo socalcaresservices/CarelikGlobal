@@ -98,11 +98,14 @@ export function BrandingSettingsPage() {
   }
 
   return (
-    <div className="max-w-lg space-y-3">
+    <div className="w-full space-y-3">
       <h1 className="text-xl font-semibold text-slate-950">Agency branding</h1>
       <p className="text-sm"><Link to="/settings/visit-rules" className="font-medium underline">Visit rules</Link></p>
       <HelpLine details="Warning colors (such as ACTION NEEDED) stay red.">Shown to every role in your agency.</HelpLine>
-      <Card>
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+      <Card className="space-y-2">
+        <h2 className="text-sm font-semibold text-slate-900">Agency name and accent color</h2>
+        <p className="text-xs text-slate-600">Previewing a color changes nothing until you choose Save branding. Your own chart and page settings are under Settings &gt; Appearance.</p>
         <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-2">
           <label className="block text-sm font-medium text-slate-700">
             Agency name
@@ -134,6 +137,7 @@ export function BrandingSettingsPage() {
         </form>
       </Card>
       <LogoSettings />
+      </div>
       <LetterheadSettings />
     </div>
   );

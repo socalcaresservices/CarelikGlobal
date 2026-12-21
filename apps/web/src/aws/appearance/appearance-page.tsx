@@ -74,7 +74,7 @@ function ChoiceForm({ level, current, defaultLabel }: { level: "me" | "organizat
 export function AppearancePage() {
   const q = useAppearanceState();
   return (
-    <div className="mx-auto max-w-3xl space-y-3">
+    <div className="mx-auto max-w-5xl space-y-3">
       <h1 className="text-xl font-bold tracking-tight text-og-ink">Appearance</h1>
       <DashboardAppearanceControls />
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}

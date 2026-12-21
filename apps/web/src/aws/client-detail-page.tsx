@@ -449,7 +449,7 @@ export function ClientDetailPage() {
   if (!c) return <p className="text-sm text-slate-600">Client not found. <Link to="/clients" className="underline">Back to clients</Link></p>;
   const canManage = hasPermission("clients.manage") && hasPermission("clients.names.manage");
   return (
-    <div className="max-w-4xl space-y-3">
+    <div className="max-w-6xl space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link to="/clients" className={linkClass}>← All clients</Link>
         <h1 className="text-xl font-bold text-slate-950">{clientName(c) ?? "Name not set"}</h1>
