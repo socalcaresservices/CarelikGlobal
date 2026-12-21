@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { asActor, createTestDb, freshClient, orgToday, seedWorld } from "../../../infra/aws/db/test/harness";
+import { asActor, createTestDb, testDbUrl, freshClient, orgToday, seedWorld } from "../../../infra/aws/db/test/harness";
 
 const P = (f: string) => readFileSync(new URL(`../../../infra/aws/db/pending/${f}`, import.meta.url), "utf8");
 
@@ -60,7 +60,7 @@ describe("0120 alert for the exact shift", () => {
       expect((await look(w.caregiverA1.sub, s4)).status).toBe("open");
 
       // the deployment's read-only verification (VERIFY_PENDING.sql): present passes except the ledger row (the test database has no ledger entry), absent passes after the rollback
-      const verify = (expect: "present" | "absent") => spawnSync("psql", ["-X", "-At", "-F", "|", "-v", "mig=0120", "-v", `expect=${expect}`, "-f", new URL("../../../docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql", import.meta.url).pathname, `postgres://postgres:postgres@127.0.0.1:5432/${db.name}`], { encoding: "utf8" });
+      const verify = (expect: "present" | "absent") => spawnSync("psql", ["-X", "-At", "-F", "|", "-v", "mig=0120", "-v", `expect=${expect}`, "-f", new URL("../../../docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql", import.meta.url).pathname, testDbUrl(db.name)], { encoding: "utf8" });
       const pres = verify("present"); expect(pres.stderr).toBe(""); const failing = pres.stdout.split("\n").filter((l) => l.includes("|f|")); expect(failing).toEqual(["ledger row 0120 present|f|"]);
 
       // someone with no connection to it sees nothing, and an unknown id looks the same
