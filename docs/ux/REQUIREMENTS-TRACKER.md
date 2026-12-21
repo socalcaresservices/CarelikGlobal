@@ -455,3 +455,14 @@ BUILT and AUTOMATED-TESTED (headless Chromium, synthetic data, production bundle
 | B2 | Stale browser check updated: it expected the Operations hours cards that the owner-approved clean-up removed | UPDATED | same script |
 | B3 | Dashboard, Reports, Utilisation, Workforce: no sideways scroll, touch-sized controls, totals agree, at both widths | PASS (all checks) | script run |
 | C7.4 | Server refusal of dollar fields to manager: existing DB test "manager approves; scheduler and caregiver are refused; the manager sees no dollar amounts" (`apps/sv-api/test/workflow.db.test.ts`) | TESTED in CI postgres job (not re-run locally) | CI `postgres` job fails only on the release-pin test |
+
+### 2026-12-22 (Client Management calendar review): C2.2, C2.4, C2.6, C2.8
+
+Code review plus existing automated tests; nothing deployed or accepted.
+
+| ID | Item | Status | Evidence / recommendation |
+|---|---|---|---|
+| C2.4 | Calendar shows caregiver, service, time range, status (Covered, Unfilled, Completed, Cancelled, No-show, in review), unfilled/cancelled counts, scheduled vs worked totals | VERIFIED in code, TESTED | `schedule-page.tsx` row/drawer; `schedule.test.tsx` (Unfilled badge, caregiver name, service), `schedule-list-view.test.tsx` (totals). Exception detail beyond status chips stays in the Action Queue links. |
+| C2.8 | Clicking a shift opens its own details and actions (drawer with client, time, service, caregiver, status); the calendar is not replaced by a report | VERIFIED, TESTED | `schedule.test.tsx` "records a call-out…" opens the shift drawer from the row; summary asserted |
+| C2.2 | Duplicate calendar decision | RECOMMENDATION (no code change): keep the Schedule (`?client=`) as the one calendar; keep Reports > Calendar as an audit view that links into the Schedule; do not add a third | awaiting owner approval; work continues |
+| C2.6 | Clock-in/out vs office-approved adjustment in the calendar | NOT BUILT (blocked): the shifts API exposes `visitWorkedMinutes` and `visitStatus` only, with no adjustment flag; the started-shift time edit (pending 0137) is the only adjustment record. Showing it needs an additive API field | awaiting approval (API field after 0137 is on TEST) |
