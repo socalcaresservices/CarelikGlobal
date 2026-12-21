@@ -11,6 +11,8 @@ import { SERVICE_STATE_LABEL, actionError } from "./format";
 import { useGuardedMutate } from "./use-guarded";
 import { useServiceApprovals } from "./queries";
 import { SummarySection } from "../ui/summary-section";
+import { useCgT } from "../cg-shell-i18n";
+import type { MessageKey } from "@/i18n/en";
 import { InfoTip } from "../ui/info-tip";
 
 export interface ServiceApproval {
@@ -105,6 +107,7 @@ function ApproveForm({ caregiverRecordId, onDone }: { caregiverRecordId: string;
  */
 export function CaregiverServices({ caregiverRecordId, own = false }: { caregiverRecordId?: string; own?: boolean }) {
   const qc = useQueryClient();
+  const { t, cg } = useCgT(own);
   const { hasPermission } = useOrganization();
   const q = useServiceApprovals(own ? undefined : caregiverRecordId);
   const [adding, setAdding] = useState(false);
@@ -115,23 +118,23 @@ export function CaregiverServices({ caregiverRecordId, own = false }: { caregive
   const list = q.data ?? [];
   const current = list.filter((a) => a.state === "approved").length;
   return (
-    <SummarySection title="Approved services" defaultOpen={own}
-      status={q.data ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${current > 0 ? STATE_BADGE.approved : STATE_BADGE.not_started}`}>{current > 0 ? `${current} approved` : "None approved"}</span> : undefined}
-      summary={q.data && list.length > current ? `${list.length} on record` : undefined}>
+    <SummarySection title={t("cg.svc.title")} defaultOpen={own}
+      status={q.data ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${current > 0 ? STATE_BADGE.approved : STATE_BADGE.not_started}`}>{current > 0 ? t("cg.svc.count", { n: current }) : t("cg.svc.none")}</span> : undefined}
+      summary={q.data && list.length > current ? t("cg.svc.onRecord", { n: list.length }) : undefined}>
       {canApprove ? <div className="mb-2 text-right"><Button type="button" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>{adding ? "Close" : "Approve a service"}</Button></div> : null}
       {message ? <p role="status" className="text-sm text-emerald-900">{message}</p> : null}
-      {q.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
-      {q.isError ? <p role="alert" className="text-sm text-red-700">{actionError(q.error, "Approvals could not be loaded.")}</p> : null}
-      {q.data && q.data.length === 0 ? <p className="text-sm text-slate-600">{own ? "You have no approved services yet." : "No approved services. With Service checks on, a caregiver cannot be committed to a service until it is approved."}</p> : null}
+      {q.isLoading ? <p className="text-sm text-slate-500">{t("cg.exp.loading")}</p> : null}
+      {q.isError ? <p role="alert" className="text-sm text-red-700">{cg ? t("cg.svc.loadFail") : actionError(q.error, t("cg.svc.loadFail"))}</p> : null}
+      {q.data && q.data.length === 0 ? <p className="text-sm text-slate-600">{own ? t("cg.svc.empty") : "No approved services. With Service checks on, a caregiver cannot be committed to a service until it is approved."}</p> : null}
       <ul className="mt-1 divide-y divide-slate-100">
         {list.map((a) => (
           <li key={a.approvalId} className="py-1 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-medium text-slate-900">{a.serviceName} <span className="font-normal text-slate-600">({a.serviceCode})</span></p>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATE_BADGE[a.state]}`}>{SERVICE_STATE_LABEL[a.state]}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATE_BADGE[a.state]}`}>{cg ? t(`cg.svc.st.${a.state}` as MessageKey) : SERVICE_STATE_LABEL[a.state]}</span>
             </div>
-            <p className="text-slate-700">From {formatDateOnly(a.effectiveFrom)}{a.effectiveUntil ? ` to ${formatDateOnly(a.effectiveUntil)}` : ""}{a.approvedByName ? ` · approved by ${a.approvedByName}` : ""}</p>
-            {a.state === "revoked" ? <p className="text-slate-800">Revoked from {formatDateOnly(a.revokedEffectiveOn)}{a.revocationReason ? `: ${a.revocationReason}` : ""}. Visits before that date keep their approval.</p> : null}
+            <p className="text-slate-700">{a.effectiveUntil ? t("cg.svc.fromTo", { from: formatDateOnly(a.effectiveFrom), to: formatDateOnly(a.effectiveUntil) }) : t("cg.svc.from", { from: formatDateOnly(a.effectiveFrom) })}{a.approvedByName ? t("cg.svc.by", { name: a.approvedByName }) : ""}</p>
+            {a.state === "revoked" ? <p className="text-slate-800">{t("cg.svc.revokedFrom", { date: formatDateOnly(a.revokedEffectiveOn) })}{a.revocationReason ? `: ${a.revocationReason}` : ""}. {t("cg.svc.revokedKeep")}</p> : null}
             {canApprove && (a.state === "approved" || a.state === "not_started") ? (
               revoking === a.approvalId
                 ? <RevokeForm approval={a} onDone={(m) => { setRevoking(null); setMessage(m); refresh(); }} />

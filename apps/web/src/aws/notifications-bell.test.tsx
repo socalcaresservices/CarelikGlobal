@@ -36,6 +36,18 @@ describe("notifications bell", () => {
     expect(post.key).toBeTruthy();
   });
 
+  it("R68: an item names the client when the directory has the name, and keeps the code when it has none", async () => {
+    const items = [note({ clientCode: "CL-7" }), note({ id: "n2", clientCode: "CL-8" })];
+    renderAws("/", PERMS, {
+      "GET /v1/notifications": () => json(200, { notifications: { asOf: new Date().toISOString(), unread: 2, items } }),
+      "GET /v1/clients": () => json(200, { clients: [{ clientId: "a", clientCode: "CL-7", legalFirstName: "Robin", legalLastName: "Unique", duplicateName: false }, { clientId: "b", clientCode: "CL-8", legalFirstName: null, legalLastName: null, duplicateName: false }] }),
+    });
+    fireEvent.click(await screen.findByTestId("notifications-button"));
+    await waitFor(() => expect(screen.getAllByTestId("notification")[0]!.textContent).toMatch(/Robin Unique/), { timeout: 15000 });
+    expect(screen.getAllByTestId("notification")[0]!.textContent).not.toMatch(/CL-7/);
+    expect(screen.getAllByTestId("notification")[1]!.textContent).toMatch(/Client CL-8/);
+  }, 40000);
+
   it("a failed load says so and never shows a false zero; a failed mark-read says nothing changed", async () => {
     renderAws("/", PERMS, { "GET /v1/notifications": () => json(500, { error: { code: "internal_error", message: "Something went wrong. Please try again." } }) });
     const button = await screen.findByTestId("notifications-button");

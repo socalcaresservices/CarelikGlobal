@@ -11,6 +11,7 @@ import { useAwsApi } from "./aws-workspace";
 import { refreshAfterShiftChange } from "./shift-refresh";
 
 import { useSeriesDecisions, type DecisionDate } from "./series-decisions-data";
+import { useCaregiverLabelByCode, useClientLabelByCode } from "./person-labels";
 type Choice = "unassigned" | "override" | "skip";
 const CHOICES: Array<[Choice, string]> = [["unassigned", "Save it unassigned (find coverage later)"], ["override", "Assign with an administrator override"], ["skip", "Skip this date"]];
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -23,6 +24,8 @@ export function SeriesDecisions({ canManage }: { canManage: boolean }) {
   const { activeOrganizationId, hasPermission } = useOrganization();
   const q = useSeriesDecisions(canManage);
   const canOverride = hasPermission("availability.override");
+  const clientLabel = useClientLabelByCode();
+  const caregiverLabel = useCaregiverLabelByCode();
   const [picks, setPicks] = useState<Record<string, Choice | undefined>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [state, setState] = useState<{ busy: boolean; error: string | null; ok: string | null }>({ busy: false, error: null, ok: null });
@@ -53,7 +56,7 @@ export function SeriesDecisions({ canManage }: { canManage: boolean }) {
           <div key={seriesId} className="space-y-2" data-testid="series-decision-group">
             {dates.map((d) => (
               <fieldset key={keyOf(d)} className="rounded-lg border border-amber-200 bg-white p-2">
-                <legend className="px-1 font-semibold text-slate-950">{formatWeekdayDate(day(d.localDate))} · {d.clientCode}{d.caregiverCode ? ` · ${d.caregiverCode}` : ""}</legend>
+                <legend className="px-1 font-semibold text-slate-950">{formatWeekdayDate(day(d.localDate))} · {clientLabel(d.clientCode)}{d.caregiverCode ? ` · ${caregiverLabel(d.caregiverCode)}` : ""}</legend>
                 <p className="text-xs text-slate-700">Outside approved hours for this date.</p>
                 {CHOICES.map(([value, label]) => {
                   const disabled = value === "override" && !canOverride;

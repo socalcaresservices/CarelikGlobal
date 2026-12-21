@@ -6,6 +6,7 @@ import { AvailabilityRequestForm, CurrentAvailability, RequestHistory } from "./
 import { useAvailability } from "./queries";
 import { AvailabilityReview } from "./availability-review";
 import { CaregiverDocuments } from "./documents-readiness";
+import { CaregiverQualifications } from "./caregiver-qualifications";
 import { CaregiverServices } from "./service-approvals";
 import { CaregiverExperience } from "./matching-inputs";
 import { MyExperience } from "./my-experience";
@@ -17,13 +18,14 @@ import { InfoTip } from "../ui/info-tip";
  * Approved hours are shown apart from pending changes; an administrator can review a request or edit directly
  * (a reason is required and the edit is audited).
  */
-export function CaregiverReadiness({ caregiverRecordId }: { caregiverRecordId: string }) {
+export function CaregiverReadiness({ caregiverRecordId, employmentStatus }: { caregiverRecordId: string; employmentStatus?: string }) {
   const { hasPermission } = useOrganization();
   const q = useAvailability(caregiverRecordId);
   const [editing, setEditing] = useState(false);
   const canSee = hasPermission("availability.read");
   return (
     <>
+      <CaregiverQualifications caregiverRecordId={caregiverRecordId} {...(employmentStatus ? { employmentStatus } : {})} />
       {canSee ? (
         <SummarySection title="Availability" defaultOpen={(q.data?.pending.length ?? 0) > 0}
           status={q.data && q.data.pending.length > 0 ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">{q.data.pending.length} pending</span> : undefined}>

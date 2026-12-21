@@ -59,23 +59,37 @@ export const rgbCss = (c: readonly [number, number, number]) => `rgb(${c[0]} ${c
 
 /**
  * The kinds of data a chart can show, and which chart types are honest for each:
- *   categories  separate groups (hours by service): bar, or donut when the parts make up a whole worth comparing; never line
- *   series      the same measure over time: line or bar; never donut
- * A saved choice that does not fit the data falls back to bar, and the chart says so (see resolveChart).
+ *   categories      separate groups that are not parts of one whole: bar or treemap; never line, pie or donut
+ *   parts-of-whole  the parts add up to a total worth comparing (hours by service): bar, pie, donut or treemap; never line
+ *   series          the same measure over time: line or bar; never pie, donut or treemap
+ * A saved choice that does not fit the data is never ignored silently: a bar chart is shown and the chart says why (see resolveChart).
  */
 export type DataShape = "categories" | "parts-of-whole" | "series";
+/** Every chart type a person can choose. The server stores only bar, line and donut (the agency default); a personal choice may be any of the five. */
+export const CHART_KINDS = ["bar", "pie", "line", "treemap", "donut"] as const;
+export type ChartKind = (typeof CHART_KINDS)[number];
+export const CHART_KIND_LABEL: Record<ChartKind, string> = { bar: "Bar", pie: "Pie", line: "Line", treemap: "Treemap", donut: "Donut" };
+export const CHART_KIND_HELP: Record<ChartKind, string> = {
+  bar: "Compare amounts side by side. Works for any data.",
+  pie: "Shows how parts make up one whole (for example hours by service).",
+  line: "Shows change over time. Not used for separate groups.",
+  treemap: "Areas sized by amount; good for many groups.",
+  donut: "Like a pie, with the total in mind. Only for parts of one whole.",
+};
 
-export function allowedChartTypes(shape: DataShape): ChartType[] {
+export function allowedChartTypes(shape: DataShape): ChartKind[] {
   if (shape === "series") return ["line", "bar"];
-  if (shape === "parts-of-whole") return ["donut", "bar"];
-  return ["bar"];
+  if (shape === "parts-of-whole") return ["bar", "pie", "donut", "treemap"];
+  return ["bar", "treemap"];
 }
 
-export function resolveChart(preferred: ChartType, shape: DataShape): { kind: ChartType; note: string | null } {
+export function resolveChart(preferred: ChartKind, shape: DataShape): { kind: ChartKind; note: string | null } {
   const allowed = allowedChartTypes(shape);
   if (allowed.includes(preferred)) return { kind: preferred, note: null };
   const why = preferred === "line" ? "Line charts show change over time, so this data is shown as bars."
     : preferred === "donut" ? "A donut needs parts of one whole, so this data is shown as bars."
+    : preferred === "pie" ? "A pie needs parts of one whole, so this data is shown as bars."
+    : preferred === "treemap" ? "A treemap suits separate groups, not change over time, so this data is shown as bars."
     : "This data is shown as bars.";
   return { kind: "bar", note: why };
 }

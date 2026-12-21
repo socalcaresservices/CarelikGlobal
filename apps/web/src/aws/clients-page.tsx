@@ -173,7 +173,7 @@ export function ClientsPage() {
   if (!hasPermission("clients.names.read")) return <p className="text-sm text-slate-600">You do not have access to client records.</p>;
   const counts = (clients.data ?? []).reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.status]: (acc[c.status] ?? 0) + 1 }), {});
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="w-full space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Clients</h1><InfoTip label="About Clients" title="Clients">Manage client profiles and care information.</InfoTip></div>
         {canManage ? <div className="flex flex-wrap items-center gap-3"><ImportButton kind="clients" /><Button type="button" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>{adding ? "Close" : "Add client"}</Button></div> : null}
@@ -238,6 +238,12 @@ function safeStorage(): Storage | null {
   }
 }
 
+/** Clients → Client Calendar: the schedule (Day, Week, Month, List) already filtered to this client. Shown only to people who can open the schedule. */
+function ClientCalendarLink({ c }: { c: AdminClient }) {
+  const { hasPermission } = useOrganization();
+  if (!hasPermission("shifts.manage") && !hasPermission("visits.manage")) return null;
+  return <Link to={`/schedule?client=${encodeURIComponent(c.clientId)}`} data-testid="client-calendar-link" className="inline-flex min-h-[44px] items-center font-medium text-og-link underline md:min-h-[32px]" aria-label={`Calendar for ${clientName(c) ?? c.clientCode}`}>Calendar</Link>;
+}
 const authLabel = (c: AdminClient) => (hasCurrentAuthorization(c) ? `${c.currentAuthorizations} current authorization${c.currentAuthorizations === 1 ? "" : "s"}` : "None current");
 const actionLabel = (c: AdminClient) => (hasCurrentAuthorization(c) ? "View authorized hours →" : "Add authorized hours →");
 
@@ -259,6 +265,7 @@ function ClientList({ clients: input, offices, officeOf, countyOf }: { clients: 
             <SortTh sort={sort} column="authorization" kind="number" className="px-3 py-0.5">Authorization</SortTh>
             {offices ? <th scope="col" className="px-3 py-1.5 font-semibold">Offices</th> : null}
             <th scope="col" className="px-3 py-1.5 font-semibold"><span className="sr-only">Action</span></th>
+            <th scope="col" className="px-3 py-1.5 font-semibold"><span className="sr-only">Calendar</span></th>
           </tr>
         </thead>
         <tbody>
@@ -273,6 +280,7 @@ function ClientList({ clients: input, offices, officeOf, countyOf }: { clients: 
               <td className={`px-3 py-1 ${!hasCurrentAuthorization(c) && c.status === "active" ? "font-semibold text-red-700" : "text-slate-800"}`}>{authLabel(c)}</td>
               {offices ? <td className="px-3 py-1 text-slate-800"><OfficeNames ids={officeOf.get(c.clientId)} offices={offices} />{countyOf.get(c.clientId) ? <span className="block text-xs text-slate-600">{countyOf.get(c.clientId)} County</span> : null}</td> : null}
               <td className="px-3 py-1"><Link to={`/clients/${c.clientId}`} className="inline-flex min-h-[44px] items-center font-medium text-og-link underline md:min-h-[32px]" aria-label={`${actionLabel(c)} for ${clientName(c) ?? c.clientCode}`}>{actionLabel(c)}</Link></td>
+              <td className="px-3 py-1"><ClientCalendarLink c={c} /></td>
             </tr>
           ))}
         </tbody>
@@ -304,6 +312,7 @@ function ClientCard({ c, offices, officeIds, county }: { c: AdminClient; offices
           </p>
           {offices ? <p className="text-slate-700">Offices: <OfficeNames ids={officeIds} offices={offices} />{county ? ` · ${county} County` : ""}</p> : null}
           <Link to={`/clients/${c.clientId}`} className="inline-flex min-h-[44px] items-center font-medium text-og-link underline">{actionLabel(c)}</Link>
+          <ClientCalendarLink c={c} />
         </div>
       </details>
     </li>

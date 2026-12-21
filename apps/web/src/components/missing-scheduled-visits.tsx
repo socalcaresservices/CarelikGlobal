@@ -7,7 +7,8 @@ import { newIdempotencyKey, type MissingScheduledVisit, type VisitReportFilters 
 import { formatDateTime, getAgencyTimeZone, pacificWallTimeToDate, toPacificWallTime, type PacificWallTime } from "@/lib/service-verification";
 import { PacificDateTimeInputs } from "./pacific-time-out-field";
 
-export function MissingScheduledVisits({ filters }: { filters: VisitReportFilters }) {
+/** `clientLabel` (optional) turns a client id into the stored NAME where this role may see it (R68); without it, or for an unknown client, the code is shown as before. */
+export function MissingScheduledVisits({ filters, clientLabel }: { filters: VisitReportFilters; clientLabel?: (clientId: string, code: string) => string }) {
   const backend = useServiceVerificationBackend();
   const { activeOrganizationId, hasPermission } = useOrganization();
   const qc = useQueryClient();
@@ -62,7 +63,7 @@ export function MissingScheduledVisits({ filters }: { filters: VisitReportFilter
     {notice ? <p role="status" className="mt-2 text-emerald-800">{notice}</p> : null}
     {query.isSuccess && !query.data.length ? <p className="mt-2 text-sm">No missing scheduled visit records for these filters.</p> : null}
     <ul className="divide-y divide-slate-200">{(query.data ?? []).map((row) => <li key={row.shiftId} className="py-3 text-sm">
-      <p className="font-semibold">Client {row.clientCode} · {row.serviceName ?? "Service not set"}</p>
+      <p className="font-semibold">{clientLabel ? clientLabel(row.clientId, row.clientCode) : `Client ${row.clientCode}`} · {row.serviceName ?? "Service not set"}</p>
       <p>{row.caregiverName} · {formatDateTime(row.startsAt)} – {formatDateTime(row.endsAt)}</p>
       {hasPermission("visits.manage") && row.canRecord && backend.recordMissingScheduledVisit ? <Button type="button" className="mt-2 min-h-11" disabled={busy} onClick={() => {
         setSelected(row); setReason(""); setReasonLabel(""); setError(""); setNotice("");

@@ -1,4 +1,6 @@
-import { endTimingMessage, startTimingMessage } from "@/lib/visit-timing";
+import { AFTER_END_MESSAGE, WINDOW_CLOSED_MESSAGE, endTimingMessage, startTimingMessage } from "@/lib/visit-timing";
+import { useI18n } from "@/i18n/core";
+import type { MessageKey } from "@/i18n/en";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -14,7 +16,10 @@ import {
 import { useAuth } from "@carelik/auth";
 import { Button, Card, StatusBadge, cn } from "@carelik/ui";
 import { caregiverDifferenceNote } from "@/lib/hours-accounting";
+import { caregiverClientLabel, caregiverClientShort, sharedNames } from "@/lib/caregiver-client-label";
 import { CaregiverAccessHelp } from "@/components/caregiver-access-help";
+import { localizedFailure } from "@/lib/localized-failure";
+import { RecentVisits } from "@/components/recent-visits";
 import { useOrganization } from "@/providers/organization-provider";
 import { SignaturePad } from "@/components/signature-pad";
 import {
@@ -28,7 +33,6 @@ import {
 import { useServiceVerificationBackend } from "@/lib/sv-backend-supabase";
 import {
   ATTESTATION_TEXT,
-  describeOutcome,
   isUnscheduledReasonValid,
   NO_SIGNER_REASONS_WAVE1,
 } from "@/lib/visit-outcome";
@@ -43,7 +47,12 @@ import {
   formatBalance,
   caregiverLeftMinutes,
   CAREGIVER_BALANCE_NOTE,
+  FLEXIBLE_VISIT_LABEL,
+  UNLINKED_VISIT_LABEL,
+  CONFIRMATION_METHOD_LABEL,
 } from "@/lib/service-verification";
+
+type T = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
 
 
@@ -87,8 +96,34 @@ function normalizeError(cause: unknown, fallback: string) {
     .replace(/^RATE_LIMITED:\s*/i, "");
 }
 
-function serviceCountLabel(count: number) {
-  return `${count} active service${count === 1 ? "" : "s"}`;
+// The stored value stays the English text (it is sent to the server as the reason); only what the caregiver reads is translated.
+const REASON_KEY: Record<string, MessageKey> = {
+  "Client declined to sign": "cg.visit.unver.declined",
+  "Technical problem prevented signing": "cg.visit.unver.technical",
+  "Signature was accidentally missed before departure": "cg.visit.unver.missed",
+};
+const METHOD_KEY: Record<string, MessageKey> = {
+  draw: "cg.visit.method.draw", assisted_mark: "cg.visit.method.assisted", typed: "cg.visit.method.typed", verbal: "cg.visit.method.verbalLabel", unable_to_confirm: "cg.visit.method.unable",
+};
+const methodText = (t: T, method: string | null | undefined) => (method && METHOD_KEY[method] ? t(METHOD_KEY[method]!) : method ? CONFIRMATION_METHOD_LABEL[method] ?? method : "—");
+/** The app's own scheduling labels and timing warnings, in the selected language. Anything else (a server message) is shown as received. */
+const windowText = (t: T, text: string) => text === UNLINKED_VISIT_LABEL ? t("cg.visit.list.unscheduled") : text === FLEXIBLE_VISIT_LABEL ? t("cg.visit.flexible") : text;
+const timingText = (t: T, text: string | null) => {
+  if (!text) return text;
+  if (text === WINDOW_CLOSED_MESSAGE) return t("cg.visit.windowClosed");
+  if (text === AFTER_END_MESSAGE) return t("cg.visit.afterEnd");
+  const early = /^You're early\. Your shift starts at (.+)\.$/.exec(text);
+  return early ? t("cg.visit.early", { time: early[1]! }) : text;
+};
+const balanceText = (t: T, minutes: number | null | undefined) => (minutes !== null && minutes !== undefined && minutes < 0 ? t("cg.visit.overBy", { time: formatDuration(-minutes) }) : formatBalance(minutes));
+function reasonText(t: T, code: string, o: { methodLabel: string; ruleMinutes: number | null }): string {
+  switch (code) {
+    case "unscheduled": return t("cg.visit.why.unscheduled");
+    case "schedule_variance": return o.ruleMinutes ? t("cg.visit.why.varianceN", { n: o.ruleMinutes }) : t("cg.visit.why.variance");
+    case "no_client_signature": return t("cg.visit.why.noSignature", { method: o.methodLabel.toLowerCase() });
+    case "over_authorization": return t("cg.visit.why.over");
+    default: return t("cg.visit.why.default");
+  }
 }
 
 // The caregiver's entry list. "Scheduled today" comes from the server: the
@@ -100,7 +135,9 @@ function ClientChoiceList({
   clients,
   selectedClientId,
   onChoose,
+  t,
 }: {
+  t: T;
   heading: string;
   emptyText?: string;
   clients: AssignedClient[];
@@ -122,7 +159,8 @@ function ClientChoiceList({
         </p>
       ) : (
         <ul className="mt-2 space-y-2" aria-labelledby={headingId}>
-          {clients.map((client) => {
+          {clients.map((client, _i, all) => {
+            const shared = sharedNames(all.map((c) => c.display_label));
             const selected = client.client_id === selectedClientId;
             return (
               <li key={client.client_id}>
@@ -139,19 +177,19 @@ function ClientChoiceList({
                 >
                   <span className="min-w-0">
                     <span className="block font-semibold text-slate-950">
-                      {client.display_label ? `${client.display_label} · ` : "Client "}{client.client_code}
+                      {caregiverClientLabel(client.display_label, client.client_code, t("cg.visit.client"), shared)}
                     </span>
                     <span className="block text-sm text-slate-600">
                       {client.next_scheduled_starts_at
-                        ? formatScheduledWindow(
+                        ? windowText(t, formatScheduledWindow(
                             client.next_scheduled_starts_at,
                             client.next_scheduled_ends_at,
-                          )
-                        : "Not scheduled today"}
-                      {client.active_service_count === 1 ? null : ` · ${serviceCountLabel(client.active_service_count)}`}
+                          ))
+                        : t("cg.visit.notScheduledToday")}
+                      {client.active_service_count === 1 ? null : ` · ${t("cg.visit.services.count", { n: client.active_service_count })}`}
                     </span>
                     {startTimingMessage(client.next_scheduled_starts_at, client.next_scheduled_ends_at, Date.now())
-                      ? <span className="mt-1 block text-sm text-amber-800" aria-live="polite" data-testid="timing-warning">{startTimingMessage(client.next_scheduled_starts_at, client.next_scheduled_ends_at, Date.now())}</span> : null}
+                      ? <span className="mt-1 block text-sm text-amber-800" aria-live="polite" data-testid="timing-warning">{timingText(t, startTimingMessage(client.next_scheduled_starts_at, client.next_scheduled_ends_at, Date.now()))}</span> : null}
                   </span>
                   {selected ? (
                     <Check
@@ -169,6 +207,10 @@ function ClientChoiceList({
   );
 }
 
+const STATUS_KEY: Record<"Ready" | "Visit in progress" | "Client confirmation" | "Saved", MessageKey> = {
+  Ready: "cg.visit.status.ready", "Visit in progress": "cg.visit.status.inProgress", "Client confirmation": "cg.visit.status.confirmation", Saved: "cg.visit.status.saved",
+};
+
 function BrandHeader({
   agencyName,
   logoUrl,
@@ -178,6 +220,7 @@ function BrandHeader({
   logoUrl: string | null | undefined;
   status: "Ready" | "Visit in progress" | "Client confirmation" | "Saved";
 }) {
+  const { t } = useI18n();
   const initials = agencyName
     .split(/\s+/)
     .filter(Boolean)
@@ -202,12 +245,12 @@ function BrandHeader({
         <div className="min-w-0">
           <p className="truncate font-bold text-slate-950">{agencyName}</p>
           <p className="truncate text-xs text-slate-500">
-            Visit Verification · Verificación de Visita
+            {t("cg.visit.dual.header")}
           </p>
         </div>
       </div>
       <StatusBadge
-        label={status}
+        label={t(STATUS_KEY[status])}
         tone={
           status === "Visit in progress" || status === "Saved"
             ? "success"
@@ -221,15 +264,16 @@ function BrandHeader({
 }
 
 function Progress({ phase }: { phase: Phase }) {
+  const { t } = useI18n();
   const current =
     phase === "select" || phase === "loading" ? 0 : phase === "active" ? 1 : 2;
   const complete = phase === "success";
   return (
     <div
       className="grid grid-cols-3 gap-2 border-b border-slate-200 pb-4"
-      aria-label="Visit progress"
+      aria-label={t("cg.visit.progress.label")}
     >
-      {["Start", "Visit", "Confirm"].map((label, index) => {
+      {([t("cg.visit.progress.start"), t("cg.visit.progress.visit"), t("cg.visit.progress.confirm")]).map((label, index) => {
         const done = complete || index < current;
         const selected = !complete && index === current;
         const selectedStyles = [
@@ -271,6 +315,7 @@ function Progress({ phase }: { phase: Phase }) {
 }
 
 export function ServiceVerificationPage() {
+  const { t, language } = useI18n();
   const { user } = useAuth();
   const { activeOrganizationId, activeOrganization } = useOrganization();
   const queryClient = useQueryClient();
@@ -571,14 +616,14 @@ export function ServiceVerificationPage() {
       const refreshed = await activeVisitQuery.refetch();
       if (!refreshed.data)
         throw new Error(
-          "The visit started, but its timer could not be loaded. Refresh this page.",
+          t("cg.visit.fail.timer"),
         );
       setPhase("active");
     } catch (cause) {
-      const failure = normalizeError(cause, "The visit could not be started.");
+      const failure = normalizeError(cause, t("cg.visit.fail.start"));
       // The server found no matching shift and wants a reason: show the field instead of a dead end.
       if (wave1 && /reason is required to start a visit/i.test(failure)) setServerWantsReason(true);
-      setError(failure);
+      setError(language === "es" ? localizedFailure(cause, t("cg.visit.fail.start"), t, language) : failure);
     } finally {
       setSaving(false);
     }
@@ -608,7 +653,7 @@ export function ServiceVerificationPage() {
       invalidateVisitData();
       setPhase("confirm");
     } catch (cause) {
-      setError(normalizeError(cause, "The visit could not be ended."));
+      setError(language === "es" ? localizedFailure(cause, t("cg.visit.fail.end"), t, language) : normalizeError(cause, t("cg.visit.fail.end")));
     } finally {
       setSaving(false);
     }
@@ -659,7 +704,7 @@ export function ServiceVerificationPage() {
       setPhase("success");
       invalidateVisitData();
     } catch (cause) {
-      setError(normalizeError(cause, "The visit could not be submitted."));
+      setError(language === "es" ? localizedFailure(cause, t("cg.visit.fail.submit"), t, language) : normalizeError(cause, t("cg.visit.fail.submit")));
     } finally {
       setSaving(false);
     }
@@ -690,7 +735,7 @@ export function ServiceVerificationPage() {
   if (!user) {
     return (
       <p className="text-sm text-slate-500">
-        Sign in to use Service Verification.
+        {t("cg.visit.signIn")}
       </p>
     );
   }
@@ -708,11 +753,10 @@ export function ServiceVerificationPage() {
           className="mt-3 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
         >
           <p className="font-semibold">
-            The sign-in sheet could not safely check for an open visit.
+            {t("cg.visit.err.openCheck.title")}
           </p>
           <p className="mt-1">
-            Refresh the page or contact your agency manager. Do not start a
-            second visit.
+            {t("cg.visit.err.openCheck.body")}
           </p>
         </div>
       </Card>
@@ -754,7 +798,7 @@ export function ServiceVerificationPage() {
 
           {phase === "loading" ? (
             <p className="py-8 text-center text-sm text-slate-500">
-              Loading your visit…
+              {t("cg.visit.loading.visit")}
             </p>
           ) : null}
 
@@ -768,34 +812,31 @@ export function ServiceVerificationPage() {
                   id="select-visit-heading"
                   className="text-xl font-semibold text-slate-950"
                 >
-                  Today's visits
+                  {t("cg.visit.select.title")}
                 </h1>
                 <p className="mt-1 text-sm text-slate-500">
-                  {formatVisitDate(new Date(nowTick).toISOString())} · Only your
-                  visits for today are shown.
+                  {t("cg.visit.select.sub", { date: formatVisitDate(new Date(nowTick).toISOString()) })}
                 </p>
               </div>
 
               {clientsQuery.isLoading ? (
-                <p className="text-sm text-slate-500">Loading your visits…</p>
+                <p className="text-sm text-slate-500">{t("cg.visit.loading.visits")}</p>
               ) : null}
               {clientsQuery.isError ? (
                 <p
                   role="alert"
                   className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
                 >
-                  Your visits could not be loaded. Refresh the page or contact
-                  your agency manager.
+                  {t("cg.visit.err.visits")}
                 </p>
               ) : null}
               {clientsQuery.isSuccess && clientsQuery.data.length === 0 ? (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                   <p className="font-semibold">
-                    No assigned clients are available.
+                    {t("cg.visit.noClients.title")}
                   </p>
                   <p className="mt-1">
-                    Ask your agency manager to check your client and service
-                    assignments.
+                    {t("cg.visit.noClients.body")}
                   </p>
                 </div>
               ) : null}
@@ -803,8 +844,9 @@ export function ServiceVerificationPage() {
               {clientsQuery.isSuccess && clientsQuery.data.length > 0 ? (
                 <div className="space-y-4">
                   <ClientChoiceList
-                    heading="Scheduled today"
-                    emptyText="You have no visits scheduled for today."
+                    t={t}
+                    heading={t("cg.visit.list.scheduled")}
+                    emptyText={t("cg.visit.list.none")}
                     clients={scheduledToday}
                     selectedClientId={selectedClientId}
                     onChoose={chooseClient}
@@ -817,15 +859,16 @@ export function ServiceVerificationPage() {
                         onClick={() => setShowUnscheduled((open) => !open)}
                         className="inline-flex min-h-11 items-center text-sm font-medium text-indigo-700 underline underline-offset-2"
                       >
-                        Not your scheduled visit? Start an unscheduled visit
+                        {t("cg.visit.list.unscheduledLink")}
                       </button>
                       {showUnscheduled ? (
                         <div className="mt-2 space-y-2" data-testid="unscheduled-path">
                           <p className="rounded-2xl bg-amber-50 p-3 text-xs text-amber-900">
-                            <span className="font-semibold">Provisional.</span> A visit that is not on your schedule needs a reason and goes to your manager for review before it can count.
+                            <span className="font-semibold">{t("cg.visit.list.provisional.label")}</span> {t("cg.visit.list.provisional.body")}
                           </p>
                           <ClientChoiceList
-                            heading="Unscheduled visit"
+                            t={t}
+                            heading={t("cg.visit.list.unscheduled")}
                             clients={unscheduledChoices}
                             selectedClientId={selectedClientId}
                             onChoose={chooseClient}
@@ -840,63 +883,62 @@ export function ServiceVerificationPage() {
               {selectedClient ? (
                 <div
                   className="rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-3 text-sm text-indigo-950 shadow-sm"
-                  aria-label="Visit details"
+                  aria-label={t("cg.visit.details.label")}
                   role="group"
                 >
                   <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-                    <dt className="text-slate-500">Client</dt>
+                    <dt className="text-slate-500">{t("cg.visit.client")}</dt>
                     <dd className="font-semibold">
-                      {selectedClient.display_label ? `${selectedClient.display_label} · ` : ""}{selectedClient.client_code}
+                      {caregiverClientShort(selectedClient.display_label ?? selectedClient.client_name, selectedClient.client_code)}
                     </dd>
-                    <dt className="text-slate-500">Service</dt>
+                    <dt className="text-slate-500">{t("cg.visit.service")}</dt>
                     <dd className="min-w-0 break-words font-semibold">
                       {servicesQuery.isLoading
-                        ? "Loading…"
+                        ? t("cg.visit.loadingShort")
                         : selectedService
                           ? `${selectedService.service_code} · ${selectedService.service_name}`
                           : (servicesQuery.data?.length ?? 0) > 1
-                            ? "Choose below"
+                            ? t("cg.visit.chooseBelow")
                             : "—"}
                     </dd>
-                    <dt className="text-slate-500">Date</dt>
+                    <dt className="text-slate-500">{t("cg.visit.date")}</dt>
                     <dd className="font-semibold">
                       {formatVisitDate(
                         selectedClient.next_scheduled_starts_at ??
                           new Date(nowTick).toISOString(),
                       )}
                     </dd>
-                    <dt className="text-slate-500">Scheduled</dt>
+                    <dt className="text-slate-500">{t("cg.visit.scheduled")}</dt>
                     <dd className="font-semibold">
-                      {formatScheduledWindow(
+                      {windowText(t, formatScheduledWindow(
                         selectedClient.next_scheduled_starts_at,
                         selectedClient.next_scheduled_ends_at,
-                      )}
+                      ))}
                     </dd>
                   </dl>
                   {!selectedClient.next_scheduled_starts_at ? (
                     <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
-                      This client is not on your schedule today. Start only if
-                      your manager asked you to.
+                      {t("cg.visit.notOnSchedule")}
                     </p>
                   ) : null}
 
                   {(servicesQuery.data?.length ?? 0) > 1 ? (
                     <label className="mt-3 block text-sm font-semibold text-slate-700">
-                      Service for this visit
+                      {t("cg.visit.svc.forVisit")}
                       <span className="mt-1 block text-xs font-normal text-slate-500">
                         {scheduledService
-                          ? `Scheduled today: ${scheduledService.service_code} · ${scheduledService.service_name}. Change it only if you are providing a different service.`
-                          : `This client has ${servicesQuery.data!.length} active services. Choose the one you are providing.`}
+                          ? t("cg.visit.svc.scheduledToday", { service: `${scheduledService.service_code} · ${scheduledService.service_name}` })
+                          : t("cg.visit.svc.many", { n: servicesQuery.data!.length })}
                       </span>
                       <select
-                        aria-label="Service for this visit"
+                        aria-label={t("cg.visit.svc.forVisit")}
                         value={selectedServiceId}
                         onChange={(event) =>
                           setSelectedServiceId(event.target.value)
                         }
                         className="mt-2 min-h-14 w-full rounded-xl border border-slate-300 bg-og-card px-3 text-base text-slate-950"
                       >
-                        <option value="">Choose a service</option>
+                        <option value="">{t("cg.visit.svc.choose")}</option>
                         {(servicesQuery.data ?? []).map((service) => (
                           <option
                             key={service.service_id}
@@ -916,14 +958,13 @@ export function ServiceVerificationPage() {
                       role="status"
                       className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900"
                     >
-                      This is not the scheduled service. The visit will not
-                      be linked to today's scheduled visit.
+                      {t("cg.visit.svc.notScheduled")}
                     </p>
                   ) : null}
 
                   {selectedService ? (
                     <details className="mt-3" data-testid="caregiver-hours-details">
-                    <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-indigo-700 underline underline-offset-2">Hours for this service</summary>
+                    <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-indigo-700 underline underline-offset-2">{t("cg.visit.hours.summary")}</summary>
                     <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                       <div className="rounded-2xl border border-indigo-100 bg-indigo-100/70 p-2 text-indigo-950">
                         <p className="text-base font-bold">
@@ -931,8 +972,8 @@ export function ServiceVerificationPage() {
                             Number(selectedService.max_monthly_hours) * 60,
                           )}
                         </p>
-                        <p className="text-[11px] text-indigo-800">
-                          Authorized
+                        <p className="text-xs text-indigo-800">
+                          {t("cg.visit.hours.authorized")}
                         </p>
                       </div>
                       <div className="rounded-2xl border border-sky-100 bg-sky-100/80 p-2 text-sky-950">
@@ -941,11 +982,11 @@ export function ServiceVerificationPage() {
                             Number(selectedService.hours_used_this_month) * 60,
                           )}
                         </p>
-                        <p className="text-[11px] text-indigo-800">Confirmed</p>
+                        <p className="text-xs text-indigo-800">{t("cg.visit.hours.confirmed")}</p>
                       </div>
                       <div className="rounded-2xl border border-emerald-100 bg-emerald-100/80 p-2 text-emerald-950">
                         <p className="text-base font-bold">
-                          {formatBalance(
+                          {balanceText(t,
                             selectedService.left_to_record_minutes ??
                               caregiverLeftMinutes(
                                 Number(selectedService.max_monthly_hours) * 60,
@@ -953,18 +994,18 @@ export function ServiceVerificationPage() {
                               ),
                           )}
                         </p>
-                        <p className="text-[11px] text-indigo-800">Left to record</p>
+                        <p className="text-xs text-indigo-800">{t("cg.visit.hours.left")}</p>
                       </div>
                     </div>
-                    <p className="mt-2 text-center text-[11px] text-slate-600" data-testid="caregiver-balance-note">
+                    <p className="mt-2 text-center text-xs text-slate-600" data-testid="caregiver-balance-note">
                       {selectedService.hours_left_minutes !== undefined && selectedService.hours_left_minutes !== null
                         ? caregiverDifferenceNote({
                             leftToRecordMinutes: selectedService.left_to_record_minutes ?? 0,
                             hoursLeftMinutes: selectedService.hours_left_minutes,
                             officePendingMinutes: selectedService.office_pending_minutes ?? 0,
                             officeReservedMinutes: selectedService.office_reserved_minutes ?? 0,
-                          })
-                        : CAREGIVER_BALANCE_NOTE}
+                          }, t)
+                        : CAREGIVER_BALANCE_NOTE === "Counts confirmed time only. The office Hours left also deducts time that is Pending and Reserved for scheduled visits, so it can be lower." ? t("cg.visit.balance.note") : CAREGIVER_BALANCE_NOTE}
                     </p>
                     </details>
                   ) : null}
@@ -976,7 +1017,7 @@ export function ServiceVerificationPage() {
                   role="alert"
                   className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
                 >
-                  Services could not be loaded. Contact your agency manager.
+                  {t("cg.visit.err.services")}
                 </p>
               ) : null}
               {selectedClient &&
@@ -984,36 +1025,32 @@ export function ServiceVerificationPage() {
               servicesQuery.data.length === 0 ? (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                   <p className="font-semibold">
-                    No active service authorization is available for Client{" "}
-                    {selectedClient.client_name ? `${selectedClient.client_name} · ` : ""}{selectedClient.client_code}.
+                    {t("cg.visit.noAuth.title", { who: caregiverClientShort(selectedClient.display_label ?? selectedClient.client_name, selectedClient.client_code) })}
                   </p>
                   <p className="mt-1">
-                    A manager must add, renew, or assign the correct service
-                    before you can start.
+                    {t("cg.visit.noAuth.body")}
                   </p>
                 </div>
               ) : null}
 
               {shiftsQuery.isLoading ? (
                 <p className="text-sm text-slate-500">
-                  Loading scheduled shifts…
+                  {t("cg.visit.loading.shifts")}
                 </p>
               ) : null}
               {shiftsQuery.isError ? (
                 <p className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-                  Scheduled shifts could not be loaded. Contact your agency
-                  manager.
+                  {t("cg.visit.err.shifts")}
                 </p>
               ) : null}
 
               {(shiftsQuery.data?.length ?? 0) > 0 ? (
                 <div className="space-y-3">
                   <label className="block text-sm font-semibold text-slate-700">
-                    Scheduled shift for today
+                    {t("cg.visit.shift.label")}
                     {(shiftsQuery.data?.length ?? 0) > 1 ? (
                       <span className="mt-1 block text-xs font-normal text-slate-500">
-                        Multiple shifts available. Select the one you are
-                        starting.
+                        {t("cg.visit.shift.multi")}
                       </span>
                     ) : null}
                   </label>
@@ -1047,13 +1084,13 @@ export function ServiceVerificationPage() {
 
               <div className="rounded-2xl bg-slate-50 p-3 text-center">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Current Pacific time
+                  {t("cg.visit.time.pacific")}
                 </p>
                 <p className="mt-1 text-3xl font-semibold tabular-nums text-slate-950">
                   {formatClockTime(new Date(nowTick).toISOString())}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Time In is recorded by the server when you tap Start.
+                  {t("cg.visit.time.inNote")}
                 </p>
               </div>
 
@@ -1063,7 +1100,7 @@ export function ServiceVerificationPage() {
                     htmlFor="unscheduled-reason"
                     className="block text-sm font-semibold text-amber-950"
                   >
-                    Why is this visit not on your schedule? (required)
+                    {t("cg.visit.unsched.q")}
                   </label>
                   <textarea
                     id="unscheduled-reason"
@@ -1074,7 +1111,7 @@ export function ServiceVerificationPage() {
                     className="min-h-20 w-full rounded-xl border border-amber-300 bg-og-card p-3 text-base text-slate-950"
                   />
                   <p id="unscheduled-reason-help" className="text-xs text-amber-900">
-                    The visit is recorded, marked Unscheduled, and sent to your manager for review before it can be billed.
+                    {t("cg.visit.unsched.help")}
                   </p>
                 </div>
               ) : null}
@@ -1091,7 +1128,7 @@ export function ServiceVerificationPage() {
                 loading={saving}
                 onClick={startVisit}
               >
-                Start visit · Iniciar visita
+                {t("cg.visit.dual.start")}
               </Button>
             </section>
           ) : null}
@@ -1107,30 +1144,30 @@ export function ServiceVerificationPage() {
                     id="active-visit-heading"
                     className="text-xl font-semibold text-slate-950"
                   >
-                    Visit in progress
+                    {t("cg.visit.active.title")}
                   </h1>
                   <p className="mt-1 text-sm text-slate-500">
-                    Client and service are locked.
+                    {t("cg.visit.active.locked")}
                   </p>
                 </div>
                 <span className="flex items-center gap-2 rounded-full bg-emerald-100 px-3 py-2 text-sm font-extrabold uppercase tracking-wide text-emerald-800 ring-2 ring-emerald-200">
                   <span className="h-3 w-3 animate-pulse rounded-full bg-emerald-600 ring-4 ring-emerald-200" />{" "}
-                  Live
+                  {t("cg.visit.live")}
                 </span>
               </div>
 
               <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Client
+                    {t("cg.visit.client")}
                   </p>
                   <p className="mt-1 text-lg font-bold text-slate-950">
-                    {active.client_name ? `${active.client_name} · ` : ""}{active.client_code}
+                    {caregiverClientShort(active.client_name, active.client_code)}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Service
+                    {t("cg.visit.service")}
                   </p>
                   <p className="mt-1 text-lg font-bold text-slate-950">
                     {active.service_code} · {active.service_name}
@@ -1140,23 +1177,23 @@ export function ServiceVerificationPage() {
 
               <div className="mx-auto flex h-56 w-56 flex-col items-center justify-center rounded-full border-8 border-sky-100 bg-gradient-to-br from-white to-sky-50 text-center shadow-xl shadow-sky-100/70 ring-4 ring-sky-50">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Time In
+                  {t("cg.visit.timeIn")}
                 </p>
                 <p className="mt-1 text-3xl font-semibold tabular-nums text-slate-950">
                   {formatClockTime(active.time_in)}
                 </p>
                 <p className="mt-2 rounded-full bg-sky-100 px-3 py-1 font-mono text-sm font-bold tabular-nums text-sky-800">
-                  {formatElapsed(elapsedSeconds)} elapsed
+                  {t("cg.visit.elapsed", { time: formatElapsed(elapsedSeconds) })}
                 </p>
               </div>
 
               <p className="text-center text-sm text-slate-600">
-                {active.scheduled_starts_at ? "Scheduled shift: " : ""}
+                {active.scheduled_starts_at ? t("cg.visit.scheduledShiftPrefix") : ""}
                 <span className="font-semibold text-slate-900">
-                  {formatScheduledWindow(
+                  {windowText(t, formatScheduledWindow(
                     active.scheduled_starts_at,
                     active.scheduled_ends_at,
-                  )}
+                  ))}
                 </span>
               </p>
 
@@ -1164,36 +1201,35 @@ export function ServiceVerificationPage() {
                 <div className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
                   <p>
-                    This visit is projected to exceed the authorization. The
-                    full time will be recorded and sent to a manager for review.
+                    {t("cg.visit.exceed")}
                   </p>
                 </div>
               ) : (
                 <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-3 text-center shadow-sm">
                   <p className="text-3xl font-extrabold tabular-nums text-emerald-800">
-                    {formatBalance(remainingMinutes)}
+                    {balanceText(t, remainingMinutes)}
                   </p>
                   <p className="mt-1 text-sm font-semibold text-emerald-900">
-                    Authorized time left to record this month
+                    {t("cg.visit.leftMonth")}
                   </p>
                   <details className="mt-1 text-xs text-emerald-900">
-                    <summary className="inline-flex min-h-[44px] md:min-h-[32px] cursor-pointer items-center underline">Details</summary>
-                    <p>{CAREGIVER_BALANCE_NOTE}</p>
+                    <summary className="inline-flex min-h-[44px] md:min-h-[32px] cursor-pointer items-center underline">{t("cg.visit.details")}</summary>
+                    <p>{CAREGIVER_BALANCE_NOTE === "Counts confirmed time only. The office Hours left also deducts time that is Pending and Reserved for scheduled visits, so it can be lower." ? t("cg.visit.balance.note") : CAREGIVER_BALANCE_NOTE}</p>
                   </details>
                 </div>
               )}
 
-              {endTimingMessage(active.scheduled_ends_at, nowTick) ? <p className="rounded-xl bg-amber-50 p-3 text-center text-sm text-amber-900" aria-live="polite" data-testid="timing-warning">{endTimingMessage(active.scheduled_ends_at, nowTick)}</p> : null}
+              {endTimingMessage(active.scheduled_ends_at, nowTick) ? <p className="rounded-xl bg-amber-50 p-3 text-center text-sm text-amber-900" aria-live="polite" data-testid="timing-warning">{timingText(t, endTimingMessage(active.scheduled_ends_at, nowTick))}</p> : null}
               <Button
                 type="button"
                 className="min-h-14 w-full bg-rose-600 text-base font-bold text-white shadow-lg shadow-rose-100 hover:bg-rose-700"
                 loading={saving}
                 onClick={endVisit}
               >
-                End visit · Terminar visita
+                {t("cg.visit.dual.end")}
               </Button>
               <p className="text-center text-xs text-slate-500">
-                Time Out is recorded by the server when you tap End.
+                {t("cg.visit.timeOutNote")}
               </p>
             </section>
           ) : null}
@@ -1208,10 +1244,10 @@ export function ServiceVerificationPage() {
                   id="confirm-visit-heading"
                   className="text-xl font-semibold text-slate-950"
                 >
-                  Confirm visit with client
+                  {t("cg.visit.confirm.title")}
                 </h1>
                 <p className="mt-1 text-sm text-slate-500">
-                  Show the client or guardian the actual visit times before they sign.
+                  {t("cg.visit.confirm.sub")}
                 </p>
               </div>
 
@@ -1219,40 +1255,39 @@ export function ServiceVerificationPage() {
                 <div className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
                   <p>
-                    The Time Out below was entered by your agency because the visit
-                    was not signed out. Check it with the client before they confirm.
+                    {t("cg.visit.confirm.managerOut")}
                   </p>
                 </div>
               ) : null}
 
               <dl
-                aria-label="Visit to confirm"
+                aria-label={t("cg.visit.confirm.aria")}
                 className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-2xl border border-slate-200 bg-og-card p-3 text-sm"
               >
-                <dt className="text-slate-500">Client</dt>
-                <dd className="font-semibold text-slate-950">{endedVisit.clientName ? `${endedVisit.clientName} · ` : ""}{endedVisit.clientCode}</dd>
-                <dt className="text-slate-500">Service</dt>
+                <dt className="text-slate-500">{t("cg.visit.client")}</dt>
+                <dd className="font-semibold text-slate-950">{caregiverClientShort(endedVisit.clientName, endedVisit.clientCode)}</dd>
+                <dt className="text-slate-500">{t("cg.visit.service")}</dt>
                 <dd className="font-semibold text-slate-950">
                   {endedVisit.serviceCode} · {endedVisit.serviceName}
                 </dd>
-                <dt className="text-slate-500">Date</dt>
+                <dt className="text-slate-500">{t("cg.visit.date")}</dt>
                 <dd className="font-semibold text-slate-950">{formatVisitDate(endedVisit.timeIn)}</dd>
                 {endedVisit.scheduledStartsAt && endedVisit.scheduledEndsAt ? (
                   <>
-                    <dt className="text-slate-500">Scheduled shift</dt>
+                    <dt className="text-slate-500">{t("cg.visit.confirm.scheduledShift")}</dt>
                     <dd className="font-semibold text-slate-950">
-                      {formatScheduledWindow(
+                      {windowText(t, formatScheduledWindow(
                         endedVisit.scheduledStartsAt,
                         endedVisit.scheduledEndsAt,
-                      )}
+                      ))}
                     </dd>
                   </>
                 ) : null}
-                <dt className="text-slate-500">Actual time in</dt>
+                <dt className="text-slate-500">{t("cg.visit.confirm.actualIn")}</dt>
                 <dd className="font-semibold text-slate-950">{formatClockTime(endedVisit.timeIn)}</dd>
-                <dt className="text-slate-500">Actual time out</dt>
+                <dt className="text-slate-500">{t("cg.visit.confirm.actualOut")}</dt>
                 <dd className="font-semibold text-slate-950">{formatClockTime(endedVisit.timeOut)}</dd>
-                <dt className="border-t border-slate-200 pt-2 text-slate-500">Total worked</dt>
+                <dt className="border-t border-slate-200 pt-2 text-slate-500">{t("cg.visit.confirm.total")}</dt>
                 <dd className="border-t border-slate-200 pt-2 font-bold text-slate-950">
                   {formatDuration(endedVisit.workedMinutes)}
                 </dd>
@@ -1261,37 +1296,34 @@ export function ServiceVerificationPage() {
               {confirmationMode === "signature" ? (
                 <div className="space-y-4">
                   <label className="block text-sm font-semibold text-slate-700">
-                    Person confirming
+                    {t("cg.visit.person.label")}
                     <select
-                      aria-label="Person confirming"
+                      aria-label={t("cg.visit.person.label")}
                       value={signerRole}
                       onChange={(event) =>
                         setSignerRole(event.target.value as VisitSignerRole)
                       }
                       className="mt-2 min-h-12 w-full rounded-xl border border-slate-300 bg-og-card px-3 text-base"
                     >
-                      <option value="client">Client</option>
-                      <option value="parent">Parent</option>
-                      <option value="guardian">Guardian</option>
+                      <option value="client">{t("cg.visit.role.client")}</option>
+                      <option value="parent">{t("cg.visit.role.parent")}</option>
+                      <option value="guardian">{t("cg.visit.role.guardian")}</option>
                       <option value="authorized_representative">
-                        Authorized representative
+                        {t("cg.visit.role.rep")}
                       </option>
                     </select>
                   </label>
                   <div>
                     <p className="text-sm font-semibold text-slate-700">
-                      Choose the easiest way to confirm
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Elija la forma más fácil de confirmar.
+                      {t("cg.visit.method.choose")}
                     </p>
                   </div>
-                  <div role="radiogroup" aria-label="How the person confirms" className="grid grid-cols-2 gap-3">
+                  <div role="radiogroup" aria-label={t("cg.visit.method.group")} className="grid grid-cols-2 gap-3">
                     {([
-                      ["signature", "Sign name", "Firmar", <PenLine key="p" className="mb-2 h-8 w-8" />, "min-h-24"],
-                      ["assisted_mark", "Make a mark", "Hacer una marca", <Hand key="h" className="mb-2 h-8 w-8" />, "min-h-24"],
-                      ...(wave1 ? [["verbal", "Verbal only (no signature)", "Solo verbal (sin firma)", null, "col-span-2 min-h-16"]] : []),
-                    ] as Array<[SignatureKind, string, string, ReactNode, string]>).map(([kind, label, es, icon, size]) => (
+                      ["signature", t("cg.visit.method.sign"), <PenLine key="p" className="mb-2 h-8 w-8" />, "min-h-24"],
+                      ["assisted_mark", t("cg.visit.method.mark"), <Hand key="h" className="mb-2 h-8 w-8" />, "min-h-24"],
+                      ...(wave1 ? [["verbal", t("cg.visit.method.verbal"), null, "col-span-2 min-h-16"]] : []),
+                    ] as Array<[SignatureKind, string, ReactNode, string]>).map(([kind, label, icon, size]) => (
                       <label
                         key={kind}
                         className={cn(
@@ -1315,19 +1347,18 @@ export function ServiceVerificationPage() {
                         />
                         {icon}
                         {label}
-                        <span className="text-xs font-normal">{es}</span>
                       </label>
                     ))}
                   </div>
                   {signatureKind === "verbal" ? (
                     <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-3">
                       <p className="text-sm text-amber-950">
-                        The person confirmed out loud and no signature or mark was collected. This goes to your manager for review and is not billable until they review it.
+                        {t("cg.visit.verbal.note")}
                       </p>
                       <label className="block text-sm font-semibold text-amber-950">
-                        Name of the person who confirmed (required)
+                        {t("cg.visit.verbal.name")}
                         <input
-                          aria-label="Name of the person who confirmed"
+                          aria-label={t("cg.visit.verbal.nameAria")}
                           value={verbalName}
                           maxLength={200}
                           onChange={(event) => setVerbalName(event.target.value)}
@@ -1344,13 +1375,8 @@ export function ServiceVerificationPage() {
                     />
                     <p className="mt-2 font-semibold text-slate-900">
                       {signatureKind === "assisted_mark"
-                        ? "Touch the box and make any mark"
-                        : "Use your finger to sign in the box"}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      {signatureKind === "assisted_mark"
-                        ? "Toque el cuadro y haga cualquier marca"
-                        : "Use su dedo para firmar en el cuadro"}
+                        ? t("cg.visit.pad.mark")
+                        : t("cg.visit.pad.sign")}
                     </p>
                   </div>
                   ) : null}
@@ -1385,7 +1411,7 @@ export function ServiceVerificationPage() {
                     loading={saving}
                     onClick={submitConfirmation}
                   >
-                    Confirm visit · Confirmar visita
+                    {t("cg.visit.dual.confirm")}
                   </Button>
                   <button
                     type="button"
@@ -1396,7 +1422,7 @@ export function ServiceVerificationPage() {
                     }}
                     className="min-h-12 w-full rounded-xl border border-slate-300 bg-og-card px-4 text-sm font-semibold text-slate-700"
                   >
-                    Unable to obtain confirmation
+                    {t("cg.visit.unable")}
                   </button>
                 </div>
               ) : (
@@ -1404,33 +1430,32 @@ export function ServiceVerificationPage() {
                   <div className="flex gap-3 text-amber-950">
                     <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
                     <div>
-                      <p className="font-semibold">Submit as unverified</p>
+                      <p className="font-semibold">{t("cg.visit.unver.title")}</p>
                       <p className="mt-1 text-sm">
-                        This will require manager review and will not count as
-                        billable time.
+                        {t("cg.visit.unver.body")}
                       </p>
                     </div>
                   </div>
                   <label className="block text-sm font-semibold text-amber-950">
-                    Why is manager review needed?
+                    {t("cg.visit.unver.why")}
                     <select
-                      aria-label="Why is manager review needed?"
+                      aria-label={t("cg.visit.unver.why")}
                       value={noSignerReason}
                       onChange={(event) =>
                         setNoSignerReason(event.target.value)
                       }
                       className="mt-2 min-h-12 w-full rounded-xl border border-amber-300 bg-og-card px-3 text-base text-slate-950"
                     >
-                      <option value="">Choose a reason</option>
+                      <option value="">{t("cg.visit.unver.choose")}</option>
                       {(wave1 ? NO_SIGNER_REASONS_WAVE1 : NO_SIGNER_REASONS).map((reason) => (
-                        <option key={reason}>{reason}</option>
+                        <option key={reason} value={reason}>{REASON_KEY[reason] ? t(REASON_KEY[reason]!) : reason}</option>
                       ))}
                     </select>
                   </label>
                   <label className="block text-sm font-semibold text-amber-950">
-                    Brief explanation (required)
+                    {t("cg.visit.unver.brief")}
                     <textarea
-                      aria-label="Brief explanation"
+                      aria-label={t("cg.visit.unver.briefAria")}
                       value={noSignerNote}
                       maxLength={500}
                       onChange={(event) => setNoSignerNote(event.target.value)}
@@ -1455,7 +1480,7 @@ export function ServiceVerificationPage() {
                     loading={saving}
                     onClick={submitConfirmation}
                   >
-                    Submit for manager review
+                    {t("cg.visit.unver.submit")}
                   </Button>
                   <button
                     type="button"
@@ -1466,7 +1491,7 @@ export function ServiceVerificationPage() {
                     }}
                     className="min-h-11 w-full text-sm font-semibold text-amber-950 underline underline-offset-2"
                   >
-                    Go back to signature
+                    {t("cg.visit.unver.back")}
                   </button>
                 </div>
               )}
@@ -1486,22 +1511,22 @@ export function ServiceVerificationPage() {
                 >
                   {confirmationMode === "exception" ||
                   (wave1 && result.status === "administrator_review")
-                    ? "Saved for manager review"
-                    : signatureKind === "verbal" ? "Visit saved" : "Signature saved"}
+                    ? t("cg.visit.done.review")
+                    : signatureKind === "verbal" ? t("cg.visit.done.visit") : t("cg.visit.done.signature")}
                 </h1>
                 <p className="mt-2 text-sm text-slate-500">
                   {confirmationMode === "exception"
-                    ? "No client confirmation was recorded. The visit is not counted as confirmed or billable."
+                    ? t("cg.visit.done.subNone")
                     : wave1 && result.status === "administrator_review"
-                      ? "The visit and its times are saved. A manager will review it before it can be billed."
+                      ? t("cg.visit.done.subReview")
                       : result.billable_minutes < result.worked_minutes
-                      ? "Client confirmation was recorded. The full worked time is preserved, and the authorization difference is flagged for manager review."
-                      : "Included in the weekly report and monthly hours calendar."}
+                      ? t("cg.visit.done.subDiff")
+                      : t("cg.visit.done.subOk")}
                 </p>
               </div>
               <div className="rounded-2xl bg-slate-50 p-3 text-left text-sm">
                 <p className="font-semibold text-slate-950">
-                  {endedVisit.clientName ? `${endedVisit.clientName} · ` : "Client "}{endedVisit.clientCode} · {endedVisit.serviceName}
+                  {caregiverClientLabel(endedVisit.clientName, endedVisit.clientCode, t("cg.visit.client"))} · {endedVisit.serviceName}
                 </p>
                 <p className="mt-1 text-slate-600">
                   {formatClockTime(endedVisit.timeIn)}–
@@ -1517,8 +1542,8 @@ export function ServiceVerificationPage() {
               <StatusBadge
                 label={
                   result.status === "administrator_review"
-                    ? "Manager review"
-                    : "Confirmed"
+                    ? t("cg.visit.badge.review")
+                    : t("cg.visit.badge.confirmed")
                 }
                 tone={
                   result.status === "administrator_review"
@@ -1528,40 +1553,41 @@ export function ServiceVerificationPage() {
               />
               {result.outcome ? (
                 (() => {
-                  const o = describeOutcome(result.outcome);
+                  const methodLabel = methodText(t, result.outcome.confirmation_method);
                   const clean = result.status === "signed";
                   return (
                     <>
                       <dl
-                        aria-label="Visit result"
+                        aria-label={t("cg.visit.result.aria")}
                         className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 p-3 text-left text-sm"
                       >
-                        <dt className="text-slate-500">Worked</dt>
+                        <dt className="text-slate-500">{t("cg.visit.result.worked")}</dt>
                         <dd className="font-semibold text-slate-950">{formatDuration(result.worked_minutes)}</dd>
-                        <dt className="text-slate-500">Confirmed</dt>
+                        <dt className="text-slate-500">{t("cg.visit.result.confirmed")}</dt>
                         <dd className="font-semibold text-slate-950">{formatDuration(result.outcome.verified_minutes)}</dd>
-                        <dt className="text-slate-500">Billable</dt>
+                        <dt className="text-slate-500">{t("cg.visit.result.billable")}</dt>
                         <dd className="font-semibold text-slate-950">{formatDuration(result.outcome.billable_minutes)}</dd>
-                        <dt className="text-slate-500">Authorization left</dt>
-                        <dd className="font-semibold text-slate-950">{formatBalance(result.remaining_minutes)}</dd>
-                        <dt className="text-slate-500">Confirmed by</dt>
-                        <dd className="font-semibold text-slate-950">{o.methodLabel}</dd>
-                        <dt className="text-slate-500">Billing</dt>
-                        <dd className="font-semibold text-slate-950">{clean ? "Billing ready" : "Needs manager review"}</dd>
+                        <dt className="text-slate-500">{t("cg.visit.result.authLeft")}</dt>
+                        <dd className="font-semibold text-slate-950">{balanceText(t, result.remaining_minutes)}</dd>
+                        <dt className="text-slate-500">{t("cg.visit.result.confirmedBy")}</dt>
+                        <dd className="font-semibold text-slate-950">{methodLabel}</dd>
+                        <dt className="text-slate-500">{t("cg.visit.result.billing")}</dt>
+                        <dd className="font-semibold text-slate-950">{clean ? t("cg.visit.result.billingReady") : t("cg.visit.result.needsReview")}</dd>
                         <dd className="col-span-2 text-xs text-slate-500">
                           {clean
-                            ? "Billing ready does not mean billed. The agency reviews and approves billing separately."
-                            : "Not billable until a manager reviews it."}
+                            ? t("cg.visit.result.readyNote")
+                            : t("cg.visit.result.reviewNote")}
                         </dd>
                       </dl>
-                      {o.reasons.length > 0 ? (
+                      {result.outcome.review_reasons.length > 0 ? (
                         <ul
-                          aria-label="Why a manager will review this visit"
+                          aria-label={t("cg.visit.result.whyAria")}
                           className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-left text-sm text-amber-950"
                         >
-                          {o.reasons.map((text) => (
-                            <li key={text}>{text}</li>
-                          ))}
+                          {result.outcome.review_reasons.map((code) => {
+                            const text = reasonText(t, code, { methodLabel, ruleMinutes: result.outcome!.rule_minutes });
+                            return <li key={code}>{text}</li>;
+                          })}
                         </ul>
                       ) : null}
                     </>
@@ -1569,53 +1595,55 @@ export function ServiceVerificationPage() {
                 })()
               ) : (
               <dl
-                aria-label="Visit result"
+                aria-label={t("cg.visit.result.aria")}
                 className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 p-3 text-left text-sm"
               >
-                <dt className="text-slate-500">Worked</dt>
+                <dt className="text-slate-500">{t("cg.visit.result.worked")}</dt>
                 <dd className="font-semibold text-slate-950">
                   {formatDuration(result.worked_minutes)}
                 </dd>
-                <dt className="text-slate-500">Billable</dt>
+                <dt className="text-slate-500">{t("cg.visit.result.billable")}</dt>
                 <dd className="font-semibold text-slate-950">
                   {formatDuration(result.billable_minutes)}
                 </dd>
-                <dt className="text-slate-500">Billing</dt>
+                <dt className="text-slate-500">{t("cg.visit.result.billing")}</dt>
                 <dd className="font-semibold text-slate-950">
                   {result.status === "signed"
-                    ? "Billing ready"
-                    : "Needs manager review"}
+                    ? t("cg.visit.result.billingReady")
+                    : t("cg.visit.result.needsReview")}
                 </dd>
                 <dd className="col-span-2 text-xs text-slate-500">
                   {result.status === "signed"
-                    ? "Billing ready does not mean billed. The agency reviews and approves billing separately."
-                    : "Not billable until a manager reviews it."}
+                    ? t("cg.visit.result.readyNote")
+                    : t("cg.visit.result.reviewNote")}
                 </dd>
               </dl>
               )}
               <div className="flex items-start gap-3 rounded-2xl border border-slate-200 p-3 text-left text-xs text-slate-600">
                 <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0" />
                 <p>
-                  The caregiver cannot edit this record. A manager correction
-                  keeps the original time, the reason, and who made the change.
+                  {t("cg.visit.result.lock")}
                 </p>
               </div>
               <Button type="button" className="min-h-12 w-full" onClick={reset}>
-                Start next visit
+                {t("cg.visit.result.next")}
               </Button>
             </section>
           ) : null}
 
           <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-100 pt-4 text-center text-xs text-slate-400">
             <span className="flex items-center gap-1.5">
-              <Clock3 className="h-3.5 w-3.5" /> Server timestamps
+              <Clock3 className="h-3.5 w-3.5" /> {t("cg.visit.foot.timestamps")}
             </span>
             <span className="flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5" /> Audit protected
+              <ShieldCheck className="h-3.5 w-3.5" /> {t("cg.visit.foot.audit")}
             </span>
           </footer>
         </div>
       </Card>
+      {backend.kind === "aws" && phase === "select" && user && activeOrganizationId ? (
+        <RecentVisits backend={backend} organizationId={activeOrganizationId} userId={user.id} clientNames={new Map((clientsQuery.data ?? []).map((c) => [c.client_id, c.client_name]))} />
+      ) : null}
       {backend.kind === "aws" && phase === "select" ? <CaregiverAccessHelp /> : null}
     </div>
   );

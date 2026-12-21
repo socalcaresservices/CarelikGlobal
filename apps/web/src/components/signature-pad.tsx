@@ -1,14 +1,17 @@
 // Finger/stylus signature capture, shared by the caregiver visit screen and the
 // recipient's late-confirmation page. Produces a PNG data URL; never logged.
 import { useEffect, useRef, type PointerEvent } from "react";
+import { useI18n } from "@/i18n/core";
 
 export function SignaturePad({
   onChange,
-  label = "Client or guardian signature",
+  label,
 }: {
   onChange: (dataUrl: string | null) => void;
   label?: string;
 }) {
+  const { t } = useI18n();
+  const canvasLabel = label ?? t("cg.sig.label");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const hasInk = useRef(false);
@@ -72,7 +75,7 @@ export function SignaturePad({
       <div className="overflow-hidden rounded-2xl border-2 border-slate-300 bg-og-card focus-within:border-[var(--color-accent,#4f46e5)]">
         <canvas
           ref={canvasRef}
-          aria-label={label}
+          aria-label={canvasLabel}
           className="block h-40 w-full touch-none"
           onPointerDown={start}
           onPointerMove={move}
@@ -85,7 +88,7 @@ export function SignaturePad({
         onClick={clear}
         className="mt-2 min-h-11 text-sm font-semibold text-slate-600 underline underline-offset-2"
       >
-        Clear signature
+        {t("cg.sig.clear")}
       </button>
     </div>
   );

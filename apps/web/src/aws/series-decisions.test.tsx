@@ -27,6 +27,16 @@ describe("dates that need a decision", () => {
     expect(save).toBeEnabled();
   });
 
+  it("R68: each undecided date names the client and caregiver (codes only when no name is visible)", async () => {
+    renderAws("/schedule", SCHEDULER, base([date("2026-12-08", { clientCode: "CL-1", caregiverCode: "CG-1" })], {
+      "GET /v1/clients": () => json(200, { clients: [{ clientId: "a", clientCode: "CL-1", legalFirstName: "Robin", legalLastName: "Unique", duplicateName: false }] }),
+      "GET /v1/caregivers": () => json(200, { caregivers: [{ caregiverRecordId: "g", caregiverCode: "CG-1", firstName: "Alex", lastName: "Kim", preferredName: null }] }),
+    }), "scheduler");
+    const panel = await screen.findByTestId("series-decisions");
+    await waitFor(() => expect(within(panel).getByRole("group", { name: /Robin Unique · Alex Kim/ })).toBeInTheDocument(), { timeout: 15000 });
+    expect(panel).not.toHaveTextContent("CL-1");
+  }, 40000);
+
   it("a scheduler cannot choose the override (it says why); an administrator must give a reason, and the exact choices are sent for the whole series", async () => {
     let sent: { decisions: unknown[] } | null = null;
     const handlers = base([date("2026-12-08"), date("2026-12-15")], { [`POST /v1/shift-series/${SERIES}/decisions`]: ({ body }) => { sent = body as { decisions: unknown[] }; return json(200, { result: { decided: [], stillNeedDecision: 0 } }); } });

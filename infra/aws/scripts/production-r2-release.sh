@@ -8,6 +8,8 @@
 #     bash production-r2-release.sh switches        turn on ALL Release 2 switches in one reviewed change set (81 routes, the 5-minute rule, one identity-policy statement, three Handler variables); needs `code` done first
 #     bash production-r2-release.sh decisions       turn on the careDecisions switch ONLY (Approve/Reject: exactly ONE API route, nothing else); needs migration 0138 verified on production and `code` + `switches` done first
 #     bash production-r2-release.sh rollback-decisions  put the template captured just before `decisions` back
+#     bash production-r2-release.sh family         Parent Portal pilot: turn on familyAccess + familySigning + language (EXACTLY the 25 reviewed API routes, nothing else); needs migrations 0139-0144 verified on production (OGEVIA_LEDGER_ATTESTED=0144) and `code` (with 0144 attested) done first
+#     bash production-r2-release.sh rollback-family    put the template captured just before `family` back (removes the 25 routes; the Handler code stays)
 #     bash production-r2-release.sh web             publish the production web (capture first; existing deploy-production.sh web mode)
 #     bash production-r2-release.sh rollback-code   put the captured previous template/code back (CloudFormation update from the saved template)
 #     bash production-r2-release.sh rollback-switches  put the template captured just before `switches` back
@@ -20,7 +22,7 @@ umask 077
 export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AUTO_PROMPT=off
 A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
 stop() { echo "STOP: $*" >&2; exit 2; }
-MODE="${1:-}"; case "$MODE" in code|switches|decisions|web|rollback-code|rollback-switches|rollback-decisions|rollback-web) ;; *) stop "usage: code | switches | decisions | web | rollback-code | rollback-switches | rollback-decisions | rollback-web";; esac
+MODE="${1:-}"; case "$MODE" in code|switches|decisions|family|web|rollback-code|rollback-switches|rollback-decisions|rollback-family|rollback-web) ;; *) stop "usage: code | switches | decisions | family | web | rollback-code | rollback-switches | rollback-decisions | rollback-family | rollback-web";; esac
 : "${REPO:?}" "${WORK:?}" "${OGEVIA_RELEASE_COMMIT:?}" "${OGEVIA_DEPLOY_APPROVAL:?}"
 [[ "$OGEVIA_DEPLOY_APPROVAL" =~ ^[A-Za-z0-9._-]{6,64}$ ]] || stop "OGEVIA_DEPLOY_APPROVAL must be 6 to 64 characters of A-Za-z0-9._-"
 [[ "$WORK" == /tmp/* ]] || stop "WORK must be under /tmp (the CloudShell home disk is small)"
@@ -53,7 +55,7 @@ case "$MODE" in
 code)
   : "${OGEVIA_EXPECT_JS_SHA256:?}" "${OGEVIA_EXPECT_ROUTES:?}"
   [[ "$OGEVIA_EXPECT_JS_SHA256" =~ ^[0-9a-f]{64}$ ]] || stop "OGEVIA_EXPECT_JS_SHA256 must be 64 hex characters"
-  [[ "${OGEVIA_LEDGER_ATTESTED:-}" == 0133 ]] || stop "set OGEVIA_LEDGER_ATTESTED=0133 only after PRD_PENDING_LEDGER.sh verify 0133 passed on production (the new code needs migrations 0113-0133)"
+  [[ "${OGEVIA_LEDGER_ATTESTED:-}" == 0133 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0144 ]] || stop "set OGEVIA_LEDGER_ATTESTED=0133 (Release 2) or 0144 (Parent Portal pilot) only after PRD_PENDING_LEDGER.sh verify of that migration passed on production"
   snapshot_gate; priv_check; settled "$STACK"; settled "$TESTSTACK"; mkdir -p "$CAP"
   A cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].{Status:StackStatus,Outputs:Outputs,Parameters:Parameters[].{ParameterKey:ParameterKey,UsePreviousValue:`true`}}' --output json > "$CAP/stack.json"
   jq '.Parameters' "$CAP/stack.json" > "$CAP/previous-parameters.json"
@@ -73,7 +75,7 @@ code)
   A s3 cp "$CAP/live.template.json" "$PREFIX/rollback.template.json" --only-show-errors
   A s3api head-object --bucket "$ASSETS" --key "ogevia-production-release/$(basename "$WORK")/before-update.tgz" --query ContentLength --output text | grep -Eq '^[1-9][0-9]*$'
   echo "PRIVATE BACKUP SAVED: $PREFIX/before-update.tgz"
-  typed "DEPLOY-PRODUCTION-CODE" "PRODUCTION CHANGE (owner GO $OGEVIA_DEPLOY_APPROVAL): replace ONLY the Handler code of $STACK with the code accepted on TEST, through a reviewed change set. No route, setting, IAM or database change. Every Release 2 switch stays OFF."
+  typed "DEPLOY-PRODUCTION-CODE" "PRODUCTION CHANGE (owner GO $OGEVIA_DEPLOY_APPROVAL): replace ONLY the Handler code of $STACK with the code accepted on TEST, through a reviewed change set. No route, setting, IAM or database change. Every switch keeps its current state (the Parent Portal switches stay OFF)."
   python3 -I "$PLAN" equal "$CAP/live.template.json" <(A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json) || stop "the live template changed since the capture"
   CHANGE="ogevia-r2code-$(date -u +%Y%m%dT%H%M%SZ)"
   A cloudformation create-change-set --stack-name "$STACK" --change-set-name "$CHANGE" --change-set-type UPDATE --template-url "https://$ASSETS.s3.us-west-2.amazonaws.com/ogevia-production-release/$(basename "$WORK")/candidate.template.json" --parameters "file://$CAP/previous-parameters.json" --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM > "$CAP/change-set-created.json"
@@ -89,8 +91,14 @@ code)
   python3 -I "$PLAN" routes "$CAP/after.template.json" "$OGEVIA_EXPECT_ROUTES"
   API="$(jq -er '.Outputs[]|select(.OutputKey=="ApiUrl")|.OutputValue' "$CAP/stack.json")"
   [[ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}/v1/me")" == 401 ]] || stop "anonymous check failed (expected 401)"
-  for r in /v1/home-labels /v1/authorization-worklist /v1/coverage-readiness /v1/shift-series/decisions; do
-    [[ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}$r")" == 404 ]] || stop "the Release 2 route $r must stay absent (404): switches are OFF"; done
+  if [[ "$OGEVIA_LEDGER_ATTESTED" == 0144 ]]; then
+    # Parent Portal pilot: Release 2 is already live in production (its routes exist); the NEW family routes must still be absent because their switches are OFF.
+    for r in /v1/family/me /v1/me/language /v1/family-signing/settings; do
+      [[ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}$r")" == 404 ]] || stop "the Parent Portal route $r must stay absent (404): the family switches are OFF"; done
+  else
+    for r in /v1/home-labels /v1/authorization-worklist /v1/coverage-readiness /v1/shift-series/decisions; do
+      [[ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}$r")" == 404 ]] || stop "the Release 2 route $r must stay absent (404): switches are OFF"; done
+  fi
   python3 -I "$PLAN" equal "$CAP/test.template.json" <(A cloudformation get-template --stack-name "$TESTSTACK" --template-stage Original --query TemplateBody --output json) || stop "the TEST stack changed during the production step"
   echo "PRODUCTION CODE DEPLOYED: Handler code is the code accepted on TEST; $OGEVIA_EXPECT_ROUTES routes unchanged; Release 2 routes absent; TEST unchanged. Rollback: rollback-code (WORK=$WORK)." ;;
 switches)
@@ -197,6 +205,63 @@ rollback-decisions)
   A cloudformation wait stack-update-complete --stack-name "$STACK"
   A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$DC/rollback-after.template.json"
   python3 -I "$PLAN" equal "$DC/live.template.json" "$DC/rollback-after.template.json"; echo "ROLLBACK-DECISIONS OK: the template from before the decisions step is live again." ;;
+family)
+  # Parent Portal pilot (familyAccess + familySigning + language): ONE reviewed change set that adds exactly the 25 reviewed API routes. The Handler code must already be the release code (step `code`).
+  : "${OGEVIA_EXPECT_ROUTES:?set OGEVIA_EXPECT_ROUTES to the live production route count BEFORE this step (358 on 2026-12-20; re-read it, it must be what is live now)}"
+  [[ -x "$REPO/infra/aws/node_modules/.bin/cdk" ]] || stop "install the dependencies in REPO first (pnpm install --frozen-lockfile --store-dir under WORK)"
+  [[ "${OGEVIA_LEDGER_ATTESTED:-}" == 0144 ]] || stop "set OGEVIA_LEDGER_ATTESTED=0144 only after PRD_PENDING_LEDGER.sh verify 0144 (and 0139-0143) passed on production (the routes call functions from migrations 0139-0144)"
+  snapshot_gate; priv_check; settled "$STACK"; FM="$WORK/family"; mkdir -p "$FM"
+  CONFIG="$REPO/infra/aws/lib/config.ts"
+  edit_config() { python3 -I - "$CONFIG" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+m = re.search(r'(envName: "prd",\n  features: \{[^}]*)\}', s); assert m, 'the production features line was not found exactly once'
+assert s.count(m.group(0)) == 1, 'the production features line is not unique'
+for sw in ('familyAccess', 'familySigning', 'language'):
+    assert sw not in m.group(1), sw + ' is already present in the production features line'
+open(p, "w").write(s.replace(m.group(0), m.group(1) + ", familyAccess: true, familySigning: true, language: true }"))
+PY
+  }
+  restore_config() { git -C "$REPO" checkout -- infra/aws/lib/config.ts 2>/dev/null || true; }
+  synth_to() { (cd "$REPO" && pnpm --dir infra/aws exec cdk synth "$STACK" --quiet --lookups=false -c env=prd -c mode=deploy --output "$1" >/dev/null) || { restore_config; stop "synthesis failed; nothing was changed"; }; }
+  export OGEVIA_DEPLOY_APPROVAL
+  trap restore_config EXIT
+  synth_to "$FM/base"; edit_config; synth_to "$FM/on"; restore_config; trap - EXIT
+  [[ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]] || stop "the checkout was not restored to the release commit"
+  A cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].{Status:StackStatus,Outputs:Outputs,Parameters:Parameters[].{ParameterKey:ParameterKey,UsePreviousValue:`true`}}' --output json > "$FM/stack.json"
+  jq '.Parameters' "$FM/stack.json" > "$FM/previous-parameters.json"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$FM/live.template.json"
+  python3 -I "$PLAN" family-switch "$FM/live.template.json" "$FM/base/$STACK.template.json" "$FM/on/$STACK.template.json" "$FM/candidate.template.json" "$OGEVIA_EXPECT_ROUTES"
+  python3 -I "$PLAN" routes "$FM/candidate.template.json" "$((OGEVIA_EXPECT_ROUTES + 25))"
+  cp "$REPO/infra/aws/scripts/production-r2-release.sh" "$PLAN" "$FM/"
+  (cd "$WORK" && tar -czf family-before.tgz family/live.template.json family/previous-parameters.json family/stack.json) && A s3 cp "$WORK/family-before.tgz" "$PREFIX/family-before.tgz" --only-show-errors
+  A s3 cp "$FM/candidate.template.json" "$PREFIX/family-candidate.template.json" --only-show-errors
+  A s3 cp "$FM/live.template.json" "$PREFIX/family-rollback.template.json" --only-show-errors
+  A s3api head-object --bucket "$ASSETS" --key "ogevia-production-release/$(basename "$WORK")/family-before.tgz" --query ContentLength --output text | grep -Eq '^[1-9][0-9]*$'
+  typed "ENABLE-PRODUCTION-PARENT-PORTAL" "PRODUCTION CHANGE (owner GO $OGEVIA_DEPLOY_APPROVAL): turn on the familyAccess, familySigning and language switches in $STACK: exactly 25 new API routes (Parent Portal, family signing, language preference), each requiring a sign-in. No Handler, IAM, schedule or setting change."
+  python3 -I "$PLAN" equal "$FM/live.template.json" <(A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json) || stop "the live template changed since the capture"
+  CHANGE="ogevia-family-$(date -u +%Y%m%dT%H%M%SZ)"
+  A cloudformation create-change-set --stack-name "$STACK" --change-set-name "$CHANGE" --change-set-type UPDATE --template-url "https://$ASSETS.s3.us-west-2.amazonaws.com/ogevia-production-release/$(basename "$WORK")/family-candidate.template.json" --parameters "file://$FM/previous-parameters.json" --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM >/dev/null
+  A cloudformation wait change-set-create-complete --stack-name "$STACK" --change-set-name "$CHANGE"
+  A cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$CHANGE" --output json > "$FM/change-set.json"
+  python3 -I "$PLAN" family-switch-changes "$FM/change-set.json" || { A cloudformation delete-change-set --stack-name "$STACK" --change-set-name "$CHANGE"; stop "the change set is outside the reviewed shape; it was deleted and nothing changed"; }
+  A cloudformation execute-change-set --stack-name "$STACK" --change-set-name "$CHANGE"
+  A cloudformation wait stack-update-complete --stack-name "$STACK"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$FM/after.template.json"
+  python3 -I "$PLAN" equal "$FM/candidate.template.json" "$FM/after.template.json"
+  API="$(jq -er '.Outputs[]|select(.OutputKey=="ApiUrl")|.OutputValue' "$FM/stack.json")"
+  [[ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}/v1/me")" == 401 ]] || stop "anonymous check failed (expected 401)"
+  for r in /v1/family/me /v1/me/language /v1/family-signing/settings; do
+    c=""; for n in 1 2 3 4 5 6 7 8 9 10 11 12; do c="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}$r")"; [[ "$c" == 401 ]] && break; sleep 5; done
+    echo "GET $r without a token: $c"; [[ "$c" == 401 ]] || stop "expected 401: the route must exist and require a sign-in"; done
+  echo "PRODUCTION PARENT PORTAL SWITCHES ON: $((OGEVIA_EXPECT_ROUTES + 25)) routes; Handler and every other route unchanged. Rollback: rollback-family (WORK=$WORK). Next: the web publish, then the pilot acceptance checks." ;;
+rollback-family)
+  FM="$WORK/family"; [[ -f "$FM/live.template.json" && -f "$FM/previous-parameters.json" ]] || stop "no family capture in $WORK"
+  typed "ROLLBACK-PRODUCTION-PARENT-PORTAL" "Restores the production API template captured just before the family step: removes the 25 Parent Portal routes at once. The Handler code and the database stay; family access records, signatures and audit history are kept."
+  A cloudformation update-stack --stack-name "$STACK" --template-url "https://$ASSETS.s3.us-west-2.amazonaws.com/ogevia-production-release/$(basename "$WORK")/family-rollback.template.json" --parameters "file://$FM/previous-parameters.json" --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM
+  A cloudformation wait stack-update-complete --stack-name "$STACK"
+  A cloudformation get-template --stack-name "$STACK" --template-stage Original --query TemplateBody --output json > "$FM/rollback-after.template.json"
+  python3 -I "$PLAN" equal "$FM/live.template.json" "$FM/rollback-after.template.json"; echo "ROLLBACK-FAMILY OK: the template from before the family step is live again (the 25 routes are gone)." ;;
 rollback-switches)
   SW="$WORK/switches"; [[ -f "$SW/live.template.json" && -f "$SW/previous-parameters.json" ]] || stop "no switches capture in $WORK"
   typed "ROLLBACK-PRODUCTION-SWITCHES" "Restores the production API template captured just before the switches step: removes the 81 routes, the 5-minute run, the identity-policy statement and the three Handler variables. The Handler code stays as it is. Database rows and additive migrations are retained."

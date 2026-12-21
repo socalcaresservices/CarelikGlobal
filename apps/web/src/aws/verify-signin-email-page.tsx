@@ -1,8 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { useAwsApi } from "./aws-workspace";
 import { AwsProtectedRoute } from "./aws-auth-pages";
+import { useI18n } from "@/i18n/core";
+import { localizedFailure } from "@/lib/localized-failure";
 
 /**
  * The caregiver's side of "Change sign-in email" (release switch `caregiverSignIn`, migration 0127). The link in the NEW inbox carries a one-time token in the address fragment. The token is
@@ -29,9 +31,12 @@ export function VerifySigninEmailGate({ children }: { children: ReactNode }) {
   return ready ? <AwsProtectedRoute>{children}</AwsProtectedRoute> : null;
 }
 
+/** The sentence with the email address in bold, wherever the language puts it. */
+const withBold = (text: string, bold: string): ReactNode => (bold && text.includes(bold) ? text.split(bold).flatMap((part, i, all) => (i < all.length - 1 ? [<Fragment key={i}>{part}</Fragment>, <strong key={`b${i}`}>{bold}</strong>] : [<Fragment key={i}>{part}</Fragment>])) : text);
 type Peek = { valid: boolean; agencyName?: string | null; newEmail?: string | null };
 export function VerifySigninEmailPage() {
   const api = useAwsApi();
+  const { t, language } = useI18n();
   const [token] = useState(read);
   const [peek, setPeek] = useState<{ loading: boolean; value: Peek | null; error: string | null }>({ loading: !!token, value: null, error: null });
   const [done, setDone] = useState<{ busy: boolean; ok: boolean; error: string | null }>({ busy: false, ok: false, error: null });
@@ -39,31 +44,32 @@ export function VerifySigninEmailPage() {
     if (!token) return;
     let live = true;
     api.get<Peek>(`/v1/me/signin-email/${token}`).then((value) => live && setPeek({ loading: false, value, error: null }))
-      .catch((cause) => live && setPeek({ loading: false, value: null, error: cause instanceof Error ? cause.message : "This link could not be checked." }));
+      .catch((cause) => live && setPeek({ loading: false, value: null, error: localizedFailure(cause, t("cg.vse.checkFail"), t, language) }));
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the language only changes how an error is worded
   }, [api, token]);
   const cannot = (text: string) => (
-    <Card><p role="alert" className="text-sm text-slate-900">{text}</p><p className="mt-2 text-sm"><Link to="/" className="font-semibold underline">Go to Ogevia</Link></p></Card>
+    <Card><p role="alert" className="text-sm text-slate-900">{text}</p><p className="mt-2 text-sm"><Link to="/" className="font-semibold underline">{t("cg.vse.goHome")}</Link></p></Card>
   );
   return (
     <div className="mx-auto max-w-md space-y-3 py-4" data-testid="verify-signin-email">
-      <h1 className="text-xl font-bold tracking-tight text-og-ink">Confirm your new sign-in email</h1>
+      <h1 className="text-xl font-bold tracking-tight text-og-ink">{t("cg.vse.title")}</h1>
       {done.ok ? (
-        <Card><p role="status" className="text-sm text-slate-900">Done. From now on sign in with <strong>{peek.value?.newEmail}</strong>. Your password is the same. Your shifts and history are unchanged.</p>
-          <p className="mt-2 text-sm"><Link to="/login" className="font-semibold underline">Sign in again</Link></p></Card>
-      ) : !token ? cannot("This link has expired or was already used. Ask your agency to send a new one.")
-        : peek.loading ? <Card><p className="text-sm text-slate-700">Checking the link…</p></Card>
+        <Card><p role="status" className="text-sm text-slate-900">{withBold(t("cg.vse.done", { email: peek.value?.newEmail ?? "" }), peek.value?.newEmail ?? "")}</p>
+          <p className="mt-2 text-sm"><Link to="/login" className="font-semibold underline">{t("cg.vse.signAgain")}</Link></p></Card>
+      ) : !token ? cannot(t("cg.vse.expired"))
+        : peek.loading ? <Card><p className="text-sm text-slate-700">{t("cg.vse.checking")}</p></Card>
         : peek.error ? cannot(peek.error)
-        : !peek.value?.valid ? cannot("This link is not valid for the account you are signed in with, or it has expired or was already used. Ask your agency to send a new one.")
+        : !peek.value?.valid ? cannot(t("cg.vse.invalid"))
         : (
           <Card>
-            <p className="text-sm text-slate-900">{peek.value.agencyName ?? "Your agency"} is changing your sign-in email to <strong>{peek.value.newEmail}</strong>.</p>
-            <p className="mt-1 text-sm text-slate-700">Your password, shifts and history stay the same. After you confirm, sign in with the new address.</p>
+            <p className="text-sm text-slate-900">{withBold(t("cg.vse.changing", { agency: peek.value.agencyName ?? t("cg.vse.agency"), email: peek.value.newEmail ?? "" }), peek.value.newEmail ?? "")}</p>
+            <p className="mt-1 text-sm text-slate-700">{t("cg.vse.same")}</p>
             <div className="mt-3"><Button type="button" disabled={done.busy} onClick={async () => {
               setDone({ busy: true, ok: false, error: null });
               try { await api.post(`/v1/me/signin-email/${token}/confirm`, {}); try { sessionStorage.removeItem(STORAGE); } catch { /* nothing to clear */ } setDone({ busy: false, ok: true, error: null }); }
-              catch (cause) { setDone({ busy: false, ok: false, error: cause instanceof Error ? cause.message : "The change was not made. Try again." }); }
-            }}>{done.busy ? "Confirming…" : "Confirm new email"}</Button></div>
+              catch (cause) { setDone({ busy: false, ok: false, error: localizedFailure(cause, t("cg.vse.confirmFail"), t, language) }); }
+            }}>{done.busy ? t("cg.vse.confirming") : t("cg.vse.confirm")}</Button></div>
             {done.error ? <p role="alert" className="mt-2 text-sm text-red-700">{done.error}</p> : null}
           </Card>
         )}

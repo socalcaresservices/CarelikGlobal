@@ -1,6 +1,9 @@
 // R66: the English catalogue is the source of truth. Add a key here first; `es.ts` must carry the same keys (a test fails otherwise).
 // `{name}` is replaced; `key.one` / `key.other` are chosen by `n`. Records (names, services, notes) are never put in this file.
-export const en = {
+import { cgShellEn as cgShell } from "./cg-shell.en";
+import { cgVisitEn as cgVisit } from "./cg-visit.en";
+
+export const baseEn = {
   "lang.label": "Language",
   "common.loading": "Loading…",
   "common.tryAgain": "Try again",
@@ -221,6 +224,9 @@ export const en = {
   "cv.sendConfirm": "Send confirmation",
   "cv.sendReport": "Send report",
 } as const;
+
+// Caregiver Portal catalogues (same ONE framework; separate files only so two people can add strings without colliding). Keys are prefixed `cg.`.
+export const en = { ...baseEn, ...cgShell, ...cgVisit } as const;
 
 /** The keys the screens use: a plural pair `x.one` / `x.other` is asked for as `x`. */
 export type MessageKey = { [K in keyof typeof en]: K extends `${infer B}.${"one" | "other"}` ? B : K }[keyof typeof en];

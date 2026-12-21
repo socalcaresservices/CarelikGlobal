@@ -23,8 +23,8 @@ describe("dashboard issue rows name the right person", () => {
 
 describe("dashboard chart colors", () => {
   beforeEach(() => localStorage.clear());
-  it("offers four color schemes, including primary colors and the Ogevia brand colors", () => {
-    expect(Object.values(DASHBOARD_PALETTES).map((p) => p.name)).toEqual(["Care blue", "Blue shades", "Primary colors", "Ogevia"]);
+  it("offers the four original color schemes (still first) plus the added professional palettes", () => {
+    expect(Object.values(DASHBOARD_PALETTES).map((p) => p.name)).toEqual(["Care blue", "Blue shades", "Primary colors", "Ogevia branding", "Professional blue", "Teal and green", "Indigo and purple", "Warm earth tones", "Soft neutrals", "Dark professional"]);
     for (const p of Object.values(DASHBOARD_PALETTES)) expect(new Set(p.colors).size).toBe(4);
   });
   it("remembers a new scheme and ignores an unknown saved value", () => {
