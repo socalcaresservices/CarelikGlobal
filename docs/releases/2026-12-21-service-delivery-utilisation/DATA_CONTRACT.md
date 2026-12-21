@@ -14,3 +14,13 @@ Numbering: 0145–0147 assume PR #155 (0139–0144) lands first.
 
 Rules the dashboard must keep: show names, not codes (the functions return `client_id` and `client_code`; name lookup stays with the dashboard); show "Action Needed" only where `needs_attention`; keep reserved, verified, pending and billable separate; never infer a missed shift from a missing schedule; used time excludes reserved time; no carry-over is assumed.
 Direct Hire coverage view = `list_service_delivery`. EOR monthly view = `get_monthly_utilisation` where `service_model = 'eor_flexible'`. All Clients = `get_monthly_utilisation` unfiltered.
+
+
+## Update 2026-12-21 (owner decision 1: planned usage)
+`get_monthly_utilisation` now keeps seven measures apart: `authorized_minutes`, `planned_minutes` (+ `plan_pattern`, `has_planned_target`), `scheduled_ahead_minutes` / `needs_reconciliation_minutes`, `worked_minutes` (billable + rounding + pending), `verified_delivered_minutes` (billable + rounding), `billable_minutes`, `hours_left_minutes`. `used_minutes` no longer exists.
+- `at_risk`: projected month-end delivery below the agency's at-risk % of the PLANNED target (a plan above the authorization is capped at the authorization).
+- `behind_pace`: worked time more than the agency's behind-pace % below `expected_by_now_minutes` (calendar share, or the shift-schedule share when the plan's pattern is `scheduled`).
+- No planned target: status `no_planned_target`; `expected_by_now_minutes` and `pace_gap_minutes` are null; show `hours_left_minutes` and `projected_unused_minutes` (potential unused capacity); never classify behind or at risk. `over_authorization`, `projected_over` and `month_closed` still apply because they compare with the authorization maximum.
+- Targets are set with `save_utilisation_plan(org, client, service, planned_minutes, pattern)` (`clients.manage`, audited; null or 0 clears). Thresholds and checkpoints stay `save_utilisation_settings` (`organization.update`, agency administrators).
+- All advisory: the functions are read-only apart from the settings and plan saves, and never create shifts, change authorizations, contact families or touch billing.
+- No API routes exist yet for utilisation or delivery classification; adding them changes the API route set and needs the owner's OK.

@@ -37,6 +37,7 @@ const at = async (sql: string, p: unknown[] = []) => (await db.admin.query(sql, 
 const dayOf = async (base: string, plus: number) => (await at("select ($1::date + $2::int)::text d", [base, plus]))[0].d as string;
 const util = (c: Ctx | { client: string; service: string }, month = m0, asOf: string | null = null, a: Actor = w.managerA, org = w.orgA) =>
   call(a, "select * from ogevia_api.get_monthly_utilisation($1,$2,$3,$4,$5)", [org, month, asOf, c.client, c.service]).then((r: any[]) => r[0]);
+const plan = (c: { client: string; service: string }, minutes: number | null, pattern = "even", a: Actor = w.managerA) => call(a, "select ogevia_api.save_utilisation_plan($1,$2,$3,$4,$5)", [w.orgA, c.client, c.service, minutes, pattern]);
 const settings = (days: number[], risk: number, behind: number, a: Actor = w.ownerA) => call(a, "select ogevia_api.save_utilisation_settings($1,$2::int[],$3,$4)", [w.orgA, days, risk, behind]);
 
 beforeAll(async () => {
@@ -55,26 +56,26 @@ async function mk(cg: Actor, minutes: number): Promise<Ctx> { const f = await fr
 describe("0147 projection", () => {
   it("fixed-schedule caregiver: used = confirmed work; projection = used + scheduled ahead (none here); unused is reported, nothing carries over; the figures are the canonical monthly summary", async () => {
     await settings([10, 15, 20, 25], 85, 15);
-    const c = await mk(w.caregiverA1, 6000); const asOf = await dayOf(m0, 14);
+    const c = await mk(w.caregiverA1, 6000); const asOf = await dayOf(m0, 14); await plan(c, 6000);
     await visit(c, await dayOf(m0, 1), "09:00", "19:00"); await visit(c, await dayOf(m0, 2), "09:00", "19:00");
     const r = await util(c, m0, asOf);
     const dim = r.days_in_month;
-    expect(r).toMatchObject({ service_model: "direct_fixed", days_elapsed: 15, month_closed: false, authorized_minutes: 6000, used_minutes: 1200, scheduled_ahead_minutes: 0,
+    expect(r).toMatchObject({ service_model: "direct_fixed", days_elapsed: 15, month_closed: false, authorized_minutes: 6000, worked_minutes: 1200, scheduled_ahead_minutes: 0,
       projected_minutes: 1200, projection_basis: "schedule", projected_unused_minutes: 4800, projected_utilisation_percent: 20,
       last_checkpoint_day: 15, next_checkpoint_day: 20, checkpoint_reached: true, status: "at_risk", needs_attention: true });
     expect(r.expected_by_now_minutes).toBe(Math.round(6000 * 15 / dim));
     expect(r.pace_gap_minutes).toBe(1200 - r.expected_by_now_minutes);
     const canon = (await call(w.managerA, "select * from ogevia_api.list_monthly_service_summary($1,$2,$3)", [w.orgA, m0, c.client]))[0];
     expect(r.authorized_minutes).toBe(canon.authorized_minutes);
-    expect(r.used_minutes).toBe(canon.hours_billable_minutes + canon.hours_rounding_minutes + canon.hours_pending_minutes);
+    expect(r.worked_minutes).toBe(canon.hours_billable_minutes + canon.hours_rounding_minutes + canon.hours_pending_minutes);
     expect(r.hours_left_minutes).toBe(canon.hours_left_minutes);
   });
   it("on track when the projection is at or above the agency's threshold and use keeps pace", async () => {
-    const c = await mk(w.caregiverA1, 600); await visit(c, await dayOf(m0, 1), "09:00", "18:00");   // 540 of 600
-    expect(await util(c, m0, await dayOf(m0, 14))).toMatchObject({ used_minutes: 540, status: "on_track", needs_attention: false, projected_utilisation_percent: 90 });
+    const c = await mk(w.caregiverA1, 600); await plan(c, 600); await visit(c, await dayOf(m0, 1), "09:00", "18:00");   // 540 of 600
+    expect(await util(c, m0, await dayOf(m0, 14))).toMatchObject({ worked_minutes: 540, status: "on_track", needs_attention: false, projected_utilisation_percent: 90 });
   });
   it("behind pace is judged against the agency's own threshold (settings are per agency, validated and audited)", async () => {
-    const c = await mk(w.caregiverA1, 600); await visit(c, await dayOf(m0, 1), "09:00", "10:40");   // 100 min
+    const c = await mk(w.caregiverA1, 600); await plan(c, 600); await visit(c, await dayOf(m0, 1), "09:00", "10:40");   // 100 min
     await settings([10, 15, 20, 25], 1, 15);
     expect(await util(c, m0, await dayOf(m0, 14))).toMatchObject({ status: "behind_pace", needs_attention: true });
     await settings([10, 15, 20, 25], 1, 90);                                                          // looser: 100 >= 10% of expected
@@ -85,7 +86,7 @@ describe("0147 projection", () => {
     expect((await at("select count(*)::int n from ogevia.audit_events where organization_id = $1 and action = 'utilisation_settings.saved'", [w.orgA]))[0].n).toBeGreaterThanOrEqual(3);
   });
   it("before the first checkpoint the status is monitoring; a custom checkpoint list moves the checkpoint", async () => {
-    const c = await mk(w.caregiverA1, 6000);
+    const c = await mk(w.caregiverA1, 6000); await plan(c, 6000);
     expect(await util(c, m0, await dayOf(m0, 3))).toMatchObject({ status: "monitoring", last_checkpoint_day: null, next_checkpoint_day: 10, checkpoint_reached: false });
     await settings([5, 12], 85, 15);
     expect(await util(c, m0, await dayOf(m0, 5))).toMatchObject({ last_checkpoint_day: 5, next_checkpoint_day: 12, checkpoint_reached: true });
@@ -93,7 +94,7 @@ describe("0147 projection", () => {
   });
   it("used beyond the authorization is over_authorization, flagged for attention", async () => {
     const c = await mk(w.caregiverA1, 300); await visit(c, await dayOf(m0, 1), "09:00", "16:00");
-    expect(await util(c, m0, await dayOf(m0, 14))).toMatchObject({ used_minutes: 420, status: "over_authorization", needs_attention: true, projected_unused_minutes: 0 });
+    expect(await util(c, m0, await dayOf(m0, 14))).toMatchObject({ worked_minutes: 420, status: "over_authorization", needs_attention: true, projected_unused_minutes: 0 });
   });
   it("an EOR / flexible caregiver is projected from month-to-date pace; no schedule is expected and no missed-shift attention is raised", async () => {
     const rec = (await at("select id from ogevia.caregiver_records where organization_id = $1 and linked_user_id = $2", [w.orgA, w.caregiverA2.userId]))[0].id;
@@ -101,26 +102,77 @@ describe("0147 projection", () => {
     const c = await mk(w.caregiverA2, 6000); const asOf = await dayOf(m0, 14);
     await visit(c, await dayOf(m0, 1), "09:00", "14:00");                                             // 300 min in 15 days
     const r = await util(c, m0, asOf);
-    expect(r).toMatchObject({ service_model: "eor_flexible", projection_basis: "month_to_date_pace", used_minutes: 300 });
+    expect(r).toMatchObject({ service_model: "eor_flexible", projection_basis: "month_to_date_pace", worked_minutes: 300 });
     expect(r.projected_minutes).toBe(Math.round(300 / 15 * r.days_in_month));
     expect(r.attention_reasons).not.toContain("missed_shift");
   });
   it("scheduled time ahead is counted in the projection and nothing unreconciled is treated as delivered", async () => {
-    const c = await mk(w.caregiverA1, 6000); const d = await dayOf(m1, 9);
+    const c = await mk(w.caregiverA1, 6000); await plan(c, 6000); const d = await dayOf(m1, 9);
     const sh = await shift(c, d, "09:00", "13:00");
     await fixtures("insert into ogevia.authorization_reservations (organization_id, authorization_lineage_id, care_request_id, shift_id, service_date, reserved_minutes) values ($1,$2,$3,$4,$5::date,240)", [w.orgA, c.auth, randomUUID(), sh, d]);
     const r = await util(c, m1, await dayOf(m1, 4));
-    expect(r).toMatchObject({ service_model: "direct_fixed", used_minutes: 0, scheduled_ahead_minutes: 240, projected_minutes: 240, projected_unused_minutes: 5760, status: "monitoring" });
+    expect(r).toMatchObject({ service_model: "direct_fixed", worked_minutes: 0, scheduled_ahead_minutes: 240, projected_minutes: 240, projected_unused_minutes: 5760, status: "monitoring" });
   });
   it("a closed month projects what happened: used is final, unused is unused, nothing is carried forward", async () => {
     const c = await mk(w.caregiverA1, 3000); await visit(c, await dayOf(prev0, 2), "09:00", "10:40");
     const r = await util(c, prev0);
-    expect(r).toMatchObject({ month_closed: true, projection_basis: "month_closed", used_minutes: 100, projected_minutes: 100, projected_unused_minutes: 2900, status: "month_closed", next_checkpoint_day: null, checkpoint_reached: true });
+    expect(r).toMatchObject({ month_closed: true, projection_basis: "month_closed", worked_minutes: 100, projected_minutes: 100, projected_unused_minutes: 2900, status: "month_closed", next_checkpoint_day: null, checkpoint_reached: true });
   });
   it("unsigned visits and visits in review are surfaced as attention reasons", async () => {
     const c = await mk(w.caregiverA3, 6000); await visit(c, await dayOf(m0, 1), "09:00", "11:00", { status: "awaiting_signature" });
     const r = await util(c, m0, await dayOf(m0, 14));
     expect(r.unsigned_visit_count).toBe(1); expect(r.attention_reasons).toContain("unsigned_visits"); expect(r.needs_attention).toBe(true);
+  });
+});
+
+describe("0147 planned usage: an authorization is a maximum, not a requirement", () => {
+  it("with NO planned target nothing is at risk or behind: remaining hours and potential unused capacity are shown", async () => {
+    const c = await mk(w.caregiverA1, 6000); await visit(c, await dayOf(m0, 1), "09:00", "10:00");
+    const r = await util(c, m0, await dayOf(m0, 14));
+    expect(r).toMatchObject({ has_planned_target: false, planned_minutes: null, status: "no_planned_target", expected_by_now_minutes: null, pace_gap_minutes: null,
+      worked_minutes: 60, hours_left_minutes: 5940, authorized_minutes: 6000 });
+    expect(r.projected_unused_minutes).toBeGreaterThan(0);
+    expect(r.attention_reasons).not.toContain("at_risk"); expect(r.attention_reasons).not.toContain("behind_pace");
+  });
+  it("keeps the seven measures apart: authorized, planned, scheduled, worked, verified-delivered, billable, remaining", async () => {
+    const c = await mk(w.caregiverA1, 6000); await plan(c, 1200);
+    await visit(c, await dayOf(m0, 1), "09:00", "10:00");                                          // confirmed
+    await visit(c, await dayOf(m0, 2), "09:00", "10:00", { status: "awaiting_signature" });         // worked, not yet confirmed
+    const r = await util(c, m0, await dayOf(m0, 14));
+    expect(r).toMatchObject({ authorized_minutes: 6000, planned_minutes: 1200, worked_minutes: 120, pending_minutes: 60, verified_delivered_minutes: 60, billable_minutes: 60,
+      hours_left_minutes: 6000 - 120, scheduled_ahead_minutes: 0, has_planned_target: true });
+  });
+  it("at risk is judged against the PLANNED target: the same delivery is on track against a small plan and at risk against a large one", async () => {
+    const c = await mk(w.caregiverA1, 6000); await visit(c, await dayOf(m0, 1), "09:00", "19:00");   // 600 minutes
+    await plan(c, 600); expect((await util(c, m0, await dayOf(m0, 14))).status).toBe("on_track");
+    await plan(c, 3000); const r = await util(c, m0, await dayOf(m0, 14));
+    expect(r.status).toBe("at_risk"); expect(r.projected_utilisation_percent).toBe(20);
+  });
+  it("a plan above the authorization is capped at the authorization; clearing the plan returns to no target", async () => {
+    const c = await mk(w.caregiverA1, 600); await plan(c, 5000); await visit(c, await dayOf(m0, 1), "09:00", "18:00");
+    expect(await util(c, m0, await dayOf(m0, 14))).toMatchObject({ planned_minutes: 5000, status: "on_track", projected_utilisation_percent: 90 });
+    await plan(c, null); expect((await util(c, m0, await dayOf(m0, 14))).status).toBe("no_planned_target");
+  });
+  it("a 'scheduled' plan expects progress to follow the shift schedule, not the calendar", async () => {
+    const c = await mk(w.caregiverA1, 6000); await plan(c, 600, "scheduled");
+    await shift(c, await dayOf(m0, 20), "09:00", "19:00", "scheduled");                 // the whole schedule is late in the month
+    const early = await util(c, m0, await dayOf(m0, 14));
+    expect(early.expected_by_now_minutes).toBe(0); expect(early.status).not.toBe("behind_pace");
+    await plan(c, 600, "even");
+    expect((await util(c, m0, await dayOf(m0, 14))).expected_by_now_minutes).toBeGreaterThan(0);
+  });
+  it("plans are permissioned, agency-isolated, validated and audited; and advice never changes anything", async () => {
+    const c = await mk(w.caregiverA1, 600);
+    await expectPgError(call(w.caregiverA1, "select ogevia_api.save_utilisation_plan($1,$2,$3,100,'even')", [w.orgA, c.client, c.service]), "OGA03");
+    await expectPgError(call(w.managerB, "select ogevia_api.save_utilisation_plan($1,$2,$3,100,'even')", [w.orgA, c.client, c.service]), "OGN04");
+    await expectPgError(call(w.managerA, "select ogevia_api.save_utilisation_plan($1,$2,$3,100,'weekly')", [w.orgA, c.client, c.service]), "OGV22");
+    await expectPgError(call(w.managerA, "select ogevia_api.save_utilisation_plan($1,$2,$3,100000000,'even')", [w.orgA, c.client, c.service]), "OGV22");
+    await expectPgError(call(w.managerA, "select ogevia_api.save_utilisation_plan($1,$2,$3,100,'even')", [w.orgA, randomUUID(), c.service]), "OGN04");
+    await plan(c, 100);
+    expect((await at("select count(*)::int n from ogevia.audit_events where organization_id = $1 and action = 'utilisation_plan.saved'", [w.orgA]))[0].n).toBeGreaterThanOrEqual(1);
+    const before = (await at("select (select count(*) from ogevia.shifts)::int s, (select count(*) from ogevia.client_authorizations)::int a, (select count(*) from ogevia.shift_reconciliations)::int r"))[0];
+    await call(w.managerA, "select * from ogevia_api.get_monthly_utilisation($1,$2)", [w.orgA, m0]);
+    expect((await at("select (select count(*) from ogevia.shifts)::int s, (select count(*) from ogevia.client_authorizations)::int a, (select count(*) from ogevia.shift_reconciliations)::int r"))[0]).toEqual(before);
   });
 });
 
@@ -146,7 +198,7 @@ describe("0147 access and settings", () => {
   });
   it("rollback refuses while settings exist, then drops everything and re-applies cleanly", async () => {
     await expectPgError(run(readFileSync(DOWN, "utf8")), "OGC09");
-    await db.admin.query("delete from ogevia.utilisation_settings");
+    await db.admin.query("delete from ogevia.utilisation_settings"); await db.admin.query("delete from ogevia.utilisation_plans");
     await run(readFileSync(DOWN, "utf8"));
     expect((await at("select to_regclass('ogevia.utilisation_settings') a, to_regprocedure('ogevia_api.get_monthly_utilisation(uuid,date,date,uuid,uuid)') b"))[0]).toEqual({ a: null, b: null });
     await run(readFileSync(new URL("0147_utilisation_projection.sql", PENDING), "utf8"));
