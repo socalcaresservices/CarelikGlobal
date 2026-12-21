@@ -11,6 +11,7 @@ import { useAgencyClock } from "./agency-clock";
 import { REASON_SHORT, shiftIssueLabel, todaysVisits, useHomeIssues, useNow } from "./home-data";
 import type { Shift } from "./schedule-page";
 import { issueDestination, issueSubject, KIND_LABEL, QUEUE_GROUPS, SEVERITY_TONE } from "./action-issues";
+import { queueSummary } from "./action-queue";
 import { StatusChip } from "./ui/status-chip";
 import { linkClass } from "./ui-classes";
 
@@ -146,6 +147,7 @@ export function TopIssues() {
   if (q.isError) return <p role="alert" className="text-sm text-red-700" data-testid="top-issues-error">The list of items that need action could not be loaded. It is not shown as empty. Use Refresh to try again.</p>;
   const urgent = (q.data?.issues ?? []).filter((i) => i.severity !== "routine");
   const total = q.data?.counts?.actionNeeded ?? urgent.length;
+  const tiers = queueSummary(q.data?.counts);
   const inGroup = (i: (typeof urgent)[number]) => (QUEUE_GROUPS.find((g) => g.key === chip)?.categories as readonly string[] | undefined)?.includes(i.category) ?? true;
   const matching = chip === "all" ? urgent : chip === "availability" ? [] : urgent.filter(inGroup);
   // The list is one request of at most `limit` items. When the server has more than it sent, a group's own count is "at least" what is loaded, never a smaller number shown as exact.
@@ -162,6 +164,14 @@ export function TopIssues() {
         <h2 id="top-issues-heading" className="text-sm font-semibold text-og-ink">Needs action first <span className="font-og-mono tabular-nums" data-testid="headline-count">· {shownTotal}{chip === "all" ? "" : more}</span></h2>
         <Link className={linkClass} to={chip === "all" ? "/action-needed" : chip === "availability" ? AVAILABILITY_REQUESTS_PATH : `/action-needed?group=${chip}`}>View all{shownTotal > shown.length ? ` (${shownTotal}${chip === "all" || chip === "availability" ? "" : more})` : ""}</Link>
       </div>
+      {tiers ? (
+        <p className="text-xs text-og-sub" data-testid="queue-tiers">
+          Urgent <strong className="font-og-mono tabular-nums text-og-ink" data-testid="tier-urgent">{tiers.urgent}</strong>
+          {" · "}Upcoming and routine <strong className="font-og-mono tabular-nums text-og-ink" data-testid="tier-routine">{tiers.upcomingRoutine}</strong>
+          {" · "}<Link className="underline" to="/schedule?reconcile=1">Historical backlog</Link> <strong className="font-og-mono tabular-nums text-og-ink" data-testid="tier-backlog">{tiers.historicalBacklog}</strong>
+          <span> (past shifts with no visit record; kept, never hidden)</span>
+        </p>
+      ) : null}
       {urgent.length > 0 || availPending !== null ? (
         <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
           {[{ key: "all", label: "All", categories: [] as readonly string[] }, ...QUEUE_GROUPS, ...(availPending !== null ? [{ key: "availability", label: "Availability", categories: [] as readonly string[] }] : [])].map((g) => (
