@@ -27,8 +27,6 @@ describe("VERIFY_PENDING.sql for 0124 to 0133", () => {
     const p5 = verify("0125", "present"); expect(p5.stderr).toBe(""); expect(p5.failing).toEqual(["ledger row 0125 present|f|"]); expect(p5.rows).toBe(5);
     const p6 = verify("0126", "present"); expect(p6.stderr).toBe(""); expect(p6.failing).toEqual(["ledger row 0126 present|f|"]); expect(p6.rows).toBe(21);
     const p3 = verify("0133", "present"); expect(p3.stderr).toBe(""); expect(p3.failing).toEqual(["ledger row 0133 present|f|"]); expect(p3.rows).toBe(2);
-    // 0145 to 0148 (service delivery, same-day time change, utilisation, three ways in) sit on top: newest first
-    for (const d of ["0148_three_ways_in", "0147_utilisation_projection", "0146_same_day_time_change", "0145_service_delivery_classification"]) await run(readFileSync(new URL(d + ".down.sql", ROLLBACK), "utf8"));
     await run(readFileSync(new URL("0133_shift_length_limit.down.sql", ROLLBACK), "utf8"));                  // 0133 first: the newest
     expect(verify("0133", "absent").failing).toEqual([]);
     expect(verify("0133", "present").failing.length).toBeGreaterThan(1);
