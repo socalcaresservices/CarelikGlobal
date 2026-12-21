@@ -27,7 +27,7 @@ export function translate(language: Language, key: MessageKey, vars?: Record<str
   return vars ? raw.replace(/\{(\w+)\}/g, (m, name: string) => (name in vars ? String(vars[name]) : m)) : raw;
 }
 
-export interface I18n { language: Language; setLanguage: (language: Language) => void; t: (key: MessageKey, vars?: Record<string, string | number>) => string; locale: string }
+export interface I18n { language: Language; setLanguage: (language: Language) => void; t: (key: MessageKey, vars?: Record<string, string | number>) => string; locale: string; /** True when the last language change could not be saved to the account (the change still applies on this device). */ saveFailed?: boolean }
 export const I18nContext = createContext<I18n>({ language: "en", setLanguage: () => undefined, t: (key, vars) => translate("en", key, vars), locale: "en-US" });
 export const useI18n = () => useContext(I18nContext);
 

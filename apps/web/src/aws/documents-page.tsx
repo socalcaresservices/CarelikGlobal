@@ -20,6 +20,7 @@ import { MobileSortControl, SortButton, SortTh } from "./ui/sort-th";
 import { ExportMenu } from "./export-menu";
 import { useSortedRows } from "./ui/table-sort";
 import { useCgT } from "./cg-shell-i18n";
+import { localizedFailure } from "@/lib/localized-failure";
 
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -85,7 +86,7 @@ function CancelRequestForm({ doc, onDone, onClose }: { doc: StaffDocument; onDon
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-1 flex flex-wrap items-end gap-2 rounded-md bg-slate-50 p-2" aria-label="Cancel this request">
       <label className="min-w-[12rem] flex-1 text-sm font-medium text-slate-700">
         Reason for cancelling (required)
-        <input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className="mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" />
+        <input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className="mt-0.5 block w-full rounded-lg border border-slate-200 min-h-11 px-2.5 py-1.5 text-base md:min-h-0 md:text-sm" />
       </label>
       <Button type="submit" className="min-h-[44px] md:min-h-[32px]" disabled={state.busy}>{state.busy ? "Saving…" : "Cancel request"}</Button>
       <button type="button" className={actionBtn} onClick={onClose}>Keep request</button>
@@ -140,11 +141,11 @@ function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (savedMessage
       <div className="flex flex-wrap gap-2">
         <label className="text-xs font-medium text-slate-700">
           {t("cg.shell.docs.upload.issued")}
-          <input type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} className="mt-0.5 block rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" />
+          <input type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} className="mt-0.5 block rounded-lg border border-slate-200 min-h-11 px-2.5 py-1.5 text-base md:min-h-0 md:text-sm" />
         </label>
         <label className="text-xs font-medium text-slate-700">
           {doc.requiresExpiry ? t("cg.shell.docs.upload.expiryRequired") : t("cg.shell.docs.upload.expiryOptional")}
-          <input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} className="mt-0.5 block rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" />
+          <input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} className="mt-0.5 block rounded-lg border border-slate-200 min-h-11 px-2.5 py-1.5 text-base md:min-h-0 md:text-sm" />
         </label>
       </div>
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
@@ -154,7 +155,7 @@ function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (savedMessage
 }
 
 function OpenFileButton({ versionId }: { versionId: string }) {
-  const { t } = useCgT();
+  const { t, cg, language } = useCgT();
   const api = useAwsApi();
   const [state, setState] = useState<{ busy: boolean; error: string | null; url: string | null; type: string | null }>({ busy: false, error: null, url: null, type: null });
   async function open() {
@@ -165,7 +166,7 @@ function OpenFileButton({ versionId }: { versionId: string }) {
       const url = URL.createObjectURL(new Blob([bytes], { type: r.contentType }));
       setState({ busy: false, error: null, url, type: r.contentType });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, t("cg.shell.docs.couldNotOpen")), url: null, type: null });
+      setState({ busy: false, error: cg ? localizedFailure(cause, t("cg.shell.docs.couldNotOpen"), t, language) : message(cause, t("cg.shell.docs.couldNotOpen")), url: null, type: null });
     }
   }
   return (

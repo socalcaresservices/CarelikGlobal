@@ -39,7 +39,7 @@ export interface AvailabilityState {
   recent: AvailabilityRequestRow[];
 }
 
-const inputClass = "mt-1 block w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm";
+const inputClass = "mt-1 block w-full rounded-md border border-slate-300 min-h-11 px-2.5 py-1.5 text-base md:min-h-0 md:text-sm";
 export const SENT_MESSAGE = "Request sent. Your current hours stay in place until approved.";
 
 /** The APPROVED hours, with the agency time zone. "Not provided" when nothing has ever been approved or entered. */

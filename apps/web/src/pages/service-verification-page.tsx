@@ -18,6 +18,7 @@ import { Button, Card, StatusBadge, cn } from "@carelik/ui";
 import { caregiverDifferenceNote } from "@/lib/hours-accounting";
 import { caregiverClientLabel, caregiverClientShort, sharedNames } from "@/lib/caregiver-client-label";
 import { CaregiverAccessHelp } from "@/components/caregiver-access-help";
+import { localizedFailure } from "@/lib/localized-failure";
 import { useOrganization } from "@/providers/organization-provider";
 import { SignaturePad } from "@/components/signature-pad";
 import {
@@ -313,7 +314,7 @@ function Progress({ phase }: { phase: Phase }) {
 }
 
 export function ServiceVerificationPage() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { user } = useAuth();
   const { activeOrganizationId, activeOrganization } = useOrganization();
   const queryClient = useQueryClient();
@@ -621,7 +622,7 @@ export function ServiceVerificationPage() {
       const failure = normalizeError(cause, t("cg.visit.fail.start"));
       // The server found no matching shift and wants a reason: show the field instead of a dead end.
       if (wave1 && /reason is required to start a visit/i.test(failure)) setServerWantsReason(true);
-      setError(failure);
+      setError(language === "es" ? localizedFailure(cause, t("cg.visit.fail.start"), t, language) : failure);
     } finally {
       setSaving(false);
     }
@@ -651,7 +652,7 @@ export function ServiceVerificationPage() {
       invalidateVisitData();
       setPhase("confirm");
     } catch (cause) {
-      setError(normalizeError(cause, t("cg.visit.fail.end")));
+      setError(language === "es" ? localizedFailure(cause, t("cg.visit.fail.end"), t, language) : normalizeError(cause, t("cg.visit.fail.end")));
     } finally {
       setSaving(false);
     }
@@ -702,7 +703,7 @@ export function ServiceVerificationPage() {
       setPhase("success");
       invalidateVisitData();
     } catch (cause) {
-      setError(normalizeError(cause, t("cg.visit.fail.submit")));
+      setError(language === "es" ? localizedFailure(cause, t("cg.visit.fail.submit"), t, language) : normalizeError(cause, t("cg.visit.fail.submit")));
     } finally {
       setSaving(false);
     }
@@ -970,7 +971,7 @@ export function ServiceVerificationPage() {
                             Number(selectedService.max_monthly_hours) * 60,
                           )}
                         </p>
-                        <p className="text-[11px] text-indigo-800">
+                        <p className="text-xs text-indigo-800">
                           {t("cg.visit.hours.authorized")}
                         </p>
                       </div>
@@ -980,7 +981,7 @@ export function ServiceVerificationPage() {
                             Number(selectedService.hours_used_this_month) * 60,
                           )}
                         </p>
-                        <p className="text-[11px] text-indigo-800">{t("cg.visit.hours.confirmed")}</p>
+                        <p className="text-xs text-indigo-800">{t("cg.visit.hours.confirmed")}</p>
                       </div>
                       <div className="rounded-2xl border border-emerald-100 bg-emerald-100/80 p-2 text-emerald-950">
                         <p className="text-base font-bold">
@@ -992,17 +993,17 @@ export function ServiceVerificationPage() {
                               ),
                           )}
                         </p>
-                        <p className="text-[11px] text-indigo-800">{t("cg.visit.hours.left")}</p>
+                        <p className="text-xs text-indigo-800">{t("cg.visit.hours.left")}</p>
                       </div>
                     </div>
-                    <p className="mt-2 text-center text-[11px] text-slate-600" data-testid="caregiver-balance-note">
+                    <p className="mt-2 text-center text-xs text-slate-600" data-testid="caregiver-balance-note">
                       {selectedService.hours_left_minutes !== undefined && selectedService.hours_left_minutes !== null
                         ? caregiverDifferenceNote({
                             leftToRecordMinutes: selectedService.left_to_record_minutes ?? 0,
                             hoursLeftMinutes: selectedService.hours_left_minutes,
                             officePendingMinutes: selectedService.office_pending_minutes ?? 0,
                             officeReservedMinutes: selectedService.office_reserved_minutes ?? 0,
-                          })
+                          }, t)
                         : CAREGIVER_BALANCE_NOTE === "Counts confirmed time only. The office Hours left also deducts time that is Pending and Reserved for scheduled visits, so it can be lower." ? t("cg.visit.balance.note") : CAREGIVER_BALANCE_NOTE}
                     </p>
                     </details>

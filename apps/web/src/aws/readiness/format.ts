@@ -1,6 +1,8 @@
 // Shared words and small pure helpers for the caregiver-readiness screens (availability, approved services,
 // required documents, assignment checks, matching). One place for every label so screens never disagree.
 // The server decides everything; this file only chooses the words.
+import { translate } from "@/i18n/core";
+import type { MessageKey } from "@/i18n/en";
 
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 export const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -58,20 +60,22 @@ export const SERVICE_STATE_LABEL: Record<string, string> = {
   not_started: "Not started",
 };
 
-/** Required-document status as the short label (and a detail line when the label alone would mislead). */
-export function documentStatusLabel(code: string | null | undefined, requirement: "cpr" | "tb"): { label: string; detail: string | null; ok: boolean } {
+/** Required-document status as the short label (and a detail line when the label alone would mislead). Pass `t` (the caregiver's language) to translate it; without it the text is English. */
+export function documentStatusLabel(code: string | null | undefined, requirement: "cpr" | "tb", t?: (key: MessageKey, vars?: Record<string, string | number>) => string): { label: string; detail: string | null; ok: boolean; code: string } {
   const name = requirement.toUpperCase();
+  const tr = t ?? ((key: MessageKey, vars?: Record<string, string | number>) => translate("en", key, vars));
+  const d = (key: MessageKey) => tr(key, { name });
   switch (code) {
-    case "ok": return { label: "Current", detail: null, ok: true };
-    case "missing": return { label: "Missing", detail: `${name} is not on file.`, ok: false };
-    case "awaiting_review": return { label: "Needs review", detail: `${name} was uploaded and is waiting for an administrator.`, ok: false };
-    case "rejected": return { label: "Unverified", detail: `${name} was rejected; upload a new one.`, ok: false };
-    case "expired": return { label: "Expired", detail: `${name} has expired.`, ok: false };
-    case "expires_during": return { label: "Expires soon", detail: `${name} ends before this work ends.`, ok: false };
-    case "expiry_missing": return { label: "Needs review", detail: `${name} has no date to measure validity from.`, ok: false };
+    case "ok": return { label: tr("cg.docst.ok"), detail: null, ok: true, code: "ok" };
+    case "missing": return { label: tr("cg.docst.missing"), detail: d("cg.docst.d.missing"), ok: false, code: "missing" };
+    case "awaiting_review": return { label: tr("cg.docst.review"), detail: d("cg.docst.d.review"), ok: false, code: "awaiting_review" };
+    case "rejected": return { label: tr("cg.docst.unverified"), detail: d("cg.docst.d.rejected"), ok: false, code: "rejected" };
+    case "expired": return { label: tr("cg.docst.expired"), detail: d("cg.docst.d.expired"), ok: false, code: "expired" };
+    case "expires_during": return { label: tr("cg.docst.soon"), detail: d("cg.docst.d.soon"), ok: false, code: "expires_during" };
+    case "expiry_missing": return { label: tr("cg.docst.review"), detail: d("cg.docst.d.nodate"), ok: false, code: "expiry_missing" };
     case "policy_not_set":
-    case "type_not_set": return { label: "Setup incomplete", detail: `The agency has not finished setting up the ${name} rule.`, ok: false };
-    default: return { label: "Not provided", detail: null, ok: false };
+    case "type_not_set": return { label: tr("cg.docst.setup"), detail: d("cg.docst.d.setup"), ok: false, code: "setup" };
+    default: return { label: tr("cg.docst.none"), detail: null, ok: false, code: "none" };
   }
 }
 

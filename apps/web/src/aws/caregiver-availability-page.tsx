@@ -8,6 +8,7 @@ import { InfoTip } from "./ui/info-tip";
 import { useCgT } from "./cg-shell-i18n";
 
 
+const OFFER_KEY: Record<string, "cg.offer.available" | "cg.offer.not_available" | "cg.offer.assigned" | "cg.offer.filled" | "cg.offer.cancelled"> = { available: "cg.offer.available", not_available: "cg.offer.not_available", assigned: "cg.offer.assigned", filled: "cg.offer.filled", cancelled: "cg.offer.cancelled" };
 type Opportunity = { offerId: string; status: string; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; clientLabel: string };
 const when = (value: string) => formatDateTime(value);
 
@@ -41,7 +42,7 @@ export function CaregiverAvailabilityPage({ api }: { api: AwsApiClient }) {
           <li key={o.offerId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-og-card p-2">
             <div className="min-w-0">
               <p className="font-medium text-slate-900">{o.serviceName} · {o.clientLabel}</p>
-              <p className="text-sm text-slate-600">{when(o.startsAt)}–{formatClockTime(o.endsAt)}{o.status === "sent" ? "" : <span className="capitalize"> · {o.status.replaceAll("_", " ")}</span>}</p>
+              <p className="text-sm text-slate-600">{when(o.startsAt)}–{formatClockTime(o.endsAt)}{o.status === "sent" ? "" : <span> · {t(OFFER_KEY[o.status] ?? "cg.offer.updated")}</span>}</p>
             </div>
             {o.status === "sent" ? (
               <div className="flex items-center gap-3">

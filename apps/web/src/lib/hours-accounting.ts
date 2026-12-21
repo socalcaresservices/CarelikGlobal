@@ -8,6 +8,8 @@
  * "Worked, not billable" is a reconciliation line outside the equation: actual worked time is never redefined as capped billable time.
  */
 import { formatDuration } from "@/lib/service-verification";
+import { translate } from "@/i18n/core";
+import type { MessageKey } from "@/i18n/en";
 
 export interface HoursFields {
   authorizedMinutes: number;
@@ -96,15 +98,15 @@ export function hoursEquation(r: HoursFields): HoursLine[] {
 export interface CaregiverBalance { leftToRecordMinutes: number; hoursLeftMinutes: number | null; officePendingMinutes: number; officeReservedMinutes: number }
 
 export const CAREGIVER_LEFT_LABEL = "Left to record";
-export function caregiverDifferenceNote(b: CaregiverBalance | null): string {
-  const base = "Left to record counts confirmed time only (Billable, Rounding and visits waiting for review): the room used when a visit is confirmed.";
-  if (!b || b.hoursLeftMinutes === null) return `${base} The office Hours left also deducts time that is Pending and Reserved for scheduled visits, so it can be lower.`;
+export function caregiverDifferenceNote(b: CaregiverBalance | null, t: (key: MessageKey, vars?: Record<string, string | number>) => string = (key, vars) => translate("en", key, vars)): string {
+  const base = t("cg.hours.base");
+  if (!b || b.hoursLeftMinutes === null) return `${base} ${t("cg.hours.noBal")}`;
   const parts: string[] = [];
-  if (b.officeReservedMinutes > 0) parts.push(`${formatDuration(b.officeReservedMinutes)} Reserved for scheduled visits`);
-  if (b.officePendingMinutes > 0) parts.push(`${formatDuration(b.officePendingMinutes)} Pending`);
+  if (b.officeReservedMinutes > 0) parts.push(t("cg.hours.reserved", { d: formatDuration(b.officeReservedMinutes) }));
+  if (b.officePendingMinutes > 0) parts.push(t("cg.hours.pending", { d: formatDuration(b.officePendingMinutes) }));
   return parts.length === 0
-    ? `${base} The office Hours left is the same today: nothing is Pending or Reserved.`
-    : `${base} The office Hours left is lower by ${parts.join(" and ")}.`;
+    ? `${base} ${t("cg.hours.same")}`
+    : `${base} ${t("cg.hours.lower", { parts: parts.join(t("cg.hours.and")) })}`;
 }
 
 /** Text for a CSV cell or a sentence: the time left, or "Over limit" with the amount over. One authorization only. */

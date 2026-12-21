@@ -874,8 +874,8 @@ export function MyShiftsPage() {
           </button>)}
         </div>
         <div className="flex items-center justify-between px-3 pb-2">
-          <button type="button" className="min-h-9 text-sm font-semibold text-og-link underline" onClick={() => setSelectedDate(today)}>{t("cg.shell.sched.today")}</button>
-          <Link className="text-sm font-semibold text-og-link underline" to="/service-verification">{t("cg.shell.sched.openVisitEntry")}</Link>
+          <button type="button" className="min-h-11 px-2 text-sm font-semibold text-og-link underline" onClick={() => setSelectedDate(today)}>{t("cg.shell.sched.today")}</button>
+          <Link className="inline-flex min-h-11 items-center text-sm font-semibold text-og-link underline" to="/service-verification">{t("cg.shell.sched.openVisitEntry")}</Link>
         </div>
       </section>
       {state.done ? <p role="status" className="text-sm text-emerald-800">{state.done}</p> : null}

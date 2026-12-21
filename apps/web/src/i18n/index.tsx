@@ -21,6 +21,7 @@ function PersonLanguage({ api, userId, children }: { api?: AwsApiClient | undefi
   const [language, setState] = useState<Language>(() => initialLanguage(userId));
   const remote = useQuery({ queryKey: ["my-language", userId], enabled: !!api, retry: false, staleTime: Infinity, queryFn: () => api!.get<{ language: Language | null }>("/v1/me/language") });
   const adopted = useRef(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const remember = useCallback((next: Language) => { try { localStorage.setItem(storageKey(userId), next); } catch { /* ignore */ } }, [userId]);
   useEffect(() => {
     if (adopted.current || !remote.isSuccess) return;
@@ -33,21 +34,25 @@ function PersonLanguage({ api, userId, children }: { api?: AwsApiClient | undefi
   const setLanguage = useCallback((next: Language) => {
     setState(next);
     remember(next);
-    if (api) void api.post("/v1/me/language", { language: next }).catch(() => undefined);
+    setSaveFailed(false);
+    if (api) void api.post("/v1/me/language", { language: next }).catch(() => setSaveFailed(true));
   }, [api, remember]);
-  const value = useMemo<I18n>(() => ({ language, setLanguage, t: (key, vars) => translate(language, key, vars), locale: language === "es" ? "es-US" : "en-US" }), [language, setLanguage]);
+  const value = useMemo<I18n>(() => ({ language, setLanguage, t: (key, vars) => translate(language, key, vars), locale: language === "es" ? "es-US" : "en-US", saveFailed }), [language, setLanguage, saveFailed]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
 /** The compact EN | ES switch. A radio group, so a screen reader announces the choice. */
 export function LanguageSwitch({ className }: { className?: string | undefined }) {
-  const { language, setLanguage, t } = useI18n();
+  const { language, setLanguage, t, saveFailed } = useI18n();
   return (
+    <>
     <div role="radiogroup" aria-label={t("lang.label")} className={className ?? "inline-flex overflow-hidden rounded-lg border border-slate-300 bg-white text-sm"}>
       {LANGUAGES.map((l) => (
         <button key={l.code} type="button" role="radio" aria-checked={language === l.code} lang={l.code} onClick={() => setLanguage(l.code)}
           className={`min-h-11 px-3 font-medium ${language === l.code ? "bg-violet-800 text-white" : "text-slate-700"}`}>{l.label}</button>
       ))}
     </div>
+    {saveFailed ? <p role="status" className="mt-1 text-xs text-amber-900">{t("cg.lang.saveFail")}</p> : null}
+    </>
   );
 }
