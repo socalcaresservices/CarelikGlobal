@@ -18,7 +18,7 @@ type Call = { method: string; path: string; body: Record<string, unknown> | null
 
 function fakeApi(role: "organization_owner" | "manager") {
   const calls: Call[] = [];
-  const permissions = role === "organization_owner" ? ["accounts.manage", "caregivers.manage", "visits.read", "visits.manage", "organization.update"] : ["caregivers.manage", "visits.read", "visits.manage"];
+  const permissions = role === "organization_owner" ? ["accounts.manage", "caregivers.manage", "visits.read", "visits.manage", "organization.update", "staff.read"] : ["caregivers.manage", "visits.read", "visits.manage"];
   const status: Record<string, string> = { [CG]: "active", [INV]: "invitation_pending", [OFF]: "disabled" };
   const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -39,6 +39,8 @@ function fakeApi(role: "organization_owner" | "manager") {
         return json(200, { branding: { organizationId: ORG, displayName: "Synthetic Care Co", accentColor: null, logoSha256: null } });
       case "GET /v1/attention":
         return json(200, { summary: null });
+      case "GET /v1/staff":
+        return json(200, { staff: [{ userId: CG, caregiverRecordId: "r1", contactEmail: "pat.carer@example.test" }, { userId: INV, caregiverRecordId: "r2", contactEmail: null }] });
       case "GET /v1/accounts":
         return json(200, { accounts: [
           { userId: ME, displayName: "Synthetic Admin", role: "organization_owner", accountStatus: "active", caregiverRecordId: null, caregiverCode: null, isSelf: true },
@@ -147,6 +149,57 @@ describe("Accounts", () => {
     expect(within(active).getByText("Sign-in: Active")).toBeInTheDocument();
     expect(within(active).queryByText(/sign-in link|Add email/i)).not.toBeInTheDocument();
     // a staff member who is not a caregiver keeps the account status
-    expect(within(screen.getByText(/Synthetic Admin — you/).closest("li")!).getByText("Sign-in: Active")).toBeInTheDocument();
+    expect(within(screen.getByText("Synthetic Admin").closest("li")!).getByText("Sign-in: Active")).toBeInTheDocument();
+  });
+
+  it("summary cards use the real account records", async () => {
+    renderAt("/accounts", "organization_owner");
+    await screen.findByText(/Synthetic Invitee/);
+    expect(screen.getByTestId("stat-total")).toHaveTextContent("5");
+    expect(screen.getByTestId("stat-active")).toHaveTextContent("2");
+    expect(screen.getByTestId("stat-pending")).toHaveTextContent("1");
+    expect(screen.getByTestId("stat-setup")).toHaveTextContent("1");
+    expect(screen.getByTestId("stat-disabled")).toHaveTextContent("1");
+  });
+
+  it("search matches names as you type and email addresses, combines with filters, and offers a way out of no results", async () => {
+    renderAt("/accounts", "organization_owner");
+    await screen.findByText(/Synthetic Invitee/);
+    const box = screen.getByPlaceholderText("Search accounts by name or email");
+    fireEvent.change(box, { target: { value: "newc" } });
+    expect(screen.getAllByTestId("account-row")).toHaveLength(1);
+    fireEvent.change(box, { target: { value: "pat.carer" } });
+    await waitFor(() => expect(screen.getAllByTestId("account-row")).toHaveLength(1));
+    expect(screen.getByText(/Synthetic Caregiver/)).toBeInTheDocument();
+    expect(screen.getByTestId("accounts-page").textContent).not.toMatch(/@/);   // the address is searched, never displayed
+    fireEvent.change(screen.getByTestId("accounts-role"), { target: { value: "organization_owner" } });
+    expect(await screen.findByTestId("accounts-none")).toHaveTextContent(/No accounts match/);
+    fireEvent.click(within(screen.getByTestId("accounts-none")).getByRole("button", { name: "Clear search and filters" }));
+    expect(screen.getAllByTestId("account-row")).toHaveLength(5);
+  });
+
+  it("filters by work readiness and sorts by name and by status", async () => {
+    renderAt("/accounts", "organization_owner");
+    await screen.findByText(/Synthetic Invitee/);
+    fireEvent.change(screen.getByTestId("accounts-work"), { target: { value: "not_ready" } });
+    expect(screen.getAllByTestId("account-row")).toHaveLength(2);
+    fireEvent.change(screen.getByTestId("accounts-work"), { target: { value: "all" } });
+    const names = () => screen.getAllByTestId("account-row").map((r) => r.querySelector("p")!.textContent);
+    expect(names()[0]).toMatch(/Synthetic Admin/);
+    fireEvent.change(screen.getByTestId("accounts-sort"), { target: { value: "name_desc" } });
+    expect(names()[0]).toMatch(/Synthetic Newcomer/);
+    fireEvent.change(screen.getByTestId("accounts-sort"), { target: { value: "status_attention" } });
+    expect(names()[0]).toMatch(/Synthetic Newcomer/);   // Setup required comes first
+  });
+
+  it("secondary actions sit in one Actions menu: no Disable button on the row itself", async () => {
+    renderAt("/accounts", "organization_owner");
+    const row = (await screen.findByText(/Synthetic Caregiver/)).closest("li")!;
+    const menu = within(row).getByTestId("account-actions");
+    expect(within(menu).getByText("Actions ▾")).toBeInTheDocument();
+    expect(within(menu).getByRole("link", { name: "View account" })).toHaveAttribute("href", "/care-team/r1");
+    expect(within(menu).getByRole("link", { name: "Open caregiver profile" })).toBeInTheDocument();
+    expect(within(menu).getByRole("button", { name: "Disable account…" })).toBeInTheDocument();
+    expect(row.querySelectorAll(":scope > div > button, :scope > button")).toHaveLength(0);
   });
 });
