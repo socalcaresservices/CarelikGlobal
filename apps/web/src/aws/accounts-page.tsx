@@ -88,7 +88,7 @@ export function AccountsPage() {
     },
   });
 
-  const all = accounts.data?.accounts ?? [];
+  const all = useMemo(() => accounts.data?.accounts ?? [], [accounts.data]);
   const count = (st: string) => all.filter((a) => a.accountStatus === st).length;
   const roles = useMemo(() => [...new Set(all.map((a) => a.role))].sort((x, y) => roleLabel(x).localeCompare(roleLabel(y))), [all]);
   const needle = search.trim().toLowerCase();

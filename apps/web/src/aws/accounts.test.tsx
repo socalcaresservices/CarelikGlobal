@@ -149,7 +149,7 @@ describe("Accounts", () => {
     expect(within(active).getByText("Sign-in: Active")).toBeInTheDocument();
     expect(within(active).queryByText(/sign-in link|Add email/i)).not.toBeInTheDocument();
     // a staff member who is not a caregiver keeps the account status
-    expect(within(screen.getByText("Synthetic Admin").closest("li")!).getByText("Sign-in: Active")).toBeInTheDocument();
+    expect(within(within(screen.getByRole("list", { name: "Sign-in accounts" })).getByText("Synthetic Admin").closest("li")!).getByText("Sign-in: Active")).toBeInTheDocument();
   });
 
   it("summary cards use the real account records", async () => {
