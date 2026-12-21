@@ -124,6 +124,7 @@ declare
   v_kinds record;
   v_loc_id uuid;
   v_loc record;
+  v_basis text;     -- why the location is (or is not) verified: checked | outside_range | low_accuracy | gps_unavailable | location_not_configured | flexible_permitted
   v_visit uuid;
   v_client uuid;
   v_outcome text := 'not_saved';
@@ -306,13 +307,21 @@ begin
     end if;
     select * into v_res from ogevia.vv_location_result(v_org, p_latitude, p_longitude, p_accuracy_m, v_loc_id);
     v_loc := v_res;
+    -- Explicitly permitted flexible location (a service rule or shift override says community, and no fixed place is set) is NOT the same as a missing location configuration (a home or place with no coordinates).
+    v_basis := case
+      when v_expected = 'community' and v_loc_id is null then 'flexible_permitted'
+      when v_loc_id is null or not exists (select 1 from ogevia.client_service_locations l where l.id = v_loc_id and l.latitude is not null and l.longitude is not null) then 'location_not_configured'
+      when v_res.result = 'unavailable' then 'gps_unavailable'
+      when v_res.result = 'low_accuracy' then 'low_accuracy'
+      when v_res.result = 'outside_range' then 'outside_range'
+      else 'checked' end;
   end;
 
   v_signing := null;
   if v_outcome = 'saved' then
     if v_loc.result is distinct from 'within_range' and not (v_expected = 'community' and v_loc_id is null) then
       perform ogevia.vv_open_exception(v_org, 'location_issue', 'loc:' || v_visit::text || ':' || p_intent, v_visit, (select scheduled_shift_id from ogevia.service_visits where id = v_visit), v_actor, v_client, v_punch,
-        jsonb_build_object('result', v_loc.result, 'distance_m', v_loc.distance_m, 'intent', p_intent, 'expected', v_expected));
+        jsonb_build_object('result', v_loc.result, 'distance_m', v_loc.distance_m, 'intent', p_intent, 'expected', v_expected, 'basis', v_basis));
     end if;
     if p_intent = 'departure' then
       v_signing := 'sign_now';
@@ -344,7 +353,7 @@ begin
   if v_outcome = 'saved' and p_intent = 'departure' and v_shift.id is not null and now() > v_shift.ends_at then v_warn := 'You''re clocking out after the scheduled end.'; end if;
   select s.id into v_row_shift from ogevia.shifts s where s.organization_id = v_org and s.id = coalesce(v_open.scheduled_shift_id, v_shift.id, p_shift_id);
   v_resp := jsonb_build_object('outcome', v_outcome, 'reason', v_pub, 'message', v_message, 'intent', p_intent, 'visitId', v_visit, 'savedAt', case when v_outcome = 'saved' then now() end,
-    'locationResult', case when v_pub = 'unverified' then null else v_loc.result end, 'distanceM', case when v_pub = 'unverified' then null else v_loc.distance_m end, 'signing', v_signing, 'choices', case when v_pub = 'unverified' then '[]'::jsonb else v_choices end,
+    'locationResult', case when v_pub = 'unverified' then null else v_loc.result end, 'locationBasis', case when v_pub = 'unverified' then null else v_basis end, 'distanceM', case when v_pub = 'unverified' then null else v_loc.distance_m end, 'signing', v_signing, 'choices', case when v_pub = 'unverified' then '[]'::jsonb else v_choices end,
     'organizationId', case when v_pub = 'unverified' then null else v_org end, 'warning', v_warn);
   insert into ogevia.visit_punches (id, organization_id, caregiver_user_id, source, intent, outcome, reason, label_id, client_id, shift_id, visit_id, expected_kind, location_result, distance_m,
     device_latitude, device_longitude, accuracy_m, idempotency_key, response, channel)
