@@ -12,7 +12,6 @@ import { UtilisationHistory } from "./utilisation-history";
 import { UtilisationTab } from "./utilisation-tab";
 import { WorkforceTab } from "./workforce-tab";
 import { DashboardKpis } from "./dashboard-kpis";
-import { DashboardSearch } from "./dashboard-search";
 import { monthList } from "./utilisation-history-model";
 import { hoursLabel, moneyLabel, useAwsApi, useUtilisation, type UtilisationRow } from "./aws-workspace";
 import { financeView } from "./finance-view";
@@ -287,7 +286,6 @@ export function AwsHomePage() {
       <div role="group" aria-label="Dashboard sections" className="flex flex-wrap gap-1.5" data-testid="dash-tabs">
         {tabs.map((t) => <button key={t.key} type="button" aria-pressed={tab === t.key} onClick={() => chooseTab(t.key)} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${tab === t.key ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{t.label}</button>)}
       </div>
-      <DashboardSearch />
       <p className="text-xs"><Link className="font-semibold text-og-link underline" to="/reports" data-testid="all-reports-link">All reports</Link></p>
       {tab === "utilisation" ? <UtilisationTab current={agencyMonth(tz)} /> : null}
       {tab === "workforce" ? <><DashboardKpis kind="people" /><WorkforceTab /></> : null}

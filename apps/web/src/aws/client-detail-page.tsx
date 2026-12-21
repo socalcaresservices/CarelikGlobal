@@ -26,6 +26,7 @@ import { formatDateOnly } from "@/lib/service-verification";
 import { Hint } from "./hint";
 import { linkClass } from "./ui-classes";
 import { CompactAlert } from "./ui/compact-alert";
+import { ClientCaregiverFinder } from "./client-caregiver-finder";
 import { SummarySection } from "./ui/summary-section";
 import { actionBtn, actionBtnPrimary } from "./ui-classes";
 import { InfoTip } from "./ui/info-tip";
@@ -461,6 +462,7 @@ export function ClientDetailPage() {
       <ClientAlertsCard clientId={c.clientId} />
       <div id="authorizations"><AuthorizationsCard clientId={c.clientId} /></div>
       <NextVisitsCard clientId={c.clientId} />
+      <ClientCaregiverFinder clientId={c.clientId} />
       <CaregiverSummary clientId={c.clientId}><AssignmentsCard clientId={c.clientId} /></CaregiverSummary>
       <div id="readiness"><ReadinessCard clientId={c.clientId} /></div>
       <div id="documents"><ClientDocumentsCard clientId={c.clientId} /></div>

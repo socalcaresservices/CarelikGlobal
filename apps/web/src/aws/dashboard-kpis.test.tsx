@@ -50,18 +50,6 @@ describe("Dashboard", () => {
     expect(within(box).getByTestId("kpi-active-caregivers")).toHaveTextContent("2");
     expect(await within(box).findByText("1", { selector: '[data-testid="kpi-multi"] p' }, { timeout: 20000 })).toBeInTheDocument();
   }, 60000);
-  it("search finds clients and caregivers and links to the client's calendar; no match and failures are stated", async () => {
-    renderAws("/", ["visits.read"], { ...quiet, "GET /v1/clients": () => json(200, { clients: [client("1", "Ann", "active")] }), "GET /v1/caregivers": () => json(200, { caregivers: [cg("1", "Cy", "active")] }) });
-    const box = await screen.findByTestId("dash-search", {}, { timeout: 20000 });
-    const input = within(box).getByLabelText("Search clients and caregivers");
-    await new Promise((x) => setTimeout(x, 800));
-    fireEvent.change(input, { target: { value: "ann" } });
-    expect(within(box).getByRole("link", { name: "Calendar" })).toHaveAttribute("href", "/schedule?client=1");
-    fireEvent.change(input, { target: { value: "cy a" } });
-    expect(within(box).getByRole("link", { name: "Record" }).getAttribute("href")).toBe("/care-team/1");
-    fireEvent.change(input, { target: { value: "zzzz" } });
-    expect(within(box).getByTestId("dash-search-none")).toBeInTheDocument();
-  }, 60000);
   it("the client-status filter narrows the table AND the cards together", async () => {
     renderAws("/?tab=utilisation", ["visits.read"], { ...quiet, "GET /v1/clients": () => json(200, { clients: [client("c1", "Ann", "active"), client("c2", "Bob", "discharged")] }), "GET /v1/reports/monthly-chain": () => json(200, { rows: [r({}), r({ clientId: "c2", clientCode: "K2", clientName: "Client Two" })] }) });
     const box = await screen.findByTestId("client-utilisation", {}, { timeout: 20000 });
