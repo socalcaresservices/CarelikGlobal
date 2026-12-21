@@ -366,6 +366,10 @@ export function AwsShell({ children }: PropsWithChildren) {
 
         <div className="relative flex min-h-0 flex-1 flex-col">
         <nav id="aws-main-nav" aria-label={ct("cg.shell.nav.main")} className="flex flex-1 flex-col overflow-y-auto px-3 pb-6">
+          {caregiverBar ? links.filter((l) => l.to === "/notifications" && l.show).map((l) => (
+            <Link key="caregiver-notifications" to={l.to} onClick={() => setDrawerOpen(false)} data-testid="caregiver-notifications-link"
+              className="mt-2 flex min-h-[44px] items-center rounded-lg border border-og-line px-3 text-sm font-medium text-og-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-og-accent">{l.label}</Link>
+          )) : null}
           {(caregiverBar ? [] : groups).map(({ group, links: items }) => {
             const GroupIcon = GROUP_ICON[group];
             const isCurrentGroup = current?.group === group;
@@ -561,7 +565,7 @@ export function AwsShell({ children }: PropsWithChildren) {
         </main>
         {caregiverBar ? (
           <nav aria-label={ct("cg.shell.nav.caregiverTabs")} data-testid="caregiver-tabs" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-og-line bg-og-card pb-[env(safe-area-inset-bottom)] print:hidden">
-            {links.filter((l) => l.group === "My Work" && l.show).map((l) => {
+            {links.filter((l) => l.group === "My Work" && l.show && l.to !== "/notifications").map((l) => {   // exactly four tabs: Notifications lives in the Account drawer
               const on = current !== null && linkKey(l) === linkKey(current);
               return (
                 <Link

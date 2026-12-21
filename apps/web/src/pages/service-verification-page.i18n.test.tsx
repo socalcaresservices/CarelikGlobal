@@ -63,7 +63,8 @@ describe("Verify Visit in Spanish", () => {
     renderPage("es");
     expect(await screen.findByRole("heading", { name: "Las visitas de hoy" })).toBeInTheDocument();
     expect(screen.getByText("Verificación de Visita · Visit Verification")).toBeInTheDocument();
-    expect(await screen.findByRole("list", { name: "Programadas para hoy" })).toHaveTextContent("Maria G. · C-104");
+    expect(await screen.findByRole("list", { name: "Programadas para hoy" })).toHaveTextContent("Maria G.");   // the name alone: the code is not shown beside a recognisable name
+    expect(screen.queryByText(/C-104/)).toBeNull();
     await waitFor(() => expect(screen.getByRole("button", { name: "Iniciar visita · Start visit" })).toBeEnabled());
     expect(screen.getByRole("group", { name: "Detalles de la visita" })).toHaveTextContent("862 · Respite Care");
     expect(screen.getByLabelText("Progreso de la visita")).toBeInTheDocument();
@@ -91,7 +92,7 @@ describe("Verify Visit in Spanish", () => {
     renderPage("es");
     expect(await screen.findByRole("heading", { name: "Visita en curso" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Terminar visita · End visit" })).toBeInTheDocument();
-    expect(screen.getByText("Maria Gonzalez · C-104")).toBeInTheDocument();
+    expect(screen.getByText("Maria Gonzalez")).toBeInTheDocument();   // the name alone (no code beside it)
     expect(screen.getByText("862 · Respite Care")).toBeInTheDocument();
     expect(screen.getByText("Hora de entrada")).toBeInTheDocument();
     expect(screen.getByText("El cliente y el servicio están bloqueados.")).toBeInTheDocument();
@@ -128,7 +129,7 @@ describe("Verify Visit in Spanish", () => {
     expect(await screen.findByRole("heading", { name: "Guardado para revisión del gerente" })).toBeInTheDocument();
     const result = screen.getByLabelText("Resultado de la visita");
     expect(result).toHaveTextContent("Necesita revisión del gerente");
-    expect(screen.getByText(/Maria Gonzalez · C-104 · Respite Care/)).toBeInTheDocument();
+    expect(screen.getByText(/Maria Gonzalez · Respite Care/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Iniciar la siguiente visita" })).toBeInTheDocument();
   });
 
@@ -155,6 +156,6 @@ describe("Verify Visit in Spanish", () => {
     renderPage("es");
     expect(await screen.findByRole("heading", { name: "Confirme la visita con el cliente" })).toBeInTheDocument();
     expect(screen.getByText(/La hora de salida de abajo la anotó su agencia/)).toBeInTheDocument();
-    expect(screen.getByText("Maria Gonzalez · C-104")).toBeInTheDocument();
+    expect(screen.getByText("Maria Gonzalez")).toBeInTheDocument();   // the name alone (no code beside it)
   });
 });

@@ -43,6 +43,7 @@ import { refreshAfterShiftChange } from "./shift-refresh";
 import { type CoverShiftSummary } from "./cover-shift-status";
 import { schedulingRefusal } from "./scheduling-refusal";
 import { useCgT } from "./cg-shell-i18n";
+import { caregiverClientLabel, sharedNames } from "@/lib/caregiver-client-label";
 
 /**
  * Schedule (0026): staff-scheduled shifts, call-outs, replacements and
@@ -840,6 +841,7 @@ export function MyShiftsPage() {
   const days = Array.from({ length: 7 }, (_, index) => agencyDateOffset(weekStart, index));
   const datesWithShifts = new Set((shifts.data ?? []).map((shift) => dateOf(shift.startsAt)));
   const visible = (shifts.data ?? []).filter((shift) => dateOf(shift.startsAt) === selectedDate);
+  const sharedForShifts = sharedNames(visible.map((s) => s.clientName));
   async function callOut(id: string) {
     if (reason.trim().length < 3) return setState({ busy: false, error: t("cg.shell.sched.reasonMissing"), done: null });
     setState({ busy: true, error: null, done: null });
@@ -893,7 +895,7 @@ export function MyShiftsPage() {
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <div className="min-w-0">
                 <p className="font-semibold text-slate-950">{time(s.startsAt)}–{time(s.endsAt)}</p>
-                <p className="text-sm text-slate-800">{s.clientName ? `${s.clientName} · ` : t("cg.shell.sched.client")}{s.clientCode}{s.serviceName ? ` · ${s.serviceName}` : ""}</p>
+                <p className="text-sm text-slate-800">{caregiverClientLabel(s.clientName, s.clientCode, t("cg.shell.sched.client"), sharedForShifts)}{s.serviceName ? ` · ${s.serviceName}` : ""}</p>
               </div>
               <span className="rounded-full bg-og-page px-2 py-1 text-xs font-semibold text-og-ink">
                 {t(({ covered: "cg.shell.sched.status.booked", scheduled: "cg.shell.sched.status.scheduled", cancelled: "cg.shell.sched.status.cancelled", completed: "cg.shell.sched.status.completed", called_out: "cg.shell.sched.status.calledOut", needs_coverage: "cg.shell.sched.status.needsCoverage" } as const)[s.coverageState as "covered"] ?? "cg.shell.sched.status.scheduled")}

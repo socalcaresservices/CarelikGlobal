@@ -68,7 +68,7 @@ describe("caregiver screens in Spanish", () => {
     caregiver("/my-shifts", "es");
     expect(await screen.findByRole("heading", { level: 1, name: /^Mi horario · / }, { timeout: 15000 })).toBeInTheDocument();
     expect(await screen.findByText("Programado")).toBeInTheDocument();
-    expect(screen.getByText(/Rosa Synthetic · CL-0001 · Personal care/)).toBeInTheDocument();
+    expect(screen.getByText(/Rosa Synthetic · Personal care/)).toBeInTheDocument();   // the name and service; the code is not shown beside a name
     expect(screen.getByRole("button", { name: "No puedo ir" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Semana anterior" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "No puedo ir" }));

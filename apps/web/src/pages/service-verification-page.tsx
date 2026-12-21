@@ -16,6 +16,7 @@ import {
 import { useAuth } from "@carelik/auth";
 import { Button, Card, StatusBadge, cn } from "@carelik/ui";
 import { caregiverDifferenceNote } from "@/lib/hours-accounting";
+import { caregiverClientLabel, caregiverClientShort, sharedNames } from "@/lib/caregiver-client-label";
 import { CaregiverAccessHelp } from "@/components/caregiver-access-help";
 import { useOrganization } from "@/providers/organization-provider";
 import { SignaturePad } from "@/components/signature-pad";
@@ -156,7 +157,8 @@ function ClientChoiceList({
         </p>
       ) : (
         <ul className="mt-2 space-y-2" aria-labelledby={headingId}>
-          {clients.map((client) => {
+          {clients.map((client, _i, all) => {
+            const shared = sharedNames(all.map((c) => c.display_label));
             const selected = client.client_id === selectedClientId;
             return (
               <li key={client.client_id}>
@@ -173,7 +175,7 @@ function ClientChoiceList({
                 >
                   <span className="min-w-0">
                     <span className="block font-semibold text-slate-950">
-                      {client.display_label ? `${client.display_label} · ` : `${t("cg.visit.client")} `}{client.client_code}
+                      {caregiverClientLabel(client.display_label, client.client_code, t("cg.visit.client"), shared)}
                     </span>
                     <span className="block text-sm text-slate-600">
                       {client.next_scheduled_starts_at
@@ -885,7 +887,7 @@ export function ServiceVerificationPage() {
                   <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
                     <dt className="text-slate-500">{t("cg.visit.client")}</dt>
                     <dd className="font-semibold">
-                      {selectedClient.display_label ? `${selectedClient.display_label} · ` : ""}{selectedClient.client_code}
+                      {caregiverClientShort(selectedClient.display_label ?? selectedClient.client_name, selectedClient.client_code)}
                     </dd>
                     <dt className="text-slate-500">{t("cg.visit.service")}</dt>
                     <dd className="min-w-0 break-words font-semibold">
@@ -1021,7 +1023,7 @@ export function ServiceVerificationPage() {
               servicesQuery.data.length === 0 ? (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                   <p className="font-semibold">
-                    {t("cg.visit.noAuth.title", { who: `${selectedClient.client_name ? `${selectedClient.client_name} · ` : ""}${selectedClient.client_code}` })}
+                    {t("cg.visit.noAuth.title", { who: caregiverClientShort(selectedClient.display_label ?? selectedClient.client_name, selectedClient.client_code) })}
                   </p>
                   <p className="mt-1">
                     {t("cg.visit.noAuth.body")}
@@ -1158,7 +1160,7 @@ export function ServiceVerificationPage() {
                     {t("cg.visit.client")}
                   </p>
                   <p className="mt-1 text-lg font-bold text-slate-950">
-                    {active.client_name ? `${active.client_name} · ` : ""}{active.client_code}
+                    {caregiverClientShort(active.client_name, active.client_code)}
                   </p>
                 </div>
                 <div>
@@ -1261,7 +1263,7 @@ export function ServiceVerificationPage() {
                 className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-2xl border border-slate-200 bg-og-card p-3 text-sm"
               >
                 <dt className="text-slate-500">{t("cg.visit.client")}</dt>
-                <dd className="font-semibold text-slate-950">{endedVisit.clientName ? `${endedVisit.clientName} · ` : ""}{endedVisit.clientCode}</dd>
+                <dd className="font-semibold text-slate-950">{caregiverClientShort(endedVisit.clientName, endedVisit.clientCode)}</dd>
                 <dt className="text-slate-500">{t("cg.visit.service")}</dt>
                 <dd className="font-semibold text-slate-950">
                   {endedVisit.serviceCode} · {endedVisit.serviceName}
@@ -1522,7 +1524,7 @@ export function ServiceVerificationPage() {
               </div>
               <div className="rounded-2xl bg-slate-50 p-3 text-left text-sm">
                 <p className="font-semibold text-slate-950">
-                  {endedVisit.clientName ? `${endedVisit.clientName} · ` : `${t("cg.visit.client")} `}{endedVisit.clientCode} · {endedVisit.serviceName}
+                  {caregiverClientLabel(endedVisit.clientName, endedVisit.clientCode, t("cg.visit.client"))} · {endedVisit.serviceName}
                 </p>
                 <p className="mt-1 text-slate-600">
                   {formatClockTime(endedVisit.timeIn)}–

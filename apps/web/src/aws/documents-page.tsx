@@ -504,6 +504,8 @@ export function DocumentsPage() {
     void queryClient.invalidateQueries({ queryKey: ["aws-document-types"] });
     void queryClient.invalidateQueries({ queryKey: ["aws-document-alerts"] });
     void queryClient.invalidateQueries({ queryKey: ["attention-overview"] });
+    // The same document is also summarised on the caregiver profile, the Care Team Required documents block and the readiness and compliance views: refresh them with the list so no screen keeps showing the old state for the 30 s cache time.
+    for (const key of ["document-readiness", "caregiver-readiness", "caregiver-compliance", "compliance-holds"]) void queryClient.invalidateQueries({ queryKey: [key] });
   };
 
   const list = docs.data ?? [];

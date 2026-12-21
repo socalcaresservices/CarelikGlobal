@@ -1,7 +1,7 @@
 // R20: on a phone a caregiver navigates with four bottom tabs; on a wide screen the sidebar is unchanged. SYNTHETIC data only.
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderAws } from "./test-support";
+import { json, renderAws } from "./test-support";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const CG = ["availability.manage_own", "documents.manage_own"];
@@ -19,6 +19,16 @@ describe("caregiver bottom tabs", () => {
     expect(screen.queryByRole("navigation", { name: "Section tabs" })).toBeNull();
     expect(within(screen.getByRole("navigation", { name: "Main", hidden: true })).queryAllByRole("link", { hidden: true })).toHaveLength(0);   // the drawer does not repeat the four pages
     expect(screen.getByRole("button", { name: /Account/ })).toBeInTheDocument();
+  }, 30000);
+
+  it("with the notification centre on: still exactly four tabs; Notifications (with its unread count) is one link in the Account drawer", async () => {
+    phone(true);
+    renderAws("/my-shifts", CG, { "GET /v1/notification-center": () => json(200, { notifications: { asOf: new Date().toISOString(), unread: 3, items: [] } }) }, "caregiver");
+    const bar = await screen.findByTestId("caregiver-tabs", {}, { timeout: 15000 });
+    expect(within(bar).getAllByRole("link").map((a) => a.textContent)).toEqual(["My Schedule", "Verify Visit", "Availability", "My documents"]);
+    const link = await screen.findByTestId("caregiver-notifications-link", {}, { timeout: 15000 });
+    expect(link.textContent).toMatch(/3/);
+    expect(link.getAttribute("href")).toBe("/notifications");
   }, 30000);
 
   it("on a wide screen: no bottom bar; the sidebar lists the four pages as before", async () => {
