@@ -10,6 +10,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { streams, TONE, useAttentionOverview, type Stream } from "./attention";
 import { UtilisationHistory } from "./utilisation-history";
 import { ClientUtilisation } from "./client-utilisation";
+import { WorkforceTab } from "./workforce-tab";
 import { hoursLabel, moneyLabel, useAwsApi, useUtilisation, type UtilisationRow } from "./aws-workspace";
 import { financeView } from "./finance-view";
 import { Chart } from "./ui/chart";
@@ -194,9 +195,9 @@ function FinancialTab({ moneyBars, missingRates, style, colors, loading, failed 
   );
 }
 
-type DashTab = "operations" | "utilisation" | "financial" | "trends";
+type DashTab = "operations" | "utilisation" | "workforce" | "financial" | "trends";
 const DASH_TABS: ReadonlyArray<{ key: DashTab; label: string }> = [
-  { key: "operations", label: "Operations" }, { key: "utilisation", label: "Utilisation" }, { key: "financial", label: "Financial" }, { key: "trends", label: "Trends" },
+  { key: "operations", label: "Operations" }, { key: "utilisation", label: "Utilisation" }, { key: "workforce", label: "Workforce" }, { key: "financial", label: "Financial" }, { key: "trends", label: "Trends" },
 ];
 export function AwsHomePage() {
   const { hasPermission } = useOrganization();
@@ -212,7 +213,7 @@ export function AwsHomePage() {
   const [search, setSearch] = useSearchParams();
   const office = search.get("office") ?? "";
   // Dashboard tabs (kept in the address, ?tab=). Operations is the existing Home, unchanged. Financial exists only for people who can see money; an unknown or forbidden tab falls back to Operations.
-  const tabs = DASH_TABS.filter((t) => t.key !== "financial" || hasPermission("billing.read"));
+  const tabs = DASH_TABS.filter((t) => t.key === "financial" ? hasPermission("billing.read") : t.key === "workforce" ? hasPermission("shifts.manage") || hasPermission("visits.manage") : true);
   const tab: DashTab = tabs.some((t) => t.key === search.get("tab")) ? (search.get("tab") as DashTab) : "operations";
   const chooseTab = (key: DashTab) => { const next = new URLSearchParams(search); if (key === "operations") next.delete("tab"); else next.set("tab", key); setSearch(next, { replace: true }); };
   const { offices, available: officesOn } = useOffices(true);
@@ -279,6 +280,7 @@ export function AwsHomePage() {
         {tabs.map((t) => <button key={t.key} type="button" aria-pressed={tab === t.key} onClick={() => chooseTab(t.key)} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${tab === t.key ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{t.label}</button>)}
       </div>
       {tab === "utilisation" ? <ClientUtilisation month={month} /> : null}
+      {tab === "workforce" ? <WorkforceTab /> : null}
       {tab === "trends" ? <UtilisationHistory currentMonth={agencyMonth(tz)} office={office} /> : null}
       {tab === "financial" && isOwnerFinance ? <FinancialTab moneyBars={moneyBars} missingRates={finance.missingRates} style={chartStyle} colors={colors} loading={utilisation.isLoading} failed={utilisation.isError} /> : null}
       {tab === "operations" ? <>
