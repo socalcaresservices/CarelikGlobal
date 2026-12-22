@@ -226,6 +226,19 @@ select 'trigger shifts_no_exact_duplicate ' || :'expect',
             else exists (select 1 from pg_trigger where tgname = 'shifts_no_exact_duplicate' and not tgisinternal) end, ''
  where :'mig' = '0152'
 union all
+select 'service checks need reviewed approvals ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce((select pg_get_functiondef(p.oid) like '%have no current approval%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.set_service_checks(uuid,boolean,text)')), false)
+            else coalesce((select pg_get_functiondef(p.oid) like '%have no current approval%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.set_service_checks(uuid,boolean,text)')), false) end, ''
+ where :'mig' = '0153'
+union all
+select 'concurrent care rule ' || :'expect',
+       case when :'expect' = 'absent' then not exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'services' and column_name = 'allows_concurrent_care')
+                                           and to_regprocedure('ogevia_api.set_service_concurrent_care(uuid,uuid,boolean,text)') is null
+            else exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'services' and column_name = 'allows_concurrent_care')
+                 and to_regprocedure('ogevia_api.set_service_concurrent_care(uuid,uuid,boolean,text)') is not null
+                 and to_regprocedure('ogevia_api.list_service_concurrent_care(uuid)') is not null end, ''
+ where :'mig' = '0154'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

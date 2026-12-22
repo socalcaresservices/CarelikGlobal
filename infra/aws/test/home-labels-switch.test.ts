@@ -14,8 +14,8 @@ const routes = (cfg: OgeviaEnvironmentConfig) => {
 const LABEL_ROUTES = SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "homeLabels").map((r) => `${r.method} ${r.path}`).sort();
 
 describe("home label (0124) route switch", () => {
-  it("marks 37 routes, every one of them a handler in the API route table, none public", () => {
-    expect(LABEL_ROUTES).toHaveLength(37);
+  it("marks 39 routes, every one of them a handler in the API route table, none public", () => {
+    expect(LABEL_ROUTES).toHaveLength(39);
     for (const k of LABEL_ROUTES) { expect(ROUTES[k], k).toBeTruthy(); expect(ROUTES[k]!.public ?? false, k).toBe(false); }
     expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "homeLabels").some((r) => r.public)).toBe(false);
   });

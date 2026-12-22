@@ -37,11 +37,13 @@ describe("duplicate and overlap rules as they are today", () => {
     await mk(f1, day(21), "09:00", "11:00", recA1);
     expect(await outcome(mk(f2, day(21), "10:00", "11:30", recA1))).toMatch(/^refused/);
   });
-  it("the same client and service with two different caregivers at the same time stays allowed (0053)", async () => {
+  it("the same client and service with two different caregivers at the same time is refused unless the service allows concurrent care (0154)", async () => {
     const fx = await freshClient(db, w, w.caregiverA1, 100000, w.orgA, { before: 40, after: 60 });
     await db.admin.query("insert into ogevia.caregiver_assignments (organization_id, caregiver_user_id, client_id, service_id, effective_start) values ($1,$2,$3,$4,$5::date)", [w.orgA, w.caregiverA2.userId, fx.client, fx.service, today]);
     await mk(fx, day(22), "09:00", "11:00", recA1);
-    // 0053 (owner-approved): one client may have several caregivers at once, so a second CAREGIVER at the same time stays allowed (a two-person service is an owner policy question).
+    // 0154 (owner decision 2026-12-22): a second caregiver at an overlapping time is refused unless the service allows concurrent care
+    expect(await outcome(mk(fx, day(22), "09:00", "11:00", recA2))).toBe("refused:OGC09");
+    await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,true,'Synthetic: two-person service')", [w.orgA, fx.service]);
     expect(await outcome(mk(fx, day(22), "09:00", "11:00", recA2))).toBe("allowed");
     expect(await outcome(mk(fx, day(22), "10:00", "12:00", recA2))).toMatch(/^refused/);   // but that caregiver cannot overlap herself
   });

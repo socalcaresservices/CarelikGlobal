@@ -310,6 +310,7 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "longitude") return -118.2437;
   if (name === "accuracyM") return 20;
   if (name === "radiusM") return 150;
+  if (name === "allowed" && /concurrent-care/.test(route)) return true;
   if (name === "checkpointDays") return [10, 15, 20, 25];   // 0147: utilisation settings
   if (name === "atRiskPercent") return 85;
   if (name === "behindPacePercent") return 15;

@@ -5034,6 +5034,22 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0154: whether two caregivers may be scheduled at once for one client on this service (administrator, with a reason). Each overlapping shift still uses its own authorised minutes.
+  "POST /v1/services/{serviceId}/concurrent-care": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      await tx((db) => db.query("select ogevia_api.set_service_concurrent_care($1,$2,$3,$4)", [uuid(body.organizationId, "organizationId"), uuid(p(event).serviceId, "serviceId"),
+        booleanValue(body.allowed, "allowed"), text(body.reason, "reason", 300, { required: true })]));
+      return { saved: true };
+    },
+  },
+
+  "GET /v1/service-concurrent-care": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ services: await tx((db) => rows(db, "select * from ogevia_api.list_service_concurrent_care($1)", [orgParam(event)])) }),
+  },
+
   "POST /v1/services/{serviceId}/location-rule": {
     mutating: true,
     handle: async ({ event, tx }) => {
