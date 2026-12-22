@@ -13,6 +13,7 @@
 
 **Superseded:** `PROPOSED_CANDIDATE_PINS_d9fb229b.json` (made with the older `release_pins.py`) must not be approved. That generator only knows the 0109/0110 releases: expected ledger 107 to 108/0109, the 0109 toolchain, route counts only, no hashes for 0110–0154. It is kept for the record.
 
-- Not read by the guard. `PINS_0109.json`, `PINS_0110.json` and `release_pins.py` are unchanged; the guard is not weakened.
-- The 4 `release-pins.test.ts` failures on PR #158 remain by design until the owner decides how the guard should read the integrated pin. Activating a pin, or changing what the guard reads, needs separate owner approval.
+- APPROVED by the owner on 2026-12-22 as the inactive release-candidate baseline, together with a guard update. `test/release-pins.test.ts` now (1) runs the unchanged historical pins and tool against a detached checkout of their baseline commit `83b855d7` (the last commit where that release's tree is still the checkout) and asserts the pin files and `release_pins.py` are unchanged since, and (2) validates this checkout against `PROPOSED_INTEGRATED_PINS_42a9d72a.json` with `integrated_pins.py` (commit, migration and rollback checksums, routes, ledger, tools, the 0154 past-overlap rule) and refuses each kind of tampering. No test was skipped or weakened; the `PINNED` commit line is unchanged.
+- `PINS_0109.json`, `PINS_0110.json` and `release_pins.py` are unchanged; the guard is not weakened.
+- Any later application change fails the integrated check on purpose: it needs a new pin file and a new approval.
 - Docs-only commits after `42a9d72a` are allowed. Any application file change after it means regenerating the pin.

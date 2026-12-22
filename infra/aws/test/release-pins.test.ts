@@ -1,10 +1,10 @@
 // release_pins.py: the pins for the TEST release match this checkout, and any drift is refused. Local git and file hashes only.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const dir = fileURLToPath(new URL("../../../docs/releases/2026-11-20-test-plan/toolchain/", import.meta.url));
 const script = join(dir, "release_pins.py");
@@ -12,11 +12,34 @@ const run = (...args: string[]) => spawnSync("python3", [script, ...args], { enc
 // The application commit the pins are validated against. Changed deliberately (2026-11-21) from 88426e8 (the release deployed to production as ef90a2a) to the web follow-up
 // the web follow-ups and minimal Offices (caregiver header without the staff ID; charts follow the Dashboard palette; offices, migration 0110, switch off). Any later application change must re-pin and update this line.
 const PINNED = "f47d33497dff52c8a10a8392439b34cc9afc2aba";
-const present = spawnSync("git", ["cat-file", "-e", `${PINNED}^{commit}`]).status === 0;
+// The accepted TEST pins (0109, 0110) describe THEIR release, so they are validated at the last commit where that release's application tree is still the checkout: the head of PR #155
+// (2026-12-21; no application change since PINNED). Since then the application moved on to the integrated candidate, which has its own pin (see the last describe). A detached worktree
+// at BASELINE runs the unchanged toolchain against the unchanged files; nothing about the historical checks is weakened or skipped.
+const BASELINE = "83b855d7f4b8f399ee4e775f363a8adf82ba0baf";
+const toplevel = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout.trim();
+const has = (c: string) => spawnSync("git", ["cat-file", "-e", `${c}^{commit}`]).status === 0;
+const present = has(PINNED) && has(BASELINE);
+let baseDir = ""; let baseTree = "";
+const runBase = (...args: string[]) => spawnSync("python3", [join(baseDir, "release_pins.py"), ...args], { encoding: "utf8" });
 
 describe.skipIf(!present)("release_pins.py", () => {
+  beforeAll(() => {
+    baseTree = mkdtempSync(join(tmpdir(), "pins-base-")); rmSync(baseTree, { recursive: true, force: true });
+    const w = spawnSync("git", ["-C", toplevel, "worktree", "add", "--detach", baseTree, BASELINE], { encoding: "utf8" });
+    if (w.status !== 0) throw new Error(`cannot check out ${BASELINE}: ${w.stderr}`);
+    baseDir = join(baseTree, "docs/releases/2026-11-20-test-plan/toolchain");
+  }, 120_000);
+  afterAll(() => {
+    if (baseTree && existsSync(baseTree)) { rmSync(baseTree, { recursive: true, force: true }); spawnSync("git", ["-C", toplevel, "worktree", "prune"]); }
+  });
+
+  it("the historical pins, their tool and the accepted release's files are unchanged since the baseline", () => {
+    const d = spawnSync("git", ["diff", "--name-only", BASELINE, "HEAD", "--", "docs/releases/2026-11-20-test-plan/toolchain/PINS_0109.json", "docs/releases/2026-11-20-test-plan/toolchain/PINS_0110.json", "docs/releases/2026-11-20-test-plan/toolchain/release_pins.py"], { encoding: "utf8" }).stdout.trim();
+    expect(d).toBe("");
+  });
+
   it("the committed pins match this checkout (application files unchanged since the pinned commit; all hashes equal)", () => {
-    const r = run("check", "--allow-dirty");
+    const r = runBase("check", "--allow-dirty");
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toContain("PINS OK");
     const pins = JSON.parse(readFileSync(join(dir, "PINS_0109.json"), "utf8"));
@@ -27,9 +50,9 @@ describe.skipIf(!present)("release_pins.py", () => {
   });
 
   it("does not count a change to a test file as an application change, but still counts any other application change", () => {
-    const changed = spawnSync("git", ["diff", "--name-only", PINNED, "HEAD", "--", "apps", "packages"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
-    expect(changed.every((f) => /\.test\.tsx?$/.test(f))).toBe(true);   // today every change under apps and packages since the pin is a test file
-    const r = run("check", "--allow-dirty");
+    const changed = spawnSync("git", ["diff", "--name-only", PINNED, BASELINE, "--", "apps", "packages"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+    expect(changed.every((f) => /\.test\.tsx?$/.test(f))).toBe(true);   // every change under apps and packages between the pin and the baseline is a test file
+    const r = runBase("check", "--allow-dirty");
     expect(r.status, r.stdout).toBe(0);
   });
 
@@ -40,8 +63,8 @@ describe.skipIf(!present)("release_pins.py", () => {
       const attempt = (edit: (p: any) => void, expectText: RegExp) => {
         const copy = structuredClone(pins); edit(copy);
         const f = join(d, "p.json"); writeFileSync(f, JSON.stringify(copy));
-        const r = run("check", "--allow-dirty", "--pins", f);
-        expect(r.status).toBe(1); expect(r.stdout).toMatch(expectText);
+        const r = runBase("check", "--allow-dirty", "--pins", f);
+        expect(r.status).toBe(1); expect(r.stdout).toMatch(expectText); expect(r.stdout).not.toMatch(/application files changed/);
       };
       attempt((p) => { p.migration0109.upSha256 = "0".repeat(64); }, /migration0109 differs/);
       attempt((p) => { p.toolchainSha256["TEST_0109_LEDGER.sh"] = "0".repeat(64); }, /toolchainSha256 differs/);
@@ -53,7 +76,7 @@ describe.skipIf(!present)("release_pins.py", () => {
   });
 
   it("PINS_0110.json (the Offices TEST release) matches this checkout and refuses altered hashes", () => {
-    const r = run("check", "--allow-dirty", "--pins", join(dir, "PINS_0110.json"));
+    const r = runBase("check", "--allow-dirty", "--pins", join(baseDir, "PINS_0110.json"));
     expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("PINS OK");
     const pins = JSON.parse(readFileSync(join(dir, "PINS_0110.json"), "utf8"));
     expect(pins.applicationCommit).toBe(PINNED);
@@ -68,19 +91,69 @@ describe.skipIf(!present)("release_pins.py", () => {
         [(q: any) => { q.expectedLedger.after = "108/0109"; }, /expectedLedger differs/],
       ] as const) {
         const copy = structuredClone(pins); edit(copy); const f = join(d, "p.json"); writeFileSync(f, JSON.stringify(copy));
-        const x = run("check", "--allow-dirty", "--pins", f); expect(x.status).toBe(1); expect(x.stdout).toMatch(re);
+        const x = runBase("check", "--allow-dirty", "--pins", f); expect(x.status).toBe(1); expect(x.stdout).toMatch(re);
       }
     } finally { rmSync(d, { recursive: true, force: true }); }
   });
 
-  it("refuses when application files changed since the pinned commit (the older accepted TEST source)", () => {
+  it("refuses when application files changed since the pinned commit (the accepted TEST source)", () => {
     const d = mkdtempSync(join(tmpdir(), "pins-old-"));
     try {
       const f = join(d, "old.json");
-      const gen = run("generate", "--app-commit", "6cbab00", "--out", f);
+      const gen = run("generate", "--app-commit", PINNED, "--out", f);   // an ancestor of HEAD whose application files have since changed
       expect(gen.status, gen.stderr).toBe(0);
       const r = run("check", "--allow-dirty", "--pins", f);
       expect(r.status).toBe(1); expect(r.stdout).toContain("application files changed since the pinned commit");
     } finally { rmSync(d, { recursive: true, force: true }); }
+  });
+});
+
+// The integrated release candidate (migrations 0145-0154): its own pin, made by integrated_pins.py. The guard validates the CURRENT checkout against it: the application commit and "no
+// application change since", the lockfile, every pending migration with its up and rollback checksum, the route set, the ledger it expects and the operator tools. A later application
+// change fails here on purpose: it must be re-pinned (and approved) as a new file. The historical pins above are not touched.
+const relDir = fileURLToPath(new URL("../../../docs/releases/2026-12-21-service-delivery-utilisation/", import.meta.url));
+const INTEGRATED = "PROPOSED_INTEGRATED_PINS_42a9d72a.json";
+const runInt = (...args: string[]) => spawnSync("python3", [join(relDir, "integrated_pins.py"), ...args], { encoding: "utf8" });
+const integratedPresent = has("42a9d72a");
+
+describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-0154)", () => {
+  const good = () => JSON.parse(readFileSync(join(relDir, INTEGRATED), "utf8"));
+
+  it("the committed integrated pin matches this checkout and says what it covers", () => {
+    const r = runInt("check", "--pins", join(relDir, INTEGRATED));
+    expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("PINS OK");
+    const p = good();
+    expect(p.applicationCommit.startsWith("42a9d72a")).toBe(true);
+    expect(p.pendingMigrations).toMatchObject({ count: 51, first: "0103", last: "0154", withoutRollback: [] });
+    for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154"]) {
+      expect(p.pendingMigrations.files[v].upSha256).toMatch(/^[0-9a-f]{64}$/); expect(p.pendingMigrations.files[v].downSha256).toMatch(/^[0-9a-f]{64}$/);
+    }
+    expect(p.apiRoutes.total).toBe(395); expect(p.apiRoutes.setSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(p.expectedLedger.before).toMatch(/^0144/); expect(p.expectedLedger.after).toMatch(/^0154/);
+    expect(Object.keys(p.toolSha256)).toEqual(expect.arrayContaining([expect.stringMatching(/TEST_PENDING_LEDGER\.sh$/), expect.stringMatching(/VERIFY_PENDING\.sql$/), expect.stringMatching(/TEST_SNAPSHOT\.sh$/), expect.stringMatching(/PRECHECK_SCHEDULING_0152_0154\.sql$/)]));
+  });
+
+  it("refuses an altered commit, migration or rollback checksum, route set, ledger expectation, tool or lockfile", () => {
+    const d = mkdtempSync(join(tmpdir(), "pins-int-"));
+    try {
+      const attempt = (edit: (p: any) => void, expectText: RegExp) => {
+        const copy = good(); edit(copy); const f = join(d, "p.json"); writeFileSync(f, JSON.stringify(copy));
+        const r = runInt("check", "--pins", f); expect(r.status, r.stdout).toBe(1); expect(r.stdout).toMatch(expectText);
+      };
+      attempt((p) => { p.pendingMigrations.files["0154"].upSha256 = "0".repeat(64); }, /pendingMigrations differs/);
+      attempt((p) => { p.pendingMigrations.files["0152"].downSha256 = "0".repeat(64); }, /pendingMigrations differs/);
+      attempt((p) => { p.apiRoutes.total -= 1; }, /apiRoutes differs/);
+      attempt((p) => { p.apiRoutes.setSha256 = "0".repeat(64); }, /apiRoutes differs/);
+      attempt((p) => { p.expectedLedger.after = "0153"; }, /expectedLedger differs/);
+      attempt((p) => { const k = Object.keys(p.toolSha256)[0] as string; p.toolSha256[k] = "0".repeat(64); }, /toolSha256 differs/);
+      attempt((p) => { p.pnpmLockSha256 = "0".repeat(64); }, /pnpmLockSha256 differs/);
+      attempt((p) => { p.releasedMigrations.setSha256 = "0".repeat(64); }, /releasedMigrations differs/);
+      attempt((p) => { p.applicationCommit = "0".repeat(40); }, /not in this checkout/);
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  });
+
+  it("the concurrent-care rule is part of what is pinned: 0154 counts only overlaps that have not ended", () => {
+    const sql = readFileSync(join(fileURLToPath(new URL("../../../infra/aws/db/pending/migrations/", import.meta.url)), "0154_concurrent_care_rule.sql"), "utf8");
+    expect(sql).toMatch(/s1\.ends_at > now\(\)\s+and s2\.ends_at > now\(\)/);
   });
 });
