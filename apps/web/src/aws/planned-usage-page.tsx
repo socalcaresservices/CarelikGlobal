@@ -104,7 +104,7 @@ export function PlannedUsagePage() {
       {q.isError ? <p role="alert" className="text-red-700">Planned usage could not be loaded. Try again; nothing was changed.</p> : null}
       {q.data && rows.length === 0 ? <p>No clients with authorised time for this month.</p> : null}
       {rows.length > 0 ? (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="min-w-full text-sm" data-testid="planned-usage-table">
             <thead><tr className="text-left text-xs text-og-sub">
               <th className="px-2 py-1">Client</th><th className="px-2 py-1">Service</th><th className="px-2 py-1 text-right">Authorised (maximum)</th><th className="px-2 py-1 text-right">Planned target</th>

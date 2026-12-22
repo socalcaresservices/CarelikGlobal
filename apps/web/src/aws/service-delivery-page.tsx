@@ -12,7 +12,7 @@ import { clientLabel } from "./name-label";
 import { defaultMonth } from "./planned-usage-model";
 import { STATUS_CHOICES, deliveryWord, monthRange, type DeliveryRow } from "./service-delivery-model";
 
-const field = "block min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
+const field = "block max-w-full min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
 
 function TimeChangeNote({ row, org, onSaved }: { row: DeliveryRow; org: string; onSaved: () => void }) {
@@ -28,7 +28,7 @@ function TimeChangeNote({ row, org, onSaved }: { row: DeliveryRow; org: string; 
   return (
     <form className="flex flex-wrap items-end gap-2" aria-label={`Why the times changed for ${clientLabel(row) ?? "this client"}`} onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 3) save.mutate(); else setNote("Say why the times changed (at least 3 characters)."); }}>
       <label className="text-xs font-semibold text-og-sub">Why did the times change?<input className={`${field} mt-1 w-56`} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-      <label className="flex min-h-11 items-center gap-1 text-xs text-og-sub md:min-h-8"><input type="checkbox" checked={asked} onChange={(e) => setAsked(e.target.checked)} />The client asked</label>
+      <label className="flex min-h-11 items-center gap-1 text-xs text-og-sub md:min-h-8"><input type="checkbox" className="h-5 w-5" checked={asked} onChange={(e) => setAsked(e.target.checked)} />The client asked</label>
       <Button type="submit" disabled={save.isPending}>Save reason</Button>
       {note ? <span role="status" className="text-xs text-og-sub">{note}</span> : null}
     </form>
@@ -61,15 +61,15 @@ export function ServiceDeliveryPage() {
       <Card className="p-3">
         <div className="flex flex-wrap items-end gap-4">
           <label className="text-xs font-semibold text-og-sub">Month<input type="month" className={`${field} mt-1`} value={month} onChange={(e) => setMonth(e.target.value)} /></label>
-          <label className="text-xs font-semibold text-og-sub">Status<select className={`${field} mt-1`} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All</option>{STATUS_CHOICES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <label className="flex min-h-11 items-center gap-1 text-sm text-og-ink md:min-h-8"><input type="checkbox" checked={attentionOnly} onChange={(e) => setAttentionOnly(e.target.checked)} />Needs attention only</label>
+          <label className="min-w-0 max-w-full text-xs font-semibold text-og-sub">Status<select className={`${field} mt-1 w-full`} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All</option>{STATUS_CHOICES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label className="flex min-h-11 items-center gap-1 text-sm text-og-ink md:min-h-8"><input type="checkbox" className="h-5 w-5" checked={attentionOnly} onChange={(e) => setAttentionOnly(e.target.checked)} />Needs attention only</label>
         </div>
       </Card>
       {q.isLoading ? <p role="status">Loading service delivery…</p> : null}
       {q.isError ? <p role="alert" className="text-red-700">Service delivery could not be loaded. Try again; nothing was changed.</p> : null}
       {q.data && rows.length === 0 ? <p>No shifts match.</p> : null}
       {rows.length > 0 ? (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="min-w-full text-sm" data-testid="service-delivery-table">
             <thead><tr className="text-left text-xs text-og-sub"><th className="px-2 py-1">Scheduled</th><th className="px-2 py-1">Client</th><th className="px-2 py-1">Service</th><th className="px-2 py-1">Caregiver</th><th className="px-2 py-1">Actual</th>
               <th className="px-2 py-1 text-right">Scheduled time</th><th className="px-2 py-1 text-right">Delivered</th><th className="px-2 py-1 text-right">Short by</th><th className="px-2 py-1">Status</th></tr></thead>
