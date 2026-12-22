@@ -64,6 +64,9 @@ order by v.service_date desc limit 20;
 ## Owner decisions of 2026-12-22 (all four approved; implemented, not deployed)
 1. Visits & EVV workspace, 2. one set of status words, 3. Spanish invitation and reset emails, 4. export standardisation. See rows 5, 13, 14, 29, 30.
 
+## Owner direction of 2026-12-22 (billing categories and rounding): implemented, NOT applied
+Monthly Chain: Billable (signed), Accepted late, Pending review (and the part a reviewer accepted) are separate; Pending review is never Billable; the Hours equation is unchanged; Calendar total and CSV headers use the same Billable. Rounding: reason mandatory; nearest-15 proves 4 min -> 0; manager review with one shared reason. Payer rule UNKNOWN: nothing activated. Migration 0155 (pending, logic only, rollback tested). Full explanation, before/after reconciliation and the December findings: `BILLING_CATEGORIES_AND_ROUNDING_0155.md`.
+
 ## Still needs TEST evidence (cannot be seen from the development environment)
 - Rows 26 and 27: run `cloudshell/TEST_READONLY_BILLING_TRACE.sh <from> <to>` (SQL: `TEST_READONLY_BILLING_TRACE.sql`; read-only, visit numbers and dates only; tested against the current schema). Until its output is read, the explanation in rows 26 and 27 is INFERRED from the code, not seen in the data.
 - Row 5: managed-login language on the MFA and new-password pages, and the real Spanish emails.
