@@ -13,6 +13,7 @@ alter table ogevia.services add column allows_concurrent_care boolean not null d
 
 -- Existing schedules are not disrupted: a service that ALREADY has overlapping scheduled shifts for one client (0053 allowed several caregivers at once) keeps working as it did, so it starts
 -- with the setting On, with one audit row per service saying so. The administrator can turn it Off. Services with no existing overlap start Off.
+-- Only overlaps that have NOT ended yet count: an old overlapping shift (past, often stale or test data) has nothing to keep working, and the setting is per SERVICE for the whole agency, so it must not be turned On by history.
 do $$
 declare r record;
 begin
@@ -20,7 +21,8 @@ begin
     update ogevia.services sv set allows_concurrent_care = true
      where exists (select 1 from ogevia.shifts s1 join ogevia.shifts s2
                      on s1.organization_id = s2.organization_id and s1.client_id = s2.client_id and s1.service_id = s2.service_id and s1.id < s2.id
-                    where s1.service_id = sv.id and s1.status = 'scheduled' and s2.status = 'scheduled' and s1.starts_at < s2.ends_at and s1.ends_at > s2.starts_at)
+                    where s1.service_id = sv.id and s1.status = 'scheduled' and s2.status = 'scheduled' and s1.starts_at < s2.ends_at and s1.ends_at > s2.starts_at
+                      and s1.ends_at > now() and s2.ends_at > now())
     returning sv.id, sv.organization_id
   loop
     perform ogevia.write_audit(r.organization_id, 'service.concurrent_care_changed', 'services', r.id, jsonb_build_object('allows_concurrent_care', false),

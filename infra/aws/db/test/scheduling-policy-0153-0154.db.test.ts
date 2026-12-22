@@ -84,6 +84,22 @@ describe("0154 does not disrupt existing schedules", () => {
     await db.admin.query(block);
     expect((await db.admin.query("select allows_concurrent_care a from ogevia.services where id = $1", [fx.service])).rows[0].a).toBe(true);
     expect((await db.admin.query("select count(*)::int n from ogevia.audit_events where entity_id = $1 and action = 'service.concurrent_care_changed' and reason like 'Migration 0154%'", [fx.service])).rows[0].n).toBe(1);
+    // an overlap that has already ended does not turn a service On (the setting is per service for the whole agency): a service of its own, shifts written directly
+    const pc = await db.admin.connect();
+    try {
+      await pc.query("set session_replication_role = replica");
+      const svc = (await pc.query("insert into ogevia.services (organization_id, code, name) values ($1, 'OLD', 'Synthetic Old Overlap') returning id", [w.orgA])).rows[0].id;
+      const cl = (await pc.query("insert into ogevia.clients (organization_id, client_code) values ($1, $2) returning id", [w.orgA, "CL-OLDOVERLAP"])).rows[0].id;
+      for (const [s0, e0] of [["-40 days 09:00", "-40 days 12:00"], ["-40 days 09:00", "-40 days 11:00"]]) await pc.query("insert into ogevia.shifts (organization_id, client_id, service_id, starts_at, ends_at, status) values ($1, $2, $3, now() + $4::interval, now() + $5::interval, 'scheduled')", [w.orgA, cl, svc, s0, e0]);
+      await pc.query("reset session_replication_role");
+      await db.admin.query(block);
+      expect((await db.admin.query("select allows_concurrent_care a from ogevia.services where id = $1", [svc])).rows[0].a).toBe(false);
+      await pc.query("set session_replication_role = replica");
+      await pc.query("insert into ogevia.shifts (organization_id, client_id, service_id, starts_at, ends_at, status) values ($1, $2, $3, now() + interval '30 days 09:00', now() + interval '30 days 12:00', 'scheduled'), ($1, $2, $3, now() + interval '30 days 09:00', now() + interval '30 days 11:00', 'scheduled')", [w.orgA, cl, svc]);
+      await pc.query("reset session_replication_role");
+      await db.admin.query(block);   // the same service with a FUTURE overlap is grandfathered On
+      expect((await db.admin.query("select allows_concurrent_care a from ogevia.services where id = $1", [svc])).rows[0].a).toBe(true);
+    } finally { pc.release(); }
     // a service in another agency with no overlapping shifts is left alone
     const svcB = (await db.admin.query("select id, allows_concurrent_care a from ogevia.services where organization_id = $1 limit 1", [w.orgB])).rows[0];
     await db.admin.query(block);
