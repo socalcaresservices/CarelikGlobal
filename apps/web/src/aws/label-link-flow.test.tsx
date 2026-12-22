@@ -131,7 +131,7 @@ describe("sticker link, caregiver who is not authorized", () => {
     expect(await screen.findByTestId("not-saved", undefined, { timeout: 15000 })).toHaveTextContent(UNVERIFIED);
     expect(screen.queryByTestId("saved-title")).toBeNull();
     const sent = requests.find((r) => r.path === "/v1/label-punch")!.body;
-    expect(Object.keys(sent).sort()).toEqual(["intent", "shiftId"].filter((k) => k in sent).concat("token").sort());
+    expect(Object.keys(sent).sort()).toEqual(["intent", "shiftId", "channel"].filter((k) => k in sent).concat("token").sort());
     for (const forbidden of ["clientId", "organizationId", "serviceLocationId", "locationId", "caregiverId"]) expect(sent).not.toHaveProperty(forbidden);
   }, 40000);
 });

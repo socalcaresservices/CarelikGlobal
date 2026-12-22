@@ -24,7 +24,8 @@ describe("Needs action first", () => {
     expect(rows).toHaveLength(5);
     expect(within(rows[0]!).getByText("Critical")).toBeInTheDocument();
     expect(rows[0]).toHaveTextContent("Was due"); // due is its own short column
-    expect(within(rows[0]!).getAllByRole("link")).toHaveLength(1); // one action per row
+    // one record action per row, plus the client calendar link where the issue is about a client
+    expect(within(rows[0]!).getAllByRole("link").filter((a) => !a.hasAttribute("data-testid") || a.getAttribute("data-testid") !== "issue-calendar")).toHaveLength(1);
     expect(within(rows[0]!).getByRole("link", { name: "Choose a caregiver" })).toHaveAttribute("href", expect.stringMatching(/^\/schedule\?coverage=1&shift=s1&at=.+$/));
     expect(within(panel).getByRole("link", { name: "View all (6)" })).toHaveAttribute("href", "/action-needed");
     expect(panel).not.toHaveTextContent("Routine");

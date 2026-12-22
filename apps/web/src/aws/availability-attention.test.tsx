@@ -74,9 +74,9 @@ describe("the request page", () => {
     renderAws("/care-team/availability-requests?request=not-a-uuid", REVIEWER, server([row(REQ1, "CG-A", "Dana Sample")]).handlers, "organization_owner");
     await screen.findByText(/Dana Sample/); expect(screen.queryByTestId("focused-request")).not.toBeInTheDocument(); expect(screen.queryByTestId("request-resolved")).not.toBeInTheDocument();
   }, 40000);
-  it("a person without availability access gets a clear message", async () => {
+  it("a caregiver is sent to Verify Visit instead of the availability requests page", async () => {
     renderAws("/care-team/availability-requests", ["visits.read"], server([]).handlers, "caregiver");
-    expect(await screen.findByText("You do not have access to availability requests.")).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Verify Visit" })).toHaveAttribute("aria-current", "page"), { timeout: 15000 });
   });
 });
 

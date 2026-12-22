@@ -49,6 +49,12 @@ export const CATEGORY_LABEL: Record<string, string> = { coverage: "Coverage", vi
 export const KIND_LABEL: Record<string, string> = { authorization: "Over limit", shift: "Shift", visit: "Visit", document: "Document", caregiver: "Caregiver", pickup_request: "Pickup request", impact: "Authorization change" };
 
 /** Where the primary action goes, with the issue's context in the link. Permissions are still enforced by the server on every request. */
+/** The affected client's own calendar, at the issue's date when it has one. null when the issue is not about a client (business renewals, caregiver documents). */
+export function issueCalendar(i: Pick<ActionIssue, "clientId" | "deadline" | "since">): string | null {
+  if (!i.clientId) return null;
+  const at = i.deadline ?? i.since;
+  return `/schedule?client=${encodeURIComponent(i.clientId)}${at ? `&at=${encodeURIComponent(at)}` : ""}`;
+}
 export function issueDestination(i: ActionIssue): { to: string; label: string } {
   if (i.kind === "business_document") return { to: "/business-compliance", label: "Review renewals" };
   const visit = i.visitId ?? i.entityId;

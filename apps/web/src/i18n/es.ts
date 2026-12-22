@@ -1,8 +1,9 @@
 // R66: US Spanish (usted). Drafted for the Parent Portal; the signing and care wording MUST be reviewed by a qualified bilingual reader before release (tracker R66).
 // Same keys as `en.ts` (a test enforces it). Names, services, notes and agency-written reasons are shown as recorded and are never translated.
-import type { en } from "./en";
-
-export const es: Record<keyof typeof en, string> = {
+import type { en, baseEn } from "./en";
+import { cgShellEs } from "./cg-shell.es";
+import { cgVisitEs } from "./cg-visit.es";
+const baseEs: Record<keyof typeof baseEn, string> = {
   "lang.label": "Idioma",
   "common.loading": "Cargando…",
   "common.tryAgain": "Intentar de nuevo",
@@ -223,3 +224,5 @@ export const es: Record<keyof typeof en, string> = {
   "cv.sendConfirm": "Enviar confirmación",
   "cv.sendReport": "Enviar reporte",
 };
+
+export const es: Record<keyof typeof en, string> = { ...baseEs, ...cgShellEs, ...cgVisitEs };

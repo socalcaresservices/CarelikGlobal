@@ -63,6 +63,7 @@ import { InfoTip } from "@/aws/ui/info-tip";
 import { useEnvironmentMarker } from "@/aws/environment";
 import { AwsApiContext } from "@/aws/aws-workspace";
 import { SortTh } from "@/aws/ui/sort-th";
+import { reportDate } from "@/aws/report-format";
 import { useSortedRows } from "@/aws/ui/table-sort";
 import { orderCorrectionRows, orderMonthlyServiceRows } from "@carelik/auth/export-order";
 import { MonthlyChainReport } from "@/aws/monthly-chain-report";
@@ -306,6 +307,8 @@ interface CalendarEntry {
   workedMinutes: number;
   billableMinutes: number;
   needsReview: boolean;
+  /** C2.6: at least one visit in this entry has times an office corrected (the server's is_corrected flag). */
+  corrected: boolean;
 }
 
 function buildMonthCalendar(rows: VisitReportRow[], monthValue: string) {
@@ -339,10 +342,12 @@ function buildMonthCalendar(rows: VisitReportRow[], monthValue: string) {
       workedMinutes: 0,
       billableMinutes: 0,
       needsReview: false,
+      corrected: false,
     };
     entry.workedMinutes += row.worked_minutes ?? 0;
     entry.billableMinutes += row.billable_minutes ?? 0;
     entry.needsReview ||= row.status === "administrator_review";
+    entry.corrected ||= row.is_corrected;
     dayEntries.set(serviceKey, entry);
     entriesByDate.set(row.service_date, dayEntries);
   }
@@ -378,7 +383,7 @@ export function ServiceVerificationReportsPage() {
     const report = filename.startsWith("client-service-calendar") ? "client_service_calendar" : filename.startsWith("monthly-service-reconciliation") ? "monthly_service_reconciliation" : "correction_history";
     const params = report === "correction_history"
       ? { dateFrom: dateFrom || null, dateTo: dateTo || null, clientId: clientFilter || null, serviceId: serviceFilter || null, caregiverUserId: caregiverFilter || null, correctedByUserId: correctedByFilter || null, status: statusFilter || null }
-      : { monthStart: `${reportMonth}-01`, clientId: clientFilter || null };
+      : { monthStart: `${reportMonth}-01`, clientId: clientFilter || null, ...(report === "client_service_calendar" && calendarService ? { serviceId: calendarService } : {}) };
     setExportError(null);
     setExportNotice(null);
     void awsApi.post<{ filename: string; csv: string; rowCount: number }>("/v1/exports", { organizationId: activeOrganizationId, report, params })
@@ -422,7 +427,10 @@ export function ServiceVerificationReportsPage() {
   const [closeError, setCloseError] = useState<string | null>(null);
   const closeKey = useRef(newIdempotencyKey());
 
-  const [clientFilter, setClientFilter] = useState(() => new URLSearchParams(window.location.search).get("client") ?? "");
+  const [clientFilter, setClientFilterRaw] = useState(() => new URLSearchParams(window.location.search).get("client") ?? "");
+  // The Monthly Calendar's Service selector ("" = All services). Separate from the other views' service filter. A client's services differ, so choosing another client resets it.
+  const [calendarService, setCalendarService] = useState(() => new URLSearchParams(window.location.search).get("service") ?? "");
+  const setClientFilter = (value: string) => { setClientFilterRaw(value); setCalendarService(""); };
   const [caregiverFilter, setCaregiverFilter] = useState(
     () => new URLSearchParams(window.location.search).get("caregiver") ?? "",
   );
@@ -747,6 +755,16 @@ export function ServiceVerificationReportsPage() {
     return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
   }, [rows, clientDirectoryQuery.data]);
 
+  // Every client in the directory (any status), by id: the stored name where this role may see it, else the code. Used to name clients in lists that only carry a code (R68).
+  const clientLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of clientDirectoryQuery.data ?? []) {
+      const name = [c.legalFirstName, c.legalLastName].filter(Boolean).join(" ");
+      if (name) map.set(c.clientId, visitClientLabel({ client_legal_name: name, client_code: c.clientCode, client_name_duplicate: c.duplicateName }));
+    }
+    return map;
+  }, [clientDirectoryQuery.data]);
+
   const caregiverOptions = useMemo(() => {
     const map = new Map<string, string>();
     rows.forEach((row) => map.set(row.caregiver_user_id, row.caregiver_name));
@@ -864,19 +882,37 @@ export function ServiceVerificationReportsPage() {
       }),
     enabled: !!activeOrganizationId && canRead && reportView === "calendar" && !!clientFilter && !!calendarMonthBounds,
   });
+  // Services of the chosen client: its authorisation rows for the month plus any service that has visits (so a service with hours but no visit, or a visit under an ended authorisation, is still offered).
+  const calendarServiceOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of monthlyServiceSummaryQuery.data ?? []) m.set(r.serviceId, r.serviceName);
+    for (const r of calendarVisitsQuery.data ?? []) if (!m.has(r.service_id)) m.set(r.service_id, r.service_name);
+    return Array.from(m.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [monthlyServiceSummaryQuery.data, calendarVisitsQuery.data]);
+  // A service that is not (or no longer) among the client's services selects nothing special: treat it as All services once the options have loaded.
+  const calendarServiceId = calendarService && (calendarServiceOptions.length === 0 || calendarServiceOptions.some(([id]) => id === calendarService)) ? calendarService : "";
+  const calendarServiceName = calendarServiceOptions.find(([id]) => id === calendarServiceId)?.[1] ?? null;
+  const calendarVisits = useMemo(
+    () => (calendarVisitsQuery.data ?? []).filter((r) => !calendarServiceId || r.service_id === calendarServiceId),
+    [calendarVisitsQuery.data, calendarServiceId],
+  );
+  const calendarServiceRows = useMemo(
+    () => orderMonthlyServiceRows((monthlyServiceSummaryQuery.data ?? []).filter((r) => !calendarServiceId || r.serviceId === calendarServiceId)),
+    [monthlyServiceSummaryQuery.data, calendarServiceId],
+  );
   const monthCalendar = useMemo(
-    () => buildMonthCalendar(calendarVisitsQuery.data ?? [], reportMonth),
-    [reportMonth, calendarVisitsQuery.data],
+    () => buildMonthCalendar(calendarVisits, reportMonth),
+    [reportMonth, calendarVisits],
   );
   const [calendarDetailPage, setCalendarDetailPage] = useState(false);
   const clientMonth = useMemo(
     () =>
       buildClientMonthSummary(
-        calendarVisitsQuery.data ?? [],
+        calendarVisits,
         reportMonth,
-        monthlyServiceSummaryQuery.isSuccess ? monthlyServiceSummaryQuery.data : null,
+        monthlyServiceSummaryQuery.isSuccess ? calendarServiceRows : null,
       ),
-    [calendarVisitsQuery.data, reportMonth, monthlyServiceSummaryQuery.isSuccess, monthlyServiceSummaryQuery.data],
+    [calendarVisits, reportMonth, monthlyServiceSummaryQuery.isSuccess, calendarServiceRows],
   );
   const calendarMonthLabel = useMemo(() => {
     const [y, m] = reportMonth.split("-").map(Number);
@@ -1344,7 +1380,7 @@ export function ServiceVerificationReportsPage() {
   }
 
   return (
-    <section className="mx-auto max-w-6xl space-y-3 pb-6 print:max-w-none print:space-y-2 print:pb-0">
+    <section className="w-full space-y-3 pb-6 print:max-w-none print:space-y-2 print:pb-0">
       <div className="print:hidden">
         <PageHeader
           title={reportView === "visits" ? "Visit records" : reportView === "exceptions" ? "Visits to review" : "Reports"}
@@ -1500,6 +1536,23 @@ export function ServiceVerificationReportsPage() {
                 >
                   <option value="">Choose a client…</option>
                   {clientOptions.map(([id, label]) => (
+                    <option key={id} value={id}>{label}</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {reportView === "calendar" ? (
+              <label className="text-xs font-medium text-slate-600">
+                Service
+                <select
+                  value={calendarServiceId}
+                  onChange={(event) => setCalendarService(event.target.value)}
+                  disabled={!clientFilter}
+                  data-testid="calendar-service"
+                  className="mt-0.5 block max-w-56 min-h-[44px] md:min-h-[32px] rounded-md border border-slate-300 bg-og-card px-2 py-1 text-sm text-slate-900 disabled:opacity-60 [@media(pointer:coarse)]:min-h-[44px]"
+                >
+                  <option value="">All services</option>
+                  {calendarServiceOptions.map(([id, label]) => (
                     <option key={id} value={id}>{label}</option>
                   ))}
                 </select>
@@ -1975,6 +2028,7 @@ export function ServiceVerificationReportsPage() {
             </p>
             {selectedClientName ? <p>Client: {selectedClientName}{selectedClientCode ? ` (${selectedClientCode})` : ""}</p> : null}
             {selectedCaregiverName && reportView !== "calendar" ? <p>Caregiver: {selectedCaregiverName}</p> : null}
+            {reportView === "calendar" ? <p>Service: {calendarServiceName ?? "All services"}</p> : null}
             {reportView === "calendar" || reportView === "reconciliation" ? (
               <p>Month: {calendarMonthLabel}</p>
             ) : null}
@@ -2000,8 +2054,8 @@ export function ServiceVerificationReportsPage() {
                 <InfoTip label="Help">
                   Counts confirmed visits and visits in review (amber). Replaced and voided
                   visits are left out; visits not yet complete are listed apart.
-                  <span className="print:hidden"> Always the client's full month: caregiver, service,
-                  status and date filters do not apply.</span>
+                  <span className="print:hidden"> Always the client's full month: caregiver, status and date
+                  filters do not apply. The Service selector does.</span>
                 </InfoTip>
                 <p className="hidden print:block print:text-[9px] print:text-slate-700">Amber = in review. Replaced and voided visits are excluded.</p>
               </div>
@@ -2016,7 +2070,7 @@ export function ServiceVerificationReportsPage() {
                 />
                 Add a visit detail page
               </label>
-              {canExport && clientFilter && monthlyServiceRows.length > 0 ? (
+              {canExport && clientFilter && calendarServiceRows.length > 0 ? (
                 inActions(<Button
                   type="button"
                   variant="secondary"
@@ -2025,7 +2079,7 @@ export function ServiceVerificationReportsPage() {
                     downloadCsv(
                       `client-service-calendar-${reportMonth}.csv`,
                       [
-                        ...clientCsvHeader(monthlyServiceRows),
+                        ...clientCsvHeader(calendarServiceRows),
                         "Service",
                         "Authorization period",
                         "Authorized",
@@ -2039,8 +2093,8 @@ export function ServiceVerificationReportsPage() {
                         "Authorization status",
                         "Needs review",
                       ],
-                      monthlyServiceRows.map((row) => [
-                        ...clientCsvCells(monthlyServiceRows, row),
+                      calendarServiceRows.map((row) => [
+                        ...clientCsvCells(calendarServiceRows, row),
                         `${row.serviceCode} ${row.serviceName}`,
                         `${formatDateOnly(row.authorizationPeriodStart)} to ${formatDateOnly(row.authorizationPeriodEnd)}`,
                         formatDuration(row.authorizedMinutes),
@@ -2078,7 +2132,7 @@ export function ServiceVerificationReportsPage() {
                 {backend.listMonthlyServiceSummary ? (
                   <div className="mt-1" data-testid="calendar-authorised-hours">
                     <CalendarAuthorizedHours
-                      rows={monthlyServiceSummaryQuery.data ?? []}
+                      rows={calendarServiceRows}
                       state={monthlyServiceSummaryQuery.isLoading ? "loading" : monthlyServiceSummaryQuery.isError ? "error" : "ready"}
                     />
                   </div>
@@ -2149,6 +2203,9 @@ export function ServiceVerificationReportsPage() {
                                   <p className="text-[11px] font-medium tabular-nums text-slate-700 print:text-[9px]">
                                     {formatDuration(entry.workedMinutes)}
                                   </p>
+                                  {entry.corrected ? (
+                                    <p className="text-[10px] font-medium text-amber-900 print:text-[8px]" data-testid="calendar-corrected">Includes office-corrected times</p>
+                                  ) : null}
                                   {entry.billableMinutes !== entry.workedMinutes ? (
                                     <p className="text-[10px] tabular-nums text-slate-500 print:text-[8px]">
                                       Billable {formatDuration(entry.billableMinutes)}
@@ -2167,7 +2224,7 @@ export function ServiceVerificationReportsPage() {
 
               <CalendarSummary
                 summary={clientMonth}
-                serviceRows={monthlyServiceSummaryQuery.data ?? []}
+                serviceRows={calendarServiceRows}
                 serviceRowsState={monthlyServiceSummaryQuery.isLoading ? "loading" : monthlyServiceSummaryQuery.isError ? "error" : "ready"}
                 visitsState={calendarVisitsQuery.isLoading ? "loading" : calendarVisitsQuery.isError ? "error" : "ready"}
                 detailPage={calendarDetailPage}
@@ -2267,7 +2324,7 @@ export function ServiceVerificationReportsPage() {
                 <thead>
                   <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                     <th className="w-10 pb-2 pr-3 text-right font-medium">No.</th>
-                    <SortTh sort={monthlySort} column="client" className="pb-2 pr-3 font-medium">Client</SortTh>
+                    <SortTh sort={monthlySort} column="client" className="sticky left-0 z-10 bg-white pb-2 pr-3 font-medium">Client</SortTh>
                     <SortTh sort={monthlySort} column="service" className="pb-2 pr-3 font-medium">Service</SortTh>
                     <SortTh sort={monthlySort} column="authorized" kind="number" className="pb-2 pr-3 font-medium">Authorized</SortTh>
                     <SortTh sort={monthlySort} column="worked" kind="number" className="pb-2 pr-3 font-medium">Worked</SortTh>
@@ -2290,10 +2347,10 @@ export function ServiceVerificationReportsPage() {
                     return (
                       <tr key={row.authorizationLineageId} className="border-b border-slate-100">
                         <td className="w-10 py-1 pr-3 text-right tabular-nums text-slate-600" data-testid="row-no">{index + 1}</td>
-                        <td className="py-1 pr-3"><ClientCell name={row.clientName} code={row.clientCode} duplicate={row.clientNameDuplicate} /></td>
+                        <td className="sticky left-0 z-10 min-w-[9rem] bg-white py-1 pr-3"><ClientCell name={row.clientName} code={row.clientCode} duplicate={row.clientNameDuplicate} /></td>
                         <td className="py-1 pr-3">
                           <p className="font-medium text-slate-800">{row.serviceCode} · {row.serviceName}</p>
-                          <p className="text-xs text-slate-500">
+                          <p className="whitespace-nowrap text-xs text-slate-500">
                             {formatDateOnly(row.authorizationPeriodStart)}–{formatDateOnly(row.authorizationPeriodEnd)}
                           </p>
                         </td>
@@ -2689,8 +2746,8 @@ export function ServiceVerificationReportsPage() {
                               </td>
                             ) : null}
                             {visitColumns.has("time") ? (
-                              <td className="py-0.5 pr-2 whitespace-nowrap font-mono text-xs text-slate-600" title={`${row.scheduled_starts_at ? "Scheduled " : ""}${formatScheduledWindow(row.scheduled_starts_at, row.scheduled_ends_at, row.caregiver_scheduling_mode)}`}>
-                                {formatTimeRange(row.time_in, row.time_out)}
+                              <td className="py-0.5 pr-2 whitespace-nowrap text-sm tabular-nums text-slate-700" title={`${row.scheduled_starts_at ? "Scheduled " : ""}${formatScheduledWindow(row.scheduled_starts_at, row.scheduled_ends_at, row.caregiver_scheduling_mode)}`}>
+                                {formatTimeRange(row.time_in, row.time_out).replace("–", " – ")}
                                 {/* The scheduled window is the hover title; it stays in the page for screen readers and print. */}
                                 <span className="sr-only print:not-sr-only print:block print:font-sans">
                                   {row.scheduled_starts_at ? "Scheduled " : ""}
@@ -2847,7 +2904,7 @@ export function ServiceVerificationReportsPage() {
         </>
       ) : null}
 
-      {reportView === "exceptions" ? <MissingScheduledVisits filters={{ clientId: clientFilter || null, serviceId: serviceFilter || null, caregiverUserId: caregiverFilter || null, dateFrom: dateFrom || null, dateTo: dateTo || null, status: null }} /> : null}
+      {reportView === "exceptions" ? <MissingScheduledVisits clientLabel={(id) => clientLabelById.get(id) ?? null} filters={{ clientId: clientFilter || null, serviceId: serviceFilter || null, caregiverUserId: caregiverFilter || null, dateFrom: dateFrom || null, dateTo: dateTo || null, status: null }} /> : null}
       {reportView === "exceptions" && incompleteVisits.length > 0 ? (
         <Card>
           <h3 className="font-semibold text-slate-950">
@@ -2963,46 +3020,55 @@ export function ServiceVerificationReportsPage() {
             <summary className="inline-flex min-h-[44px] md:min-h-[32px] cursor-pointer items-center text-og-accent underline">What counts as an exception</summary>
             <InfoTip label="Help">Visits that needed a human to look at them: flagged for administrator review, an authorization status other than within-authorization, or already corrected.</InfoTip>
           </details>
-          <ul className="mt-2 divide-y divide-slate-100">
-            {exceptionVisits.map((row) => (
-              <li key={row.id} className="py-1.5 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-slate-700">
-                    {visitClientLabel(row)}{" "}
-                    <span className="text-slate-500">
-                      · {row.caregiver_name} ·{" "}
-                      {formatDateOnly(row.service_date)}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    {row.status === "administrator_review" ? (
-                      <StatusBadge
-                        label={VISIT_STATUS_LABEL[row.status]}
-                        tone="danger"
-                      />
-                    ) : null}
-                    {backend.kind === "aws" && row.status === "administrator_review" ? (
-                      <Link to={`/visits/${row.id}`} className="inline-flex min-h-[44px] items-center rounded-lg border border-amber-600 px-3 text-sm font-medium text-amber-900 md:min-h-[32px]">
-                        Review
-                      </Link>
-                    ) : null}
-                    {row.is_corrected ? (
-                      <StatusBadge label="Corrected" tone="neutral" />
-                    ) : null}
-                    {row.authorization_status &&
-                    row.authorization_status !== "within_authorization" ? (
-                      <StatusBadge
-                        label={
-                          AUTHORIZATION_STATUS_LABEL[row.authorization_status]
-                        }
-                        tone="warning"
-                      />
-                    ) : null}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {(() => {
+            const when = (row: (typeof exceptionVisits)[number]) => (row.scheduled_starts_at ? formatTimeRange(row.scheduled_starts_at, row.scheduled_ends_at ?? null) : "Not scheduled");
+            const flags = (row: (typeof exceptionVisits)[number]) => (
+              <span className="flex flex-wrap items-center gap-1.5">
+                {row.status === "administrator_review" ? <StatusBadge label={VISIT_STATUS_LABEL[row.status]} tone="danger" /> : null}
+                {row.is_corrected ? <StatusBadge label="Corrected" tone="neutral" /> : null}
+                {row.authorization_status && row.authorization_status !== "within_authorization" ? <StatusBadge label={AUTHORIZATION_STATUS_LABEL[row.authorization_status]} tone="warning" /> : null}
+              </span>
+            );
+            const review = (row: (typeof exceptionVisits)[number]) => (backend.kind === "aws" && row.status === "administrator_review" ? (
+              <Link to={`/visits/${row.id}`} className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg border border-amber-600 px-3 text-sm font-medium text-amber-900 md:min-h-[32px]">Review</Link>
+            ) : null);
+            return narrow ? (
+              <ul className="mt-2 space-y-2">
+                {exceptionVisits.map((row) => (
+                  <li key={row.id} data-testid="exception-visit-card" className="rounded-lg border border-slate-200 p-3 text-sm">
+                    <ClientCell name={row.client_legal_name} code={row.client_code} duplicate={row.client_name_duplicate} />
+                    <p className="text-slate-600">{row.caregiver_name} · {row.service_name}</p>
+                    <p className="text-slate-600">{reportDate(row.service_date)} · {when(row)}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">{flags(row)}{review(row)}</div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="mt-2 overflow-x-auto">
+                <table aria-label="Exception visits" className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                      <th className="pb-1 pr-3 font-medium">Client</th><th className="pb-1 pr-3 font-medium">Caregiver</th><th className="pb-1 pr-3 font-medium">Service</th>
+                      <th className="pb-1 pr-3 font-medium">Date</th><th className="pb-1 pr-3 font-medium">Scheduled time</th><th className="pb-1 pr-3 font-medium">Exception</th><th className="pb-1 font-medium">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {exceptionVisits.map((row) => (
+                      <tr key={row.id} data-testid="exception-visit-row" className="border-b border-slate-100 align-top last:border-0">
+                        <td className="py-2 pr-3"><ClientCell name={row.client_legal_name} code={row.client_code} duplicate={row.client_name_duplicate} /></td>
+                        <td className="whitespace-nowrap py-2 pr-3">{row.caregiver_name}</td>
+                        <td className="py-2 pr-3">{row.service_name}</td>
+                        <td className="whitespace-nowrap py-2 pr-3">{reportDate(row.service_date)}</td>
+                        <td className="whitespace-nowrap py-2 pr-3">{when(row)}</td>
+                        <td className="py-2 pr-3">{flags(row)}</td>
+                        <td className="py-2">{review(row)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
         </Card>
       ) : reportView === "exceptions" && incompleteVisits.length === 0 ? (
         <Card>

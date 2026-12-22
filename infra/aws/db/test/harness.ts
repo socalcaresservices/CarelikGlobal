@@ -14,6 +14,14 @@ import { assertSafeTarget, migrate, type MigrationOptions } from "../scripts/mig
 
 export const ADMIN_URL = process.env.OGEVIA_TEST_DATABASE_URL ?? "";
 
+/** The connection URL for one test database, built from OGEVIA_TEST_DATABASE_URL so host, PORT, user and password are never assumed (psql and other child processes use this, not a literal 5432). */
+export function testDbUrl(database: string): string {
+  if (!ADMIN_URL) throw new Error("OGEVIA_TEST_DATABASE_URL is not set");
+  const u = new URL(ADMIN_URL);
+  u.pathname = `/${database}`;
+  return u.toString();
+}
+
 export interface TestDb {
   readonly name: string;
   readonly admin: pg.Pool;

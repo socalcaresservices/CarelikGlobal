@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# TEST database only: Release Train 2 migrations 0113-0144 (0124 NFC/QR, 0125 Authorization Worklist, 0126 service address history, 0127 caregiver sign-in admin 0128 coverage readiness, 0129 and 0130 availability requests in Needs action, 0131 series date decisions, 0132 Dashboard hours by location, 0133 shift-length limit are Release 2), ONE migration per run, each in ONE transaction with its ledger row.
+# TEST database only: Release Train 2 migrations 0113-0150 (0145 service delivery, 0146 same-day time change, 0147 utilisation and planned usage, 0148 three ways in, 0149 next scheduled shift are Release 3; 0124 NFC/QR, 0125 Authorization Worklist, 0126 service address history, 0127 caregiver sign-in admin 0128 coverage readiness, 0129 and 0130 availability requests in Needs action, 0131 series date decisions, 0132 Dashboard hours by location, 0133 shift-length limit are Release 2), ONE migration per run, each in ONE transaction with its ledger row.
 # Same rules as TEST_0112_LEDGER.sh (owner rule 2026-11-10: never untracked SQL; version, filename and SHA-256 recorded in
 # ogevia_meta.schema_migrations in the same transaction; rollback removes the row in the same transaction).
 #
-#   TEST_PENDING_LEDGER.sh probe    <0113|0114|0115|0116|0117|0118|0119|0120|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0131|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144>   read-only: identity, ledger, prerequisites, target absent
+#   TEST_PENDING_LEDGER.sh probe    <0113|0114|0115|0116|0117|0118|0119|0120|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0131|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149|0150|0151|0152|0153|0154>   read-only: identity, ledger, prerequisites, target absent
 #   TEST_PENDING_LEDGER.sh apply    <migration>             needs OGEVIA_DEPLOY_APPROVAL + a backup: OGEVIA_TEST_SNAPSHOT=<fresh RDS snapshot id of ogevia-postgres> or OGEVIA_TEST_BACKUP=<dump> (+ .sha256)
 #   TEST_PENDING_LEDGER.sh verify   <migration>             read-only: ledger row with the file's checksum, VERIFY_PENDING.sql all true
 #   TEST_PENDING_LEDGER.sh rollback <migration>             needs OGEVIA_DEPLOY_APPROVAL; runs the down script + removes the row atomically
@@ -18,7 +18,7 @@ set +x +H
 umask 077
 stop() { echo "STOP: $*" >&2; exit 2; }
 MODE="${1:-}"; MIG="${2:-}"
-case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113|0114|0115|0116|0117|0118|0119|0120|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0131|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144>";; esac
+case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113|0114|0115|0116|0117|0118|0119|0120|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0131|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149|0150|0151|0152|0153|0154>";; esac
 case "$MIG" in
   0113) STEM=0113_notifications;               NEED="0091 0110 0111";;
   0114) STEM=0114_office_branding;             NEED="0113";;
@@ -52,7 +52,18 @@ case "$MIG" in
   0142) STEM=0142_family_visit_signing; NEED="0124 0140 0141";;
   0143) STEM=0143_family_signing_reminders; NEED="0113 0124 0134 0140 0141 0142";;
   0144) STEM=0144_user_language; NEED="0139 0143";;
-  *) stop "migration must be one of 0113 0114 0115 0116 0117 0118 0119 0120 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0131 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144";;
+  # Release 3 (Service delivery, utilisation, three ways in). Functional prerequisites plus the ordering rule; 0145 also needs the whole Parent Portal run (0139-0144) recorded first.
+  0145) STEM=0145_service_delivery_classification; NEED="0089 0124 0139 0140 0141 0142 0143 0144";;
+  0146) STEM=0146_same_day_time_change;      NEED="0124 0145";;
+  0147) STEM=0147_utilisation_projection;    NEED="0079 0146";;
+  0148) STEM=0148_three_ways_in;             NEED="0124 0146 0147";;
+  0149) STEM=0149_assigned_clients_next_shift; NEED="0104 0148";;
+  0150) STEM=0150_unscheduled_manual_punch;  NEED="0124 0148";;
+  0151) STEM=0151_my_pickup_decisions;       NEED="0063";;
+  0152) STEM=0152_no_duplicate_shift;        NEED="0026";;
+  0153) STEM=0153_service_checks_need_reviewed_approvals; NEED="0040 0042";;
+  0154) STEM=0154_concurrent_care_rule;      NEED="0152";;
+  *) stop "migration must be one of 0113 0114 0115 0116 0117 0118 0119 0120 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0131 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144 0145 0146 0147 0148 0149 0150 0151 0152 0153 0154";;
 esac
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${REPO:-$(cd "$HERE/../../../.." && pwd)}"

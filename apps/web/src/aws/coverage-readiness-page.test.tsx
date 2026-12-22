@@ -69,9 +69,9 @@ describe("Coverage readiness page", () => {
     await waitFor(() => expect(calls.find((c) => c.path === "/v1/coverage-readiness/settings")?.body).toMatchObject({ digestEnabled: true, digestHour: 6 }));
   });
 
-  it("a person without scheduling access, and an agency without the switch, get a clear message", async () => {
+  it("a caregiver is sent to Verify Visit, and an agency without the switch gets a clear message", async () => {
     renderAws("/coverage-readiness", ["visits.read"], base([]), "caregiver");
-    expect(await screen.findByText("You do not have access to Coverage Readiness.")).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Verify Visit" })).toHaveAttribute("aria-current", "page"), { timeout: 15000 });
     cleanup();
     renderAws("/coverage-readiness", SCHED, { "GET /v1/coverage-readiness": () => json(404, { error: { code: "not_available", message: "This is not available in this environment yet." } }) }, "scheduler");
     expect(await screen.findByRole("alert")).toHaveTextContent(/not available in this environment yet|not turned on/);

@@ -10,7 +10,8 @@ import { useAvailabilityAttention, useAwsApi } from "./aws-workspace";
 import { useAgencyClock } from "./agency-clock";
 import { REASON_SHORT, shiftIssueLabel, todaysVisits, useHomeIssues, useNow } from "./home-data";
 import type { Shift } from "./schedule-page";
-import { issueDestination, issueSubject, KIND_LABEL, QUEUE_GROUPS, SEVERITY_TONE } from "./action-issues";
+import { issueCalendar, issueClient, issueDestination, issueSubject, KIND_LABEL, QUEUE_GROUPS, SEVERITY_TONE } from "./action-issues";
+import { TierLine } from "./queue-tier-line";
 import { StatusChip } from "./ui/status-chip";
 import { linkClass } from "./ui-classes";
 
@@ -124,7 +125,7 @@ export function AvailabilityRequestsRow() {
   if (!q.data) return null;   // null: this person may not review availability (or the agency has not got it yet). Never shown as zero.
   const n = q.data.pending;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-0 border-t border-og-line px-3 py-1 text-sm first:border-t-0 md:grid md:min-h-[32px] md:grid-cols-[5.5rem_minmax(0,1fr)_8rem_11rem]" data-testid="availability-requests-row">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-0 border-t border-og-line px-3 py-1 text-sm first:border-t-0 md:grid md:min-h-[32px] md:grid-cols-[5.5rem_minmax(0,1fr)_8rem_minmax(11rem,auto)]" data-testid="availability-requests-row">
       <span><StatusChip tone={n > 0 ? "amber" : "neutral"}>{n > 0 ? "Review" : "Clear"}</StatusChip></span>
       <span className="min-w-0 flex-1 basis-[10rem] break-words text-og-ink">
         <span className="font-semibold">Availability requests · <span className="font-og-mono tabular-nums" data-testid="availability-count">{n}</span> pending</span>
@@ -159,9 +160,10 @@ export function TopIssues() {
   return (
     <section aria-labelledby="top-issues-heading" className="space-y-1" data-testid="top-issues">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="top-issues-heading" className="text-sm font-semibold text-og-ink">Needs action first <span className="font-og-mono tabular-nums" data-testid="headline-count">· {shownTotal}{chip === "all" ? "" : more}</span></h2>
+        <h2 id="top-issues-heading" className="text-sm font-semibold text-og-ink">Needs action first (Urgent action) <span className="font-og-mono tabular-nums" data-testid="headline-count">· {shownTotal}{chip === "all" ? "" : more}</span></h2>
         <Link className={linkClass} to={chip === "all" ? "/action-needed" : chip === "availability" ? AVAILABILITY_REQUESTS_PATH : `/action-needed?group=${chip}`}>View all{shownTotal > shown.length ? ` (${shownTotal}${chip === "all" || chip === "availability" ? "" : more})` : ""}</Link>
       </div>
+      <TierLine />
       {urgent.length > 0 || availPending !== null ? (
         <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
           {[{ key: "all", label: "All", categories: [] as readonly string[] }, ...QUEUE_GROUPS, ...(availPending !== null ? [{ key: "availability", label: "Availability", categories: [] as readonly string[] }] : [])].map((g) => (
@@ -174,17 +176,21 @@ export function TopIssues() {
         <ul className="divide-y divide-og-line rounded-og border border-og-line bg-og-card">
                     {shown.map((i) => {
             const dest = issueDestination(i);
+            const calendar = issueCalendar(i);
             const tone = SEVERITY_TONE[i.severity];
             const who = issueSubject(i);
             return (
-              <li key={i.issueKey} className="flex flex-wrap items-center gap-x-3 gap-y-0 px-3 py-0.5 text-sm md:grid md:min-h-[32px] md:grid-cols-[5.5rem_minmax(0,1fr)_8rem_11rem]" data-testid="top-issue">
+              <li key={i.issueKey} className="flex flex-wrap items-center gap-x-3 gap-y-0 px-3 py-0.5 text-sm md:grid md:min-h-[32px] md:grid-cols-[5.5rem_minmax(0,1fr)_8rem_minmax(11rem,auto)]" data-testid="top-issue">
                 <span><StatusChip tone={tone}>{tone === "red" ? "Critical" : "Urgent"}</StatusChip></span>
                 <span className="min-w-0 flex-1 basis-[10rem] break-words text-og-ink">
                   <span className="font-semibold">{KIND_LABEL[i.kind] ?? i.kind}{who.main ? ` · ${who.main}` : ""}</span>
                   <span className="text-og-sub"> · {REASON_SHORT[i.reason] ?? i.recommendedAction}{who.other ? ` · for ${who.other}` : ""}</span>
                 </span>
                 <span className="basis-full text-xs text-og-sub md:basis-auto md:text-sm">{i.deadline ? `${i.severity === "critical" ? "Was due" : "Due"} ${formatClockTime(i.deadline)}` : "No deadline"}</span>
-                <Link className="inline-flex min-h-[44px] items-center whitespace-nowrap font-semibold text-og-link underline md:min-h-[28px] md:justify-self-end" to={dest.to}>{dest.label}</Link>
+                <span className="flex flex-wrap items-center gap-x-3 md:justify-self-end">
+                  <Link className="inline-flex min-h-[44px] items-center whitespace-nowrap font-semibold text-og-link underline md:min-h-[28px]" to={dest.to}>{dest.label}</Link>
+                  {calendar ? <Link className="inline-flex min-h-[44px] items-center whitespace-nowrap text-og-link underline md:min-h-[28px]" to={calendar} data-testid="issue-calendar">Client calendar<span className="sr-only"> for {issueClient(i) ?? "this client"}</span></Link> : null}
+                </span>
               </li>
             );
           })}

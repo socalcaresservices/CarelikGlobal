@@ -1151,7 +1151,7 @@ export function ClientDetailPage() {
             <h3 className="font-semibold text-slate-950">Shifts</h3>
             {canSchedule ? (
               <Link
-                to={`/schedule?clientId=${id}`}
+                to={`/schedule?client=${id}`}
                 className="text-sm font-medium text-slate-700 underline-offset-2 hover:underline"
               >
                 Assign a caregiver (ranked by CareScore)

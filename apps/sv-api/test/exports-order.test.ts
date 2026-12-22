@@ -39,6 +39,19 @@ describe("server-made exports follow the screen's documented row order", () => {
     expect(rows.map((r) => r[2])).toEqual(["2026-07-01", "2026-01-01", "2026-07-01"]);
   });
 
+  it("client service calendar: an optional serviceId keeps only that service's rows; without it every service is in the file", async () => {
+    const row = (id: string, code: string) => ({ client_id: "c1", client_code: "C-1", service_id: id, service_code: code, service_name: code, authorization_period_start: "2026-01-01", authorization_period_end: "2027-01-01" });
+    const raw = [row("s-rsp", "RSP"), row("s-atc", "ATC")];
+    const all = await buildReportCsv(fakeDb({ list_monthly_service_summary: raw }), ORG, "client_service_calendar", { monthStart: "2026-10-01", clientId: "c1" } as never);
+    expect(all.rowCount).toBe(2);
+    const one = await buildReportCsv(fakeDb({ list_monthly_service_summary: raw }), ORG, "client_service_calendar", { monthStart: "2026-10-01", clientId: "c1", serviceId: "s-rsp" } as never);
+    expect(one.rowCount).toBe(1);
+    expect(one.csv).toContain("RSP RSP");
+    expect(one.csv).not.toContain("ATC");
+    const none = await buildReportCsv(fakeDb({ list_monthly_service_summary: raw }), ORG, "client_service_calendar", { monthStart: "2026-10-01", clientId: "c1", serviceId: "s-other" } as never);
+    expect(none.rowCount).toBe(0);
+  });
+
   it("correction history: newest correction first, then visit ref", async () => {
     const row = (visit: string, at: string) => ({ visit_number: visit, client_id: "c1", client_code: "C-1", service_code: "RSP", service_name: "Respite", service_date: "2026-10-01", caregiver_name: "Sam", created_at: at, before_snapshot: null, after_snapshot: null });
     const raw = [row("V-2", "2026-10-02T10:00:00Z"), row("V-9", "2026-10-05T10:00:00Z"), row("V-1", "2026-10-02T10:00:00Z")];

@@ -59,6 +59,24 @@ describe("Client schedule report", () => {
     expect(req.query.get("clientId")).toBe("c1"); expect(req.query.get("from")).toMatch(/^\d{4}-\d{2}-\d{2}$/); expect(req.query.get("to")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(screen.getByTestId("report-title")).toHaveTextContent("Vincent Nguyen");
   });
+  it("Service selector: All services by default; one service filters the rows, totals and title together, and changing the client resets it", async () => {
+    SHIFTS.push(shift({ n: 4, serviceId: "sv2", serviceName: "Personal care", serviceCode: "PC", localDate: "2026-12-16", startsAt: "2026-12-16T17:00:00.000Z", endsAt: "2026-12-16T18:00:00.000Z" }));
+    try {
+      renderPage();
+      await choose("Vincent Nguyen");
+      expect(await screen.findAllByTestId("report-row", undefined, T)).toHaveLength(4);
+      const select = screen.getByLabelText("Service") as HTMLSelectElement;
+      expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["All services", "Personal care", "Respite"]);
+      fireEvent.change(select, { target: { value: "sv2" } });
+      const rows = await screen.findAllByTestId("report-row", undefined, T);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toHaveTextContent("Personal care");
+      expect(screen.getByTestId("report-totals")).toHaveTextContent("1 shift · 1 hours · 1 covered · 0 not covered yet");
+      expect(screen.getByTestId("report-title")).toHaveTextContent("Vincent Nguyen: schedule (Personal care)");
+      fireEvent.change(select, { target: { value: "" } });
+      expect(await screen.findAllByTestId("report-row", undefined, T)).toHaveLength(4);
+    } finally { SHIFTS.pop(); }
+  });
   it("family copy shows first names only and no codes", async () => {
     renderPage();
     await choose("Vincent Nguyen");

@@ -143,7 +143,7 @@ async function startAndEnd(api: ReturnType<typeof fakeApi>, reason?: string) {
 
 describe("unscheduled start (G01)", () => {
   it("a client with no schedule needs a reason of at least 3 characters before Start is enabled", async () => {
-    const api = renderAws("/", "caregiver");
+    const api = renderAws("/service-verification", "caregiver");
     await startAndEnd(api, "ab").catch(() => undefined);
     fireEvent.change(await screen.findByLabelText(/Why is this visit not on your schedule/), { target: { value: "ab" } });
     expect(screen.getByRole("button", { name: /Start visit/ })).toBeDisabled();
@@ -153,14 +153,14 @@ describe("unscheduled start (G01)", () => {
   }, T);
 
   it("a client with a schedule shows no reason field and sends none", async () => {
-    const api = renderAws("/", "caregiver", { scheduled: true });
+    const api = renderAws("/service-verification", "caregiver", { scheduled: true });
     await startAndEnd(api);
     expect(screen.queryByLabelText(/Why is this visit not on your schedule/)).not.toBeInTheDocument();
     expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/visits")!.body).toEqual({ organizationId: ORG, clientId: CLIENT, serviceId: SERVICE });
   }, T);
 
   it("when the server finds no matching shift it asks for the reason instead of leaving a dead end", async () => {
-    const api = renderAws("/", "caregiver", { scheduled: true, startNeedsReason: true });
+    const api = renderAws("/service-verification", "caregiver", { scheduled: true, startNeedsReason: true });
     fireEvent.click(await screen.findByRole("button", { name: /Client C-104/ }, { timeout: COLD }));
     await waitFor(() => expect(screen.getByRole("button", { name: /Start visit/ })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: /Start visit/ }));
@@ -176,7 +176,7 @@ describe("unscheduled start (G01)", () => {
 
 describe("confirmation choices and attestation (G05, G06)", () => {
   it("offers Verbal only; it needs the person's name and the attestation, and is sent as method verbal with no image", async () => {
-    const api = renderAws("/", "caregiver", { scheduled: true });
+    const api = renderAws("/service-verification", "caregiver", { scheduled: true });
     await startAndEnd(api);
     fireEvent.click(screen.getByRole("radio", { name: /Verbal only/ }));
     expect(screen.queryByLabelText("Client or guardian signature")).not.toBeInTheDocument();
@@ -196,7 +196,7 @@ describe("confirmation choices and attestation (G05, G06)", () => {
   }, T);
 
   it("'Client declined to sign' is a listed reason and is sent as unable to confirm with the caregiver's note", async () => {
-    const api = renderAws("/", "caregiver", { scheduled: true });
+    const api = renderAws("/service-verification", "caregiver", { scheduled: true });
     await startAndEnd(api);
     fireEvent.click(screen.getByRole("button", { name: /Unable to obtain confirmation/ }));
     const select = screen.getByLabelText("Why is manager review needed?") as HTMLSelectElement;
@@ -212,7 +212,7 @@ describe("confirmation choices and attestation (G05, G06)", () => {
   }, T);
 
   it("a clean scheduled visit: the final screen shows confirmed, billable, authorization left and method; Billing ready is not billed", async () => {
-    const api = renderAws("/", "caregiver", { scheduled: true });
+    const api = renderAws("/service-verification", "caregiver", { scheduled: true });
     await startAndEnd(api);
     const canvas = screen.getByLabelText("Client or guardian signature");
     fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 10, clientY: 10 });

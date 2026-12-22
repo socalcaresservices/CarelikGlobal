@@ -85,8 +85,17 @@ for (const [width, mobile] of [[390, true], [1280, false]]) {
   check(`${width}px dashboard: Availability chip shows only the requests row, headline 2, View all opens the requests`, (await queue.getByTestId("availability-requests-row").count()) === 1 && (await queue.getByTestId("top-issue").count()) === 0 && (await queue.getByTestId("headline-count").innerText()).includes("2") && (await queue.getByRole("link", { name: /View all/ }).getAttribute("href")) === "/care-team/availability-requests");
   await queue.getByRole("button", { name: /^All/ }).click();
   const cards = page.getByTestId("hours-summary-cards");
-  check(`${width}px dashboard: three hours cards, each with a View breakdown link; no sideways scroll; touch-sized`, (await cards.getByRole("link", { name: /^View breakdown/ }).count()) === 3 && await noHScroll() && (await small(cards.getByRole("link"))).length === 0, (await small(cards.getByRole("link"))).join("; "));
+  // PR #156 dashboard clean-up (owner-approved): the duplicate Operations hours cards were removed; the hours figures live on the Utilisation tab.
+  check(`${width}px dashboard: Operations no longer repeats the hours cards; no sideways scroll`, (await cards.count()) === 0 && await noHScroll());
   await page.screenshot({ path: `dashboard-needs-action-${width}.png`, fullPage: true });
+  for (const tab of ["utilisation", "workforce"]) {
+    await page.goto(`${BASE}/?tab=${tab}`);
+    await page.waitForTimeout(2500);
+    check(`${width}px ${tab} tab: no sideways scroll`, await noHScroll());
+    await page.screenshot({ path: `dashboard-${tab}-${width}.png`, fullPage: true });
+  }
+  await page.goto(`${BASE}/`);
+  await page.getByTestId("top-issues").waitFor({ timeout: 20000 });
   check(`${width}px dashboard: hours cards link to the rows behind them`, (await page.getByTestId("drill-available").getAttribute("href")) === "/reporting?tab=hours&rows=left" && (await page.getByTestId("drill-worked").getAttribute("href")) === "/reporting?tab=hours&rows=worked");
   await queue.getByRole("button", { name: /^Documents/ }).click();
   await queue.getByRole("link", { name: /View all|Open/ }).first().isVisible().catch(() => {});

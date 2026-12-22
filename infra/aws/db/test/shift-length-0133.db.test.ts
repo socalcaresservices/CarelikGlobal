@@ -82,9 +82,10 @@ describe("0133: a shift longer than 12 hours needs the confirmation", () => {
 });
 
 describe("0133: repeating shifts", () => {
-  const series = (start: string, end: string, from: string, confirmed = false) => asOwner(
+  // 0154: one client and service cannot have two overlapping series unless the service allows concurrent care, so each series here uses its own client
+  const series = async (start: string, end: string, from: string, confirmed = false) => { const own = await freshClient(db, w, w.caregiverA1, 9000, w.orgA, { before: 5, after: 100 }); return asOwner(
     "select * from ogevia_api.create_shift_series($1,$2,$3,null,$4::smallint[],$5::time,$6::time,$7::date,$8::date,'save_valid',$9,null)",
-    [w.orgA, f.client, f.service, [1, 3], start, end, from, null, randomUUID()], confirmed);
+    [w.orgA, own.client, own.service, [1, 3], start, end, from, null, randomUUID()], confirmed); };
   it("a repeating shift longer than 12 hours is refused without the confirmation, and a normal one is not", async () => {
     const from = await dayN(20);
     await expectPgError(series("04:50", "03:00", from), "OGS12");
@@ -100,8 +101,9 @@ describe("0133: repeating shifts", () => {
 
 describe("0133 rollback", () => {
   it("removes the guards (a long shift can be written again) and applies again cleanly", async () => {
+    const own = await freshClient(db, w, w.caregiverA1, 9000, w.orgA, { before: 5, after: 100 });
     const ins = (n: number) => admin("insert into ogevia.shifts (organization_id, client_id, service_id, starts_at, ends_at) values ($1,$2,$3,$4::timestamptz,$5::timestamptz) returning id",
-      [w.orgA, f.client, f.service, `2027-03-0${n}T04:50:00-08:00`, `2027-03-0${n + 1}T03:00:00-08:00`]);
+      [w.orgA, own.client, own.service, `2027-03-0${n}T04:50:00-08:00`, `2027-03-0${n + 1}T03:00:00-08:00`]);
     await run(readFileSync(DOWN, "utf8"));
     expect((await admin("select count(*)::int n from pg_trigger where tgname in ('shifts_length_guard', 'shift_series_length_guard')"))[0].n).toBe(0);
     expect(await ins(1)).toHaveLength(1);                                                  // 22 h 10 min is written again once the guards are gone

@@ -11,11 +11,13 @@ import { HelpLine } from "./ui/help-line";
 import { MyReadiness } from "./readiness/caregiver-readiness";
 import { useLogo, useAwsApi, useBranding, useMyDisplayName, useSetMyDisplayName, type Branding } from "./aws-workspace";
 import { InfoTip } from "./ui/info-tip";
+import { useCgT } from "./cg-shell-i18n";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
 /** The signed-in person completes or changes their own display name. */
 export function ProfilePage() {
+  const { t, cg } = useCgT();
   const { displayName } = useMyDisplayName();
   const save = useSetMyDisplayName();
   const [name, setName] = useState("");
@@ -25,7 +27,7 @@ export function ProfilePage() {
   async function submit() {
     const trimmed = name.trim();
     if (trimmed.length < 2 || trimmed.length > 80) {
-      setState({ busy: false, error: "Enter a name between 2 and 80 characters.", done: false });
+      setState({ busy: false, error: t("cg.prof.nameInvalid"), done: false });
       return;
     }
     setState({ busy: true, error: null, done: false });
@@ -33,22 +35,22 @@ export function ProfilePage() {
       await save(trimmed);
       setState({ busy: false, error: null, done: true });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Could not save your name."), done: false });
+      setState({ busy: false, error: cg ? t("cg.prof.saveFail") : message(cause, t("cg.prof.saveFail")), done: false });
     }
   }
 
   return (
     <div className="max-w-md space-y-3">
-      <h1 className="text-xl font-semibold text-slate-950">Your profile</h1>
+      <h1 className="text-xl font-semibold text-slate-950">{t("cg.prof.title")}</h1>
       <Card>
         <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-3">
           <label className="block text-sm font-medium text-slate-700">
-            Your name, as your agency sees it
-            <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoComplete="name" className="mt-0.5 block w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm" />
+            {t("cg.prof.nameLabel")}
+            <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoComplete="name" className="mt-0.5 block min-h-11 w-full rounded-md border border-slate-200 px-2 py-1.5 text-base md:min-h-0 md:text-sm" />
           </label>
           {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-          {state.done ? <p role="status" className="text-sm text-emerald-800">Saved.</p> : null}
-          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Save name"}</Button>
+          {state.done ? <p role="status" className="text-sm text-emerald-800">{t("cg.prof.saved")}</p> : null}
+          <Button type="submit" disabled={state.busy}>{state.busy ? t("cg.prof.saving") : t("cg.prof.save")}</Button>
         </form>
       </Card>
       <MyReadiness />
@@ -96,11 +98,14 @@ export function BrandingSettingsPage() {
   }
 
   return (
-    <div className="max-w-lg space-y-3">
+    <div className="w-full space-y-3">
       <h1 className="text-xl font-semibold text-slate-950">Agency branding</h1>
       <p className="text-sm"><Link to="/settings/visit-rules" className="font-medium underline">Visit rules</Link></p>
       <HelpLine details="Warning colors (such as ACTION NEEDED) stay red.">Shown to every role in your agency.</HelpLine>
-      <Card>
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+      <Card className="space-y-2">
+        <h2 className="text-sm font-semibold text-slate-900">Agency name and accent color</h2>
+        <p className="text-xs text-slate-600">Previewing a color changes nothing until you choose Save branding. Your own chart and page settings are under Settings &gt; Appearance.</p>
         <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-2">
           <label className="block text-sm font-medium text-slate-700">
             Agency name
@@ -132,6 +137,7 @@ export function BrandingSettingsPage() {
         </form>
       </Card>
       <LogoSettings />
+      </div>
       <LetterheadSettings />
     </div>
   );

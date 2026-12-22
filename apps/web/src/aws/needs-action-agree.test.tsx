@@ -60,7 +60,8 @@ describe("Dashboard hours cards open the rows behind them", () => {
     renderAws("/", [...PERMS, "billing.read"], { "GET /v1/action-issues": () => json(200, list(ISSUES)), "GET /v1/reports/utilisation": () => json(200, services) });
     expect(await screen.findByTestId("drill-available", {}, { timeout: 15000 })).toHaveAttribute("href", "/reporting?tab=hours&rows=left");
     expect(screen.getByTestId("drill-worked")).toHaveAttribute("href", "/reporting?tab=hours&rows=worked");
-    expect(screen.getByTestId("drill-unused-value")).toHaveAttribute("href", "/reporting?tab=hours&rows=left");
+    // the dollar view moved to the Financial tab; Operations keeps a pointer (the unused-value drill link is tested on that tab)
+    expect(screen.getByTestId("to-financial-tab")).toHaveAttribute("href", "/?tab=financial");
   }, 30000);
 });
 
@@ -92,18 +93,13 @@ describe("Dashboard hours by location (0132)", () => {
 
 describe("Dashboard hours cards with View breakdown (mockup)", () => {
   const svc = { services: [{ serviceId: "sv1", serviceCode: "PCS", serviceName: "Personal care", clientCount: 2, authorizedMinutes: 6000, scheduledMinutes: 0, workedMinutes: 3000, billableMinutes: 3000, reviewMinutes: 0, approvedMinutes: 0, remainingMinutes: 3000, linesWithoutRate: 0, committedMinutes: 3000, overLimitMinutes: 0, nearLimitAuthorizations: 0, criticalAuthorizations: 0, expiringAuthorizations: 0, needsReconciliationMinutes: 0, heldReviewMinutes: 0 }] };
-  it("shows Authorized, Worked and Available to schedule, each with a link to the rows behind it that keeps the chosen location", async () => {
+  it("the three duplicate summary cards are consolidated: Operations has no Hours summary, and Authorised drills to the rows from the Utilisation tab", async () => {
     renderAws("/?office=o2", PERMS, {
       "GET /v1/action-issues": () => json(200, list(ISSUES)), "GET /v1/reports/utilisation": () => json(200, svc),
       "GET /v1/offices": () => json(200, { offices: [{ officeId: "o2", name: "South", isActive: true, clientCount: 1 }] }),
     });
-    const cards = await screen.findByTestId("hours-summary-cards", {}, { timeout: 15000 });
-    expect(within(within(cards).getByTestId("summary-authorized")).getByText("100 h")).toBeInTheDocument();         // 6000 minutes
-    expect(within(within(cards).getByTestId("summary-worked")).getByText("50 h")).toBeInTheDocument();             // 3000 minutes
-    expect(within(cards).getByTestId("summary-worked")).toHaveTextContent("50% of authorized");
-    expect(within(within(cards).getByTestId("summary-available")).getByText("50 h")).toBeInTheDocument();
-    const hrefs = within(cards).getAllByRole("link", { name: /^View breakdown/ }).map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/reporting?tab=hours&rows=authorized&office=o2", "/reporting?tab=hours&rows=worked&office=o2", "/reporting?tab=hours&rows=left&office=o2"]);
+    expect(await screen.findByTestId("drill-available", {}, { timeout: 15000 })).toHaveAttribute("href", "/reporting?tab=hours&rows=left");
+    expect(screen.queryByTestId("hours-summary-cards")).toBeNull();
   }, 30000);
   it("is absent (not zeros) when there are no authorizations this month", async () => {
     renderAws("/", PERMS, { "GET /v1/action-issues": () => json(200, list(ISSUES)), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });

@@ -6,7 +6,9 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { formatClockTime, formatNumericDate } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
-import { CATEGORY_LABEL, QUEUE_GROUPS, issueCaregiver, issueClient, issueDestination, KIND_LABEL, QUEUE_LABEL, reasonPhrase, SEVERITY_TONE, type ActionIssue, type IssueList } from "./action-issues";
+import { CATEGORY_LABEL, QUEUE_GROUPS, issueCaregiver, issueClient, issueCalendar, issueDestination, KIND_LABEL, QUEUE_LABEL, reasonPhrase, SEVERITY_TONE, type ActionIssue, type IssueList } from "./action-issues";
+import { classifyIssue, TIERS } from "./action-queue";
+import { useNow } from "./home-data";
 import { TONE } from "./attention";
 import { Disclosure } from "./ui/disclosure";
 import { ShortHelp } from "./help-text";
@@ -29,6 +31,7 @@ function IssueCard({ issue }: { issue: ActionIssue }) {
   const { activeOrganizationId } = useOrganization();
   const [open, setOpen] = useState(false);
   const dest = issueDestination(issue);
+  const calendar = issueCalendar(issue);
   const tone = SEVERITY_TONE[issue.severity];
   const history = useQuery({
     queryKey: ["action-issue-history", issue.issueKey], enabled: open && !!activeOrganizationId,
@@ -51,6 +54,7 @@ function IssueCard({ issue }: { issue: ActionIssue }) {
         </p>
         <div className="flex items-center gap-x-3 md:justify-end">
           <Link className={rowLink} to={dest.to}>{dest.label}</Link>
+          {calendar ? <Link className={rowLink} to={calendar} data-testid="issue-calendar">Client calendar<span className="sr-only"> for {issueClient(issue) ?? "this client"}</span></Link> : null}
           <button type="button" className="inline-flex min-h-[44px] items-center text-sm text-og-sub underline md:min-h-[28px]" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide history" : "History"}</button>
         </div>
       </div>
@@ -187,7 +191,10 @@ export function ActionNeededPage() {
   // the count shown is the number of rows listed, which is the number the Dashboard chip showed (Critical and Urgent; Routine only when asked for).
   const [search] = useSearchParams();
   const group = QUEUE_GROUPS.find((g) => g.key === search.get("group")) ?? null;
-  const params = { organizationId: activeOrganizationId, queue: f.queue || undefined, category: group ? undefined : f.category || undefined, severity: f.severity || undefined, clientId: f.client || undefined, caregiverRecordId: f.caregiver || undefined, serviceId: f.service || undefined, limit: group ? "200" : String(PAGE * pages), offset: "0" };
+  // `?tier=` is the Dashboard tier line (Urgent, Upcoming within 7 days, Historical backlog, Later). It uses the same classification as the Dashboard and Scheduling (action-queue.ts).
+  const tierDef = TIERS.find((t) => t.key === search.get("tier")) ?? null;
+  const nowMs = useNow();
+  const params = { organizationId: activeOrganizationId, queue: f.queue || undefined, category: group ? undefined : f.category || undefined, severity: f.severity || undefined, clientId: f.client || undefined, caregiverRecordId: f.caregiver || undefined, serviceId: f.service || undefined, limit: group || tierDef ? "200" : String(PAGE * pages), offset: "0" };
   const q = useQuery({ queryKey: ["action-issues", params], enabled: !!activeOrganizationId, refetchInterval: 5 * 60_000, queryFn: async () => api.get<IssueList>("/v1/action-issues", params as Record<string, string | undefined>) });
   const all = useQuery({ queryKey: ["action-issues", "options", activeOrganizationId], enabled: !!activeOrganizationId, queryFn: async () => api.get<IssueList>("/v1/action-issues", { organizationId: activeOrganizationId, limit: "200" }) });
   const options = useMemo(() => {
@@ -210,8 +217,13 @@ export function ActionNeededPage() {
         const issues = q.data.issues.filter((i) => cats.includes(i.category) && (f.severity === "routine" || i.severity !== "routine") && (!f.category || i.category === f.category));
         return { ...q.data, issues, matching: q.data.matching > q.data.issues.length ? q.data.matching : issues.length };
       })()
-    : q.data;
-  const filtered = Object.values(f).some((v) => !!v) || group !== null;
+    : tierDef && q.data
+      ? (() => {
+          const issues = q.data.issues.filter((i) => classifyIssue(i, nowMs) === tierDef.key);
+          return { ...q.data, issues, matching: q.data.matching > q.data.issues.length ? q.data.matching : issues.length };
+        })()
+      : q.data;
+  const filtered = Object.values(f).some((v) => !!v) || group !== null || tierDef !== null;
   // One group per queue, in the order the server first lists them (most urgent first). Each heading carries its count once.
   const groups = (() => {
     const m = new Map<string, ActionIssue[]>();
@@ -223,6 +235,11 @@ export function ActionNeededPage() {
       <PageHeader title="Action needed" lead="Most urgent first. Each item links to its next step. Hover or focus a row for the full recommended action." action={data ? <span className="text-sm font-semibold text-og-ink" data-testid="issue-counts">{data.counts.actionNeeded} need action</span> : undefined} />
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">The list could not be loaded. Check your connection, then <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>Retry</button>.</p> : null}
+      {tierDef ? <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="tier-filter">
+        <span className="rounded-full border border-og-ink bg-og-ink px-3 py-1 text-white">{tierDef.label}: {data ? data.issues.length : "…"}</span>
+        <span className="text-og-sub">{tierDef.hint}. The same classification as the Dashboard and Scheduling.</span>
+        <Link className="font-semibold text-og-link underline" to="/action-needed">Show everything</Link>
+      </p> : null}
       {group ? <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="group-filter">
         <span className="rounded-full border border-og-ink bg-og-ink px-3 py-1 text-white">{group.label}: {data ? data.issues.length : "…"}</span>
         <span className="text-og-sub">Critical and Urgent items in this group, the same list as the Dashboard chip.</span>

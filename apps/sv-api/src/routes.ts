@@ -391,7 +391,9 @@ function punchFields(body: Record<string, unknown>) {
   if ((lat === null) !== (lng === null)) throw new ApiError(400, "bad_request", "Send both latitude and longitude, or neither.");
   const acc = body.accuracyM === undefined || body.accuracyM === null ? null : Math.round(Number(body.accuracyM));
   if (acc !== null && (!Number.isFinite(acc) || acc < 0 || acc > 1_000_000)) throw new ApiError(400, "bad_request", "accuracyM is not valid.");
-  return { intent: oneOf(body.intent, "intent", ["arrival", "departure"] as const), shift: optionalUuid(body.shiftId, "shiftId"), visit: optionalUuid(body.visitId, "visitId"), lat, lng, acc, confirm: body.confirm === true };
+  return { intent: oneOf(body.intent, "intent", ["arrival", "departure"] as const), shift: optionalUuid(body.shiftId, "shiftId"), visit: optionalUuid(body.visitId, "visitId"), lat, lng, acc, confirm: body.confirm === true,
+    /** What the phone says it used (evidence only, never an input to any permission). */
+    channel: body.channel === undefined || body.channel === null ? null : oneOf(body.channel, "channel", ["nfc", "qr", "manual"] as const) };
 }
 
 /** 0124 reports: the database function, its filters and the CSV columns (the same columns the screen shows; nothing sensitive exists in a row to omit). */
@@ -399,19 +401,19 @@ const VERIFICATION_REPORTS = {
   visit_exceptions: {
     sql: "select * from ogevia_api.list_visit_exceptions($1,$2,$3,$4,$5,$6,$7,$8,$9)",
     params: (org: string, c: unknown[], status: string | null, query: Record<string, string | undefined>) => [org, status, query.kind ?? null, c[0], c[1], c[2], c[3], c[4], c[5]],
-    columns: [["Opened", "openedAt"], ["Age (hours)", "ageHours"], ["Kind", "kind"], ["Status", "status"], ["Caregiver", "caregiverName"], ["Client code", "clientCode"], ["Service", "serviceName"],
+    columns: [["Opened", "openedAt"], ["Age (hours)", "ageHours"], ["Kind", "kind"], ["Status", "status"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"],
       ["Scheduled start", "scheduledStart"], ["Scheduled end", "scheduledEnd"], ["Actual in", "actualTimeIn"], ["Actual out", "actualTimeOut"], ["Reviewer", "reviewerName"], ["Resolved", "resolvedAt"], ["Resolution", "resolution"]],
   },
   unsigned_checkouts: {
     sql: "select * from ogevia_api.list_unsigned_checkouts($1,$2,$3,$4,$5,$6,$7,$8)",
     params: (org: string, c: unknown[], _s: string | null, query: Record<string, string | undefined>) => [org, c[0], c[1], c[2], c[3], c[4], query.includeResolved === "true", c[5]],
-    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Checked out", "checkoutAt"], ["Pending since", "pendingSince"],
+    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Checked out", "checkoutAt"], ["Pending since", "pendingSince"],
       ["Pending (hours)", "pendingHours"], ["State", "state"], ["Reason", "reason"], ["Direct signing required", "directRequired"], ["Last request", "lastRequestAt"], ["Last delivery", "lastDelivery"], ["Owner", "ownerName"], ["Resolved", "resolvedAt"]],
   },
   time_signature_register: {
     sql: "select * from ogevia_api.list_time_signature_register($1,$2,$3,$4,$5,$6,$7,$8)",
     params: (org: string, c: unknown[], status: string | null) => [org, c[0], c[1], c[2], c[3], c[4], status, c[5]],
-    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Scheduled start", "scheduledStart"], ["Scheduled end", "scheduledEnd"],
+    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Scheduled start", "scheduledStart"], ["Scheduled end", "scheduledEnd"],
       ["Actual in", "actualTimeIn"], ["Actual out", "actualTimeOut"], ["Punch in", "punchInMethod"], ["Punch out", "punchOutMethod"], ["Expected start", "expectedStart"], ["Expected end", "expectedEnd"],
       ["Location in", "locationIn"], ["Location out", "locationOut"], ["Signature", "signatureStatus"], ["Signature method", "signatureMethod"], ["Signed", "signedAt"], ["Visit status", "visitStatus"]],
   },
@@ -423,7 +425,7 @@ const VERIFICATION_REPORTS = {
   billing_review: {
     sql: "select * from ogevia_api.list_punch_billing_review($1,$2,$3,$4,$5,$6,$7)",
     params: (org: string, c: unknown[]) => [org, c[0], c[1], c[2], c[3], c[4], c[5]],
-    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Recorded (min)", "recordedMinutes"], ["Reviewed (min)", "reviewedMinutes"],
+    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Recorded (min)", "recordedMinutes"], ["Reviewed (min)", "reviewedMinutes"],
       ["Billable (min)", "billableMinutes"], ["Open exceptions", "openExceptions"], ["Signature", "signatureStatus"], ["Billing hold", "billingHold"], ["Hold reasons", "holdReasons"]],
   },
   label_inventory: {
@@ -1533,9 +1535,12 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const query = q(event);
       if (query.reasonLabels === "true") return { reasonLabels: await tx((db) => rows(db, "select * from ogevia_api.list_missing_visit_reason_labels($1)", [orgParam(event)])) };
-      return { missingVisits: await tx((db) => rows(db,
-        "select * from ogevia_api.list_missing_scheduled_visits($1,$2,$3,$4,$5,$6)",
-        [orgParam(event), optionalDate(query.from, "from"), optionalDate(query.to, "to"), optionalUuid(query.clientId, "clientId"), optionalUuid(query.serviceId, "serviceId"), optionalUuid(query.caregiverUserId, "caregiverUserId")])) };
+      return { missingVisits: await tx(async (db) => {
+        const list = await rows(db,
+          "select * from ogevia_api.list_missing_scheduled_visits($1,$2,$3,$4,$5,$6)",
+          [orgParam(event), optionalDate(query.from, "from"), optionalDate(query.to, "to"), optionalUuid(query.clientId, "clientId"), optionalUuid(query.serviceId, "serviceId"), optionalUuid(query.caregiverUserId, "caregiverUserId")]);
+        return list.length === 0 ? list : withClientNames(list, await nameDirectory(db, orgParam(event)));
+      }) };
     },
   },
   "POST /v1/shifts/{shiftId}/missing-visit": {
@@ -1938,6 +1943,12 @@ export const ROUTES: Record<string, Route> = {
 
   // Open shifts (0051, Wave 1): a caregiver sees the open shifts they are assigned to and picks one up. One person wins;
   // a retry is the same answer; readiness, overlap and authorization are re-checked in the database.
+  // 0151: what happened to the caller's own recent pickup requests (status and shift time only; never the office's reason, the client or anyone else's request).
+  "GET /v1/my-pickup-decisions": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ decisions: await tx((db) => rows(db, "select * from ogevia_api.list_my_pickup_decisions($1)", [orgParam(event)])) }),
+  },
+
   "GET /v1/open-shifts": {
     mutating: false,
     handle: async ({ event, tx }) => {
@@ -2632,6 +2643,84 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // Utilisation and planned usage (0147). Advisory only: nothing here creates shifts, changes authorizations, contacts families or touches billing. Permission and tenant checks are in the
+  // database functions (visits.read to read; clients.manage for a planned target; organization.update for the settings). Names are added only for callers who may see them.
+  "GET /v1/utilisation": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      const monthStart = date(q(event).monthStart, "monthStart");
+      const asOf = q(event).asOf ? date(q(event).asOf, "asOf") : null;
+      const clientId = optionalUuid(q(event).clientId, "clientId") ?? null;
+      const serviceId = optionalUuid(q(event).serviceId, "serviceId") ?? null;
+      return tx(async (db) => {
+        const [settings] = await rows(db, "select * from ogevia_api.get_utilisation_settings($1)", [org]);
+        const list = await rows(db, "select * from ogevia_api.get_monthly_utilisation($1, $2, $3, $4, $5)", [org, monthStart, asOf, clientId, serviceId]);
+        return { settings: settings ?? null, rows: list.length === 0 ? list : withClientNames(list, await nameDirectory(db, org)) };
+      });
+    },
+  },
+
+  "POST /v1/utilisation/settings": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      if (!Array.isArray(body.checkpointDays) || body.checkpointDays.length < 1 || body.checkpointDays.length > 6) throw new ApiError(400, "bad_request", "Choose 1 to 6 checkpoint days.");
+      const days = body.checkpointDays.map((d) => wholeNumber(d, "checkpointDays", 1, 31));
+      const risk = wholeNumber(body.atRiskPercent, "atRiskPercent", 1, 100);
+      const behind = wholeNumber(body.behindPacePercent, "behindPacePercent", 1, 100);
+      await tx((db) => db.query("select ogevia_api.save_utilisation_settings($1,$2,$3,$4)", [uuid(body.organizationId, "organizationId"), days, risk, behind]));
+      return { saved: true };
+    },
+  },
+
+  // A planned usage target for one client and service (null or 0 clears it). The authorization is the maximum allowance; the target is what the client plans to use.
+  "POST /v1/utilisation/plans": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const minutes = body.plannedMinutes === null || body.plannedMinutes === undefined ? null : wholeNumber(body.plannedMinutes, "plannedMinutes", 0, 100000);
+      const pattern = body.pattern === undefined ? "even" : body.pattern;
+      if (pattern !== "even" && pattern !== "scheduled") throw new ApiError(400, "bad_request", "The pattern must be even or scheduled.");
+      await tx((db) => db.query("select ogevia_api.save_utilisation_plan($1,$2,$3,$4,$5)", [uuid(body.organizationId, "organizationId"), uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"), minutes, pattern]));
+      return { saved: true };
+    },
+  },
+
+  // Service delivery (0145) and same-day time changes (0146). Read-only classification of each scheduled shift (visits.read); the note records WHY the times differ from the schedule and changes neither the
+  // schedule nor the visit times (visits.manage, or the caregiver on that visit). Names are added only for callers who may see them.
+  "GET /v1/service-delivery": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      const from = date(q(event).from, "from"), to = date(q(event).to, "to");
+      if (from > to) throw new ApiError(400, "bad_request", "The start date is after the end date.");
+      const status = q(event).status ? oneOf(q(event).status, "status", ["completed", "completed_time_changed", "partial_service", "in_progress", "unverified", "cancelled", "needs_review_multiple_matches", "reviewed_not_delivered", "delivered_unverified", "held_review", "confirmed_missed", "called_out", "upcoming", "start_not_verified", "overdue_start", "possible_missed"] as const) : null;
+      const clientId = optionalUuid(q(event).clientId, "clientId") ?? null;
+      const serviceId = optionalUuid(q(event).serviceId, "serviceId") ?? null;
+      return tx(async (db) => {
+        const list = await rows(db, "select * from ogevia_api.list_service_delivery($1, $2, $3, $4, $5, null, $6, $7)", [org, from, to, clientId, serviceId, status, q(event).attentionOnly === "true"]);
+        return { rows: list.length === 0 ? list : withClientNames(list, await nameDirectory(db, org)) };
+      });
+    },
+  },
+
+  "POST /v1/visits/{visitId}/time-change": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      const reason = text(body.reason, "reason", 500, { required: true })!;
+      const clientRequested = body.clientRequested === undefined ? true : booleanValue(body.clientRequested, "clientRequested");
+      return { noteId: await tx(async (db) => (await first(db, "select ogevia_api.record_visit_time_change($1,$2,$3,$4,$5) as id", [uuid(body.organizationId, "organizationId"), uuid(p(event).visitId, "visitId"), reason, clientRequested, key])).id) };
+    },
+  },
+
+  "GET /v1/visits/{visitId}/time-changes": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ notes: await tx((db) => rows(db, "select * from ogevia_api.list_visit_time_change_notes($1, $2)", [orgParam(event), uuid(p(event).visitId, "visitId")])) }),
+  },
+
   "GET /v1/visits/active": {
     mutating: false,
     handle: async ({ event, tx }) => {
@@ -2699,10 +2788,12 @@ export const ROUTES: Record<string, Route> = {
       const shift = body.shiftId === undefined ? null : uuid(body.shiftId, "shiftId");
       const end = body.visitId === undefined ? null : uuid(body.visitId, "visitId");
       if (shift && end) throw new ApiError(400, "bad_request", "Choose one visit action.");
-      const key = shift ? idempotencyKey(event.headers) : null;
-      if (shift && !key) throw new ApiError(400, "bad_request", "Retry key is required.");
-      return tx(async (db) => (await first(db, "select ogevia_api.client_qr_checkin($1,$2,$3,$4) as result",
-        [qrDigest(body.token as string), shift, key, end])).result);
+      // Start and end go through the same punch workflow as a label or the visit screen: they need a retry key and carry the phone location (if any).
+      const key = shift || end ? idempotencyKey(event.headers) : null;
+      if ((shift || end) && !key) throw new ApiError(400, "bad_request", "Retry key is required.");
+      const fix = shift || end ? punchFields({ ...body, intent: shift ? "arrival" : "departure" }) : null;
+      return tx(async (db) => (await first(db, "select ogevia_api.client_qr_checkin($1,$2,$3,$4,$5,$6,$7,$8) as result",
+        [qrDigest(body.token as string), shift, key, end, fix?.lat ?? null, fix?.lng ?? null, fix?.acc ?? null, fix?.confirm ?? false])).result);
     },
   },
   "POST /v1/visits": {
@@ -3792,7 +3883,10 @@ export const ROUTES: Record<string, Route> = {
 
   "GET /v1/family-signing/unsigned": {
     mutating: false,
-    handle: async ({ event, tx }) => ({ visits: await tx((db) => rows(db, "select * from ogevia_api.list_checked_out_without_signature($1)", [orgParam(event)])) }),
+    handle: async ({ event, tx }) => ({ visits: await tx(async (db) => {
+      const list = await rows(db, "select * from ogevia_api.list_checked_out_without_signature($1)", [orgParam(event)]);
+      return list.length === 0 ? list : withClientNames(list, await nameDirectory(db, orgParam(event)));
+    }) }),
   },
 
   // 0144 (switch language, R66): a person reads and sets only their own language preference. A display preference: it changes no record, permission or stored signature wording.
@@ -4946,6 +5040,22 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0154: whether two caregivers may be scheduled at once for one client on this service (administrator, with a reason). Each overlapping shift still uses its own authorised minutes.
+  "POST /v1/services/{serviceId}/concurrent-care": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      await tx((db) => db.query("select ogevia_api.set_service_concurrent_care($1,$2,$3,$4)", [uuid(body.organizationId, "organizationId"), uuid(p(event).serviceId, "serviceId"),
+        booleanValue(body.allowed, "allowed"), text(body.reason, "reason", 300, { required: true })]));
+      return { saved: true };
+    },
+  },
+
+  "GET /v1/service-concurrent-care": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ services: await tx((db) => rows(db, "select * from ogevia_api.list_service_concurrent_care($1)", [orgParam(event)])) }),
+  },
+
   "POST /v1/services/{serviceId}/location-rule": {
     mutating: true,
     handle: async ({ event, tx }) => {
@@ -5092,8 +5202,8 @@ export const ROUTES: Record<string, Route> = {
       const key = idempotencyKey(event.headers);
       if (typeof body.token !== "string" || !LABEL_TOKEN.test(body.token)) throw new ApiError(400, "bad_request", "That label link is not valid.");
       const a = punchFields(body);
-      return tx(async (db) => (await first(db, "select ogevia_api.record_punch($1,null,$2,$3,$4,$5,$6,$7,$8,$9) as r", [
-        hashLabelToken(body.token as string), a.intent, a.shift, a.visit, a.lat, a.lng, a.acc, key, a.confirm])).r);
+      return tx(async (db) => (await first(db, "select ogevia_api.record_punch($1,null,$2,$3,$4,$5,$6,$7,$8,$9,$10) as r", [
+        hashLabelToken(body.token as string), a.intent, a.shift, a.visit, a.lat, a.lng, a.acc, key, a.confirm, a.channel ?? "nfc"])).r);
     },
   },
 
@@ -5105,8 +5215,22 @@ export const ROUTES: Record<string, Route> = {
       const key = idempotencyKey(event.headers);
       const a = punchFields(body);
       if (a.intent === "arrival" && !a.shift) throw new ApiError(400, "bad_request", "shiftId is required to clock in from the visit screen.");
-      return tx(async (db) => (await first(db, "select ogevia_api.record_punch(null,$1,$2,$3,$4,$5,$6,$7,$8,$9) as r", [
+      return tx(async (db) => (await first(db, "select ogevia_api.record_punch(null,$1,$2,$3,$4,$5,$6,$7,$8,$9,'manual') as r", [
         uuid(body.organizationId, "organizationId"), a.intent, a.shift, a.visit, a.lat, a.lng, a.acc, key, a.confirm])).r);
+    },
+  },
+
+  // 0150: a manual start with NO scheduled shift, on the same verified path: a provisional visit (a reason is required), the phone location compared with the client's places, exceptions for anything
+  // that is not within range. It never invents a schedule and never makes the visit billable; it stays in review exactly like the older ad hoc start.
+  "POST /v1/visit-punch/unscheduled": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      const a = punchFields(body);
+      const reason = text(body.unscheduledReason, "unscheduledReason", 500, { required: true })!;
+      return tx(async (db) => (await first(db, "select ogevia_api.record_unscheduled_manual_start($1,$2,$3,$4,$5,$6,$7,$8) as r", [
+        uuid(body.organizationId, "organizationId"), uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"), reason, a.lat, a.lng, a.acc, key])).r);
     },
   },
 
@@ -5262,7 +5386,11 @@ export const ROUTES: Record<string, Route> = {
       const common = [optionalDate(query.from, "from"), optionalDate(query.to, "to"), optionalUuid(query.caregiverUserId, "caregiverUserId"), optionalUuid(query.clientId, "clientId"), optionalUuid(query.serviceId, "serviceId"), optionalUuid(query.officeId, "officeId")];
       const def = VERIFICATION_REPORTS[report];
       const status = query.status ? oneOf(query.status, "status", ["open", "in_review", "resolved", "dismissed", "draft", "awaiting_signature", "signed", "administrator_review", "unassigned", "active", "disabled", "replaced"] as const) : null;
-      const data = await tx((db) => rows(db, def.sql, def.params(org, common, status, query)));
+      // Client names (and the duplicate-name flag) are added where this caller may see them; the code stays on the row. Home stickers never carry names.
+      const data = await tx(async (db) => {
+        const list = await rows(db, def.sql, def.params(org, common, status, query));
+        return report === "label_inventory" || list.length === 0 ? list : withClientNames(list, await nameDirectory(db, org));
+      });
       if (query.format !== "csv") return { rows: data };
       await tx((db) => db.query("select ogevia_api.authorize_verification_export($1,$2,$3)", [org, report, data.length]));
       return { rowCount: data.length, filename: `${report.replace(/_/g, "-")}.csv`, csv: rowsToCsv(data, def.columns) };

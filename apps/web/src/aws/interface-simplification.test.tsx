@@ -224,11 +224,11 @@ describe("appearance preferences", () => {
     expect(await screen.findByRole("heading", { name: "Appearance" })).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Agency defaults" })).toBeNull(); // only administrators set agency defaults
     const mine = await screen.findByRole("form", { name: "My view" });
-    for (const label of ["White", "Indigo", "Compact", "Large", "Donut", "Minimal"]) fireEvent.click(within(mine).getByLabelText(label));
+    for (const label of ["White", "Indigo", "Compact", "Large", "Minimal"]) fireEvent.click(within(mine).getByLabelText(label));
     fireEvent.click(within(mine).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(document.documentElement.getAttribute("data-og-bg")).toBe("white"));
     const post = calls.find((c) => c.method === "POST" && c.path === "/v1/appearance/me")!;
-    expect(post.body).toMatchObject({ organizationId: ORG, background: "white", accent: "indigo", density: "compact", textSize: "large", chartType: "donut", layout: "minimal" });
+    expect(post.body).toMatchObject({ organizationId: ORG, background: "white", accent: "indigo", density: "compact", textSize: "large", layout: "minimal" });   // the personal chart type is chosen under Chart settings, not here
     expect(document.documentElement.getAttribute("data-og-accent")).toBe("indigo");
     expect(document.documentElement.getAttribute("data-og-density")).toBe("compact");
     expect(document.documentElement.getAttribute("data-og-text")).toBe("large");
@@ -264,7 +264,7 @@ describe("appearance preferences", () => {
   it("choices are labelled radio inputs, reachable by keyboard", async () => {
     renderApp("/settings/appearance", { role: "manager" });
     const mine = await screen.findByRole("form", { name: "My view" });
-    expect(within(mine).getAllByRole("radio")).toHaveLength(5 + 6 + 3 + 3 + 4 + 3);
+    expect(within(mine).getAllByRole("radio")).toHaveLength(5 + 6 + 3 + 3 + 3)   // the chart type is no longer a second control here;
     expect(within(mine).getByRole("group", { name: "Page background" })).toBeInTheDocument();
   });
 });

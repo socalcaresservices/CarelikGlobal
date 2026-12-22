@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { asActor, createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createHandler } from "../src/handler";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { MemoryIdentityAdmin } from "../src/identity";
@@ -27,6 +27,16 @@ async function fixture(reserved = true) {
 }
 const report = (f: Awaited<ReturnType<typeof fixture>>, actor = w.managerA) => call("GET /v1/reports/missing-visits",actor,{ query:{organizationId:w.orgA,from:f.date,to:f.date,clientId:f.client} });
 const record = (f: Awaited<ReturnType<typeof fixture>>, actor = w.managerA, reason = "Caregiver and family verified the actual times.", key = randomUUID()) => call("POST /v1/shifts/{shiftId}/missing-visit",actor,{ path:{shiftId:f.shift},key,body:{organizationId:w.orgA,timeIn:f.timeIn,timeOut:f.timeOut,reason} });
+
+describe("names on report rows (the server adds them where the caller may see them)", () => {
+  it("missing-visit rows and verification reports carry clientName beside the code for a manager, never for a role without name access (the CSV and register are covered in home-labels.db.test.ts)", async () => {
+    const f = await fixture(false);
+    await asActor(db, w.ownerA.sub, (c) => c.query("select ogevia_api.set_client_legal_name($1,$2,'Synthetic','Reportclient',$3)", [w.orgA, f.client, randomUUID()]));
+    const row = (await report(f)).body.missingVisits.find((r: { shiftId: string }) => r.shiftId === f.shift);
+    expect(row.clientCode).toBeTruthy();
+    expect(row.clientName).toBe("Synthetic Reportclient");
+  });
+});
 
 describe("missing scheduled visits through the real API and database", () => {
   it("reports ended shifts even without a reservation; honors permissions and filters", async () => {

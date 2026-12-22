@@ -7,6 +7,7 @@ import { useAwsApi } from "../aws-workspace";
 import { actionError } from "./format";
 import { useGuardedMutate } from "./use-guarded";
 import { InfoTip } from "../ui/info-tip";
+import { useCgT } from "../cg-shell-i18n";
 
 type Tag = { tagId: string; label: string };
 type Mine = { tags: { tagId: string; label: string; status: "reported" | "confirmed" | "not_confirmed" }[] };
@@ -18,6 +19,8 @@ type Mine = { tags: { tagId: string; label: string; status: "reported" | "confir
  * so a failed load, a retry, a refetch or a failed save never discards what the caregiver changed.
  */
 export function MyExperience() {
+  const { t, cg } = useCgT();
+  const err = (cause: unknown, key: "cg.exp.loadFail" | "cg.exp.saveFail") => (cg ? t(key) : actionError(cause, t(key)));
   const api = useAwsApi();
   const qc = useQueryClient();
   const { activeOrganizationId, hasPermission } = useOrganization();
@@ -28,7 +31,7 @@ export function MyExperience() {
   const [done, setDone] = useState(false);
   const key = useRef(newIdempotencyKey());
   const ready = tags.isSuccess && mine.isSuccess;
-  const baseline = new Set((mine.data?.tags ?? []).filter((t) => t.status !== "not_confirmed").map((t) => t.tagId));
+  const baseline = new Set((mine.data?.tags ?? []).filter((x) => x.status !== "not_confirmed").map((x) => x.tagId));
   const checked = edited ?? baseline;
   const save = useMutation({
     mutationFn: () => api.post("/v1/experience/me", { organizationId: activeOrganizationId, tagIds: [...checked] }, { idempotencyKey: key.current }),
@@ -41,39 +44,39 @@ export function MyExperience() {
   });
   const send = useGuardedMutate(save);
   if (!allowed) return null;
-  const status = new Map((mine.data?.tags ?? []).map((t) => [t.tagId, t.status]));
+  const status = new Map((mine.data?.tags ?? []).map((x) => [x.tagId, x.status]));
   const failed = tags.isError || mine.isError;
   const retry = () => { if (tags.isError) void tags.refetch(); if (mine.isError) void mine.refetch(); };
   return (
-    <Card role="region" className="space-y-1.5" aria-label="My experience">
+    <Card role="region" className="space-y-1.5" aria-label={t("cg.exp.title")}>
       <div className="flex items-center gap-1.5">
-        <h2 className="text-sm font-semibold text-slate-950">My experience</h2>
-        <InfoTip>Tell the agency what you have experience with. An administrator confirms it; until then it is only a note.</InfoTip>
+        <h2 className="text-sm font-semibold text-slate-950">{t("cg.exp.title")}</h2>
+        <InfoTip>{t("cg.exp.tip")}</InfoTip>
       </div>
-      {!ready && !failed ? <p role="status" className="text-sm text-slate-500">Loading…</p> : null}
+      {!ready && !failed ? <p role="status" className="text-sm text-slate-500">{t("cg.exp.loading")}</p> : null}
       {failed ? (
         <div className="space-y-2">
-          <p role="alert" className="text-sm text-red-700">{actionError(tags.error ?? mine.error, "Your experience could not be loaded.")} Nothing can be saved until it loads, so your earlier answers are not replaced.</p>
-          <Button type="button" variant="secondary" onClick={retry}>Try again</Button>
+          <p role="alert" className="text-sm text-red-700">{err(tags.error ?? mine.error, "cg.exp.loadFail")} {t("cg.exp.loadFailNote")}</p>
+          <Button type="button" variant="secondary" onClick={retry}>{t("cg.exp.retry")}</Button>
         </div>
       ) : null}
-      {tags.data && tags.data.length === 0 ? <p className="text-sm text-slate-600">The agency has not listed any experience areas yet.</p> : null}
+      {tags.data && tags.data.length === 0 ? <p className="text-sm text-slate-600">{t("cg.exp.none")}</p> : null}
       {tags.data && tags.data.length > 0 ? (
-        <form className="space-y-2" aria-label="Report my experience" onSubmit={(e) => { e.preventDefault(); if (ready && !save.isPending) send(); }}>
+        <form className="space-y-2" aria-label={t("cg.exp.form")} onSubmit={(e) => { e.preventDefault(); if (ready && !save.isPending) send(); }}>
           <ul className="space-y-1">
-            {tags.data.map((t) => (
-              <li key={t.tagId}>
+            {tags.data.map((tg) => (
+              <li key={tg.tagId}>
                 <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-900">
-                  <input type="checkbox" className="h-5 w-5" disabled={!ready || status.get(t.tagId) === "confirmed"} checked={checked.has(t.tagId)}
-                    onChange={(e) => { setDone(false); key.current = newIdempotencyKey(); const n = new Set(checked); if (e.target.checked) n.add(t.tagId); else n.delete(t.tagId); setEdited(n); }} />
-                  <span>{t.label}{status.get(t.tagId) === "confirmed" ? <span className="text-emerald-900"> · confirmed by the agency</span> : status.get(t.tagId) === "reported" ? <span className="text-slate-600"> · waiting for confirmation</span> : null}</span>
+                  <input type="checkbox" className="h-5 w-5" disabled={!ready || status.get(tg.tagId) === "confirmed"} checked={checked.has(tg.tagId)}
+                    onChange={(e) => { setDone(false); key.current = newIdempotencyKey(); const n = new Set(checked); if (e.target.checked) n.add(tg.tagId); else n.delete(tg.tagId); setEdited(n); }} />
+                  <span>{tg.label}{status.get(tg.tagId) === "confirmed" ? <span className="text-emerald-900">{t("cg.exp.confirmed")}</span> : status.get(tg.tagId) === "reported" ? <span className="text-slate-600">{t("cg.exp.waiting")}</span> : null}</span>
                 </label>
               </li>
             ))}
           </ul>
-          {save.isError ? <p role="alert" className="text-sm text-red-700">{actionError(save.error, "Your experience could not be saved.")} Your changes are kept; try again.</p> : null}
-          {done ? <p role="status" className="text-sm text-emerald-900">Saved. The agency will confirm it.</p> : null}
-          <Button type="submit" disabled={!ready || save.isPending}>{save.isPending ? "Saving…" : "Save my experience"}</Button>
+          {save.isError ? <p role="alert" className="text-sm text-red-700">{err(save.error, "cg.exp.saveFail")} {t("cg.exp.keptNote")}</p> : null}
+          {done ? <p role="status" className="text-sm text-emerald-900">{t("cg.exp.saved")}</p> : null}
+          <Button type="submit" disabled={!ready || save.isPending}>{save.isPending ? t("cg.exp.saving") : t("cg.exp.save")}</Button>
         </form>
       ) : null}
     </Card>

@@ -1,7 +1,7 @@
 // Caregiver compliance screens (0055), through the real app shell, routes and API client, against the stateful fake API.
 // OWNER-DEFINED rules, not stated as legal requirements. SYNTHETIC data only. The server owns every decision; these tests check what people see and send.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CognitoAuthProvider, type CognitoAuthClient } from "@carelik/auth";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -106,9 +106,9 @@ describe("Caregiver holds page (the Action needed destination)", () => {
     expect(posts(calls, "/v1/compliance/sweep")[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
   }, TEST_TIMEOUT_MS);
 
-  it("a caregiver is told they have no access and nothing is requested", async () => {
+  it("a caregiver is sent to Verify Visit and nothing is requested", async () => {
     const { calls } = renderAt("/compliance", { role: "caregiver" });
-    expect(await screen.findByText("You do not have access to compliance holds.", {}, { timeout: COLD_RENDER_MS })).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Verify Visit" })).toHaveAttribute("aria-current", "page"), { timeout: 15000 });
     expect(calls.some((c) => c.path === "/v1/compliance/holds")).toBe(false);
   }, TEST_TIMEOUT_MS);
 });

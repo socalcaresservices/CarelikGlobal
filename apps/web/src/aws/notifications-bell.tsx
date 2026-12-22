@@ -9,6 +9,7 @@ import { TONE } from "./attention";
 import { HelpLine } from "./ui/help-line";
 import { notificationLabel, useNotifications } from "./notifications";
 import { useNotificationCenter } from "./notification-center-data";
+import { useClientLabelByCode } from "./person-labels";
 
 /** The header's notifications: unread count by word and number, and a short list. Opening an item's page is done from Action needed; nothing here changes an issue. */
 export function NotificationsBell() {
@@ -16,6 +17,7 @@ export function NotificationsBell() {
   const queryClient = useQueryClient();
   const { activeOrganizationId } = useOrganization();
   const q = useNotifications();
+  const clientLabel = useClientLabelByCode();
   const center = useNotificationCenter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export function NotificationsBell() {
                 <li key={n.id} className={`py-1 ${n.state === "unread" ? "" : "text-og-sub"}`} data-testid="notification">
                   <p className="text-sm"><span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${tone.badge}`}>{tone.icon} {tone.word}</span> {notificationLabel(n.reason)}</p>
                   <p className="text-xs text-og-sub">
-                    {n.clientCode ? `Client ${n.clientCode} · ` : ""}{formatNumericDate(n.createdAt)} {formatClockTime(n.createdAt)} · {n.state === "resolved" ? "Resolved" : n.state === "read" ? "Read" : "New"}
+                    {n.clientCode ? `${clientLabel(n.clientCode, true)} · ` : ""}{formatNumericDate(n.createdAt)} {formatClockTime(n.createdAt)} · {n.state === "resolved" ? "Resolved" : n.state === "read" ? "Read" : "New"}
                   </p>
                 </li>
               );
