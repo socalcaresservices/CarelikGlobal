@@ -15,7 +15,7 @@ Branch `claude/ogevia-integration-candidate` (local only): PR #155 + #157 + #156
 Ledger tooling `TEST_PENDING_LEDGER.sh probe|apply|verify|rollback` and `VERIFY_PENDING.sql` cover 0145–0154 (NEED chain: 0150 needs 0148; 0151 needs 0063; 0152 needs 0026; 0153 needs 0040 and 0042; 0154 needs 0152). Automated: `verify-pending-0145-0149.db.test.ts` applies, verifies present, rolls back newest first, verifies absent.
 
 ## Checks run on this branch (local PostgreSQL 18, not TEST)
-lint, typecheck, build pass; web 223 files / 1,922 tests; sv-api DB 63 files; infra/aws DB 171+ files; infra non-DB all pass except the 4 `release-pins` tests that need a candidate pin. Tenant-isolation sweep includes every new route.
+lint, typecheck, build pass; web 226 files / 1,936 tests; sv-api 13 files / 152 tests, sv-api DB (real API handler + real PostgreSQL) 63 files / 326 tests incl. the tenant-isolation sweep; infra/aws DB 174 files / 1,737 tests (2 clock-guarded tests skip before 04:00 Pacific; they were re-run after 04:00 and pass 11/11, 0 skipped); infra non-DB 1,114 pass and the 4 `release-pins` tests fail by design until a candidate pin is approved. Also run in a real Chromium against the real API and a local PostgreSQL (migrations through 0154, synthetic data) at 390 / 1280 / 1600 px: see `docs/ux/REQUIREMENTS-TRACKER.md`, final verification section.
 
 ## Conditions before anyone applies anything (owner-run, AWS)
 1. Ledger shows 0139–0144 applied on TEST (`probe`). 2. TEST snapshot taken and its id recorded in `OGEVIA_TEST_SNAPSHOT`. 3. `OGEVIA_DEPLOY_APPROVAL` issued by the owner for this exact list. 4. Run the duplicate-shift query from `SCHEDULING_RULES_AUDIT.md` and review any rows (0152 does not touch them; 0154 grandfathers any service that already overlaps, so existing schedules keep working). 5. Apply 0145→0154 in order; `verify`; deploy API and web from the SAME commit; smoke. 6. Switch `homeLabels` stays OFF until the owner turns it on: every new route and the 0150/0151 web paths are gated by it, and with it OFF behaviour is unchanged (route-count pins 259/262 hold).
@@ -27,4 +27,4 @@ lint, typecheck, build pass; web 223 files / 1,922 tests; sv-api DB 63 files; in
 Newest-first rollback with `TEST_PENDING_LEDGER.sh rollback <mig>`, or restore the snapshot. The web and API deploy from one commit, so rolling the application back to the previous TEST commit is safe with the switch OFF.
 
 ## Not verified (cannot be from here)
-Real-device NFC/QR/GPS behaviour; any behaviour on TEST; browser-level responsive/E2E run of the new screens (Planned usage, Service delivery, calendar hours line, pickup outcomes); dependency audit/SAST.
+Real-device NFC/QR/GPS behaviour; any behaviour on TEST; a browser run of the screens on TEST (it was run locally only); dependency audit/SAST.
