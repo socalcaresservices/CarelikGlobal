@@ -51,4 +51,11 @@ select b.id as approval, b.approved_at, b.approved_minutes, b.billable_minutes_a
  where b.amount_cents = 213 or b.approved_minutes = 4
  order by b.approved_at desc;
 
+\echo '=== D. Every active review decision on visits in review this month (what makes a visit billing-eligible) ==='
+select v.visit_number_snapshot as visit, v.status, d.decision, d.accepted_minutes, d.decided_at, d.revoked_at
+  from ogevia.service_visits v
+  left join ogevia.visit_review_decisions d on d.visit_id = v.id and d.revoked_at is null
+ where v.service_date between :'from' and :'to' and v.status = 'administrator_review'
+ order by v.service_date, v.visit_number_snapshot;
+
 rollback;

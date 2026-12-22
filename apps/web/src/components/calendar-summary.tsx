@@ -41,7 +41,7 @@ export function CalendarSummary({
     (t, r) => ({
       authorized: t.authorized + (isCurrent(r) ? r.authorizedMinutes : 0),
       worked: t.worked + r.workedMinutes,
-      billable: t.billable + r.billableMinutes,
+      billable: t.billable + (r.hoursBillableMinutes ?? r.billableMinutes),   // the same Billable the rows show (signed + accepted late), never the legacy sum that includes review
       reserved: t.reserved + (r.hoursReservedMinutes ?? r.reservedMinutes ?? 0),
       pending: t.pending + (r.hoursPendingMinutes ?? 0),
       // A total counts each authorization's unused time only; one that is over its limit never uses up another's, and the overage is shown beside it.

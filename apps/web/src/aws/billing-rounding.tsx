@@ -55,6 +55,9 @@ export function RoundingSection({ from, to, refreshKey }: { from: string; to: st
   const canApprove = hasPermission("billing.approve");
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // A reason is required for every adjustment (0155): one per unit, or one shared reason for "Approve all".
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [sharedReason, setSharedReason] = useState("");
   const keys = useRef(new Map<string, string>());
   const keyFor = (k: string) => { if (!keys.current.has(k)) keys.current.set(k, newIdempotencyKey()); return keys.current.get(k)!; };
   const preview = useQuery({
@@ -65,17 +68,36 @@ export function RoundingSection({ from, to, refreshKey }: { from: string; to: st
     queryFn: async () => (await api.get<{ units: Unit[] }>("/v1/billing-rounding/preview", { organizationId: activeOrganizationId, from, to })).units,
   });
   const units = (preview.data ?? []).filter((u) => u.method !== "none" || u.adjustmentId);
+  const ready = units.filter((u) => u.state === "ready_to_approve");
 
+  const reasonOk = (t: string | undefined) => (t ?? "").trim().length >= 3;
+  async function postAdjustment(u: Unit, reason: string) {
+    const body = u.unitKind === "visit" ? { organizationId: activeOrganizationId, visitId: u.visitId, notes: reason.trim() }
+      : { organizationId: activeOrganizationId, authorizationLineageId: u.authorizationLineageId, serviceDate: u.serviceDate, notes: reason.trim() };
+    const r = await api.post<{ adjustment: { adjustmentMinutes: number; proposedMinutes: number; cappedByAuthorization: boolean } }>("/v1/billing-rounding/adjustments", body, { idempotencyKey: keyFor(`a:${u.unitKey}`) });
+    keys.current.delete(`a:${u.unitKey}`);
+    return r.adjustment;
+  }
   async function approve(u: Unit) {
+    const reason = reasons[u.unitKey] ?? "";
+    if (!reasonOk(reason)) { setNote({ ok: false, text: "Give the reason for this adjustment (at least 3 characters)." }); return; }
     setBusy(u.unitKey); setNote(null);
     try {
-      const body = u.unitKind === "visit" ? { organizationId: activeOrganizationId, visitId: u.visitId }
-        : { organizationId: activeOrganizationId, authorizationLineageId: u.authorizationLineageId, serviceDate: u.serviceDate };
-      const r = await api.post<{ adjustment: { adjustmentMinutes: number; proposedMinutes: number; cappedByAuthorization: boolean } }>("/v1/billing-rounding/adjustments", body, { idempotencyKey: keyFor(`a:${u.unitKey}`) });
-      keys.current.delete(`a:${u.unitKey}`);
-      setNote({ ok: true, text: `Rounding adjustment approved: ${signed(r.adjustment.adjustmentMinutes)} min, ${r.adjustment.proposedMinutes} min proposed for billing${r.adjustment.cappedByAuthorization ? " (limited by the authorization)" : ""}. Visit records are unchanged.` });
+      const a = await postAdjustment(u, reason);
+      setNote({ ok: true, text: `Rounding adjustment approved: ${signed(a.adjustmentMinutes)} min, ${a.proposedMinutes} min proposed for billing${a.cappedByAuthorization ? " (limited by the authorization)" : ""}. Visit records are unchanged.` });
       await qc.invalidateQueries({ queryKey: ["aws-rounding-preview"] });
     } catch (cause) { setNote({ ok: false, text: message(cause, "The adjustment was not approved.") }); } finally { setBusy(null); }
+  }
+  /** One reason, one confirmation, each adjustment still approved and recorded on its own; stops at the first refusal and says how many were approved. */
+  async function approveAll(list: Unit[]) {
+    if (!reasonOk(sharedReason)) { setNote({ ok: false, text: "Give the reason for these adjustments (at least 3 characters)." }); return; }
+    setBusy("all"); setNote(null);
+    let done = 0;
+    try {
+      for (const u of list) { await postAdjustment(u, sharedReason); done += 1; }
+      setNote({ ok: true, text: `${done} rounding adjustment${done === 1 ? "" : "s"} approved. Visit records are unchanged.` });
+    } catch (cause) { setNote({ ok: false, text: `${done} of ${list.length} approved. ${message(cause, "The next adjustment was not approved.")}` }); }
+    finally { setBusy(null); await qc.invalidateQueries({ queryKey: ["aws-rounding-preview"] }); }
   }
   async function voidIt(u: Unit) {
     const reason = window.prompt("Why is this rounding adjustment being voided?");
@@ -99,6 +121,15 @@ export function RoundingSection({ from, to, refreshKey }: { from: string; to: st
       {preview.isError ? <p role="alert" className="text-sm text-red-700">{message(preview.error, "Rounding could not be loaded.")}</p> : null}
       {note ? <p role={note.ok ? "status" : "alert"} className={`text-sm ${note.ok ? "text-emerald-800" : "text-red-700"}`}>{note.text}</p> : null}
       {preview.data && units.length === 0 ? <InfoTip label="Help">No rounding policy applies to visits in this range (default: no rounding).</InfoTip> : null}
+      {canApprove && ready.length > 1 ? (
+        <Card className="space-y-1 p-3" data-testid="rounding-approve-all">
+          <p className="text-sm font-medium text-slate-900">{ready.length} adjustments are waiting for your approval</p>
+          <label htmlFor="rounding-shared-reason" className="block text-xs font-medium text-slate-700">One reason for all of them (required)</label>
+          <input id="rounding-shared-reason" value={sharedReason} onChange={(e) => setSharedReason(e.target.value)} maxLength={1000} className={inputClass} />
+          <Button className="min-h-11" variant="secondary" disabled={busy !== null || !reasonOk(sharedReason)} onClick={() => void approveAll(ready)}>Approve all {ready.length}</Button>
+          <p className="text-xs text-slate-600">Each adjustment is recorded separately with your name, the time, the original and approved minutes and this reason.</p>
+        </Card>
+      ) : null}
       <ul aria-label="Rounding by visit or day" className="space-y-1">
         {units.map((u) => {
           const approved = u.state === "approved" || u.state === "approved_under_earlier_policy";
@@ -122,7 +153,13 @@ export function RoundingSection({ from, to, refreshKey }: { from: string; to: st
                 {u.state === "approved_under_earlier_policy" ? <p className="mt-1 text-xs text-slate-600">Approved under policy v{u.adjustedPolicyVersion}. It is not recalculated; void it to apply the current policy.</p> : null}
                 {canApprove ? (
                   <div className="mt-1">
-                    {u.state === "ready_to_approve" ? <Button className="min-h-11" disabled={busy === u.unitKey} onClick={() => void approve(u)}>Approve adjustment</Button> : null}
+                    {u.state === "ready_to_approve" ? (
+                      <div className="space-y-1">
+                        <label htmlFor={`rr-${u.unitKey}`} className="block text-xs font-medium text-slate-700">Reason for this adjustment (required)</label>
+                        <input id={`rr-${u.unitKey}`} value={reasons[u.unitKey] ?? ""} onChange={(e) => setReasons((cur) => ({ ...cur, [u.unitKey]: e.target.value }))} maxLength={1000} className={inputClass} />
+                        <Button className="min-h-11" disabled={busy !== null || !reasonOk(reasons[u.unitKey])} onClick={() => void approve(u)}>Approve adjustment</Button>
+                      </div>
+                    ) : null}
                     {approved ? <Button className="min-h-11" variant="secondary" disabled={busy === u.unitKey} onClick={() => void voidIt(u)}>Void adjustment</Button> : null}
                   </div>
                 ) : null}

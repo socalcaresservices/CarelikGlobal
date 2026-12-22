@@ -22,6 +22,6 @@ describe("TEST_READONLY_BILLING_TRACE.sql", () => {
         await c.query(text);          // begin read only / three selects / rollback: any wrong column name fails here
       }
     } finally { c.release(); }
-    expect(statements.length).toBe(5);
+    expect(statements.length).toBe(6);
   });
 });

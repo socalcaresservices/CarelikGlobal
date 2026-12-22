@@ -24,6 +24,8 @@ export interface ChainRow extends HoursFields {
   reservedOk: boolean; visitsOk: boolean | null; balanceOk: boolean; differenceMinutes: number;
   /** 0079: Authorized = Billable + Rounding + Pending + Reserved + Hours left. */
   hoursBalanceOk?: boolean;
+  /** 0155: the Hours Billable bucket split by what it is, and the part of Pending that is awaiting a decision. Null where the role may not read billing. */
+  signedMinutes?: number | null; lateAcceptedMinutes?: number | null; pendingReviewMinutes?: number | null; pendingReviewerAcceptedMinutes?: number | null; categoriesOk?: boolean | null;
 }
 
 interface ExportRow { exportId: string; requestedAt: string; reportKey: string; params: Record<string, unknown>; requestedByName: string | null; status: "requested" | "generated" | "failed" | "recorded"; generatedAt: string | null; rowCount: number | null; delivery: string }
@@ -58,6 +60,8 @@ function ExportHistory() {
 }
 
 const m = (v: number | null | undefined) => (v === null || v === undefined ? "—" : formatDuration(v));
+/** Every check the server makes for the row, including that Billable (signed) + Accepted late equals the Hours Billable bucket (0155). */
+const rowAddsUp = (r: ChainRow) => r.reservedOk && r.visitsOk !== false && r.balanceOk && r.hoursBalanceOk !== false && r.categoriesOk !== false;
 const signed = (v: number) => (v < 0 ? `−${formatDuration(-v)}` : formatDuration(v));
 
 /**
@@ -101,18 +105,18 @@ export function MonthlyChainReport({ month }: { month: string }) {
     client: { get: (r) => `${clientLabel(r, true)} · ${r.serviceName}` },
     authorized: { get: (r) => r.authorizedMinutes, kind: "number" }, scheduled: { get: (r) => r.scheduledMinutes, kind: "number" }, held: { get: (r) => r.heldReviewMinutes, kind: "number" },
     reconcile: { get: (r) => r.needsReconciliationMinutes, kind: "number" }, worked: { get: (r) => r.workedMinutes, kind: "number" }, confirmed: { get: (r) => r.confirmedMinutes, kind: "number" },
-    billable: { get: (r) => r.billableMinutes, kind: "number" }, correction: { get: (r) => r.needsCorrectionMinutes, kind: "number" }, ready: { get: (r) => r.readyForReviewMinutes, kind: "number" },
+    signed: { get: (r) => r.signedMinutes ?? r.hoursBillableMinutes ?? 0, kind: "number" }, late: { get: (r) => r.lateAcceptedMinutes ?? 0, kind: "number" }, pendingreview: { get: (r) => r.pendingReviewMinutes ?? 0, kind: "number" }, correction: { get: (r) => r.needsCorrectionMinutes, kind: "number" }, ready: { get: (r) => r.readyForReviewMinutes, kind: "number" },
     approved: { get: (r) => r.humanApprovedMinutes, kind: "number" }, rounding: { get: (r) => r.hoursRoundingMinutes ?? r.adjustmentMinutes, kind: "number" }, pending: { get: (r) => r.hoursPendingMinutes ?? 0, kind: "number" },
     reserved: { get: (r) => r.hoursReservedMinutes ?? r.reservedMinutes, kind: "number" }, left: { get: (r) => r.hoursLeftMinutes ?? r.remainingMinutes, kind: "number" },
-    notbillable: { get: (r) => r.hoursWorkedNotBillableMinutes ?? 0, kind: "number" }, checks: { get: (r) => (r.reservedOk && r.visitsOk !== false && r.balanceOk && r.hoursBalanceOk !== false ? 0 : 1), kind: "number" },
+    notbillable: { get: (r) => r.hoursWorkedNotBillableMinutes ?? 0, kind: "number" }, checks: { get: (r) => (rowAddsUp(r) ? 0 : 1), kind: "number" },
   });
-  const failing = rows.filter((r) => !r.reservedOk || r.visitsOk === false || !r.balanceOk);
+  const failing = rows.filter((r) => !rowAddsUp(r));
   return (
     <Card className="mt-2 space-y-2 print:border-none print:p-0" data-testid="monthly-chain">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <h3 className="font-semibold text-slate-950">Full chain for the month</h3>
-          <InfoTip label="About the full chain">One row per client, service and authorization. Approval is not submission or payment.</InfoTip>
+          <InfoTip label="About the full chain">One row per client, service and authorization. Billable is signed minutes plus minutes accepted late; minutes still in review are Pending review and are never counted as Billable. Approval is not submission or payment.</InfoTip>
         </div>
         {canExport ? (
           <Button type="button" variant="secondary" className="min-h-11 print:hidden" disabled={busy || rows.length === 0} loading={busy} onClick={() => void exportCsv()}>Export CSV (server-made, recorded)</Button>
@@ -146,7 +150,9 @@ export function MonthlyChainReport({ month }: { month: string }) {
                 <SortTh sort={sort} column="reconcile" kind="number" className="px-2 py-1 text-right" align="right">To reconcile</SortTh>
                 <SortTh sort={sort} column="worked" kind="number" className="px-2 py-1 text-right" align="right">Worked</SortTh>
                 <SortTh sort={sort} column="confirmed" kind="number" className="px-2 py-1 text-right" align="right">Confirmed</SortTh>
-                <SortTh sort={sort} column="billable" kind="number" className="px-2 py-1 text-right" align="right"><span title="Billable minutes on signed visits and on visits still in review. The Hours report counts only signed visits as billable and shows the rest as Pending.">Billable (incl. in review)</span></SortTh>
+                <SortTh sort={sort} column="signed" kind="number" className="px-2 py-1 text-right" align="right"><span title="Billable minutes on signed visits. Part of Billable in the Hours equation.">Billable (signed)</span></SortTh>
+                <SortTh sort={sort} column="late" kind="number" className="px-2 py-1 text-right" align="right"><span title="Minutes a person accepted from a late client confirmation. Billable in the Hours equation, with the signed minutes.">Accepted late</span></SortTh>
+                <SortTh sort={sort} column="pendingreview" kind="number" className="px-2 py-1 text-right" align="right"><span title="Minutes on visits still in review. Never counted as Billable. Part of Pending in the Hours equation. A reviewer's acceptance makes a visit eligible for billing review; it is not an approval for billing.">Pending review</span></SortTh>
                 <SortTh sort={sort} column="correction" kind="number" className="px-2 py-1 text-right" align="right">Needs correction</SortTh>
                 <SortTh sort={sort} column="ready" kind="number" className="px-2 py-1 text-right" align="right">Billing Ready</SortTh>
                 <SortTh sort={sort} column="approved" kind="number" className="px-2 py-1 text-right" align="right">Approved</SortTh>
@@ -170,7 +176,9 @@ export function MonthlyChainReport({ month }: { month: string }) {
                   <td className={`px-2 py-1 text-right ${r.needsReconciliationMinutes > 0 ? "font-semibold text-amber-900" : ""}`}>{m(r.needsReconciliationMinutes)}</td>
                   <td className="px-2 py-1 text-right">{m(r.workedMinutes)}</td>
                   <td className="px-2 py-1 text-right">{m(r.confirmedMinutes)}</td>
-                  <td className="px-2 py-1 text-right">{m(r.billableMinutes)}</td>
+                  <td className="px-2 py-1 text-right">{m(r.signedMinutes ?? null)}</td>
+                  <td className="px-2 py-1 text-right">{m(r.lateAcceptedMinutes ?? null)}</td>
+                  <td className="px-2 py-1 text-right">{m(r.pendingReviewMinutes ?? null)}{(r.pendingReviewerAcceptedMinutes ?? 0) > 0 ? <span className="block text-xs font-normal text-slate-600">{formatDuration(r.pendingReviewerAcceptedMinutes!)} accepted by a reviewer</span> : null}</td>
                   <td className="px-2 py-1 text-right">{m(r.needsCorrectionMinutes)}{r.needsCorrectionVisits > 0 ? ` (${r.needsCorrectionVisits})` : ""}</td>
                   <td className="px-2 py-1 text-right">{m(r.readyForReviewMinutes)}</td>
                   <td className="px-2 py-1 text-right">{m(r.humanApprovedMinutes)}</td>
@@ -179,7 +187,7 @@ export function MonthlyChainReport({ month }: { month: string }) {
                   <td className="px-2 py-1 text-right">{m(r.hoursReservedMinutes ?? r.reservedMinutes)}</td>
                   <td className={`px-2 py-1 text-right ${(r.hoursLeftMinutes ?? r.remainingMinutes) < 0 ? "font-semibold text-red-700" : ""}`}>{hoursLeftText(r.hoursLeftMinutes ?? r.remainingMinutes)}</td>
                   <td className={`px-2 py-1 text-right ${(r.hoursWorkedNotBillableMinutes ?? 0) > 0 ? "font-semibold text-amber-900" : ""}`}>{m(r.hoursWorkedNotBillableMinutes ?? 0)}</td>
-                  <td className="px-2 py-1 text-right">{r.reservedOk && r.visitsOk !== false && r.balanceOk && r.hoursBalanceOk !== false ? <span>Adds up</span> : <span className="font-semibold text-red-700">Off by {formatDuration(Math.abs(r.differenceMinutes))}</span>}</td>
+                  <td className="px-2 py-1 text-right">{rowAddsUp(r) ? <span>Adds up</span> : <span className="font-semibold text-red-700">Off by {formatDuration(Math.abs(r.differenceMinutes))}</span>}</td>
                   <td className="py-1 pl-2 text-right"><HoursBreakdown row={r} /></td>
                 </tr>
               ))}
