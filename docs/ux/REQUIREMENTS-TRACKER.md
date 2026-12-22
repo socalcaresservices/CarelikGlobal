@@ -531,3 +531,9 @@ Scale: BUILT → AUTOMATED-TESTED → INTEGRATED → TEST-VERIFIED → OWNER-ACC
 | C4.1 / C4.2 / C4.3 | Overlap, 8 h/40 h limits, service-approval check | VERIFIED by existing and probe DB tests (see audit). 8/40 applies only to agency slug `socal-care-services`; service-approval switch default OFF: OWNER DECISIONS 1 and 2. |
 | C4.5 | No exact duplicate shifts | GAP FOUND, FIXED in the branch: NEW migration 0152 `shifts_no_exact_duplicate` (+rollback, ledger, VERIFY_PENDING). AUTOMATED-TESTED. Not applied anywhere; approval for TEST apply needed. |
 | C4.6 | Matching / coverage recommendation from a client row | NOT BUILT; depends on owner decisions 1–2. |
+
+### 2026-12-22 (later) — integration branch
+| ID | Requirement | Status (evidence) |
+|---|---|---|
+| SD2-b | Same-day time-change reason visible on the visit review page | BUILT, AUTOMATED-TESTED (`visit-review.test.tsx`; read-only card, hidden when the feature switch is off). |
+| SD10-b | Numeric cross-check, planned usage vs monthly chain | BUILT, AUTOMATED-TESTED (`utilisation-chain-crosscheck.db.test.ts`). Finding recorded in DATA_CONTRACT.md: the two "left" measures differ by exactly the pending minutes, by design (0079). |

@@ -47,6 +47,10 @@ function fakeApi(kind: "no_signer" | "over") {
         return json(200, { summary: null });
       case `GET /v1/visits/${VISIT_ID}/review`:
         return json(200, { visit: decided ? { ...review(kind), decisionId: "d1", decision: "close_not_billable", decisionReason: "Parent unreachable (synthetic)", decidedByName: "Synthetic Manager", decidedAt: "2026-10-05T15:00:00Z", allowedDecisions: [] } : review(kind) });
+      case "GET /v1/verification-settings":
+        return json(200, { settings: {} });
+      case `GET /v1/visits/${VISIT_ID}/time-changes`:
+        return json(200, { notes: [{ id: "n1", recordedAt: "2026-10-04T18:00:00Z", clientRequested: true, verbal: false, reason: "Family event, started early (synthetic)" }] });
       case `GET /v1/visits/${VISIT_ID}/confirmation-requests`:
         return json(200, { requests: [] });
       case `POST /v1/visits/${VISIT_ID}/confirmation-requests`:
@@ -152,4 +156,12 @@ describe("Visit review page", () => {
     expect(links[0]).toHaveAttribute("href", `/visits/${VISIT_ID}`);
     expect(screen.queryByText("Review first")).toBeNull();
   });
+
+  it("shows the same-day time-change note, read-only, when the feature is on (0146)", async () => {
+    renderAt(`/visits/${VISIT_ID}`, "over");
+    const card = await screen.findByTestId("time-change-notes", {}, { timeout: 15000 });
+    expect(card).toHaveTextContent("Family event, started early (synthetic)");
+    expect(card).toHaveTextContent("client asked");
+    expect(within(card).queryByRole("button")).toBeNull();
+  }, 30000);
 });
