@@ -63,6 +63,7 @@ import { InfoTip } from "@/aws/ui/info-tip";
 import { useEnvironmentMarker } from "@/aws/environment";
 import { AwsApiContext } from "@/aws/aws-workspace";
 import { SortTh } from "@/aws/ui/sort-th";
+import { reportDate } from "@/aws/report-format";
 import { useSortedRows } from "@/aws/ui/table-sort";
 import { orderCorrectionRows, orderMonthlyServiceRows } from "@carelik/auth/export-order";
 import { MonthlyChainReport } from "@/aws/monthly-chain-report";
@@ -3019,46 +3020,55 @@ export function ServiceVerificationReportsPage() {
             <summary className="inline-flex min-h-[44px] md:min-h-[32px] cursor-pointer items-center text-og-accent underline">What counts as an exception</summary>
             <InfoTip label="Help">Visits that needed a human to look at them: flagged for administrator review, an authorization status other than within-authorization, or already corrected.</InfoTip>
           </details>
-          <ul className="mt-2 divide-y divide-slate-100">
-            {exceptionVisits.map((row) => (
-              <li key={row.id} className="py-1.5 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-slate-700">
-                    {visitClientLabel(row)}{" "}
-                    <span className="text-slate-500">
-                      · {row.caregiver_name} ·{" "}
-                      {formatDateOnly(row.service_date)}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    {row.status === "administrator_review" ? (
-                      <StatusBadge
-                        label={VISIT_STATUS_LABEL[row.status]}
-                        tone="danger"
-                      />
-                    ) : null}
-                    {backend.kind === "aws" && row.status === "administrator_review" ? (
-                      <Link to={`/visits/${row.id}`} className="inline-flex min-h-[44px] items-center rounded-lg border border-amber-600 px-3 text-sm font-medium text-amber-900 md:min-h-[32px]">
-                        Review
-                      </Link>
-                    ) : null}
-                    {row.is_corrected ? (
-                      <StatusBadge label="Corrected" tone="neutral" />
-                    ) : null}
-                    {row.authorization_status &&
-                    row.authorization_status !== "within_authorization" ? (
-                      <StatusBadge
-                        label={
-                          AUTHORIZATION_STATUS_LABEL[row.authorization_status]
-                        }
-                        tone="warning"
-                      />
-                    ) : null}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {(() => {
+            const when = (row: (typeof exceptionVisits)[number]) => (row.scheduled_starts_at ? formatTimeRange(row.scheduled_starts_at, row.scheduled_ends_at ?? null) : "Not scheduled");
+            const flags = (row: (typeof exceptionVisits)[number]) => (
+              <span className="flex flex-wrap items-center gap-1.5">
+                {row.status === "administrator_review" ? <StatusBadge label={VISIT_STATUS_LABEL[row.status]} tone="danger" /> : null}
+                {row.is_corrected ? <StatusBadge label="Corrected" tone="neutral" /> : null}
+                {row.authorization_status && row.authorization_status !== "within_authorization" ? <StatusBadge label={AUTHORIZATION_STATUS_LABEL[row.authorization_status]} tone="warning" /> : null}
+              </span>
+            );
+            const review = (row: (typeof exceptionVisits)[number]) => (backend.kind === "aws" && row.status === "administrator_review" ? (
+              <Link to={`/visits/${row.id}`} className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg border border-amber-600 px-3 text-sm font-medium text-amber-900 md:min-h-[32px]">Review</Link>
+            ) : null);
+            return narrow ? (
+              <ul className="mt-2 space-y-2">
+                {exceptionVisits.map((row) => (
+                  <li key={row.id} data-testid="exception-visit-card" className="rounded-lg border border-slate-200 p-3 text-sm">
+                    <ClientCell name={row.client_legal_name} code={row.client_code} duplicate={row.client_name_duplicate} />
+                    <p className="text-slate-600">{row.caregiver_name} · {row.service_name}</p>
+                    <p className="text-slate-600">{reportDate(row.service_date)} · {when(row)}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">{flags(row)}{review(row)}</div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="mt-2 overflow-x-auto">
+                <table aria-label="Exception visits" className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                      <th className="pb-1 pr-3 font-medium">Client</th><th className="pb-1 pr-3 font-medium">Caregiver</th><th className="pb-1 pr-3 font-medium">Service</th>
+                      <th className="pb-1 pr-3 font-medium">Date</th><th className="pb-1 pr-3 font-medium">Scheduled time</th><th className="pb-1 pr-3 font-medium">Exception</th><th className="pb-1 font-medium">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {exceptionVisits.map((row) => (
+                      <tr key={row.id} data-testid="exception-visit-row" className="border-b border-slate-100 align-top last:border-0">
+                        <td className="py-2 pr-3"><ClientCell name={row.client_legal_name} code={row.client_code} duplicate={row.client_name_duplicate} /></td>
+                        <td className="whitespace-nowrap py-2 pr-3">{row.caregiver_name}</td>
+                        <td className="py-2 pr-3">{row.service_name}</td>
+                        <td className="whitespace-nowrap py-2 pr-3">{reportDate(row.service_date)}</td>
+                        <td className="whitespace-nowrap py-2 pr-3">{when(row)}</td>
+                        <td className="py-2 pr-3">{flags(row)}</td>
+                        <td className="py-2">{review(row)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
         </Card>
       ) : reportView === "exceptions" && incompleteVisits.length === 0 ? (
         <Card>

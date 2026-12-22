@@ -82,7 +82,7 @@ export function AwsGlobalSearch() {
   if (!hasPermission("visits.read") && !hasPermission("staff.read")) return null;
   const close = () => { setOpen(false); setText(""); };
   return (
-    <div ref={box} className="relative min-w-0 flex-1 md:max-w-md" data-testid="global-search" role="search" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+    <div ref={box} className="relative min-w-[11rem] flex-1 md:max-w-md" data-testid="global-search" role="search" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
       <label className="sr-only" htmlFor="global-search-input">Search clients, caregivers and staff</label>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-og-sub" aria-hidden="true" />
       <input id="global-search-input" type="search" value={text} autoComplete="off" placeholder="Search clients, caregivers, staff"

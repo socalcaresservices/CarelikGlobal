@@ -36,12 +36,13 @@ export function FamilySigningPanel() {
   const waiting = list.data.filter((r) => r.status !== "signed");
   const signed = list.data.filter((r) => r.status === "signed");
   const table = (label: string, rows: Row[]) => <div className="overflow-x-auto"><table className="w-full text-left text-sm" aria-label={label}>
-    <thead><tr>{["Client", "Caregiver", "Service date", "Hours", "Status", "Signer", "Relationship", "Last reminder", "Next reminder", "Signed", "Follow-up"].map((h) => <th key={h} scope="col" className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
+    <thead><tr>{["Client", "Caregiver", "Service date", "Hours", "Status", "Signer", "Reminders", rows.length > 0 && rows.every((r) => r.status === "signed") ? "Signed" : "Follow-up"].map((h) => <th key={h} scope="col" className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
     <tbody>{rows.map((r) => <tr key={r.visitId} className="align-top odd:bg-slate-50">
       <td className="px-2 py-2"><ClientCell name={r.clientName} code={r.clientCode} duplicate={r.duplicateName} /></td><td className="px-2 py-2"><CaregiverCell name={r.caregiverName} /></td><td className="whitespace-nowrap px-2 py-2">{reportDate(r.serviceDate)}</td><td className="whitespace-nowrap px-2 py-2">{hours(r.workedMinutes)}</td>
-      <td className="whitespace-nowrap px-2 py-2">{STATUS[r.status] ?? r.status}</td><td className="px-2 py-2">{r.signerName ?? "No authorised signer"}</td><td className="px-2 py-2">{rel(r.signerRelationship)}</td>
-      <td className="whitespace-nowrap px-2 py-2">{r.lastReminderStage ? `${STAGE[r.lastReminderStage] ?? r.lastReminderStage}, ${stamp(r.lastReminderAt)}` : "—"}</td><td className="whitespace-nowrap px-2 py-2">{stamp(r.nextReminderAt)}</td>
-      <td className="whitespace-nowrap px-2 py-2">{stamp(r.signedAt)}</td><td className="px-2 py-2">{r.needsOfficeFollowup || (r.status === "needs_signature" && !r.signerName) ? <strong className="text-amber-800">Office follow-up</strong> : "—"}</td>
+      <td className="whitespace-nowrap px-2 py-2">{STATUS[r.status] ?? r.status}</td>
+      <td className="px-2 py-2">{r.signerName ? <><p className="whitespace-nowrap">{r.signerName}</p><p className="text-xs text-slate-500">{rel(r.signerRelationship)}</p></> : <span className="whitespace-nowrap">No authorised signer</span>}</td>
+      <td className="whitespace-nowrap px-2 py-2"><p>Last: {r.lastReminderStage ? `${STAGE[r.lastReminderStage] ?? r.lastReminderStage}, ${stamp(r.lastReminderAt)}` : "none yet"}</p><p className="text-xs text-slate-500">Next: {stamp(r.nextReminderAt)}</p></td>
+      <td className="whitespace-nowrap px-2 py-2">{r.status === "signed" ? stamp(r.signedAt) : r.needsOfficeFollowup || (r.status === "needs_signature" && !r.signerName) ? <strong className="text-amber-800">Office follow-up</strong> : "—"}</td>
     </tr>)}</tbody></table></div>;
   const invalid = !(Number(first) >= 1 && Number(second) > Number(first) && Number(second) <= 720);
   return (

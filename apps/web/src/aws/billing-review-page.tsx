@@ -125,7 +125,7 @@ export function BillingReviewPage() {
                       const a = activeApproval.get(r.visitId);
                       if (a) {
                         return (
-                          <div className="flex items-center gap-2 whitespace-nowrap">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <p className="font-medium text-emerald-800">Approved {formatHours(a.approvedMinutes)} h <span className="text-xs font-normal text-slate-500">by {a.approvedByName}</span></p>
                             {canApprove ? (
                               <button type="button" className="text-xs text-slate-600 underline" onClick={() => { setNotice(null); setPending({ kind: "void", approval: a, reason: "", key: newIdempotencyKey(), busy: false, error: null }); }}>
@@ -333,9 +333,9 @@ export function BillingReviewPage() {
                 <tr key={r.visitId} className="border-t border-slate-100 align-middle">
                   <td className="px-2 py-0.5"><div className="flex flex-wrap items-center gap-x-2"><span className="max-w-[11rem] break-words">{clientCell(r)}</span><span className="whitespace-nowrap">{statusPill(r, true)}</span></div></td>
                   <td className="max-w-[11rem] px-2 py-0.5" title={`${r.caregiverName ?? "—"} · ${serviceText(r)}`}>{r.caregiverName ?? "—"} <span className="text-slate-600">· {serviceText(r)}</span></td>
-                  <td className="px-2 py-0.5" title={`${formatUsDate(r.serviceDate)} ${timesText(r)}`}>{formatUsDate(r.serviceDate)} <span className="text-slate-600">{timesText(r)}</span></td>
+                  <td className="px-2 py-0.5" title={`${formatUsDate(r.serviceDate)} ${timesText(r)}`}><span className="whitespace-nowrap">{formatUsDate(r.serviceDate)}</span> <span className="whitespace-nowrap text-slate-600">{timesText(r)}</span></td>
                   <td className="px-2 py-0.5" title={`${formatDuration(r.workedMinutes)}${r.billableMinutes !== r.workedMinutes ? ` · billable ${formatDuration(r.billableMinutes)}` : ""}`}>{formatDuration(r.workedMinutes)}{r.billableMinutes !== r.workedMinutes ? <span className="text-slate-600"> · billable {formatDuration(r.billableMinutes)}</span> : null}</td>
-                  <td className="px-2 py-0.5"><div className="flex items-center gap-x-2 whitespace-nowrap">{evidenceCell(r)}{detailsCell(r, true)}</div></td>
+                  <td className="px-2 py-0.5"><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">{evidenceCell(r)}{detailsCell(r, true)}</div></td>
                   <td className="px-2 py-0.5">{approvalCell(r)}</td>
                   {canSeeMoney ? <td className="px-2 py-0.5">{amountCell(r)}</td> : null}
                 </tr>
