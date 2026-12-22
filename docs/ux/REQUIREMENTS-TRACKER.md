@@ -600,4 +600,5 @@ Local harness (`infra/aws/local-harness`): the real web build, the real API hand
 | ID | Item | Status | Evidence |
 |---|---|---|---|
 | X1 | All 32 TEST findings are tracked in ONE register; Owner-only pilot for serviceDelivery (default owner, caregiver routes closed) | IMPLEMENTED, TESTED locally; NOT deployed, NOT activated | `docs/releases/2026-12-21-service-delivery-utilisation/CORRECTIVE_ACTION_REGISTER.md` |
+| X2 | 2026-12-22 owner decisions: Visits & EVV workspace, status words, Spanish invitation/reset emails, export standardisation | IMPLEMENTED, TESTED locally; NOT deployed; TEST acceptance pending | `docs/releases/2026-12-21-service-delivery-utilisation/TEST_READINESS_fd0ddaa8.md` |
 
