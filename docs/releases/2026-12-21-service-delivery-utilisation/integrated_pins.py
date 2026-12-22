@@ -17,9 +17,9 @@ REPO = pathlib.Path(subprocess.run(["git", "-C", str(HERE), "rev-parse", "--show
 APP_PATHS = ["apps", "packages", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "infra/aws/lib", "infra/aws/bin", "infra/aws/package.json", "infra/aws/db/migrations", "infra/aws/db/pending", "infra/aws/db/scripts"]
 APP_EXCLUDES = [":(glob,exclude)**/*.test.ts", ":(glob,exclude)**/*.test.tsx"]
 PLAN = REPO / "docs/releases/2026-11-20-test-plan/toolchain"
-TOOLS = [PLAN / "TEST_PENDING_LEDGER.sh", PLAN / "VERIFY_PENDING.sql", PLAN / "TEST_DB_SESSION.sh",
+TOOLS = [PLAN / "TEST_PENDING_LEDGER.sh", PLAN / "VERIFY_PENDING.sql", PLAN / "TEST_DB_SESSION.sh", PLAN / "TEST_R2_N8_SWITCH.sh", PLAN / "diff_gate_rt2.py",
          HERE / "cloudshell/PRECHECK_0145_0149.sh", HERE / "cloudshell/PRECHECK_0145_0149.sql", HERE / "cloudshell/TEST_SNAPSHOT.sh",
-         HERE / "cloudshell/PRECHECK_SCHEDULING_0152_0154.sh", HERE / "cloudshell/PRECHECK_SCHEDULING_0152_0154.sql"]
+         HERE / "cloudshell/PRECHECK_SCHEDULING_0152_0154.sh", HERE / "cloudshell/PRECHECK_SCHEDULING_0152_0154.sql", HERE / "cloudshell/TEST_POST_DEPLOY_CHECK.sh"]
 TEST_FEATURES = ["staffManagement", "signInOverride", "bulkImport", "requestCleanup", "offices", "officeAssignments", "assignmentHistory", "liveTestRepairs"]  # recorded for review; the switch is owner-controlled
 
 
@@ -49,6 +49,9 @@ def compute(app_commit):
         "releasedMigrations": {"count": len(list(mig.glob("*.sql"))), "setSha256": hashlib.sha256("".join(sorted(f"{sha(p)}  {p.name}\n" for p in mig.glob("*.sql"))).encode()).hexdigest()},
         "pendingMigrations": {"count": len(pending), "first": min(pending), "last": max(pending), "withoutRollback": sorted(v for v, x in pending.items() if x["downSha256"] is None), "files": pending},
         "apiRoutes": {"total": len(rt), "setSha256": hashlib.sha256("\n".join(rt).encode()).hexdigest(), "perFeature": dict(sorted(per.items()))},
+        # the release switch the owner required: separate from homeLabels (ON in TEST), default OFF, exactly ten routes, never enabled by any environment config in this commit
+        "releaseSwitches": {"serviceDelivery": {"routes": per.get("serviceDelivery", 0), "enabledInAnEnvironmentConfig": bool(re.search(r"serviceDelivery\s*:\s*true", (REPO / "infra/aws/lib/config.ts").read_text())),
+                                                  "alsoMarkedHomeLabels": 0, "deployTarget": "off (OGEVIA_TARGET=off with TEST_R2_N8_SWITCH.sh; gate stage8u)"}},
         "expectedLedger": {"before": "0144 (0139-0144 recorded, nothing at 0145 or above)", "after": "0154 (0145-0154 recorded; 0145-0149 NEED 0139-0144)"},
         "toolSha256": {str(t.relative_to(REPO)): sha(t) for t in TOOLS},
     }
@@ -63,6 +66,8 @@ def check(path):
         d = git("diff", "--name-only", c, "HEAD", "--", *APP_PATHS, *APP_EXCLUDES).stdout.split()
         if d: bad.append(f"application files changed since {c[:12]}: {', '.join(d[:5])}")
     now = compute(c)
+    if now["releaseSwitches"]["serviceDelivery"]["enabledInAnEnvironmentConfig"]: bad.append("serviceDelivery is switched ON in an environment config: this release must deploy with it OFF")
+    if now["releaseSwitches"]["serviceDelivery"]["routes"] != 10: bad.append("serviceDelivery must mark exactly ten routes")
     for k in pins:
         if k != "applicationCommit" and now.get(k) != pins[k]: bad.append(f"{k} differs from the pins")
     return bad
