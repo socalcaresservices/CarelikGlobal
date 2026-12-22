@@ -28,7 +28,7 @@ function ReconciliationCheck({ month }: { month: string }) {
   const monthStart = `${month}-01`;
   const monthEnd = addDays(addMonths(monthStart, 1), -1);
   const enabled = !!activeOrganizationId && hasPermission("visits.read");
-  const dash = useQuery({ queryKey: ["aws-utilisation", activeOrganizationId, monthStart, ""], enabled, queryFn: async () => (await api.get<{ services: UtilisationRow[] }>("/v1/reports/utilisation", { organizationId: activeOrganizationId, month: monthStart })).services });
+  const dash = useQuery({ queryKey: ["aws-utilisation", activeOrganizationId, monthStart, ""], enabled, queryFn: async () => (await api.get<{ services: UtilisationRow[] }>("/v1/reports/utilisation", { organizationId: activeOrganizationId, monthStart })).services });
   const chain = useQuery({ queryKey: ["monthly-chain", activeOrganizationId, monthStart], enabled, queryFn: async () => (await api.get<{ rows: ChainRow[] }>("/v1/reports/monthly-chain", { organizationId: activeOrganizationId, monthStart })).rows });
   const wl = useWorklistAvailable(enabled);
   const worklist = useQuery({ queryKey: ["authorization-worklist", { organizationId: activeOrganizationId, month: monthStart, scope: "programme-map" }], enabled: enabled && wl.available, retry: false, queryFn: async () => (await rawApi!.get<{ rows: WorklistRow[] }>("/v1/authorization-worklist", { organizationId: activeOrganizationId, month: monthStart })).rows });

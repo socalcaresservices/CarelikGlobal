@@ -30,7 +30,7 @@ describe("catalog", () => {
 });
 
 describe("page", () => {
-  const dash = (services: unknown[]) => ({ "GET /v1/reports/utilisation": () => json(200, { services }), "GET /v1/reports/monthly-chain": undefined });
+  const dash = (services: unknown[]) => ({ "GET /v1/reports/utilisation": ({ url }: { url: URL }) => (/^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("monthStart") ?? "") ? json(200, { services }) : json(400, { error: { code: "bad_request", message: "monthStart must be a date (YYYY-MM-DD)." } })), "GET /v1/reports/monthly-chain": undefined });
   it("lists the groups and links, filters by search, and reports agreement when both sources match", async () => {
     renderAws("/reports", ["visits.read", "billing.visits.read"], { ...dash([row]), "GET /v1/reports/monthly-chain": () => json(200, { rows: [chain()] }) } as never);
     const hub = await screen.findByTestId("reports-hub", {}, { timeout: 20000 });
