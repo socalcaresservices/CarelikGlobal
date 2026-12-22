@@ -26,6 +26,7 @@ export function ClientScheduleReportPage() {
   const [from, setFrom] = useState(isoDay(today));
   const [to, setTo] = useState(isoDay(addDays(today, 27)));
   const [family, setFamily] = useState(false);
+  const [serviceId, setServiceId] = useState("");   // "" = all services; filters the rows, totals, print and both downloads together
 
   const days = Math.round((new Date(`${to}T12:00:00`).getTime() - new Date(`${from}T12:00:00`).getTime()) / 86_400_000) + 1;
   const rangeError = !from || !to ? "Choose both dates." : days < 1 ? "The end date is before the start date." : days > MAX_DAYS ? `Choose at most ${MAX_DAYS} days.` : "";
@@ -35,7 +36,10 @@ export function ClientScheduleReportPage() {
     queryFn: async () => (await api.get<{ shifts: Shift[] }>("/v1/shifts", { organizationId: activeOrganizationId, clientId, from, to })).shifts,
   });
   const client = (clients.data ?? []).find((c) => c.clientId === clientId);
-  const rows = useMemo(() => reportRows((shifts.data ?? []).filter((s) => s.clientId === clientId), family), [shifts.data, clientId, family]);
+  const ofClient = useMemo(() => (shifts.data ?? []).filter((s) => s.clientId === clientId), [shifts.data, clientId]);
+  const serviceChoices = useMemo(() => [...new Map(ofClient.filter((s) => s.serviceId).map((s) => [s.serviceId!, s.serviceName ?? s.serviceCode ?? "Service"])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [ofClient]);
+  const chosenService = serviceChoices.some(([id]) => id === serviceId) ? serviceId : "";
+  const rows = useMemo(() => reportRows(chosenService ? ofClient.filter((s) => s.serviceId === chosenService) : ofClient, family), [ofClient, chosenService, family]);
   const title = !client ? "" : family ? (client.legalFirstName?.trim() || client.clientCode) : (clientName(client) ?? client.clientCode);
   const live = rows.filter((r) => !r.cancelled);
   const totals = { shifts: live.length, hours: live.reduce((t, r) => t + r.hours, 0), covered: live.filter((r) => r.covered).length, open: live.filter((r) => !r.covered).length };
@@ -49,9 +53,15 @@ export function ClientScheduleReportPage() {
         <p className="mt-1 text-sm text-slate-700">Every shift for one client in a date range, with who covers it. Print it or download it. Nothing here changes a shift.</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-4">
           <label className="block text-sm font-medium text-slate-700 sm:col-span-2">Client
-            <select className={input} value={clientId} onChange={(e) => setClientId(e.target.value)}>
+            <select className={input} value={clientId} onChange={(e) => { setClientId(e.target.value); setServiceId(""); }}>
               <option value="">Select client</option>
               {(clients.data ?? []).filter((c) => c.status === "active").map((c) => <option key={c.clientId} value={c.clientId}>{nameWithCode(clientName(c), c.clientCode, null)}</option>)}
+            </select>
+          </label>
+          <label className="block text-sm font-medium text-slate-700 sm:col-span-4">Service
+            <select className={input} value={chosenService} onChange={(e) => setServiceId(e.target.value)} disabled={!clientId}>
+              <option value="">All services</option>
+              {serviceChoices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
           <label className="block text-sm font-medium text-slate-700">From<input className={input} type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
@@ -61,8 +71,8 @@ export function ClientScheduleReportPage() {
         {rangeError ? <p role="alert" className="mt-2 text-sm text-red-700">{rangeError}</p> : null}
         <div className="mt-3 flex flex-wrap gap-2">
           <Button variant="secondary" disabled={rows.length === 0} onClick={() => window.print()}>Print</Button>
-          <Button variant="secondary" disabled={rows.length === 0} onClick={() => exportRows("csv", "client-schedule", "Client schedule", COLUMNS, rows)}>Download CSV</Button>
-          <Button variant="secondary" disabled={rows.length === 0} onClick={() => exportRows("xlsx", "client-schedule", "Client schedule", COLUMNS, rows)}>Download Excel</Button>
+          <Button variant="secondary" disabled={rows.length === 0} onClick={() => exportRows("csv", "client-schedule", chosenService ? `Client schedule - ${serviceChoices.find(([id]) => id === chosenService)?.[1]}` : "Client schedule", COLUMNS, rows)}>Download CSV</Button>
+          <Button variant="secondary" disabled={rows.length === 0} onClick={() => exportRows("xlsx", "client-schedule", chosenService ? `Client schedule - ${serviceChoices.find(([id]) => id === chosenService)?.[1]}` : "Client schedule", COLUMNS, rows)}>Download Excel</Button>
         </div>
       </div>
 
@@ -72,7 +82,7 @@ export function ClientScheduleReportPage() {
       {enabled && shifts.isSuccess && rows.length === 0 ? <p className="text-sm text-slate-700">No shifts for this client between these dates.</p> : null}
       {rows.length > 0 ? (
         <Card className="p-4">
-          <h2 className="text-lg font-semibold text-slate-950" data-testid="report-title">{title}: schedule</h2>
+          <h2 className="text-lg font-semibold text-slate-950" data-testid="report-title">{title}: schedule{chosenService ? ` (${serviceChoices.find(([id]) => id === chosenService)?.[1]})` : ""}</h2>
           <p className="text-sm text-slate-700">{dayLabel(from)} to {dayLabel(to)}</p>
           <p className="mt-1 text-sm text-slate-900" data-testid="report-totals">{totals.shifts} shift{totals.shifts === 1 ? "" : "s"} · {hoursText(totals.hours)} hours · {totals.covered} covered · {totals.open} not covered yet</p>
           <div className="mt-3 overflow-x-auto">
