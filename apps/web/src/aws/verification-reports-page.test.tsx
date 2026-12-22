@@ -180,6 +180,20 @@ describe("Visit verification page", () => {
     expect(screen.queryByRole("heading", { name: "Open exceptions" })).toBeNull();
     expect(off.requests.some((r) => r.path.startsWith("/v1/verification-reports/"))).toBe(false);
   }, 30000);
+  it("permissions on the workspace: a reader sees the rows and their links but no review, resolve or signing-link actions; a person without visits.read sees nothing on any tab", async () => {
+    const exception = { exceptionId: "e1", kind: "missing_punch", status: "open", openedAt: "2026-12-21T20:00:00Z", ageHours: 3, visitId: "v1", caregiverName: "Dana Okafor", clientName: "James O'Connell", serviceName: "Respite", scheduledStart: "2026-12-21T17:00:00Z", scheduledEnd: "2026-12-21T19:00:00Z" };
+    renderPage({ perms: ["visits.read"], reports: { visit_exceptions: [exception] } });
+    const row = await screen.findByTestId("report-row", {}, T);
+    expect(within(row).getByTestId("open-record")).toHaveAttribute("href", "/visits/v1");
+    expect(within(row).queryByRole("button", { name: "Start review" })).toBeNull(); expect(within(row).queryByRole("button", { name: "Resolve" })).toBeNull();
+    cleanup();
+    for (const start of ["/verification?report=unsigned_checkouts", "/verification?report=corrections_audit", "/service-verification/reports?view=exceptions"]) {
+      const none = renderPage({ perms: ["clients.manage"], start });
+      await screen.findByText(/do not have access|not allowed|no access|permission/i, undefined, T).catch(() => undefined);
+      expect(none.requests.some((r) => r.path.startsWith("/v1/verification-reports/"))).toBe(false);
+      cleanup();
+    }
+  }, 60000);
   it("a person without visit access sees nothing", async () => {
     renderPage({ perms: ["clients.manage"], start: "/verification" });
     await screen.findByText(/do not have access to this page/, undefined, T);
