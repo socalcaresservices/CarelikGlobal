@@ -44,7 +44,7 @@ async function acceptLate(visitId: string, minutes: number) {
 
 describe("Monthly Chain: the December shape (a 4-minute late-accepted visit and three 1-minute visits in review)", () => {
   let f: Awaited<ReturnType<typeof freshClient>> & { cg: Actor };
-  const v: Record<string, string> = {};
+  const v = {} as { late: string; accA: string; accB: string; open: string };
   beforeAll(async () => {
     const cg = await person();
     f = { ...(await freshClient(db, w, cg, 600)), cg };
