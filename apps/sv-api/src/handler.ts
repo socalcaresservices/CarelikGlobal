@@ -110,6 +110,7 @@ export function createHandler(deps: HandlerDeps) {
         event,
         evidence: deps.evidence,
         identity: deps.identity ?? unavailableIdentityAdmin,
+        ...(principal ? { callerSub: principal.sub } : {}),
         ...(deps.email ? { email: deps.email } : {}),
         tx: async (work) => {
           const client = await deps.db.connect();

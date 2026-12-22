@@ -1,5 +1,5 @@
 import {
-  assertCognitoResetTemplate, assertCognitoTemplate, brandingWithOffice, renderInvitationEmail, renderPasswordResetEmail, sanitizeOfficeLook, validateBranding,
+  assertCognitoResetTemplate, assertCognitoTemplate, brandingWithOffice, emailLanguageOf, renderInvitationEmail, renderPasswordResetEmail, sanitizeOfficeLook, validateBranding,
   type InvitationBranding,
 } from "@carelik/shared";
 
@@ -39,12 +39,17 @@ export function createCustomMessageHandler(company: InvitationBranding | null, l
       // Cognito's placeholders must be present exactly as it sends them.
       if (event.request?.codeParameter !== "{####}") { log(JSON.stringify({ trigger: source, outcome: "unexpected_placeholder" })); return event; }
       const look = source === "CustomMessage_AdminCreateUser" ? sanitizeOfficeLook(event.request?.clientMetadata ?? {}) : {};
-      const branding = brandingWithOffice(company, look);
-      const rendered = source === "CustomMessage_AdminCreateUser" ? renderInvitationEmail(branding) : renderPasswordResetEmail(branding);
+      // The person's saved language: the one the inviter chose for this invitation (ClientMetadata), else the `locale` stored on their sign-in. Only when it is genuinely unknown does the message default to English.
+      const known = emailLanguageOf(source === "CustomMessage_AdminCreateUser" ? event.request?.clientMetadata?.language : undefined) ?? emailLanguageOf(event.request?.userAttributes?.locale);
+      const language = known ?? "en";
+      const branded = brandingWithOffice(company, look);
+      // The invitation link carries the chosen language, so the first screen the person sees is already in it (the app reads ?lang=). Not added when the language is unknown.
+      const branding = known && source === "CustomMessage_AdminCreateUser" ? { ...branded, signInUrl: `${branded.signInUrl}${branded.signInUrl.includes("?") ? "&" : "?"}lang=${known}` } : branded;
+      const rendered = source === "CustomMessage_AdminCreateUser" ? renderInvitationEmail(branding, language) : renderPasswordResetEmail(branding, language);
       if (source === "CustomMessage_AdminCreateUser") assertCognitoTemplate(rendered); else assertCognitoResetTemplate(rendered);
       event.response.emailSubject = rendered.subject;
       event.response.emailMessage = rendered.html;
-      log(JSON.stringify({ trigger: source, outcome: "branded", office: Object.keys(look).length > 0 }));
+      log(JSON.stringify({ trigger: source, outcome: "branded", office: Object.keys(look).length > 0, language }));
       return event;
     } catch {
       log(JSON.stringify({ trigger: source, outcome: "default_message" }));

@@ -1,5 +1,6 @@
 // Agency side of 0140 (switch familyAccess): who may sign in to see THIS client. Invite by email, resend, allow or hide hours, revoke. The database decides who may manage
 // (care_requests.manage: Owner, Administrator, Manager, Scheduler, Coordinator); the card only reflects it. Where the feature is not switched on the card does not appear.
+import { InviteLanguageSelect, inviteLanguageBody, type InviteLanguage } from "./invite-language";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card } from "@carelik/ui";
@@ -27,11 +28,11 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
   const { activeOrganizationId, hasPermission } = useOrganization();
   const key = ["family-access", activeOrganizationId, clientId];
   const q = useQuery({ queryKey: key, retry: false, enabled: hasPermission("care_requests.manage"), queryFn: () => api.get<{ people: Person[] }>(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId }) });
-  const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [hours, setHours] = useState(false); const [rel, setRel] = useState(""); const [other, setOther] = useState(""); const [sign, setSign] = useState(false); const [note, setNote] = useState<string | null>(null);
+  const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [hours, setHours] = useState(false); const [rel, setRel] = useState(""); const [other, setOther] = useState(""); const [sign, setSign] = useState(false); const [lang, setLang] = useState<InviteLanguage>(""); const [note, setNote] = useState<string | null>(null);
   const done = useRef<HTMLParagraphElement>(null);
   const refresh = () => cache.invalidateQueries({ queryKey: key });
   const invite = useMutation({
-    mutationFn: () => api.post(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId, email, displayName: name || undefined, canViewHours: hours, relationship: rel, relationshipOther: rel === "other" ? other : undefined, canSign: sign }),
+    mutationFn: () => api.post(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId, email, displayName: name || undefined, canViewHours: hours, relationship: rel, relationshipOther: rel === "other" ? other : undefined, canSign: sign, ...inviteLanguageBody(lang) }),
     onSuccess: () => { setNote(`Invitation sent to ${email.trim()}.`); setEmail(""); setName(""); setHours(false); setRel(""); setOther(""); setSign(false); void refresh(); },
   });
   const resend = useMutation({ mutationFn: (p: Person) => api.post(`/v1/family-access/${p.representativeId}/resend`, { organizationId: activeOrganizationId }), onSuccess: () => { setNote("Invitation sent again."); void refresh(); } });
@@ -55,6 +56,7 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
         {rel === "other" ? <label className="block text-sm font-medium">Specify the relationship<input required value={other} onChange={(e) => setOther(e.target.value)} maxLength={100} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label> : null}
         <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Authorised to sign completed visits (a relationship alone never allows this)</label>
         <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={hours} onChange={(e) => setHours(e.target.checked)} /> Allow this person to see authorised and remaining hours (hours only, never rates)</label>
+        <div className="sm:col-span-2"><InviteLanguageSelect id="family-invite-language" value={lang} onChange={setLang} /></div>
         <Button type="submit" disabled={invite.isPending || !email || !rel || (rel === "other" && other.trim().length < 2)} className="min-h-11 sm:col-span-2">{invite.isPending ? "Sending…" : "Send invitation"}</Button>
       </form>
       {note ? <p ref={done} role="status" className="mt-2 text-sm text-teal-800">{note}</p> : null}

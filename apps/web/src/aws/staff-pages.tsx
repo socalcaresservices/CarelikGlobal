@@ -1,3 +1,4 @@
+import { InviteLanguageSelect, inviteLanguageBody, type InviteLanguage } from "./invite-language";
 import { Fragment, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MobileSortControl, SortTh } from "./ui/sort-th";
@@ -360,10 +361,11 @@ function InviteForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
   const resend = row.accessStatus === "invitation_pending";
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<string>("staff");
+  const [lang, setLang] = useState<InviteLanguage>("");
   const send = useMutation({
     mutationFn: () => resend
       ? api.post(`/v1/staff/${row.profileId}/invitation/resend`, { organizationId: activeOrganizationId })
-      : api.post(`/v1/staff/${row.profileId}/invitation`, { organizationId: activeOrganizationId, email: email.trim(), role }),
+      : api.post(`/v1/staff/${row.profileId}/invitation`, { organizationId: activeOrganizationId, email: email.trim(), role, ...inviteLanguageBody(lang) }),
     onSuccess: () => onDone(resend ? "Invitation sent again." : "Invitation recorded. If this email already has an Ogevia sign-in, the person is asked to accept when they next sign in; until then they have no access."),
   });
   return (
@@ -375,6 +377,7 @@ function InviteForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
           <label className="block text-sm font-medium text-slate-800">Role
             <select value={role} onChange={(e) => setRole(e.target.value)} className={inputClass}>{ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}</select>
           </label>
+          <InviteLanguageSelect id="staff-invite-language" value={lang} onChange={setLang} />
         </div>
       )}
       {send.isError ? <p role="alert" className="text-sm text-red-700">{message(send.error, "The invitation could not be sent.")}</p> : null}

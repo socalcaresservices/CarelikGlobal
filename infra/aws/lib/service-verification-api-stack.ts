@@ -783,7 +783,7 @@ export class ServiceVerificationApiStack extends Stack {
       }),
     );
     // 0127: present ONLY when features.caregiverSignIn is on, so every other environment keeps exactly the four Cognito actions it has today. AdminDeleteUser is only ever sent for a sign-in
-    // still waiting for its first password (the function checks AdminGetUser first and refuses anything else); AdminUpdateUserAttributes only sets a verified email. It still cannot read
+    // still waiting for its first password (the function checks AdminGetUser first and refuses anything else); AdminUpdateUserAttributes only sets a verified email and the person's language (the standard locale attribute). It still cannot read
     // or set a password or assign a group. The same one pool ARN.
     if (config.features.caregiverSignIn) {
       identityPolicy.addStatements(new iam.PolicyStatement({

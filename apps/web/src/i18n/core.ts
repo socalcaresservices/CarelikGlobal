@@ -18,6 +18,17 @@ export function initialLanguage(userId?: string | null): Language {
   try { const saved = localStorage.getItem(storageKey(userId)); if (isLanguage(saved)) return saved; } catch { /* a blocked store only means the default */ }
   return browserLanguage();
 }
+/** An invitation link carries ?lang=es|en (the language its sender chose for this person). It is read once, before sign-in: it sets the pre-sign-in screens and is kept apart, as an INVITATION choice, until the person's first sign-in adopts it (only if they have no language saved yet). */
+export const INVITE_LANGUAGE_KEY = "ogevia.invite-language";
+export function captureInviteLanguage(search: string = typeof window !== "undefined" ? window.location.search : ""): Language | null {
+  const v = new URLSearchParams(search).get("lang");
+  if (!isLanguage(v)) return null;
+  try { localStorage.setItem(INVITE_LANGUAGE_KEY, v); localStorage.setItem(LANGUAGE_STORAGE, v); } catch { /* a blocked store only means the browser's language */ }
+  return v;
+}
+export function takeInviteLanguage(): Language | null {
+  try { const v = localStorage.getItem(INVITE_LANGUAGE_KEY); localStorage.removeItem(INVITE_LANGUAGE_KEY); return isLanguage(v) ? v : null; } catch { return null; }
+}
 export const hasSavedLanguage = (userId?: string | null) => { try { return isLanguage(localStorage.getItem(storageKey(userId))); } catch { return false; } };
 
 export function translate(language: Language, key: MessageKey, vars?: Record<string, string | number>): string {
