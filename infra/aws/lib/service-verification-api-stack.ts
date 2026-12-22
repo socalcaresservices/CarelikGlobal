@@ -939,6 +939,7 @@ export class ServiceVerificationApiStack extends Stack {
         ...(config.features.invitationBranding && config.auth.invitationEmail ? { INVITATION_BRANDING: "on" } : {}),
         ...(config.features.notifications ? { COVER_ALERT_ADDRESS_RULES: "on" } : {}),
         ...(config.features.openShiftSms ? { SMS_MODE: "mock" } : {}),
+        ...(config.features.serviceDelivery ? { SERVICE_DELIVERY_ACCESS: config.features.serviceDeliveryAccess ?? "owner" } : {}),   // who may use the serviceDelivery routes: the owner pilot unless the full release is chosen
         ...(config.features.serviceLocation ? { SERVICE_LOCATION: "on" } : {}),   // the mock sender only: nothing is ever sent
         ...(notificationEmail ? { EMAIL_FUNCTION_NAME: emailFunctionName(config), APP_ORIGIN: customOriginsFor(config)[0] ?? "https://app.invalid" } : {}),
         ...(emailEventsTopic ? { EMAIL_EVENTS_TOPIC_ARN: emailEventsTopic.topicArn } : {}),

@@ -52,4 +52,14 @@ describe("serviceDelivery (0145-0154) route switch", () => {
     const on = routes({ ...ENVIRONMENTS.prod, features: { ...ENVIRONMENTS.prod.features, serviceDelivery: true } } as OgeviaEnvironmentConfig).map((r) => r.key);
     for (const k of NEW) expect(on, k).toContain(k);
   });
+  it("the Handler learns who may use them: ON sets SERVICE_DELIVERY_ACCESS=owner by default, 'all' only when chosen; OFF sets nothing", () => {
+    const envOf = (cfg: OgeviaEnvironmentConfig) => {
+      const api = buildOgeviaApp(newApp(), cfg, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
+      const fns = Object.values(Template.fromStack(api.stack).findResources("AWS::Lambda::Function")).map((f) => (f.Properties as { Environment?: { Variables?: Record<string, unknown> } }).Environment?.Variables ?? {});
+      return fns.map((v) => v.SERVICE_DELIVERY_ACCESS).filter((v) => v !== undefined);
+    };
+    expect(envOf(testLike({}))).toEqual([]);
+    expect(envOf(testLike({ serviceDelivery: true }))).toEqual(["owner"]);
+    expect(envOf(testLike({ serviceDelivery: true, serviceDeliveryAccess: "all" }))).toEqual(["all"]);
+  });
 });

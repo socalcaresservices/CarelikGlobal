@@ -60,9 +60,9 @@ STAGES = {
         "routes": {"POST /v1/family-access/entitlements/{entitlementId}/details", "GET /v1/family/clients/{clientId}/visits/{visitId}/signing", "POST /v1/family/clients/{clientId}/visits/{visitId}/sign", "GET /v1/family/clients/{clientId}/signature-summary", "GET /v1/family-signing/settings", "POST /v1/family-signing/settings", "GET /v1/family-signing/unsigned"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
-    "stage8u": {   # Release 2, serviceDelivery (migrations 0145-0154): 10 signed-in routes and new Handler code; no schedule, permission, variable or resource. Also used with --expect off/post for the code-only deploy with the switch OFF.
+    "stage8u": {   # Release 2, serviceDelivery (migrations 0145-0154): 10 signed-in routes and new Handler code; the Handler variable SERVICE_DELIVERY_ACCESS=owner (the owner pilot: any other value is refused); no schedule, permission or resource. Also used with --expect off/post for the code-only deploy with the switch OFF.
         "routes": {"POST /v1/visit-punch/unscheduled", "GET /v1/utilisation", "GET /v1/service-delivery", "GET /v1/service-concurrent-care", "POST /v1/services/{serviceId}/concurrent-care", "GET /v1/my-pickup-decisions", "POST /v1/visits/{visitId}/time-change", "GET /v1/visits/{visitId}/time-changes", "POST /v1/utilisation/settings", "POST /v1/utilisation/plans"},
-        "schedules": set(), "permission_prefixes": (), "handler_env": {},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {"SERVICE_DELIVERY_ACCESS": "owner"},
     },
     "stage8t": {   # Release 2, language (migration 0144): 2 signed-in routes and new Handler code; no schedule, permission, variable or resource
         "routes": {"GET /v1/me/language", "POST /v1/me/language"},
