@@ -53,7 +53,7 @@ describe("Client schedule report", () => {
     expect(rows).toHaveLength(3);
     const cells = rows.map((r) => within(r).getAllByRole("cell").map((c) => c.textContent));
     expect(cells[0]![4]).toBe("Maria Lopez");   // the staff copy shows the full caregiver name (the code only beside a duplicate name)
-    expect(cells[1]![4]).toBe("Not covered yet"); expect(cells[1]![5]).toBe("Unfilled"); expect(cells[2]![5]).toBe("Cancelled");
+    expect(cells[1]![4]).toBe("Not covered yet"); expect(cells[1]![5]).toBe("Needs coverage"); expect(cells[2]![5]).toBe("Cancelled");
     expect(screen.getByTestId("report-totals")).toHaveTextContent("2 shifts · 6 hours · 1 covered · 1 not covered yet");   // the cancelled shift adds no hours
     const req = requests.filter((r) => r.path === "/v1/shifts").pop()!;
     expect(req.query.get("clientId")).toBe("c1"); expect(req.query.get("from")).toMatch(/^\d{4}-\d{2}-\d{2}$/); expect(req.query.get("to")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -127,6 +127,6 @@ describe("Client schedule report", () => {
     expect(r[0]).toMatchObject({ status: "Called out: needs coverage", covered: false, calledOut: true });
     expect(r[0]!.caregiver).toContain("Called out: Maria Lopez");
     const open = reportRows([shift({ n: 8, coverageState: "needs_coverage", caregiverRecordId: null, caregiverCode: null, caregiverName: null }) as never], false)[0]!;
-    expect(open).toMatchObject({ status: "Unfilled", covered: false, calledOut: false });
+    expect(open).toMatchObject({ status: "Needs coverage", covered: false, calledOut: false });
   });
 });

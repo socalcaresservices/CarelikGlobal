@@ -186,7 +186,7 @@ describe("where the actions land", () => {
   });
   it("?coverage=1 shows only shifts that need coverage", async () => {
     renderAt("/schedule?coverage=1", FULL, { shifts: () => json(200, { shifts: [shift("ok", 60, 120), shift("open", 90, 150, { coverageState: "needs_coverage", caregiverRecordId: null, caregiverName: null, caregiverCode: null })] }) });
-    await screen.findByRole("table", { name: "Unfilled shifts" });
+    await screen.findByRole("table", { name: "Shifts needing coverage" });
     expect(screen.getByRole("heading", { name: "Coverage date range" })).toBeInTheDocument();
     expect(screen.queryByText("Client ok")).toBeNull();
   });
@@ -194,7 +194,7 @@ describe("where the actions land", () => {
     renderAt("/schedule", FULL);
     expect(await screen.findByRole("button", { name: "Add shift" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByLabelText("Unfilled only")).not.toBeChecked();
+    expect(screen.getByLabelText("Needs coverage only")).not.toBeChecked();
   });
   it("?find=1 puts the cursor in the client search", async () => {
     renderAt("/clients?find=1", FULL);

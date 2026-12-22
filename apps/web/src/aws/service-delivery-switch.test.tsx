@@ -25,7 +25,7 @@ describe("serviceDelivery OFF with homeLabels ON", () => {
   }, 40000);
   it("the homeLabels Visit verification page keeps working (homeLabels is unaffected by the new switch being off)", async () => {
     renderAws("/verification", PERMS, { ...LABELS_ON, ...SD_OFF_404, "GET /v1/verification-reports/visit_exceptions": () => json(200, { rows: [] }) });
-    expect(await screen.findByRole("tab", { name: "Visit exceptions" }, { timeout: 15000 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Open exceptions" }, { timeout: 15000 })).toBeInTheDocument();
     expect(screen.queryByText(/not turned on for your agency yet/)).toBeNull();
   }, 40000);
   it("a direct link to Planned usage or Service delivery shows a notice and requests none of the page's data", async () => {

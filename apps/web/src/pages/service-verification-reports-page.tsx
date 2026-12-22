@@ -1,5 +1,7 @@
 import { HoursBreakdown } from "@/components/hours-breakdown";
 import { MissingScheduledVisits } from "@/components/missing-scheduled-visits";
+import { ExceptionsSection } from "@/aws/verification-reports-page";
+import { VisitsEvvBar } from "@/aws/visits-evv-tabs";
 import { ShortHelp } from "@/aws/help-text";
 import { hoursLeftText } from "@/lib/hours-accounting";
 import { Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1383,7 +1385,7 @@ export function ServiceVerificationReportsPage() {
     <section className="w-full space-y-3 pb-6 print:max-w-none print:space-y-2 print:pb-0">
       <div className="print:hidden">
         <PageHeader
-          title={reportView === "visits" ? "Visit records" : reportView === "exceptions" ? "Visits to review" : "Reports"}
+          title={reportView === "visits" ? "Visit records" : reportView === "exceptions" ? "Visits & EVV" : "Reports"}
           {...(reportView === "calendar" ? { lead: "The calendar always covers the chosen client's whole month." } : {})}
           action={
             <div className="flex flex-wrap items-center gap-2">
@@ -1418,6 +1420,7 @@ export function ServiceVerificationReportsPage() {
           }
         />
       </div>
+      {reportView === "exceptions" || reportView === "visits" ? <VisitsEvvBar active={reportView === "exceptions" ? "needs-action" : "records"} /> : null}
 
       {canManage && reportView === "staff-access" ? (
         <Card className="border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-sky-50 print:hidden">
@@ -1517,7 +1520,7 @@ export function ServiceVerificationReportsPage() {
               className="min-h-[44px] md:min-h-[32px] w-full rounded-md border border-slate-300 bg-og-card px-2 py-1 text-sm font-semibold text-slate-950 [@media(pointer:coarse)]:min-h-[44px]"
             >
               <option value="visits">Visit records</option>
-              <option value="exceptions">Visits to review</option>
+              <option value="exceptions">Visits & EVV: needs action</option>
               <option value="overview">Visits overview</option>
               <option value="caregiver">Caregiver hours</option>
               <option value="calendar">Client monthly calendar</option>
@@ -2904,6 +2907,7 @@ export function ServiceVerificationReportsPage() {
         </>
       ) : null}
 
+      {reportView === "exceptions" ? <ExceptionsSection /> : null}
       {reportView === "exceptions" ? <MissingScheduledVisits clientLabel={(id) => clientLabelById.get(id) ?? null} filters={{ clientId: clientFilter || null, serviceId: serviceFilter || null, caregiverUserId: caregiverFilter || null, dateFrom: dateFrom || null, dateTo: dateTo || null, status: null }} /> : null}
       {reportView === "exceptions" && incompleteVisits.length > 0 ? (
         <Card>

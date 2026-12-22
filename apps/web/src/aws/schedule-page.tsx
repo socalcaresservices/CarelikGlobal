@@ -98,7 +98,7 @@ export interface Shift {
 interface CoverageEvent { eventType: "called_out" | "reassigned"; createdAt: string; reason: string | null; originalCaregiverName: string | null; replacementCaregiverName: string | null; recordedBy: string }
 interface MyShift { clientName?: string | null; shiftId: string; startsAt: string; endsAt: string; clientCode: string; serviceName: string | null; coverageState: string; canCallOut: boolean }
 
-const STATE_LABEL: Record<CoverageState, string> = { covered: "Covered", needs_coverage: "Unfilled", completed: "Completed", cancelled: "Cancelled", no_show: "No-show" };
+const STATE_LABEL: Record<CoverageState, string> = { covered: "Scheduled", needs_coverage: "Needs coverage", completed: "Completed", cancelled: "Cancelled", no_show: "No-show" };
 const STATE_BADGE: Record<CoverageState, string> = {
   covered: "bg-emerald-100 text-emerald-900", needs_coverage: "bg-red-100 text-red-900 font-bold",
   completed: "bg-slate-200 text-slate-800", cancelled: "bg-slate-200 text-slate-700", no_show: "bg-amber-100 text-amber-900",
@@ -641,12 +641,12 @@ export function SchedulePage() {
           {canManage ? <div id="pickups"><PickupRequestsPanel onDone={showNotice} /></div> : null}
           <section aria-labelledby="upcoming-heading" className="space-y-1">
             <div className="flex flex-wrap items-baseline gap-x-3">
-              <h2 id="upcoming-heading" className="text-sm font-semibold text-slate-950">Unfilled ({uncovered.length})</h2>
+              <h2 id="upcoming-heading" className="text-sm font-semibold text-slate-950">Needs coverage ({uncovered.length})</h2>
               {shifts.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
               {shifts.data && uncovered.length === 0 ? <p className="text-sm text-slate-600">All shifts this {unit} are covered.</p> : null}
             </div>
             {shifts.isError ? <p role="alert" className="text-sm text-red-700">Shifts could not be loaded. {(shifts.error as Error).message}</p> : null}
-            {uncovered.length > 0 ? <ShiftList label="Unfilled shifts" shifts={uncovered} canManage={canManage} onDone={setNotice} focusShift={focusShift} autoAssign={params.get("coverage") === "1"} withDate /> : null}
+            {uncovered.length > 0 ? <ShiftList label="Shifts needing coverage" shifts={uncovered} canManage={canManage} onDone={setNotice} focusShift={focusShift} autoAssign={params.get("coverage") === "1"} withDate /> : null}
           </section>
           {canManage ? (
             <section id="reconcile" aria-labelledby="past-heading" className="space-y-1">
@@ -684,7 +684,7 @@ export function SchedulePage() {
           ? <input id="sh-from" type="month" value={from.slice(0, 7)} onChange={(e) => e.target.value && setFrom(`${e.target.value}-01`)} className="block min-h-11 rounded-lg border border-slate-200 px-2 text-base md:min-h-8 md:py-0 md:text-sm" />
           : <input id="sh-from" type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className="block min-h-11 rounded-lg border border-slate-200 px-2 text-base md:min-h-8 md:py-0 md:text-sm" />}</div>
         <Button type="button" variant="secondary" className="min-h-11 md:min-h-8 md:py-0" onClick={() => setFrom(stepAnchor(view, from, 1))}>Next {unit} →</Button>
-        <label className="flex min-h-11 items-center gap-1.5 text-sm text-slate-800 md:min-h-8"><input type="checkbox" className="h-4 w-4" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Unfilled only</label>
+        <label className="flex min-h-11 items-center gap-1.5 text-sm text-slate-800 md:min-h-8"><input type="checkbox" className="h-4 w-4" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Needs coverage only</label>
         <FilterBar shifts={shifts.data ?? []} filters={filters} onChange={setFilters} hidden={hiddenInHistory} />
         {canManage ? (
           <details className="relative">

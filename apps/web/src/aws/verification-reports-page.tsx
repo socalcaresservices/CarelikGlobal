@@ -2,7 +2,7 @@
 // home label inventory. Staff only; every list is read from the server with the caller's own permissions, so a row that is on screen is a row the person may see. Rows never hold a
 // signature image, a precise GPS position or a signing link, so neither the screen nor the CSV can show them.
 import { Fragment, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -10,6 +10,7 @@ import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { LabelInventory } from "./home-labels-panel";
+import { VisitsEvvTabs, tabForReport } from "./visits-evv-tabs";
 import { FamilySigningPanel } from "./family-signing-panel";
 import { useHomeLabelsAvailable } from "./home-labels-data";
 import { exportRows } from "./report-export";
@@ -101,26 +102,32 @@ const VIEWS: Record<string, { cols: ViewCol[]; keys: string[] }> = {
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
 const fail = (cause: unknown) => (cause instanceof Error && cause.message ? cause.message : "Could not save. Check your connection and try again.");
 
+/** The open exceptions, inside the Needs action tab of Visits & EVV (the same table and the same actions as before). Nothing renders where the exception reports are not turned on. */
+export function ExceptionsSection() {
+  const { hasPermission } = useOrganization();
+  const { available } = useHomeLabelsAvailable(hasPermission("visits.read"));
+  if (!available) return null;
+  return <section aria-label="Open exceptions" className="space-y-2"><h2 className="text-lg font-semibold">Open exceptions</h2><p className="text-sm text-slate-600">{REPORTS[0]!.hint}</p><ReportTable def={REPORTS[0]!} key="visit_exceptions" /></section>;
+}
+
 export function VerificationReportsPage() {
   const { hasPermission, activeOrganizationId } = useOrganization();
   const { available } = useHomeLabelsAvailable(hasPermission("visits.read") || hasPermission("organization.update"));
-  // The chosen report is kept in the address (?report=) so a reload, the back button and a shared link open the same one; an unknown value falls back to the first.
-  const [search, setSearch] = useSearchParams();
-  const tab = REPORTS.some((r) => r.key === search.get("report")) ? (search.get("report") as string) : REPORTS[0]!.key;
-  const setTab = (key: string) => { const next = new URLSearchParams(search); next.set("report", key); setSearch(next, { replace: true }); };
+  const [search] = useSearchParams();
+  const report = search.get("report");
   if (!hasPermission("visits.read")) return <p className="text-sm text-slate-600">You do not have access to this page.</p>;
   if (!available) return <p className="text-sm text-slate-600">Visit verification is not turned on for your agency yet.</p>;
-  const def = REPORTS.find((r) => r.key === tab)!;
+  // An old address for the exceptions list (or none) opens the Needs action tab, where they now live.
+  if (!report || report === "visit_exceptions" || !REPORTS.some((r) => r.key === report)) return <Navigate to="/service-verification/reports?view=exceptions" replace />;
+  const def = REPORTS.find((r) => r.key === report)!;
   return (
     <div className="w-full space-y-3" data-org={activeOrganizationId ?? undefined}>
-      <h1 className="text-2xl font-semibold">Visit verification</h1>
-      <div role="tablist" aria-label="Reports" className="flex flex-wrap gap-2">
-        {REPORTS.map((r) => <button key={r.key} role="tab" type="button" aria-selected={r.key === tab} onClick={() => setTab(r.key)}
-          className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${r.key === tab ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white"}`}>{r.title}</button>)}
-      </div>
+      <h1 className="text-2xl font-semibold">Visits &amp; EVV</h1>
+      <VisitsEvvTabs active={tabForReport(report)} verificationOn />
+      {tabForReport(report) === null ? <p className="text-xs text-slate-600">Related report: {def.title}. Billing approval stays on the <Link to="/billing-review" className="underline">Billing</Link> screen.</p> : <h2 className="text-lg font-semibold">{def.title}</h2>}
       <p className="text-sm text-slate-600">{def.hint}</p>
-      {tab === "label_inventory" ? <LabelInventory /> : <ReportTable def={def} key={def.key} />}
-      {tab === "unsigned_checkouts" ? <FamilySigningPanel /> : null}
+      {report === "label_inventory" ? <LabelInventory /> : <ReportTable def={def} key={def.key} />}
+      {report === "unsigned_checkouts" ? <FamilySigningPanel /> : null}
     </div>
   );
 }

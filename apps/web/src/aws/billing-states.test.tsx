@@ -67,7 +67,7 @@ describe("billing states on the Billing review screen", () => {
     renderPage();
     await screen.findByText("5 visits in this date range");
     const text = (i: number) => tableRows()[i]!.textContent ?? "";
-    expect(text(0)).toContain("Ready for Review");
+    expect(text(0)).toContain("Ready for Billing Review");
     expect(text(1)).toContain("Needs Correction");
     expect(text(2)).toContain("Approved for Billing");
     expect(text(3)).toContain("Voided");

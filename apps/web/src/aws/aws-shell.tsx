@@ -207,11 +207,11 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/coverage-readiness", label: coverage.data && coverage.data.summary.blocking > 0 ? `Coverage readiness (${coverage.data.summary.blocking})` : "Coverage readiness", group: "Scheduling", show: staff && hasPermission("shifts.manage") && coverage.available },
     { to: REPORTS_PATH, search: "?view=calendar", label: "Calendar", group: "Scheduling", show: canReadVisits, matchView: isCalendarView },
     { to: SHIFT_REQUESTS_PATH, label: "Requests", group: "Scheduling", show: hasPermission("care_requests.read") },
-    // Approvals: a person approves; nothing is billed automatically. Billing opens Ready for Approval; Visits to review is exception review; the two are never merged.
+    // Approvals: a person approves; nothing is billed automatically. Billing opens Ready for Approval; Visits & EVV is the one workspace for exceptions, missing visits, signatures and corrections; the two are never merged.
     { to: "/billing-review", label: "Billing", group: "Approvals", show: canBill },
-    { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits to review", group: "Approvals", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
+    { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits & EVV", group: "Approvals", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
     { to: "/outage-visits", label: "Outage records", group: "Approvals", show: staff && canManageVisits },
-    { to: "/verification", label: "Visit verification", group: "Approvals", show: staff && canReadVisits && verificationOn },
+    { to: "/verification", label: "Visit verification", group: "Approvals", tabOnly: true, under: "Visits & EVV", show: staff && canReadVisits && verificationOn },
     // Reports.
     { to: "/reports", label: "All reports", group: "Reports", show: staff && (canReadVisits || hasPermission("shifts.manage")) },
     { to: REPORTS_PATH, search: "?view=overview", label: "Overview", group: "Reports", show: canReadVisits, matchView: isReportView },
@@ -246,7 +246,7 @@ export function AwsShell({ children }: PropsWithChildren) {
   const counts = attention.data ?? null;
   const countOf = (l: NavLinkDef): { count: number; critical: number } | null => {
     if (!counts) return null;
-    if (l.label === "Visits to review") return counts.approvals.exceptions;
+    if (l.label === "Visits & EVV") return counts.approvals.exceptions;
     if (l.to === "/care-team" && l.group === "Caregivers") return counts.caregivers;
     if (l.to === "/schedule") return counts.scheduling;
     if (l.to === "/billing-review") return counts.approvals.readyForApproval === null ? null : { count: counts.approvals.readyForApproval, critical: 0 };

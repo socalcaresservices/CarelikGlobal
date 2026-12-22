@@ -284,7 +284,7 @@ describe("AWS build: manager review and billing-review data", () => {
     // The name also appears as a Client filter option, so match every occurrence.
     expect((await screen.findAllByText("Synthetic Person")).length).toBeGreaterThan(0);
     expect(screen.queryByText("C-104")).toBeNull(); // the code appears only where the server flags a shared name
-    expect(screen.getAllByText("Ready for Review").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Ready for Billing Review").length).toBeGreaterThan(0);
     expect(screen.queryByText("Awaiting approval")).toBeNull();
     expect(screen.queryByText("Billing ready")).toBeNull();
     expect(screen.getAllByText(/Synthetic Caregiver/).length).toBeGreaterThan(0);
@@ -396,7 +396,7 @@ describe("AWS build: manager review and billing-review data", () => {
 
   it("NEEDS ATTENTION opens the exceptions view; the Visits menu item returns to the visit list", async () => {
     renderAws("/service-verification/reports?view=exceptions", "manager");
-    expect(await screen.findByRole("heading", { name: "Visits to review" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Visits & EVV" })).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: /^Reports/ }));   // Visits is under Reports, closed while another group is current
     fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Visits" }));
     expect(await screen.findByRole("heading", { name: "Visit records" })).toBeInTheDocument();
