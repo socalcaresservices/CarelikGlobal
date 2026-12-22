@@ -257,6 +257,9 @@ describe("report usability: names, dates, the simplified register, signed visits
     const row = within(table).getByTestId("report-row");
     expect(row).toHaveTextContent("James O'Connell"); expect(row).not.toHaveTextContent("CL-0377"); expect(row).toHaveTextContent("Dec 21, 2026"); expect(row).toHaveTextContent("9:00 AM – 11:00 AM"); expect(row).toHaveTextContent("Missing punch");
     expect(within(row).getByRole("button", { name: "Start review" })).toBeInTheDocument();
+    expect(within(row).getByTestId("open-record").getAttribute("href")).toBe("/visits/v1");                           // the row opens its own visit
+    expect(row).toHaveTextContent("Open: nobody has looked yet");
+    expect(row).toHaveTextContent("Start review only marks that someone is looking. It does not correct anything.");   // review is not a correction
   });
   it("a role that never sees names keeps the code and is not told the name is missing", async () => {
     renderPage({ perms: ["visits.read", "visits.manage"], start: "/verification?report=time_signature_register", reports: { time_signature_register: [{ ...reg, clientName: undefined, duplicateName: undefined }] } });

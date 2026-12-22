@@ -146,7 +146,7 @@ export function MonthlyChainReport({ month }: { month: string }) {
                 <SortTh sort={sort} column="reconcile" kind="number" className="px-2 py-1 text-right" align="right">To reconcile</SortTh>
                 <SortTh sort={sort} column="worked" kind="number" className="px-2 py-1 text-right" align="right">Worked</SortTh>
                 <SortTh sort={sort} column="confirmed" kind="number" className="px-2 py-1 text-right" align="right">Confirmed</SortTh>
-                <SortTh sort={sort} column="billable" kind="number" className="px-2 py-1 text-right" align="right">Billable</SortTh>
+                <SortTh sort={sort} column="billable" kind="number" className="px-2 py-1 text-right" align="right"><span title="Billable minutes on signed visits and on visits still in review. The Hours report counts only signed visits as billable and shows the rest as Pending.">Billable (incl. in review)</span></SortTh>
                 <SortTh sort={sort} column="correction" kind="number" className="px-2 py-1 text-right" align="right">Needs correction</SortTh>
                 <SortTh sort={sort} column="ready" kind="number" className="px-2 py-1 text-right" align="right">Billing Ready</SortTh>
                 <SortTh sort={sort} column="approved" kind="number" className="px-2 py-1 text-right" align="right">Approved</SortTh>

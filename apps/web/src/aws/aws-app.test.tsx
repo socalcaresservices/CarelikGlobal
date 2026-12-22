@@ -424,7 +424,7 @@ describe("AWS build: sign-in states", () => {
   it("signed-out users are sent to the login page, which starts managed login with the return path", async () => {
     const { auth } = renderAws("/service-verification", "caregiver", false);
     fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
-    await waitFor(() => expect(auth.signIn).toHaveBeenCalledWith("/service-verification"));
+    await waitFor(() => expect(auth.signIn).toHaveBeenCalledWith("/service-verification", expect.objectContaining({ lang: expect.any(String) })));
   });
 
   it("the callback page completes sign-in once and strips code/state from the address bar", async () => {

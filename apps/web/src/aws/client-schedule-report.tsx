@@ -1,8 +1,9 @@
 // Client schedule report: every shift for ONE client in a date range, with coverage, printable and exportable (CSV / Excel).
 // Read only. It uses the same shifts the Schedule page shows (GET /v1/shifts with the client and range); nothing here changes a shift.
 // "Family copy" shows caregiver FIRST names only and no codes, so the page can be printed or sent to a family.
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { clientName, useClients } from "./client-admin";
@@ -22,11 +23,20 @@ export function ClientScheduleReportPage() {
   const canRead = hasPermission("shifts.manage") || hasPermission("visits.read");
   const clients = useClients();
   const today = new Date();
-  const [clientId, setClientId] = useState("");
-  const [from, setFrom] = useState(isoDay(today));
-  const [to, setTo] = useState(isoDay(addDays(today, 27)));
-  const [family, setFamily] = useState(false);
-  const [serviceId, setServiceId] = useState("");   // "" = all services; filters the rows, totals, print and both downloads together
+  // The filters live in the address, so coming back from a shift (Back) shows the same report. replace: no history entry per keystroke.
+  const [params, setParams] = useSearchParams();
+  const setParam = (changes: Record<string, string | null>) => { const n = new URLSearchParams(params); for (const [k, v] of Object.entries(changes)) { if (v === null || v === "") n.delete(k); else n.set(k, v); } setParams(n, { replace: true }); };
+  const DATE = /^\d{4}-\d{2}-\d{2}$/;
+  const clientId = params.get("client") ?? "";
+  const from = DATE.test(params.get("from") ?? "") ? params.get("from")! : isoDay(today);
+  const to = DATE.test(params.get("to") ?? "") ? params.get("to")! : isoDay(addDays(today, 27));
+  const family = params.get("family") === "1";
+  const serviceId = params.get("service") ?? "";   // "" = all services; filters the rows, totals, print and both downloads together
+  const setClientId = (v: string) => setParam({ client: v, service: null });
+  const setFrom = (v: string) => setParam({ from: v });
+  const setTo = (v: string) => setParam({ to: v });
+  const setFamily = (v: boolean) => setParam({ family: v ? "1" : null });
+  const setServiceId = (v: string) => setParam({ service: v });
 
   const days = Math.round((new Date(`${to}T12:00:00`).getTime() - new Date(`${from}T12:00:00`).getTime()) / 86_400_000) + 1;
   const rangeError = !from || !to ? "Choose both dates." : days < 1 ? "The end date is before the start date." : days > MAX_DAYS ? `Choose at most ${MAX_DAYS} days.` : "";
@@ -53,7 +63,7 @@ export function ClientScheduleReportPage() {
         <p className="mt-1 text-sm text-slate-700">Every shift for one client in a date range, with who covers it. Print it or download it. Nothing here changes a shift.</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-4">
           <label className="block text-sm font-medium text-slate-700 sm:col-span-2">Client
-            <select className={input} value={clientId} onChange={(e) => { setClientId(e.target.value); setServiceId(""); }}>
+            <select className={input} value={clientId} onChange={(e) => setClientId(e.target.value)}>
               <option value="">Select client</option>
               {(clients.data ?? []).filter((c) => c.status === "active").map((c) => <option key={c.clientId} value={c.clientId}>{nameWithCode(clientName(c), c.clientCode, null)}</option>)}
             </select>
@@ -90,7 +100,7 @@ export function ClientScheduleReportPage() {
               <thead><tr>{["Date", "Time", "Hours", "Service", "Caregiver", "Status"].map((h) => <th key={h} scope="col" className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
               <tbody>{rows.map((r, i) => (
                 <tr key={i} className="align-top odd:bg-slate-50" data-testid="report-row">
-                  <td className="px-2 py-1.5">{r.date}</td><td className="whitespace-nowrap px-2 py-1.5">{r.time}</td><td className="px-2 py-1.5">{hoursText(r.hours)}</td>
+                  <td className="px-2 py-1.5">{family ? r.date : <Link className="font-medium text-violet-800 underline print:text-inherit print:no-underline" data-testid="report-row-link" to={`/schedule?shift=${r.shiftId}&at=${encodeURIComponent(r.startsAt)}&client=${r.clientId}`}>{r.date}</Link>}</td><td className="whitespace-nowrap px-2 py-1.5">{r.time}</td><td className="px-2 py-1.5">{hoursText(r.hours)}</td>
                   <td className="px-2 py-1.5">{r.service}</td><td className="px-2 py-1.5">{r.caregiver || "Not covered yet"}</td><td className="px-2 py-1.5">{r.status}</td>
                 </tr>
               ))}</tbody>

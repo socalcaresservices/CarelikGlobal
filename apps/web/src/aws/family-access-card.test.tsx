@@ -9,7 +9,7 @@ let allowed = true;
 vi.mock("@/providers/organization-provider", () => ({ useOrganization: () => ({ activeOrganizationId: "aaaaaaaa-0000-4000-8000-000000000001", hasPermission: (k: string) => allowed && k === "care_requests.manage" }) }));
 let api: AwsApiClient;
 vi.mock("./aws-workspace", () => ({ useAwsApi: () => api }));
-import { FamilyAccessCard } from "./family-access-card";
+import { FamilyAccessCard, FamilyAccessShortcut } from "./family-access-card";
 
 const person = { representativeId: "r1", entitlementId: "e1", displayName: "Pat Parent", loginEmail: "pat@example.com", status: "invited", canViewHours: false, invitedAt: "2030-01-01T00:00:00Z", sendCount: 1, firstSignedInAt: null };
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FamilyAccessCard clientId="c1" /></QueryClientProvider>);
@@ -58,5 +58,25 @@ describe("Family access card", () => {
     mount(); await screen.findByText("Nobody has been invited yet.");
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "staff@example.com" } }); fireEvent.change(screen.getByLabelText("Relationship to the client"), { target: { value: "mother" } }); fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/staff or caregiver sign-in/);
+  });
+});
+
+describe("Manage Family Access shortcut (client profile header)", () => {
+  const both = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FamilyAccessShortcut clientId="c1" /><FamilyAccessCard clientId="c1" /></QueryClientProvider>);
+  it("is absent without the permission or where the feature is off; never asks for the list when not allowed", async () => {
+    allowed = false; const calls: string[] = []; api = { get: async (p: string) => { calls.push(p); return { people: [] }; }, post: async () => ({}) } as any;
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><FamilyAccessShortcut clientId="c1" /></QueryClientProvider>);
+    await new Promise((r) => setTimeout(r, 30)); expect(container.textContent).toBe(""); expect(calls).toEqual([]);
+    cleanup(); allowed = true; api = { get: async () => { throw new Error("404"); }, post: async () => ({}) } as any;
+    const off = render(<QueryClientProvider client={new QueryClient()}><FamilyAccessShortcut clientId="c1" /></QueryClientProvider>);
+    await new Promise((r) => setTimeout(r, 30)); expect(off.container.textContent).toBe("");
+  });
+  it("jumps to the one existing Family access card, shares its single request, and creates no second list", async () => {
+    let gets = 0; api = { get: async () => { gets += 1; return { people: [person] }; }, post: async () => ({}) } as any;
+    const scroll = vi.fn(); (window.HTMLElement.prototype as any).scrollIntoView = scroll;
+    both();
+    const btn = await screen.findByTestId("manage-family-access"); expect(btn.textContent).toBe("Manage Family Access (1)");
+    fireEvent.click(btn); expect(scroll).toHaveBeenCalled();
+    expect(document.querySelectorAll("#family-access")).toHaveLength(1); expect(gets).toBe(1);
   });
 });

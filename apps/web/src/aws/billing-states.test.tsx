@@ -97,6 +97,38 @@ describe("billing states on the Billing review screen", () => {
     expect(within(tableRows()[1]!).getByRole("link", { name: "Correct or resolve" })).toHaveAttribute("href", `/visits/${ROWS[1]!.visitId}`);
   });
 
+  it("Approve opens a drawer tied to that visit: client, caregiver, service, date, worked, eligible and approved are named; the visit number is only the audit reference", async () => {
+    renderPage();
+    await screen.findByText("5 visits in this date range");
+    fireEvent.click(within(tableRows()[0]!).getByRole("button", { name: "Approve" }));
+    const drawer = await screen.findByTestId("billing-drawer");
+    const ctx = within(drawer).getByTestId("billing-context");
+    expect(ctx).toHaveTextContent("Client 1"); expect(ctx).toHaveTextContent("Pat A"); expect(ctx).toHaveTextContent("Respite Care");
+    expect(ctx).toHaveTextContent("Worked"); expect(ctx).toHaveTextContent("Billable-eligible"); expect(ctx).toHaveTextContent("Not approved");
+    expect(ctx).toHaveTextContent("Visit V-1 (audit reference)");
+    expect(drawer).toHaveAttribute("role", "dialog");
+    fireEvent.click(within(drawer).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("billing-drawer")).toBeNull();
+  });
+  it("the Void drawer shows the approval history and explains void, correct, approve again", async () => {
+    renderPage();
+    await screen.findByText("5 visits in this date range");
+    fireEvent.click(within(tableRows()[2]!).getByRole("button", { name: /Void approval/ }));
+    const drawer = await screen.findByTestId("billing-drawer");
+    expect(within(drawer).getByTestId("approval-history")).toHaveTextContent("by Morgan Manager");
+    expect(drawer).toHaveTextContent("void the approval first");
+  });
+  it("a late-confirmation visit (billable 0 on the record, 4 minutes eligible) shows the eligible minutes, not 'billable 0'", async () => {
+    const late = base(6, { billingState: "ready_for_review", workedMinutes: 7, billableMinutes: 0, eligibleMinutes: 4, reviewDecision: "accept_late_confirmation" });
+    ROWS.push(late);
+    try {
+      renderPage();
+      await screen.findByText("6 visits in this date range");
+      const row = tableRows()[5]!;
+      expect(row).toHaveTextContent("eligible 4 min"); expect(row).not.toHaveTextContent(/billable 0/);
+    } finally { ROWS.pop(); }
+  });
+
   it("the Approval status filter offers exactly the states that are present, including Voided", async () => {
     renderPage();
     await screen.findByText("5 visits in this date range");

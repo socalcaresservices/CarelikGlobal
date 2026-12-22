@@ -12,9 +12,12 @@ export interface TokenResponse {
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
+/** A short language code only (en, es, es-US); anything else is not sent. */
+const SUPPORTED_LANG = /^[a-z]{2}(-[A-Za-z]{2})?$/;
+
 export function authorizeUrl(
   config: CognitoAuthConfig,
-  params: { state: string; codeChallenge: string; nonce: string },
+  params: { state: string; codeChallenge: string; nonce: string; lang?: string },
 ): string {
   const url = new URL(`${config.domain}/oauth2/authorize`);
   url.search = new URLSearchParams({
@@ -26,18 +29,20 @@ export function authorizeUrl(
     nonce: params.nonce,
     code_challenge: params.codeChallenge,
     code_challenge_method: "S256",
+    ...(params.lang && SUPPORTED_LANG.test(params.lang) ? { lang: params.lang } : {}),   // managed login shows its sign-in, MFA and reset pages in this language
   }).toString();
   return url.toString();
 }
 
 /** Managed login's forgot-password entry point; returns to the normal callback. */
-export function forgotPasswordUrl(config: CognitoAuthConfig): string {
+export function forgotPasswordUrl(config: CognitoAuthConfig, lang?: string): string {
   const url = new URL(`${config.domain}/forgotPassword`);
   url.search = new URLSearchParams({
     client_id: config.clientId,
     response_type: "code",
     redirect_uri: config.redirectUri,
     scope: config.scopes.join(" "),
+    ...(lang && SUPPORTED_LANG.test(lang) ? { lang } : {}),
   }).toString();
   return url.toString();
 }

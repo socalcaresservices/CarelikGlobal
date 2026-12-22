@@ -83,6 +83,18 @@ describe("CognitoAuthClient — sign-in (Authorization Code + PKCE)", () => {
     expect(url.toString()).not.toContain(tx.codeVerifier);
   });
 
+  it("passes the chosen language to managed login (sign-in, MFA and reset pages) and never an unsafe value", async () => {
+    const h = harness();
+    await h.client.signIn("/x", { lang: "es" });
+    expect(new URL(h.navigations.at(-1)!).searchParams.get("lang")).toBe("es");
+    await h.client.signIn("/x", { lang: "es&redirect_uri=https://evil.example" });
+    expect(new URL(h.navigations.at(-1)!).searchParams.has("lang")).toBe(false);
+    await h.client.signIn("/x");
+    expect(new URL(h.navigations.at(-1)!).searchParams.has("lang")).toBe(false);          // unchanged when no language is given
+    h.client.startPasswordReset({ lang: "es" });
+    expect(new URL(h.navigations.at(-1)!).searchParams.get("lang")).toBe("es");
+  });
+
   it("completes the callback: exchanges the code with the verifier and returns the safe path", async () => {
     const h = harness();
     const { state, nonce } = await startSignIn(h, "/visits?x=1");

@@ -32,7 +32,7 @@ import { actionBtn, actionBtnPrimary } from "./ui-classes";
 import { InfoTip } from "./ui/info-tip";
 import { ClientOfficeControl } from "./offices";
 import { ServiceLocationCard } from "./service-location";
-import { FamilyAccessCard } from "./family-access-card";
+import { FamilyAccessCard, FamilyAccessShortcut } from "./family-access-card";
 import { useServiceLocation } from "./service-location-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -457,6 +457,7 @@ export function ClientDetailPage() {
         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[c.status]}`}>{STATUS_LABEL[c.status]}</span>
         <span className="flex-1" />
         {hasPermission("care_requests.read") ? <Link to="/schedule/shift-requests" className={linkClass}>Care requests</Link> : null}
+        <FamilyAccessShortcut key={`family-shortcut-${c.clientId}`} clientId={c.clientId} />
         <ClientQuickActions clientId={c.clientId} canEdit={canManage} />
       </div>
       <ClientAlertsCard clientId={c.clientId} />

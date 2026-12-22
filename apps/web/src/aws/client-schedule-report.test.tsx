@@ -18,7 +18,7 @@ const SHIFTS = [
   shift({ n: 3, localDate: "2026-12-14", startsAt: "2026-12-14T17:00:00.000Z", endsAt: "2026-12-14T20:00:00.000Z", coverageState: "cancelled" }),
   shift({ n: 9, clientId: "c2", clientCode: "CL-TWO", clientName: "Someone Else" }),
 ];
-function renderPage(perms = ["shifts.manage", "visits.read"]) {
+function renderPage(perms = ["shifts.manage", "visits.read"], start = "/reports/client-schedule") {
   const requests: Array<{ path: string; query: URLSearchParams }> = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input)); if (url.pathname !== "/v1/me") requests.push({ path: url.pathname, query: url.searchParams });
@@ -33,7 +33,7 @@ function renderPage(perms = ["shifts.manage", "visits.read"]) {
   const auth = { subscribe: vi.fn(() => () => {}), getSession: vi.fn(async () => ({ user: { id: "11111111-2222-4333-8444-555555555555", email: "p@example.test", emailVerified: true }, access_token: "t", expires_at: Date.now() + 3_600_000 })),
     getAccessToken: vi.fn(async () => "t"), signIn: vi.fn(), handleCallback: vi.fn(), startPasswordReset: vi.fn(), signOut: vi.fn() };
   const client = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: () => auth.getAccessToken(), fetch: fetchImpl as never });
-  render(<MemoryRouter initialEntries={["/reports/client-schedule"]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  render(<MemoryRouter initialEntries={[start]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <CognitoAuthProvider client={auth as unknown as CognitoAuthClient}><AwsRoutes api={client} publicApi={client} /></CognitoAuthProvider></QueryClientProvider></MemoryRouter>);
   return { requests };
 }
@@ -105,5 +105,28 @@ describe("Client schedule report", () => {
   it("the rows helper keeps cancelled shifts but they are flagged cancelled", () => {
     const r = reportRows(SHIFTS.filter((s) => s.clientId === "c1") as never, false);
     expect(r.map((x) => x.cancelled)).toEqual([false, false, true]);
+  });
+  it("a row's date opens that shift on the Schedule (its own assign, reschedule, call-out and reconcile actions), and the family copy has no links", async () => {
+    renderPage();
+    await choose("Vincent Nguyen");
+    const links = await screen.findAllByTestId("report-row-link", undefined, T);
+    expect(links).toHaveLength(3);
+    expect(links[0]!.getAttribute("href")).toBe("/schedule?shift=s1&at=2026-12-10T17%3A00%3A00.000Z&client=c1");
+    fireEvent.click(screen.getByLabelText(/Family copy/));
+    await waitFor(() => expect(screen.queryAllByTestId("report-row-link")).toHaveLength(0));
+  });
+  it("the filters live in the address: opening it again (Back from a shift) restores the client, dates, service and family copy", async () => {
+    renderPage(["shifts.manage", "visits.read"], "/reports/client-schedule?client=c1&from=2026-12-01&to=2026-12-31&family=1");
+    expect(await screen.findAllByTestId("report-row", undefined, T)).toHaveLength(3);
+    expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-12-01");
+    expect((screen.getByLabelText("To") as HTMLInputElement).value).toBe("2026-12-31");
+    expect((screen.getByLabelText(/Family copy/) as HTMLInputElement).checked).toBe(true);
+  });
+  it("a called-out shift keeps the caregiver's name but reads 'Called out: needs coverage' and is not counted as covered", () => {
+    const r = reportRows([shift({ n: 7, coverageState: "needs_coverage" }) as never], false);
+    expect(r[0]).toMatchObject({ status: "Called out: needs coverage", covered: false, calledOut: true });
+    expect(r[0]!.caregiver).toContain("Called out: Maria Lopez");
+    const open = reportRows([shift({ n: 8, coverageState: "needs_coverage", caregiverRecordId: null, caregiverCode: null, caregiverName: null }) as never], false)[0]!;
+    expect(open).toMatchObject({ status: "Unfilled", covered: false, calledOut: false });
   });
 });

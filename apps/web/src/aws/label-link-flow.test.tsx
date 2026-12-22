@@ -91,7 +91,7 @@ describe("sticker link, signed out", () => {
     expect(window.location.hash).toBe("");                                                    // the token is not left in the address bar
     expect(JSON.stringify(sessionStorage.getItem("ogevia.label.pending"))).toContain(TOKEN);  // kept for this tab only
     fireEvent.click(signIn);
-    await waitFor(() => expect(first.auth.signIn).toHaveBeenCalledWith("/l"));                // the return address is the sticker page
+    await waitFor(() => expect(first.auth.signIn).toHaveBeenCalledWith("/l", expect.objectContaining({ lang: expect.any(String) })));                // the return address is the sticker page
     cleanup();
     // Sign-in returns to /l (no fragment) in the same tab.
     window.history.pushState({}, "", "/l");

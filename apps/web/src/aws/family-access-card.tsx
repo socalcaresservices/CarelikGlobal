@@ -11,6 +11,16 @@ interface Person { representativeId: string; entitlementId: string; displayName:
 interface Details { relationship: string; relationshipOther: string; canSign: boolean; canViewHours: boolean }
 const msg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
+/** A shortcut near the top of the client profile to the one Family access card below. It shares the card's query (one request) and shows only where the card itself shows: no second record, no second list. */
+export function FamilyAccessShortcut({ clientId }: { clientId: string }) {
+  const api = useAwsApi();
+  const { activeOrganizationId, hasPermission } = useOrganization();
+  const q = useQuery({ queryKey: ["family-access", activeOrganizationId, clientId], retry: false, enabled: hasPermission("care_requests.manage"), queryFn: () => api.get<{ people: Person[] }>(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId }) });
+  if (!hasPermission("care_requests.manage") || q.isError || q.isPending || !Array.isArray(q.data?.people)) return null;
+  const go = () => { const el = document.getElementById("family-access"); el?.scrollIntoView?.({ behavior: "smooth", block: "start" }); el?.focus?.({ preventScroll: true }); };
+  return <button type="button" onClick={go} data-testid="manage-family-access" className="min-h-11 rounded-lg border border-violet-300 bg-violet-50 px-3 text-sm font-semibold text-violet-900">Manage Family Access ({q.data!.people.length})</button>;
+}
+
 export function FamilyAccessCard({ clientId }: { clientId: string }) {
   const api = useAwsApi();
   const cache = useQueryClient();
@@ -30,7 +40,7 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
   if (!hasPermission("care_requests.manage") || q.isError || q.isPending || !Array.isArray(q.data?.people)) return null;      // not allowed, or the feature is not switched on in this environment
   const err = invite.error ?? resend.error ?? saveDetails.error ?? revoke.error;
   return (
-    <Card className="p-3" id="family-access">
+    <Card className="p-3" id="family-access" tabIndex={-1}>
       <h2 className="text-base font-semibold">Family access</h2>
       <p className="mt-1 text-sm text-slate-600">People who may sign in to see this client's schedule and make care requests. Each person has their own sign-in. Old shared links keep working until you replace them.</p>
       {q.data!.people.length === 0 ? <p className="mt-3 text-sm text-slate-700">Nobody has been invited yet.</p> : (

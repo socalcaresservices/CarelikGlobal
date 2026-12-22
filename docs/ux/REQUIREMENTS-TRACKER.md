@@ -595,3 +595,9 @@ Local harness (`infra/aws/local-harness`): the real web build, the real API hand
 | W1 | Ten routes of 0145-0154 moved from `homeLabels` (ON in TEST) to their own `serviceDelivery` switch, OFF in every environment; web screens, caregiver punch path and notes follow it | IMPLEMENTED, TESTED locally; NOT pushed, NOT deployed, NOT activated | commit 237550c7; `SERVICE_DELIVERY_SWITCH.md`; `service-delivery-switch.test.ts(x)` |
 | W2 | Deploy/rollback tooling for a code-only (switch OFF) TEST deployment; post-deploy read-only check; new pin 237550c7 | PREPARED | `DEPLOY_TEST_SERVICE_DELIVERY_OFF.md`, `TEST_POST_DEPLOY_CHECK.sh`, `PROPOSED_INTEGRATED_PINS_237550c7.json` |
 
+### 2026-12-22 (TEST findings: one register)
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| X1 | All 32 TEST findings are tracked in ONE register; Owner-only pilot for serviceDelivery (default owner, caregiver routes closed) | IMPLEMENTED, TESTED locally; NOT deployed, NOT activated | `docs/releases/2026-12-21-service-delivery-utilisation/CORRECTIVE_ACTION_REGISTER.md` |
+

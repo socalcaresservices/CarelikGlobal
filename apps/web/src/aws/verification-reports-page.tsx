@@ -2,7 +2,7 @@
 // home label inventory. Staff only; every list is read from the server with the caller's own permissions, so a row that is on screen is a row the person may see. Rows never hold a
 // signature image, a precise GPS position or a signing link, so neither the screen nor the CSV can show them.
 import { Fragment, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -62,12 +62,20 @@ const punch = (r: Row2, k: string) => {
 const sigWords: Record<string, string> = { signed: "Signed", awaiting_signature: "Awaiting signature", administrator_review: "Needs review", draft: "Draft" };
 const sigTone = (v: unknown) => (v === "signed" ? "bg-emerald-100 text-emerald-900" : v === "administrator_review" ? "bg-amber-100 text-amber-900" : "bg-slate-200 text-slate-900");
 const chip = (text: string, tone: string) => <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}>{text}</span>;
+/** Where a row opens: its visit when there is one, otherwise its shift on the Schedule (which carries the shift's own actions). Nothing here is a new record. */
+const recordLink = (r: Row): string | null => {
+  if (typeof r.visitId === "string" && r.visitId) return `/visits/${r.visitId}`;
+  if (typeof r.shiftId === "string" && r.shiftId) return `/schedule?shift=${r.shiftId}${typeof r.scheduledStart === "string" ? `&at=${encodeURIComponent(r.scheduledStart)}` : ""}`;
+  return null;
+};
+/** "Being reviewed" is a person looking at it; it is NOT a correction. Only Resolve or Dismiss closes an exception. */
+const EXCEPTION_STATE: Record<string, string> = { open: "Open: nobody has looked yet", in_review: "Being reviewed: not corrected yet", resolved: "Resolved", dismissed: "Dismissed" };
 const VIEWS: Record<string, { cols: ViewCol[]; keys: string[] }> = {
   visit_exceptions: { keys: ["kind", "clientName", "clientCode", "caregiverName", "serviceName", "scheduledStart", "scheduledEnd", "openedAt"], cols: [
     { h: "Client", render: client }, { h: "Caregiver", render: caregiver }, { h: "Service", render: (r) => <span>{String(r.serviceName ?? "")}</span> },
-    { h: "Date", nowrap: true, render: (r) => <span>{reportDate(r.scheduledStart ?? r.openedAt)}</span> },
+    { h: "Date", nowrap: true, render: (r) => { const to = recordLink(r); return to ? <Link to={to} data-testid="open-record" className="font-medium text-violet-800 underline">{reportDate(r.scheduledStart ?? r.openedAt)}</Link> : <span>{reportDate(r.scheduledStart ?? r.openedAt)}</span>; } },
     { h: "Scheduled time", nowrap: true, render: (r) => <span>{reportTimeRange(r.scheduledStart, r.scheduledEnd) || <span className="text-slate-500">Not scheduled</span>}</span> },
-    { h: "Exception", render: (r) => <span><span className="font-medium">{cap(word(r.kind))}</span><span className="block text-xs text-slate-600">{cap(word(r.status))}</span></span> },
+    { h: "Exception", render: (r) => <span><span className="font-medium">{cap(word(r.kind))}</span><span className="block text-xs text-slate-600">{EXCEPTION_STATE[String(r.status)] ?? cap(word(r.status))}</span></span> },
   ] },
   unsigned_checkouts: { keys: ["clientName", "clientCode", "caregiverName", "serviceDate", "checkoutAt", "pendingHours", "reason", "state"], cols: [
     { h: "Client", render: client }, { h: "Caregiver", render: caregiver }, { h: "Service date", nowrap: true, render: (r) => <span>{reportDate(r.serviceDate)}</span> },
@@ -221,7 +229,8 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
         {row.status === "open" ? <Button type="button" onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: "reviewing", note: "Review started" }); })}>Start review</Button> : null}
         <Button type="button" onClick={() => setOpen(open ? null : "resolve")}>Resolve</Button>
       </div>
-      {open === "resolve" ? <div className="space-y-1"><label className="block">What was decided?<input value={text} onChange={(e) => setText(e.target.value)} className={input} /></label>
+      <p className="text-xs text-slate-600">Start review only marks that someone is looking. It does not correct anything. Resolve closes it and records what was done.</p>
+      {open === "resolve" ? <div className="space-y-1"><label className="block">Resolve: what was done to correct or close it?<input value={text} onChange={(e) => setText(e.target.value)} className={input} /></label>
         <Button type="button" disabled={text.trim().length < 3 || run.isPending} onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: "resolved", note: text.trim() }); setOpen(null); setText(""); })}>Save decision</Button></div> : null}
       {note ? <p role="alert" className="text-red-700">{note}</p> : null}
     </div>;
