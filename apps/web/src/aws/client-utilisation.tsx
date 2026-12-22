@@ -1,6 +1,7 @@
 // "Client utilisation" on the Dashboard: one row per client for the chosen scope (range, county, office, service, status, programme: see utilisation-scope.ts), with search, threshold bands and a sort.
 // The rows it receives are ALREADY scoped, the same rows the KPI cards add up, so the table's totals always equal the cards.
 // Selecting a row opens a Review Scheduling Opportunity panel with a link to that client's calendar. Nothing here calls, messages or schedules anyone.
+import { ClientCaregiverFinder } from "./client-caregiver-finder";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Card } from "@carelik/ui";
@@ -102,6 +103,8 @@ export function ClientUtilisation({ rows, scopeLine, exportName, failedMonths, l
           <p className="text-og-sub">{sel.serviceNames}. Authorised {dur(sel.authorized)}, Worked Hours {dur(sel.worked)}, Verified Hours {dur(sel.verified)}, Billable Hours {dur(sel.billable)}, scheduled / reserved {dur(sel.reserved)}, available now {dur(sel.availNow)}, historical unused {dur(sel.unused)}{sel.over > 0 ? `, over limit ${dur(sel.over)}` : ""} ({percent(sel.utilisation)} verified).</p>
           <p className="text-og-sub">Open the calendar to see which days are covered or unfilled. Nothing is scheduled, called or messaged from here, and no reason for unused hours is stated because none is recorded.</p>
           <Link className="inline-flex min-h-11 items-center font-semibold text-og-link underline md:min-h-8" to={`/schedule?client=${encodeURIComponent(sel.clientId)}`}>Open calendar</Link>
+          {/* C5.5: qualified caregivers for this client, from the same Care Match rule as the client page (C4.4). A suggestion only: nothing is assigned. */}
+          <ClientCaregiverFinder clientId={sel.clientId} />
         </section>
       ) : null}
     </Card>

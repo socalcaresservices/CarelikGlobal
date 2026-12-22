@@ -549,3 +549,12 @@ Scale: BUILT → AUTOMATED-TESTED → INTEGRATED → TEST-VERIFIED → OWNER-ACC
 | OD-4 | Service approvals before enforcement (0153) | BUILT, AUTOMATED-TESTED, rollback tested; NOT applied anywhere. Onboarding = operator checklist line (see audit doc) | `scheduling-policy-0153-0154.db.test.ts` |
 | OD-5 | Concurrent care per service (0154) | BUILT, AUTOMATED-TESTED, rollback tested; NOT applied; switch-gated routes (39) | same + `services-concurrent-care.test.tsx` |
 | OD-6 | 0152 | BUILT, AUTOMATED-TESTED; NOT applied | `scheduling-audit-probes.db.test.ts` |
+
+## 2026-12-22 (Care Match and Dashboard connections)
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| C4.6 / C4.4 | Care Match from a client: the existing finder (`client-caregiver-finder.tsx`, rule = `POST /v1/matching/candidates`) now also shows that client's authorised / delivered / scheduled / available hours for the chosen month from the one utilisation read (`ClientCalendarHours`, `GET /v1/utilisation`); no second calculation. A suggestion is never an assignment | BUILT, AUTOMATED-TESTED. Not TEST-verified | `client-caregiver-finder.test.tsx` |
+| C5.5 (panel) | The Dashboard "Review Scheduling Opportunity" panel embeds the same finder for that client (only with `matching.read`). Still not built: Location column, configurable thresholds, follow-up outcome record (need owner decisions) | PARTIAL, panel part BUILT, AUTOMATED-TESTED | `client-utilisation.test.tsx` |
+| C7.3 | Cross-screen totals reconciliation | already BUILT (line above); Care Match and Dashboard reuse `get_monthly_utilisation` and the matching rule, adding no business logic | – |
+| 0154-safe | 0154 cannot disrupt existing schedules: services that already overlap start On (audited); replacing a caregiver is not re-judged | BUILT, AUTOMATED-TESTED | `scheduling-policy-0153-0154.db.test.ts` |

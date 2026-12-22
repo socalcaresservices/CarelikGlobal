@@ -11,6 +11,7 @@ import { useAwsApi } from "./aws-workspace";
 import { actionError, ELIGIBILITY_LABEL, scoreLabel } from "./readiness/format";
 import type { Candidate, Matches } from "./readiness/matching-panel";
 import { SummarySection } from "./ui/summary-section";
+import { ClientCalendarHours } from "./client-calendar-hours";
 
 const field = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1 text-sm min-h-[44px] md:min-h-[32px]";
 const hm = (min: number) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
@@ -55,6 +56,8 @@ export function ClientCaregiverFinder({ clientId }: { clientId: string }) {
           <label className="text-sm font-medium text-slate-800">From<input type="time" className={field} value={start} onChange={(e) => setStart(e.target.value)} /></label>
           <label className="text-sm font-medium text-slate-800">To<input type="time" className={field} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
         </div>
+        {/* the same authorised / delivered / scheduled / available read as the Schedule and Planned usage (GET /v1/utilisation): no second calculation */}
+        {date ? <ClientCalendarHours clientId={clientId} month={date.slice(0, 7)} /> : null}
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" disabled={find.isPending} onClick={run}>{find.isPending ? "Looking…" : "Find caregivers"}</Button>
           <span className="text-xs text-slate-600">A suggestion is not an assignment. Nobody is scheduled from here.</span>

@@ -52,11 +52,18 @@ describe("Dashboard section", () => {
     const rowEls = await within(box).findAllByTestId("client-util-row", {}, { timeout: 20000 });
     expect(rowEls.map((x) => within(x).getByTestId("client-util-calendar").getAttribute("href"))).toEqual(["/schedule?client=c1", "/schedule?client=c2"]);
   }, 40000);
+  it("with matching.read the review panel offers the one Care Match finder for that client (C5.5)", async () => {
+    const box = await open(["visits.read", "matching.read"]);
+    const rowEl = (await within(box).findAllByTestId("client-util-row", {}, { timeout: 20000 }))[0]!;
+    fireEvent.click(within(rowEl).getByRole("button", { name: /Review/ }));
+    expect(within(await within(box).findByTestId("scheduling-review")).queryByTestId("caregiver-finder")).not.toBeNull();
+  }, 40000);
   it("Review opens the panel with the calendar link and says nothing is scheduled or sent", async () => {
     const box = await open();
     const rowEl = (await within(box).findAllByTestId("client-util-row", {}, { timeout: 20000 }))[0]!;
     fireEvent.click(within(rowEl).getByRole("button", { name: /Review/ }));
     const panel = within(box).getByTestId("scheduling-review");
+    expect(within(panel).queryByTestId("caregiver-finder")).toBeNull();   // no matching.read: no caregiver suggestions
     expect(within(panel).getByRole("link", { name: "Open calendar" })).toHaveAttribute("href", "/schedule?client=c1");
     expect(panel).toHaveTextContent(/Nothing is scheduled, called or messaged/);
   }, 40000);

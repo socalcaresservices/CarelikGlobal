@@ -67,6 +67,30 @@ describe("0154 concurrent care is a per-service setting", () => {
   });
 });
 
+describe("0154 does not disrupt existing schedules", () => {
+  it("replacing the caregiver on one of two overlapping shifts is not re-judged; and a migration run grandfathers a service that already overlaps", async () => {
+    const fx = await freshClient(db, w, w.caregiverA1, 100000, w.orgA, { before: 40, after: 60 });
+    await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,true,'Synthetic: two-person service')", [w.orgA, fx.service]);
+    const a = await mk(fx, day(45), "09:00", "11:00", recA1);
+    const b = await mk(fx, day(45), "09:00", "11:00", recA2);
+    await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,false,'Synthetic: turn off')", [w.orgA, fx.service]);
+    // the pair stays; changing only the caregiver of b (a replacement) is allowed even though the service now says Off
+    await db.admin.query("update ogevia.shifts set caregiver_record_id = null where id = $1", [b.shift_id]);
+    await db.admin.query("update ogevia.shifts set caregiver_record_id = $2 where id = $1", [b.shift_id, recA2]);
+    expect(a.shift_id).not.toBe(b.shift_id);
+    // re-running the grandfathering block on a service with Off but an existing overlap turns it On with an audit row
+    const mig = readFileSync(new URL("0154_concurrent_care_rule.sql", PENDING), "utf8");
+    const block = mig.slice(mig.indexOf("do $$"), mig.indexOf("$$;", mig.indexOf("do $$")) + 3);
+    await db.admin.query(block);
+    expect((await db.admin.query("select allows_concurrent_care a from ogevia.services where id = $1", [fx.service])).rows[0].a).toBe(true);
+    expect((await db.admin.query("select count(*)::int n from ogevia.audit_events where entity_id = $1 and action = 'service.concurrent_care_changed' and reason like 'Migration 0154%'", [fx.service])).rows[0].n).toBe(1);
+    // a service in another agency with no overlapping shifts is left alone
+    const svcB = (await db.admin.query("select id, allows_concurrent_care a from ogevia.services where organization_id = $1 limit 1", [w.orgB])).rows[0];
+    await db.admin.query(block);
+    expect((await db.admin.query("select allows_concurrent_care a from ogevia.services where id = $1", [svcB.id])).rows[0].a).toBe(svcB.a);
+  });
+});
+
 describe("0153 Service checks need reviewed approvals", () => {
   it("is refused while a caregiver/service pair in use has no approval, names the count, and works once every pair is approved; Off is never blocked", async () => {
     const fx = await freshClient(db, w, w.caregiverA1, 100000, w.orgA, { before: 40, after: 60 });

@@ -19,6 +19,8 @@ function setup(permissions: string[]) {
     "GET /v1/client-types": () => json(200, { clientTypes: [] }),
     [`GET /v1/clients/${CID}/authorizations`]: () => json(200, { authorizations: [] }),
     "GET /v1/reports/monthly-service-summary": () => json(200, { services: [] }),
+    "GET /v1/verification-settings": () => json(200, { settings: {} }),
+    "GET /v1/utilisation": () => json(200, { rows: [{ serviceId: "dddddddd-0000-4000-8000-000000000001", serviceName: "Personal care", authorizationLineageId: null, authorizedMinutes: 1200, verifiedDeliveredMinutes: 300, scheduledReservedMinutes: 240, availableMinutes: 660, hasPlannedTarget: false, plannedMinutes: 0 }] }),
     "GET /v1/assignments": () => json(200, { assignments: [] }),
     [`GET /v1/clients/${CID}/documents`]: () => json(200, { documents: [] }),
     [`GET /v1/clients/${CID}/issue-history`]: () => json(200, { history: { resolved: [] } }),
@@ -58,5 +60,13 @@ describe("Find caregivers (client page)", () => {
     setup(["clients.manage", "clients.names.manage", "clients.names.read", "authorizations.read", "authorizations.update", "visits.read", "documents.read"]);
     await screen.findAllByText(/Alpha/, {}, { timeout: 15000 });
     expect(screen.queryByTestId("caregiver-finder")).toBeNull();
+  }, 40000);
+  it("once a date is chosen it shows the client's authorised hours from the same utilisation read, and never calls it before", async () => {
+    setup(["clients.manage", "clients.names.manage", "clients.names.read", "authorizations.read", "authorizations.update", "visits.read", "documents.read", "matching.read", "shifts.manage"]);
+    const box = await screen.findByTestId("caregiver-finder", {}, { timeout: 15000 });
+    expect(within(box).queryByTestId("client-calendar-hours")).toBeNull();
+    fireEvent.change(screen.getByTestId("finder-date"), { target: { value: "2026-12-30" } });
+    await waitFor(() => expect(within(box).getByTestId("client-calendar-hours").textContent).toMatch(/Personal care/), { timeout: 15000 });
+    expect(within(box).getByTestId("client-calendar-hours").textContent).toMatch(/Authorised/);
   }, 40000);
 });
