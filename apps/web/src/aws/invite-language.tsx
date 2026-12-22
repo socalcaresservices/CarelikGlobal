@@ -1,7 +1,6 @@
 // Language of an invitation, chosen by the person sending it BEFORE the invitee first signs in. Stored on the invitee's sign-in (Cognito `locale`) and carried in the invitation
 // link, so the invitation email, the first sign-in screen and later account emails (password reset) use it. "Not chosen" is English; nothing is guessed from a name or address.
-export type InviteLanguage = "" | "en" | "es";
-export const inviteLanguageBody = (v: InviteLanguage): { language?: "en" | "es" } => (v ? { language: v } : {});
+import type { InviteLanguage } from "./invite-language-model";
 
 export function InviteLanguageSelect({ value, onChange, id }: { value: InviteLanguage; onChange: (v: InviteLanguage) => void; id: string }) {
   return (

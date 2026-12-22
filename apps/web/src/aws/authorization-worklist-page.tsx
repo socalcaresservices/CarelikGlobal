@@ -3,11 +3,11 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Button, Card } from "@carelik/ui";
+import { Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { useOffices } from "./offices-data";
-import { exportRows } from "./report-export";
+import { ExportMenu } from "./export-menu";
 import { hoursText, statusLabel, useWorklistAvailable, WORKLIST_COLUMNS, WORKLIST_STATUSES, type WorklistRow } from "./authorization-worklist-data";
 
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
@@ -48,9 +48,7 @@ export function AuthorizationWorklistPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <h1 className="text-2xl font-semibold">Authorization Worklist</h1>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={() => exportRows("csv", "authorization-worklist", "Authorizations", WORKLIST_COLUMNS, rows)}>Export CSV</Button>
-          <Button type="button" onClick={() => exportRows("xlsx", "authorization-worklist", "Authorizations", WORKLIST_COLUMNS, rows)}>Export Excel</Button>
-          <Button type="button" onClick={() => window.print()}>Print</Button>
+          <ExportMenu basename="authorization-worklist" sheet="Authorizations" columns={WORKLIST_COLUMNS} rows={rows} notes={[`Month: ${month || "all"}`]} />
         </div>
       </div>
       <h1 className="hidden print:block text-xl font-semibold">Authorization Worklist{month ? ` — ${month}` : ""}</h1>

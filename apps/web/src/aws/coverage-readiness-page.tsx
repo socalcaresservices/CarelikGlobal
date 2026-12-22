@@ -7,6 +7,7 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { COVERAGE_COLUMNS, detailWords, useCoverageReadiness, type CoverageIssue, type CoverageReport } from "./coverage-readiness-data";
+import { ExportMenu } from "./export-menu";
 import { exportRows } from "./report-export";
 import { useQuery } from "@tanstack/react-query";
 
@@ -62,7 +63,7 @@ export function CoverageReadinessPage() {
         <h1 className="text-xl font-bold tracking-tight text-og-ink">Coverage readiness</h1>
         <div className="flex flex-wrap gap-2">
           <Button type="button" onClick={() => void scanNow()} disabled={busy}>Check now</Button>
-          <Button type="button" variant="secondary" disabled={issues.length === 0} onClick={() => exportRows("csv", "coverage-readiness", "Coverage readiness", COVERAGE_COLUMNS, issues.map((i) => ({ ...i, startsAt: i.startsAt })))}>Export CSV</Button>
+          <ExportMenu basename="coverage-readiness" sheet="Coverage readiness" columns={COVERAGE_COLUMNS} rows={issues.map((i) => ({ ...i, startsAt: i.startsAt }))} notes={[`Open shifts starting in the next ${settings.windowHours} hours`]} />
         </div>
       </div>
       <p className="text-sm text-slate-700">Open shifts starting in the next {settings.windowHours} hours that caregivers have not been alerted about yet. A shift listed as <strong>Alert will not be sent</strong> will reach nobody until the problem is fixed.</p>

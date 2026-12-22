@@ -4,11 +4,11 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { Button, Card } from "@carelik/ui";
+import { Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { clientName, useClients } from "./client-admin";
 import { useAwsApi } from "./aws-workspace";
-import { exportRows } from "./report-export";
+import { ExportMenu } from "./export-menu";
 import { nameWithCode } from "./name-label";
 import { dayLabel, hoursText, reportRows } from "./client-schedule-rows";
 import type { Shift } from "./schedule-page";
@@ -80,9 +80,8 @@ export function ClientScheduleReportPage() {
         <label className="mt-3 flex min-h-[44px] items-center gap-2 text-sm text-slate-800"><input type="checkbox" className="h-5 w-5" checked={family} onChange={(e) => setFamily(e.target.checked)} />Family copy (client and caregiver first names only, no codes)</label>
         {rangeError ? <p role="alert" className="mt-2 text-sm text-red-700">{rangeError}</p> : null}
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={rows.length === 0} onClick={() => window.print()}>Print</Button>
-          <Button variant="secondary" disabled={rows.length === 0} onClick={() => exportRows("csv", "client-schedule", chosenService ? `Client schedule - ${serviceChoices.find(([id]) => id === chosenService)?.[1]}` : "Client schedule", COLUMNS, rows)}>Download CSV</Button>
-          <Button variant="secondary" disabled={rows.length === 0} onClick={() => exportRows("xlsx", "client-schedule", chosenService ? `Client schedule - ${serviceChoices.find(([id]) => id === chosenService)?.[1]}` : "Client schedule", COLUMNS, rows)}>Download Excel</Button>
+          <ExportMenu basename="client-schedule" sheet={chosenService ? `Client schedule - ${serviceChoices.find(([id]) => id === chosenService)?.[1]}` : "Client schedule"} columns={COLUMNS} rows={rows} disabled={rows.length === 0}
+            notes={[...(family ? [] : [`Client: ${(() => { const c = (clients.data ?? []).find((x) => x.clientId === clientId); return c ? nameWithCode(clientName(c), c.clientCode, null) : ""; })()}`]), `Service: ${chosenService ? serviceChoices.find(([id]) => id === chosenService)?.[1] ?? "" : "All services"}`, `From: ${from}`, `To: ${to}`, ...(family ? ["Family copy: first names only"] : [])]} />
         </div>
       </div>
 

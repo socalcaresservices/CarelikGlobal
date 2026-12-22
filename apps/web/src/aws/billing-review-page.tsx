@@ -12,6 +12,8 @@ import { InfoTip } from "./ui/info-tip";
 import { CompactAlert } from "./ui/compact-alert";
 import { confirmationMethodLabel, formatHours } from "@/lib/service-verification";
 import { useIsNarrow } from "@/lib/use-is-narrow";
+import { ExportMenu } from "./export-menu";
+import type { ExportColumn } from "./report-export";
 import { newIdempotencyKey, type BillingApprovalRow, type BillingReviewRow } from "@/lib/sv-backend";
 import { useServiceVerificationBackend } from "@/lib/sv-backend-supabase";
 import { useOrganization } from "@/providers/organization-provider";
@@ -231,6 +233,10 @@ export function BillingReviewPage() {
   if (!canRead) return <p className="text-sm text-slate-600">You do not have access to billing review.</p>;
 
   const options = filterOptions(loaded, approvalStatus);
+  // What is exported is what is on screen: the same filtered, sorted rows. Money appears only for a role that may see it (billing.read), exactly as on screen.
+  const activeApprovalOf = (id: string) => activeApproval.get(id);
+  const exportRowsData = rows.map((r) => ({ client: r.clientName ?? r.clientCode ?? "", caregiver: r.caregiverName ?? "", service: serviceText(r), date: r.serviceDate, status: APPROVAL_STATUS_LABEL[approvalStatus(r)], workedMinutes: r.workedMinutes ?? 0, eligibleMinutes: approvableMinutes(r), approvedMinutes: activeApprovalOf(r.visitId)?.approvedMinutes ?? "", amount: activeApprovalOf(r.visitId)?.amountCents != null ? (activeApprovalOf(r.visitId)!.amountCents! / 100).toFixed(2) : "", visit: r.visitNumber ?? "" }));
+  const exportColumns: readonly ExportColumn[] = [["Client", "client"], ["Caregiver", "caregiver"], ["Service", "service"], ["Date", "date"], ["Status", "status"], ["Worked (min)", "workedMinutes"], ["Billable-eligible (min)", "eligibleMinutes"], ["Approved (min)", "approvedMinutes"], ...(canSeeMoney ? [["Amount (USD)", "amount"] as const] : []), ["Visit", "visit"]];
   const nFilters = activeFilterCount(filters);
   const setFilter = (key: keyof BillingFilters) => (e: React.ChangeEvent<HTMLSelectElement>) => setFilters((f) => ({ ...f, [key]: e.target.value }));
   const selects: Array<{ key: keyof BillingFilters; label: string; all: string; opts: Array<[string, string]> }> = [
@@ -285,6 +291,8 @@ export function BillingReviewPage() {
           </div>
         </details>
       ) : null}
+      {loaded.length > 0 ? <ExportMenu basename="billing-review" sheet="Billing review" disabled={rows.length === 0} rows={exportRowsData} columns={exportColumns}
+        notes={[`Service dates: ${from} to ${to}`, `Visits shown: ${rows.length} of ${loaded.length}${nFilters > 0 ? " (filters applied)" : ""}`, "Worked, billable-eligible and approved are different measures: approved is the minutes a person approved for billing; approval is not payment."]} /> : null}
       {query.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
       {query.isError ? <p role="alert" className="text-sm text-red-700">{(query.error as Error).message}</p> : null}
       {approvalsQuery.isError ? <p role="alert" className="text-sm text-red-700">Approvals could not be loaded: {(approvalsQuery.error as Error).message}</p> : null}

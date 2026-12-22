@@ -4,12 +4,8 @@ import { Link } from "react-router-dom";
 import { useOrganization } from "@/providers/organization-provider";
 import { useHomeLabelsAvailable } from "./home-labels-data";
 
-export type VisitsEvvTab = "needs-action" | "records" | "signatures" | "corrections";
+import { type VisitsEvvTab } from "./visits-evv-model";
 const REPORTS = "/service-verification/reports";
-
-/** Which tab an existing address belongs to (so old bookmarks open the right one). */
-export const tabForReport = (report: string | null): VisitsEvvTab | null =>
-  report === "visit_exceptions" ? "needs-action" : report === "unsigned_checkouts" ? "signatures" : report === "time_signature_register" ? "records" : report === "corrections_audit" ? "corrections" : null;
 
 export function VisitsEvvTabs({ active, verificationOn, needsActionCount }: { active: VisitsEvvTab | null; verificationOn: boolean; needsActionCount?: number | null }) {
   const tabs: Array<{ key: VisitsEvvTab; label: string; to: string; show: boolean }> = [

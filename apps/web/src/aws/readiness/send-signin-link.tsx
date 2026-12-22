@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { formatDateTime } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "../aws-workspace";
-import { inviteLanguageBody, type InviteLanguage } from "../invite-language";
+import { inviteLanguageBody, type InviteLanguage } from "../invite-language-model";
 
 /**
  * "Send sign-in link" for the Caregivers list and the Staff list (anyone who has not signed in). Email only, through the Cognito

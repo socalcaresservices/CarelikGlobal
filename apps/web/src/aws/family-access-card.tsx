@@ -1,6 +1,7 @@
 // Agency side of 0140 (switch familyAccess): who may sign in to see THIS client. Invite by email, resend, allow or hide hours, revoke. The database decides who may manage
 // (care_requests.manage: Owner, Administrator, Manager, Scheduler, Coordinator); the card only reflects it. Where the feature is not switched on the card does not appear.
-import { InviteLanguageSelect, inviteLanguageBody, type InviteLanguage } from "./invite-language";
+import { InviteLanguageSelect } from "./invite-language";
+import { inviteLanguageBody, type InviteLanguage } from "./invite-language-model";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card } from "@carelik/ui";

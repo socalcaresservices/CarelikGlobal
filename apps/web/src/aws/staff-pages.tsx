@@ -1,4 +1,5 @@
-import { InviteLanguageSelect, inviteLanguageBody, type InviteLanguage } from "./invite-language";
+import { InviteLanguageSelect } from "./invite-language";
+import { inviteLanguageBody, type InviteLanguage } from "./invite-language-model";
 import { Fragment, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MobileSortControl, SortTh } from "./ui/sort-th";

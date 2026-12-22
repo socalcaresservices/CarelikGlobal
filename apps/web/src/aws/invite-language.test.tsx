@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AwsApiContext } from "./aws-workspace";
 import { SendSignInLink } from "./readiness/send-signin-link";
-import { inviteLanguageBody } from "./invite-language";
+import { inviteLanguageBody } from "./invite-language-model";
 
 vi.mock("@/providers/organization-provider", () => ({ useOrganization: () => ({ activeOrganizationId: "org-1" }) }));
 afterEach(cleanup);
