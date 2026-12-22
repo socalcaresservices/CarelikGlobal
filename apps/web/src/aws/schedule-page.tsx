@@ -866,6 +866,39 @@ function OpenShiftsSection({ onPicked, focusId }: { onPicked: (text: string) => 
 }
 
 /** Caregiver: upcoming shifts (next 14 days) and "I can't make it". */
+/** Owner decision 2026-12-22: My Schedule is the caregiver's landing. This card answers "what do I do now": the visit in progress, else the next shift today, else nothing. It adds no tab and no new data: it reads /v1/visits/active and today's rows from /v1/my-shifts. */
+function TodayNextAction({ shifts, today, dateOf }: { shifts: MyShift[] | undefined; today: string; dateOf: (iso: string) => string }) {
+  const { t, locale } = useCgT();
+  const api = useAwsApi();
+  const { activeOrganizationId } = useOrganization();
+  const { time } = useAgencyClock();
+  const active = useQuery({
+    queryKey: ["aws-my-active-visit", activeOrganizationId],
+    queryFn: async () => (await api.get<{ visit: { clientCode?: string; client_code?: string } | null }>("/v1/visits/active", { organizationId: activeOrganizationId })).visit,
+    enabled: !!activeOrganizationId, retry: false,
+  });
+  void locale;
+  const now = Date.now();
+  const mine = (shifts ?? []).filter((s) => dateOf(s.startsAt) === today && s.coverageState !== "called_out" && s.coverageState !== "cancelled");
+  const next = mine.filter((s) => Date.parse(s.endsAt) > now).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
+  if (active.data) return (
+    <section data-testid="today-next-action" aria-label={t("cg.shell.sched.next.label")} className="rounded-xl border border-emerald-300 bg-emerald-50 p-3">
+      <p className="font-semibold text-emerald-950">{t("cg.shell.sched.next.active")}</p>
+      <Link className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-[#182b54] px-4 text-sm font-semibold text-white" to="/service-verification">{t("cg.shell.sched.next.endVisit")}</Link>
+    </section>
+  );
+  if (!shifts || active.isLoading) return null;
+  if (!next) return <p data-testid="today-next-action" className="rounded-xl border border-og-line bg-og-card p-3 text-sm text-og-sub">{t("cg.shell.sched.next.none")}</p>;
+  return (
+    <section data-testid="today-next-action" aria-label={t("cg.shell.sched.next.label")} className="rounded-xl border border-og-line bg-og-card p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-og-sub">{t(Date.parse(next.startsAt) <= now ? "cg.shell.sched.next.now" : "cg.shell.sched.next.upNext")}</p>
+      <p className="mt-0.5 font-semibold text-slate-950">{time(next.startsAt)}–{time(next.endsAt)}{next.serviceName ? ` · ${next.serviceName}` : ""}</p>
+      <p className="text-sm text-slate-800">{next.clientName || next.clientCode}</p>
+      <Link className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-[#182b54] px-4 text-sm font-semibold text-white" to="/service-verification">{t("cg.shell.sched.next.start")}</Link>
+    </section>
+  );
+}
+
 export function MyShiftsPage() {
   const { t, locale, language } = useCgT();
   const api = useAwsApi();
@@ -907,6 +940,7 @@ export function MyShiftsPage() {
   }
   return (
     <div className="max-w-xl space-y-3">
+      <TodayNextAction shifts={shifts.data} today={today} dateOf={dateOf} />
       <section aria-label={t("cg.shell.sched.calendarLabel")} className="overflow-hidden rounded-xl border border-og-line bg-og-card">
         <div className="flex items-center justify-between bg-[#182b54] px-2 text-white">
           <button type="button" className="min-h-11 min-w-11 text-lg" aria-label={t("cg.shell.sched.prevWeek")} disabled={weekStart <= agencyDateOffset(today, -7)} onClick={() => setSelectedDate(agencyDateOffset(selectedDate, -7))}>‹</button>

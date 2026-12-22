@@ -591,10 +591,10 @@ export function AwsShell({ children }: PropsWithChildren) {
   );
 }
 
-/** Caregivers land on Verify Visit; everyone else on Home. */
+/** Caregivers land on My Schedule (today first); everyone else on Home. */
 export function AwsLanding({ home }: { home: React.ReactNode }) {
   const { role, hasPermission } = useOrganization();
-  if (role === "caregiver") return <Navigate to="/service-verification" replace />;
+  if (role === "caregiver") return <Navigate to="/my-shifts" replace />;   // owner decision 2026-12-22: My Schedule is the caregiver landing
   if (hasPermission("visits.read")) return <>{home}</>;
   return <p className="text-sm text-slate-600">Your role has no Service Verification screens.</p>;
 }
