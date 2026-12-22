@@ -3,14 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
-import { useHomeLabelsAvailable } from "./home-labels-data";
+import { useServiceDeliveryAvailable } from "./home-labels-data";
 
 interface Note { id: string; recordedAt: string; clientRequested: boolean; verbal: boolean; reason: string }
 
 export function TimeChangeNotesCard({ visitId }: { visitId: string }) {
   const api = useAwsApi();
   const { activeOrganizationId: org } = useOrganization();
-  const { available } = useHomeLabelsAvailable(!!org);
+  const { available } = useServiceDeliveryAvailable(!!org);
   const q = useQuery({
     queryKey: ["visit-time-changes", org, visitId],
     queryFn: async () => (await api.get<{ notes: Note[] }>(`/v1/visits/${encodeURIComponent(visitId)}/time-changes`, { organizationId: org })).notes,

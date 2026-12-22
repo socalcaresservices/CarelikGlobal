@@ -101,7 +101,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language";
+  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -362,16 +362,16 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/label-punch/preview", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/label-punch", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visit-punch", feature: "homeLabels" },
-  { method: apigw.HttpMethod.POST, path: "/v1/visit-punch/unscheduled", feature: "homeLabels" },
-  { method: apigw.HttpMethod.GET, path: "/v1/utilisation", feature: "homeLabels" },
-  { method: apigw.HttpMethod.GET, path: "/v1/service-delivery", feature: "homeLabels" },
-  { method: apigw.HttpMethod.GET, path: "/v1/service-concurrent-care", feature: "homeLabels" },
-  { method: apigw.HttpMethod.POST, path: "/v1/services/{serviceId}/concurrent-care", feature: "homeLabels" },
-  { method: apigw.HttpMethod.GET, path: "/v1/my-pickup-decisions", feature: "homeLabels" },
-  { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/time-change", feature: "homeLabels" },
-  { method: apigw.HttpMethod.GET, path: "/v1/visits/{visitId}/time-changes", feature: "homeLabels" },
-  { method: apigw.HttpMethod.POST, path: "/v1/utilisation/settings", feature: "homeLabels" },
-  { method: apigw.HttpMethod.POST, path: "/v1/utilisation/plans", feature: "homeLabels" },
+  { method: apigw.HttpMethod.POST, path: "/v1/visit-punch/unscheduled", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/utilisation", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/service-delivery", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/service-concurrent-care", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/services/{serviceId}/concurrent-care", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/my-pickup-decisions", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/time-change", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/visits/{visitId}/time-changes", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/utilisation/settings", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/utilisation/plans", feature: "serviceDelivery" },
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-session", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/sign", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/sign-later", feature: "homeLabels" },

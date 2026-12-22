@@ -5,14 +5,14 @@ import { useQuery } from "@tanstack/react-query";
 import { formatDuration } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
-import { useHomeLabelsAvailable } from "./home-labels-data";
+import { useServiceDeliveryAvailable } from "./home-labels-data";
 import type { UtilRow } from "./planned-usage-model";
 
 export function ClientCalendarHours({ clientId, month }: { clientId: string; month: string }) {
   const api = useAwsApi();
   const { activeOrganizationId: org, hasPermission } = useOrganization();
   const canRead = hasPermission("visits.read");
-  const { available } = useHomeLabelsAvailable(!!org && canRead && !!clientId);
+  const { available } = useServiceDeliveryAvailable(!!org && canRead && !!clientId);
   const q = useQuery({
     queryKey: ["planned-usage-client", org, clientId, month],
     queryFn: () => api.get<{ rows: UtilRow[] }>("/v1/utilisation", { organizationId: org, monthStart: `${month}-01`, clientId }),

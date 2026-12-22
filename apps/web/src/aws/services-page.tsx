@@ -6,7 +6,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { useServices, type AgencyService } from "./client-admin";
 import { InfoTip } from "./ui/info-tip";
-import { useHomeLabelsAvailable } from "./home-labels-data";
+import { useServiceDeliveryAvailable } from "./home-labels-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
@@ -155,7 +155,7 @@ export function ServicesPage() {
   const services = useServices();
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
-  const { available } = useHomeLabelsAvailable(canManage && !!activeOrganizationId);
+  const { available } = useServiceDeliveryAvailable(canManage && !!activeOrganizationId);
   const cc = useQuery({
     queryKey: ["service-concurrent-care", activeOrganizationId],
     queryFn: async () => (await api.get<{ services: Array<{ serviceId: string; allowsConcurrentCare: boolean }> }>("/v1/service-concurrent-care", { organizationId: activeOrganizationId })).services,

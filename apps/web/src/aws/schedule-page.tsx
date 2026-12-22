@@ -32,7 +32,7 @@ import { HourLimitsPanel, MakeupForm } from "./scheduling-extras";
 import { useClientAuthorizations } from "./client-admin";
 import { useAssignments } from "./assignments-data";
 import { ClientCalendarHours } from "./client-calendar-hours";
-import { useHomeLabelsAvailable } from "./home-labels-data";
+import { isSwitchedOff } from "./home-labels-data";
 import { ACTIVE_FILTERS, applyFilters, DISPLAY_BADGE, DISPLAY_LABEL, hasFilters, isHistoryShift, isMonthly, monthTotals, stateOfShift, stepAnchor, viewRange, type CalendarView, type ShiftFilters } from "./schedule-model";
 import { FilterBar, MonthGrid, ReplacementSuggestions, ViewTabs } from "./schedule-views";
 import { Drawer } from "./ui/drawer";
@@ -764,13 +764,13 @@ function PickupDecisions() {
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
   const { when, time } = useAgencyClock();
-  const { available } = useHomeLabelsAvailable(!!activeOrganizationId);
+  // The serviceDelivery switch decides whether this route exists: off (404) or refused (403) shows nothing at all; any other failure is shown.
   const q = useQuery({
     queryKey: ["aws-my-pickup-decisions", activeOrganizationId],
     queryFn: async () => (await api.get<{ decisions: Array<{ shiftId: string; status: string; decidedAt: string; startsAt: string; endsAt: string; serviceName: string | null }> }>("/v1/my-pickup-decisions", { organizationId: activeOrganizationId })).decisions,
-    enabled: !!activeOrganizationId && available, retry: false,
+    enabled: !!activeOrganizationId, retry: false,
   });
-  if (!available) return null;
+  if (q.isError && isSwitchedOff(q.error)) return null;
   if (q.isError) return <p role="alert" className="text-sm text-red-700">{t("cg.shell.sched.decisions.loadFailed")}</p>;
   if (!q.data || q.data.length === 0) return null;
   const word = (st: string) => t(st === "confirmed" ? "cg.shell.sched.decisions.confirmed" : st === "declined" ? "cg.shell.sched.decisions.declined" : "cg.shell.sched.decisions.superseded");

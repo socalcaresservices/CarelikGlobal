@@ -36,7 +36,7 @@ import { useAttentionCounts, useBranding, useLogo, useMyDisplayName, viewKind } 
 import { EnvironmentBanner } from "./environment-marker";
 import { AUTHORIZATIONS_PATH, currentLink, isCalendarView, isExceptionsView, isReportView, isSidebarCurrent, isVisitListView, landingOf, linkKey, REPORTS_PATH, SERVICES_PATH, SHIFT_REQUESTS_PATH, tabsOf, visibleGroups, type NavGroup, type NavLinkDef } from "./nav-model";
 import { useOffices } from "./offices-data";
-import { useHomeLabelsAvailable } from "./home-labels-data";
+import { useHomeLabelsAvailable, useServiceDeliveryAvailable } from "./home-labels-data";
 import { useWorklistAvailable } from "./authorization-worklist-data";
 import { useCoverageReadiness } from "./coverage-readiness-data";
 
@@ -148,6 +148,7 @@ export function AwsShell({ children }: PropsWithChildren) {
   const center = useNotificationCenter(!loading && !!activeOrganizationId);   // the Notifications link appears only where the notifications switch is on
   const { available: officesOn } = useOffices(!loading && !!activeOrganizationId && hasPermission("organization.update"));   // the Offices link appears only where the offices switch is on (hook order: before the early returns)
   const { available: verificationOn } = useHomeLabelsAvailable(!loading && !!activeOrganizationId && hasPermission("visits.read"));   // 0124: the Visit verification link appears only where the homeLabels switch is on
+  const { available: serviceDeliveryOn } = useServiceDeliveryAvailable(!loading && !!activeOrganizationId && hasPermission("visits.read"));   // 0145-0154: Planned usage and Service delivery appear only where the serviceDelivery switch is on (homeLabels alone is not enough)
   const { available: worklistOn } = useWorklistAvailable(!loading && !!activeOrganizationId && hasPermission("authorizations.read"));   // 0125: the Authorization Worklist link appears only where its switch is on
   const coverage = useCoverageReadiness(!loading && !!activeOrganizationId && hasPermission("shifts.manage"));   // 0128: the Coverage readiness link appears only where its switch is on
   if (loading) {
@@ -215,8 +216,8 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/reports", label: "All reports", group: "Reports", show: staff && (canReadVisits || hasPermission("shifts.manage")) },
     { to: REPORTS_PATH, search: "?view=overview", label: "Overview", group: "Reports", show: canReadVisits, matchView: isReportView },
     { to: REPORTS_PATH, label: "Visits", group: "Reports", show: canReadVisits, matchView: isVisitListView },
-    { to: "/planned-usage", label: "Planned usage", group: "Reports", show: staff && canReadVisits && verificationOn },
-    { to: "/service-delivery", label: "Service delivery", group: "Reports", show: staff && canReadVisits && verificationOn },
+    { to: "/planned-usage", label: "Planned usage", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
+    { to: "/service-delivery", label: "Service delivery", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
     { to: "/reports/client-schedule", label: "Client schedule", group: "Reports", show: hasPermission("shifts.manage") || canReadVisits },
     // Setup: administration, pinned to the bottom of the menu.
     { to: "/staff", label: "Staff", group: "Setup", show: staff && hasPermission("staff.read") },

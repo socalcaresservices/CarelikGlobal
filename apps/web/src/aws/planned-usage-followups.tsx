@@ -6,7 +6,7 @@ import { Card } from "@carelik/ui";
 import { formatDuration } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
-import { useHomeLabelsAvailable } from "./home-labels-data";
+import { useServiceDeliveryAvailable } from "./home-labels-data";
 import { clientLabel } from "./name-label";
 import { percentText, reasonWord, statusWord, type UtilRow, type UtilSettings } from "./planned-usage-model";
 
@@ -16,7 +16,7 @@ export function PlannedUsageFollowUps({ current }: { current: string }) {
   const api = useAwsApi();
   const { activeOrganizationId: org, hasPermission } = useOrganization();
   const canRead = hasPermission("visits.read");
-  const { available } = useHomeLabelsAvailable(!!org && canRead);
+  const { available } = useServiceDeliveryAvailable(!!org && canRead);
   const q = useQuery({
     queryKey: ["planned-usage", org, current],
     queryFn: () => api.get<{ settings: UtilSettings | null; rows: UtilRow[] }>("/v1/utilisation", { organizationId: org, monthStart: `${current}-01` }),

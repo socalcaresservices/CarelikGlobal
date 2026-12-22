@@ -26,8 +26,8 @@ describe("my shifts: what happened to my pickup requests (0151)", () => {
   const dec = (shiftId: string, status: string) => ({ shiftId, status, decidedAt: at(-1), startsAt: at(5), endsAt: at(7), serviceName: "Personal care" });
   const withDecisions = (decisions: unknown[], lang: "en" | "es" = "en", settings = true) => renderAws("/my-shifts", CG, {
     "GET /v1/my-shifts": () => json(200, { shifts: [] }), "GET /v1/open-shifts": () => json(200, { shifts: [] }), "GET /v1/me/language": () => json(200, { language: lang }),
-    "GET /v1/verification-settings": () => (settings ? json(200, { settings: {} }) : json(403, { error: { code: "forbidden", message: "no" } })),
-    "GET /v1/my-pickup-decisions": () => json(200, { decisions }),
+    "GET /v1/verification-settings": () => json(200, { settings: {} }),   // homeLabels is ON; only the serviceDelivery switch decides here
+    "GET /v1/my-pickup-decisions": () => (settings ? json(200, { decisions }) : json(404, { error: { code: "not_found", message: "Not Found" } })),
   } satisfies Record<string, Handler>, "caregiver");
   it("shows approved, not chosen and another-caregiver results in plain words, with no reason, client or address", async () => {
     withDecisions([dec("a1", "confirmed"), dec("a2", "declined"), dec("a3", "superseded")]);
