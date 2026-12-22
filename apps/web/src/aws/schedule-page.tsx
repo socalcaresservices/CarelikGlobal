@@ -32,6 +32,7 @@ import { HourLimitsPanel, MakeupForm } from "./scheduling-extras";
 import { useClientAuthorizations } from "./client-admin";
 import { useAssignments } from "./assignments-data";
 import { ClientCalendarHours } from "./client-calendar-hours";
+import { useHomeLabelsAvailable } from "./home-labels-data";
 import { ACTIVE_FILTERS, applyFilters, DISPLAY_BADGE, DISPLAY_LABEL, hasFilters, isHistoryShift, isMonthly, monthTotals, stateOfShift, stepAnchor, viewRange, type CalendarView, type ShiftFilters } from "./schedule-model";
 import { FilterBar, MonthGrid, ReplacementSuggestions, ViewTabs } from "./schedule-views";
 import { Drawer } from "./ui/drawer";
@@ -757,6 +758,36 @@ function AlertShiftStatus({ shiftId }: { shiftId: string }) {
 }
 
 /** Wave 1 (G09), changed by 0063: open shifts the caregiver is assigned to. Asking sends a request; the office confirms one caregiver. */
+/** What happened to this caregiver's own recent pickup requests (approved, not chosen, another caregiver chosen). Status and shift time only; the office's reason is never shown here. */
+function PickupDecisions() {
+  const { t } = useCgT();
+  const api = useAwsApi();
+  const { activeOrganizationId } = useOrganization();
+  const { when, time } = useAgencyClock();
+  const { available } = useHomeLabelsAvailable(!!activeOrganizationId);
+  const q = useQuery({
+    queryKey: ["aws-my-pickup-decisions", activeOrganizationId],
+    queryFn: async () => (await api.get<{ decisions: Array<{ shiftId: string; status: string; decidedAt: string; startsAt: string; endsAt: string; serviceName: string | null }> }>("/v1/my-pickup-decisions", { organizationId: activeOrganizationId })).decisions,
+    enabled: !!activeOrganizationId && available, retry: false,
+  });
+  if (!available) return null;
+  if (q.isError) return <p role="alert" className="text-sm text-red-700">{t("cg.shell.sched.decisions.loadFailed")}</p>;
+  if (!q.data || q.data.length === 0) return null;
+  const word = (st: string) => t(st === "confirmed" ? "cg.shell.sched.decisions.confirmed" : st === "declined" ? "cg.shell.sched.decisions.declined" : "cg.shell.sched.decisions.superseded");
+  return (
+    <section aria-labelledby="pickup-decisions-heading" className="space-y-1" data-testid="pickup-decisions">
+      <h2 id="pickup-decisions-heading" className="text-base font-semibold text-slate-950">{t("cg.shell.sched.decisions.heading")}</h2>
+      <ul className="space-y-1">
+        {q.data.map((d) => (
+          <li key={`${d.shiftId}-${d.decidedAt}`} className="rounded-lg border border-slate-200 bg-white p-2 text-sm text-slate-900">
+            <span className="font-semibold">{when(d.startsAt)}–{time(d.endsAt)}</span>{d.serviceName ? ` · ${d.serviceName}` : ""} · <span data-testid="pickup-decision-status">{word(d.status)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function OpenShiftsSection({ onPicked, focusId }: { onPicked: (text: string) => void; focusId?: string | null }) {
   const { t } = useCgT();
   const api = useAwsApi();
@@ -899,6 +930,7 @@ export function MyShiftsPage() {
       </section>
       {state.done ? <p role="status" className="text-sm text-emerald-800">{state.done}</p> : null}
       {alertShift ? <AlertShiftStatus shiftId={alertShift} /> : null}
+      <PickupDecisions />
       <OpenShiftsSection focusId={alertShift} onPicked={(text) => setState({ busy: false, error: null, done: text })} />
       {shifts.isLoading ? <p className="text-sm text-slate-500">{t("common.loading")}</p> : null}
       {shifts.isError ? <p role="alert" className="text-sm text-red-700">{localizedFailure(shifts.error, t("common.couldNotLoad"), t, language)}</p> : null}

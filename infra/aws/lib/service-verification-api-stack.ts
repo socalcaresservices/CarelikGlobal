@@ -365,6 +365,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/visit-punch/unscheduled", feature: "homeLabels" },
   { method: apigw.HttpMethod.GET, path: "/v1/utilisation", feature: "homeLabels" },
   { method: apigw.HttpMethod.GET, path: "/v1/service-delivery", feature: "homeLabels" },
+  { method: apigw.HttpMethod.GET, path: "/v1/my-pickup-decisions", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/time-change", feature: "homeLabels" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/{visitId}/time-changes", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/utilisation/settings", feature: "homeLabels" },

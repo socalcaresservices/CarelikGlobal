@@ -21,3 +21,27 @@ describe("my shifts: contact the office", () => {
     expect(await screen.findByText(/comunícate con tu oficina/, {}, { timeout: 15000 })).toBeInTheDocument();
   }, 30000);
 });
+
+describe("my shifts: what happened to my pickup requests (0151)", () => {
+  const dec = (shiftId: string, status: string) => ({ shiftId, status, decidedAt: at(-1), startsAt: at(5), endsAt: at(7), serviceName: "Personal care" });
+  const withDecisions = (decisions: unknown[], lang: "en" | "es" = "en", settings = true) => renderAws("/my-shifts", CG, {
+    "GET /v1/my-shifts": () => json(200, { shifts: [] }), "GET /v1/open-shifts": () => json(200, { shifts: [] }), "GET /v1/me/language": () => json(200, { language: lang }),
+    "GET /v1/verification-settings": () => (settings ? json(200, { settings: {} }) : json(403, { error: { code: "forbidden", message: "no" } })),
+    "GET /v1/my-pickup-decisions": () => json(200, { decisions }),
+  } satisfies Record<string, Handler>, "caregiver");
+  it("shows approved, not chosen and another-caregiver results in plain words, with no reason, client or address", async () => {
+    withDecisions([dec("a1", "confirmed"), dec("a2", "declined"), dec("a3", "superseded")]);
+    const box = await screen.findByTestId("pickup-decisions", {}, { timeout: 15000 });
+    const words = Array.from(box.querySelectorAll("[data-testid=pickup-decision-status]")).map((e) => e.textContent);
+    expect(words).toEqual(["Approved — the shift is yours", "Not chosen this time", "Another caregiver was chosen"]);
+    expect(box).not.toHaveTextContent(/reason|Rosa|address/i);
+  }, 30000);
+  it("Spanish; and nothing at all when the feature is off or there are no decisions", async () => {
+    withDecisions([dec("a2", "declined")], "es");
+    expect(await screen.findByText("No se eligió esta vez", {}, { timeout: 15000 })).toBeInTheDocument();
+    cleanup();
+    withDecisions([dec("a2", "declined")], "en", false);
+    await screen.findByText(/Open shifts|My shifts|shift/i, {}, { timeout: 15000 });
+    expect(screen.queryByTestId("pickup-decisions")).toBeNull();
+  }, 40000);
+});

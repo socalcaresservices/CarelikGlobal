@@ -1940,6 +1940,12 @@ export const ROUTES: Record<string, Route> = {
 
   // Open shifts (0051, Wave 1): a caregiver sees the open shifts they are assigned to and picks one up. One person wins;
   // a retry is the same answer; readiness, overlap and authorization are re-checked in the database.
+  // 0151: what happened to the caller's own recent pickup requests (status and shift time only; never the office's reason, the client or anyone else's request).
+  "GET /v1/my-pickup-decisions": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ decisions: await tx((db) => rows(db, "select * from ogevia_api.list_my_pickup_decisions($1)", [orgParam(event)])) }),
+  },
+
   "GET /v1/open-shifts": {
     mutating: false,
     handle: async ({ event, tx }) => {

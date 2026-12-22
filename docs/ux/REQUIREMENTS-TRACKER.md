@@ -516,3 +516,9 @@ Scale: BUILT → AUTOMATED-TESTED → INTEGRATED → TEST-VERIFIED → OWNER-ACC
 | SD11 | Dashboard consumes the contract | PARTIAL: follow-ups card on Dashboard > Utilisation; the other Dashboard areas are unchanged. |
 | C2.5 | Monthly Delivered and Available per client in the client calendar | BUILT, AUTOMATED-TESTED (`planned-usage.test.tsx`): line under the month/list totals when one client is chosen. Other calendar views PENDING. |
 | LEDGER | TEST ledger tooling and VERIFY_PENDING for 0145–0150 | BUILT, AUTOMATED-TESTED (`verify-pending-0145-0149.db.test.ts` applies 0103–0144, then 0145–0150, verifies present, rolls back newest first, verifies absent). Not run against any real TEST database. |
+
+### 2026-12-22 (later) — integration branch additions
+| ID | Requirement | Status (evidence) |
+|---|---|---|
+| C3.4b-1 | Caregiver told what happened to her pickup request (approved / not chosen / another caregiver chosen) | BUILT, AUTOMATED-TESTED: NEW migration 0151 `list_my_pickup_decisions` (read-only, her own requests, last 14 days; no office reason, client or other caregiver) + `GET /v1/my-pickup-decisions` + "Your recent requests" on the open-shift board, English and Spanish (`my-pickup-decisions-0151.db.test.ts`, `cg-batch3.test.tsx`, tenant sweep). Whether to show the office's written reason to the caregiver is an OWNER DECISION: not shown. Migration 0151 is NOT applied anywhere. |
+| G-svc | Service selector on the Client schedule report (rows, totals, title, CSV/Excel) | BUILT, AUTOMATED-TESTED (`client-schedule-report.test.tsx`). The Client Monthly Calendar report already had its Service selector (`calendar-service-filter.test.tsx`, passes in the full suite); it is unchanged. |
