@@ -31,3 +31,20 @@ group by 1,2,3,4,5,6 having count(*) > 1;
 
 ## Not built
 Care Match recommendation from a client row (listing eligible caregivers with available hours, never auto-assigning). Not started because it depends on decision 1 (hour limits) and 2 (service approvals) for what counts as "eligible".
+
+## Owner decisions of 2026-12-22 and what was built (supersedes "decisions pending" above)
+
+| # | Decision | Built | Evidence |
+|---|---|---|---|
+| 1 | My Schedule is the caregiver landing; four tabs unchanged | `AwsLanding` → `/my-shifts`; "today" card (visit in progress, else next shift today, else nothing) | `caregiver-landing.test.tsx`, updated `aws-app`/`wave1` tests |
+| 2 | Four-tab caregiver profile | Already built (Overview, Readiness, Assignments & availability, Documents) in `care-team-page.tsx` | `caregiver-profile.test.tsx` |
+| 3 | 8 h / 40 h kept for SoCal; other agencies configure their own | No code change needed: 0060 fixed policy applies only to org slug `socal-care-services`; others use `set_hour_limit` | `agency-hour-policy.db.test.ts` |
+| 4 | Service approvals per agency; no silent enforcement | **0153**: Service checks cannot be turned On while any caregiver/service pair in use has no approval. Existing agencies are untouched (switch stays as set) | `scheduling-policy-0153-0154.db.test.ts` |
+| 5 | Two caregivers at once only where rules permit | **0154**: per-service `allows_concurrent_care` (default Off, administrator, reason, audited). Overlap for one client and service is refused unless On; identical duplicates always refused (0152); a caregiver still cannot overlap themself; each shift reserves its own authorised minutes | same test file; Services page control: `services-concurrent-care.test.tsx` |
+| 6 | 0152 | Implemented, rolled back, tested; **not applied** | `scheduling-audit-probes.db.test.ts` |
+
+**Existing overlaps before applying 0154** (read-only; the trigger does not touch existing rows):
+`select s1.id, s2.id from ogevia.shifts s1 join ogevia.shifts s2 on s1.organization_id = s2.organization_id and s1.client_id = s2.client_id and s1.service_id = s2.service_id and s1.id < s2.id and s1.status = 'scheduled' and s2.status = 'scheduled' and s1.starts_at < s2.ends_at and s1.ends_at > s2.starts_at;`
+If an agency already schedules two caregivers at once (0053 allowed it), turn the service's setting On for that agency first, or the next edit of those shifts will be refused.
+
+Not built: onboarding step for service approvals. Organisations are created by the operator (no in-app sign-up path exists), so the proposal is an operator checklist line: "Review caregiver service approvals, then turn Service checks On" using the existing Service approvals page; 0153 enforces the order.

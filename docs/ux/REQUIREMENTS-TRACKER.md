@@ -538,3 +538,14 @@ Scale: BUILT → AUTOMATED-TESTED → INTEGRATED → TEST-VERIFIED → OWNER-ACC
 | SD2-b | Same-day time-change reason visible on the visit review page | BUILT, AUTOMATED-TESTED (`visit-review.test.tsx`; read-only card, hidden when the feature switch is off). |
 | SD10-b | Numeric cross-check, planned usage vs monthly chain | BUILT, AUTOMATED-TESTED (`utilisation-chain-crosscheck.db.test.ts`). Finding recorded in DATA_CONTRACT.md: the two "left" measures differ by exactly the pending minutes, by design (0079). |
 | RESP-1 | Planned usage and Service delivery at phone and desktop width | AUTOMATED-TESTED in real Chromium (`apps/web/e2e/planned-usage-delivery-responsive.mjs`, 18 checks at 390 and 1280 px, production bundle, faked Cognito/API, synthetic data). Two real defects found and fixed: a native select forced the phone page wider than the screen, and absolutely positioned hidden labels inside the table widened the page. NOT a real-phone check; not TEST-verified. |
+
+## 2026-12-22 (owner decisions batch)
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| OD-1 | Caregiver landing is My Schedule; today/next-action card; no new tab | BUILT, AUTOMATED-TESTED (web). Not TEST-verified | `caregiver-landing.test.tsx` |
+| OD-2 | Four-tab caregiver profile | BUILT earlier; confirmed present. Not owner-accepted | `caregiver-profile.test.tsx` |
+| OD-3 | Per-agency hour limits; SoCal 8/40 preserved | VERIFIED by DB test (no code change) | `agency-hour-policy.db.test.ts` |
+| OD-4 | Service approvals before enforcement (0153) | BUILT, AUTOMATED-TESTED, rollback tested; NOT applied anywhere. Onboarding = operator checklist line (see audit doc) | `scheduling-policy-0153-0154.db.test.ts` |
+| OD-5 | Concurrent care per service (0154) | BUILT, AUTOMATED-TESTED, rollback tested; NOT applied; switch-gated routes (39) | same + `services-concurrent-care.test.tsx` |
+| OD-6 | 0152 | BUILT, AUTOMATED-TESTED; NOT applied | `scheduling-audit-probes.db.test.ts` |
