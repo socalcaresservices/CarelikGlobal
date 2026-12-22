@@ -1,11 +1,12 @@
 // Visit verification reports (0124): exceptions, checked out without a signature, the time and signature register, corrections and audit, payroll and billing review, and the
 // home label inventory. Staff only; every list is read from the server with the caller's own permissions, so a row that is on screen is a row the person may see. Rows never hold a
 // signature image, a precise GPS position or a signing link, so neither the screen nor the CSV can show them.
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
+import { useIsDesktop } from "@/lib/use-is-desktop";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { LabelInventory } from "./home-labels-panel";
@@ -13,22 +14,24 @@ import { FamilySigningPanel } from "./family-signing-panel";
 import { useHomeLabelsAvailable } from "./home-labels-data";
 import { exportRows } from "./report-export";
 import { useOffices } from "./offices-data";
+import { ClientCell, CaregiverCell } from "./report-cells";
+import { isoLike, reportDate, reportDateTime, reportTime, reportTimeRange } from "./report-format";
 
 type Row = Record<string, unknown>;
 interface ReportDef { key: string; title: string; hint: string; columns: Array<[string, string]>; statuses?: Array<[string, string]> }
 const REPORTS: ReportDef[] = [
   { key: "visit_exceptions", title: "Visit exceptions", hint: "Missing or failed punches, overdue clock-outs, location issues, overlaps, disputed signatures and correction requests.",
-    columns: [["Opened", "openedAt"], ["Age (hours)", "ageHours"], ["Kind", "kind"], ["Status", "status"], ["Caregiver", "caregiverName"], ["Client", "clientCode"], ["Scheduled", "scheduledStart"], ["Actual in", "actualTimeIn"], ["Actual out", "actualTimeOut"], ["Reviewer", "reviewerName"]],
+    columns: [["Opened", "openedAt"], ["Age (hours)", "ageHours"], ["Kind", "kind"], ["Status", "status"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Scheduled start", "scheduledStart"], ["Scheduled end", "scheduledEnd"], ["Actual in", "actualTimeIn"], ["Actual out", "actualTimeOut"], ["Reviewer", "reviewerName"], ["Resolved", "resolvedAt"], ["Resolution", "resolution"]],
     statuses: [["open", "Open"], ["in_review", "In review"], ["resolved", "Resolved"], ["dismissed", "Dismissed"]] },
   { key: "unsigned_checkouts", title: "Checked out without signature", hint: "Actual checkout is saved. These visits still need a valid signature. A late signature clears this list only; time and billing are not changed by it.",
-    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientCode"], ["Checked out", "checkoutAt"], ["Pending (hours)", "pendingHours"], ["Reason", "reason"], ["Last request", "lastRequestAt"], ["Delivery", "lastDelivery"], ["Owner", "ownerName"]] },
+    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Checked out", "checkoutAt"], ["Pending (hours)", "pendingHours"], ["Reason", "reason"], ["Last request", "lastRequestAt"], ["Delivery", "lastDelivery"], ["Owner", "ownerName"]] },
   { key: "time_signature_register", title: "Visit time and signature register", hint: "Scheduled and actual times, punch method, expected location, location results and signature status.",
-    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientCode"], ["Scheduled", "scheduledStart"], ["Actual in", "actualTimeIn"], ["Actual out", "actualTimeOut"], ["Punch in", "punchInMethod"], ["Punch out", "punchOutMethod"], ["Location in", "locationIn"], ["Location out", "locationOut"], ["Signature", "signatureStatus"], ["Signed", "signedAt"]],
+    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Scheduled start", "scheduledStart"], ["Scheduled end", "scheduledEnd"], ["Actual in", "actualTimeIn"], ["Actual out", "actualTimeOut"], ["Punch in", "punchInMethod"], ["Punch out", "punchOutMethod"], ["Expected start", "expectedStart"], ["Expected end", "expectedEnd"], ["Location in", "locationIn"], ["Location out", "locationOut"], ["Signature", "signatureStatus"], ["Signature method", "signatureMethod"], ["Signed", "signedAt"], ["Visit status", "visitStatus"]],
     statuses: [["awaiting_signature", "Awaiting signature"], ["signed", "Signed"], ["administrator_review", "Needs review"]] },
   { key: "corrections_audit", title: "Corrections and audit", hint: "Original and revised values, who asked, who approved, why, whether a new signature is required, and label changes.",
     columns: [["When", "occurredAt"], ["Kind", "kind"], ["Subject", "subject"], ["Requested by", "requester"], ["Approved by", "approver"], ["Reason", "reason"], ["New signature", "needsResigning"], ["Location decision", "locationDecision"]] },
   { key: "billing_review", title: "Payroll and billing review", hint: "Recorded and reviewed minutes with signature and exception status shown separately. A billing hold appears only where your agency turned one on.",
-    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientCode"], ["Recorded (min)", "recordedMinutes"], ["Reviewed (min)", "reviewedMinutes"], ["Billable (min)", "billableMinutes"], ["Open exceptions", "openExceptions"], ["Signature", "signatureStatus"], ["Billing hold", "billingHold"]] },
+    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Recorded (min)", "recordedMinutes"], ["Reviewed (min)", "reviewedMinutes"], ["Billable (min)", "billableMinutes"], ["Open exceptions", "openExceptions"], ["Signature", "signatureStatus"], ["Billing hold", "billingHold"]] },
   { key: "label_inventory", title: "Home stickers (register and print)", hint: "Register new stickers, print or program them, and see every sticker with its status. Client names and addresses are not shown here.", columns: [] },
 ];
 const WORDS: Record<string, string> = { missing_punch: "Missing punch", failed_punch: "Punch not saved", overdue_clock_out: "Overdue clock-out", location_issue: "Location issue", overlap: "Overlap", disputed_signature: "Disputed signature", correction_request: "Correction request",
@@ -38,10 +41,55 @@ const WORDS: Record<string, string> = { missing_punch: "Missing punch", failed_p
 function show(key: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "";
   if (typeof v === "boolean") return v ? "Yes" : "No";
-  if (/(At|Start|End|Time|When|checkout|Checkout|Since|Opened)$/.test(key) && typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v)) return new Date(v).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  // Any date or timestamp is shown as "Dec 21, 2026" / "Dec 21, 2026 11:00 AM" in the agency's time zone, whatever the column is called.
+  if (isoLike(v)) return /^\d{4}-\d{2}-\d{2}$/.test(v) ? reportDate(v) : reportDateTime(v);
   if (typeof v === "string") return WORDS[v] ?? v.replace(/_/g, " ");
   return String(v);
 }
+
+type Row2 = Row;
+interface ViewCol { h: string; render: (r: Row2) => React.ReactNode; nowrap?: boolean }
+const word = (v: unknown) => (typeof v === "string" ? WORDS[v] ?? v.replace(/_/g, " ") : "");
+const cap = (v: string) => (v ? v.charAt(0).toUpperCase() + v.slice(1) : v);
+const client = (r: Row2) => <ClientCell name={r.clientName} code={r.clientCode} duplicate={r.duplicateName} />;
+const caregiver = (r: Row2) => <CaregiverCell name={r.caregiverName} duplicate={r.caregiverDuplicateName} />;
+/** An actual punch: the time; the date is added only when it is not the service date, so a visit across midnight is not misread. */
+const punch = (r: Row2, k: string) => {
+  const v = r[k]; if (!v) return <span className="text-slate-500">—</span>;
+  const same = !r.serviceDate || reportDate(r.serviceDate) === reportDate(v);
+  return <span>{reportTime(v)}{same ? null : <span className="ml-1 text-xs text-slate-600">{reportDate(v)}</span>}</span>;
+};
+const sigWords: Record<string, string> = { signed: "Signed", awaiting_signature: "Awaiting signature", administrator_review: "Needs review", draft: "Draft" };
+const sigTone = (v: unknown) => (v === "signed" ? "bg-emerald-100 text-emerald-900" : v === "administrator_review" ? "bg-amber-100 text-amber-900" : "bg-slate-200 text-slate-900");
+const chip = (text: string, tone: string) => <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}>{text}</span>;
+const VIEWS: Record<string, { cols: ViewCol[]; keys: string[] }> = {
+  visit_exceptions: { keys: ["kind", "clientName", "clientCode", "caregiverName", "serviceName", "scheduledStart", "scheduledEnd", "openedAt"], cols: [
+    { h: "Client", render: client }, { h: "Caregiver", render: caregiver }, { h: "Service", render: (r) => <span>{String(r.serviceName ?? "")}</span> },
+    { h: "Date", nowrap: true, render: (r) => <span>{reportDate(r.scheduledStart ?? r.openedAt)}</span> },
+    { h: "Scheduled time", nowrap: true, render: (r) => <span>{reportTimeRange(r.scheduledStart, r.scheduledEnd) || <span className="text-slate-500">Not scheduled</span>}</span> },
+    { h: "Exception", render: (r) => <span><span className="font-medium">{cap(word(r.kind))}</span><span className="block text-xs text-slate-600">{cap(word(r.status))}</span></span> },
+  ] },
+  unsigned_checkouts: { keys: ["clientName", "clientCode", "caregiverName", "serviceDate", "checkoutAt", "pendingHours", "reason", "state"], cols: [
+    { h: "Client", render: client }, { h: "Caregiver", render: caregiver }, { h: "Service date", nowrap: true, render: (r) => <span>{reportDate(r.serviceDate)}</span> },
+    { h: "Checked out", nowrap: true, render: (r) => <span>{reportTime(r.checkoutAt)}</span> },
+    { h: "Pending", nowrap: true, render: (r) => <span>{r.pendingHours === null || r.pendingHours === undefined ? "" : `${String(r.pendingHours)} h`}</span> },
+    { h: "Reason", render: (r) => <span>{cap(word(r.reason))}</span> },
+    { h: "State", render: (r) => <span>{cap(word(r.state))}</span> },
+  ] },
+  time_signature_register: { keys: ["clientName", "clientCode", "caregiverName", "serviceDate", "scheduledStart", "scheduledEnd", "actualTimeIn", "actualTimeOut", "signatureStatus", "serviceName"], cols: [
+    { h: "Client", render: client }, { h: "Caregiver", render: caregiver }, { h: "Service date", nowrap: true, render: (r) => <span>{reportDate(r.serviceDate)}</span> },
+    { h: "Scheduled time", nowrap: true, render: (r) => <span>{reportTimeRange(r.scheduledStart, r.scheduledEnd) || <span className="text-slate-500">Not scheduled</span>}</span> },
+    { h: "Actual in", nowrap: true, render: (r) => punch(r, "actualTimeIn") }, { h: "Actual out", nowrap: true, render: (r) => punch(r, "actualTimeOut") },
+    { h: "Signature status", nowrap: true, render: (r) => chip(sigWords[String(r.signatureStatus)] ?? cap(word(r.signatureStatus)), sigTone(r.signatureStatus)) },
+  ] },
+  billing_review: { keys: ["clientName", "clientCode", "caregiverName", "serviceDate", "recordedMinutes", "reviewedMinutes", "billableMinutes", "signatureStatus", "openExceptions"], cols: [
+    { h: "Client", render: client }, { h: "Caregiver", render: caregiver }, { h: "Service date", nowrap: true, render: (r) => <span>{reportDate(r.serviceDate)}</span> },
+    { h: "Recorded (min)", nowrap: true, render: (r) => <span>{String(r.recordedMinutes ?? "")}</span> }, { h: "Reviewed (min)", nowrap: true, render: (r) => <span>{String(r.reviewedMinutes ?? "")}</span> },
+    { h: "Billable (min)", nowrap: true, render: (r) => <span>{String(r.billableMinutes ?? "")}</span> },
+    { h: "Signature", nowrap: true, render: (r) => chip(sigWords[String(r.signatureStatus)] ?? cap(word(r.signatureStatus)), sigTone(r.signatureStatus)) },
+    { h: "Open exceptions", nowrap: true, render: (r) => <span>{String(r.openExceptions ?? "")}</span> },
+  ] },
+};
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
 const fail = (cause: unknown) => (cause instanceof Error && cause.message ? cause.message : "Could not save. Check your connection and try again.");
 
@@ -56,7 +104,7 @@ export function VerificationReportsPage() {
   if (!available) return <p className="text-sm text-slate-600">Visit verification is not turned on for your agency yet.</p>;
   const def = REPORTS.find((r) => r.key === tab)!;
   return (
-    <div className="space-y-3" data-org={activeOrganizationId ?? undefined}>
+    <div className="w-full space-y-3" data-org={activeOrganizationId ?? undefined}>
       <h1 className="text-2xl font-semibold">Visit verification</h1>
       <div role="tablist" aria-label="Reports" className="flex flex-wrap gap-2">
         {REPORTS.map((r) => <button key={r.key} role="tab" type="button" aria-selected={r.key === tab} onClick={() => setTab(r.key)}
@@ -107,15 +155,51 @@ function ReportTable({ def }: { def: ReportDef }) {
       {data.isPending ? <p>Loading…</p> : null}
       {data.isError ? <p role="alert">This report could not be loaded.</p> : null}
       {data.isSuccess && rows.length === 0 ? <p>Nothing to show for these filters.</p> : null}
-      {rows.length > 0 ? <div className="overflow-x-auto"><table className="min-w-full text-left text-sm" aria-label={def.title}>
-        <thead><tr>{def.columns.map(([h]) => <th key={h} className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}<th className="border-b border-slate-300 px-2 py-2 font-semibold">Actions</th></tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={String(r.exceptionId ?? r.visitId ?? i)} className="align-top odd:bg-slate-50">
-          {def.columns.map(([h, k]) => <td key={h} className="px-2 py-2">{show(k, r[k])}</td>)}
-          <td className="px-2 py-2"><RowActions report={def.key} row={r} onChanged={refresh} /></td>
-        </tr>)}</tbody>
-      </table></div> : null}
+      {rows.length > 0 ? <ReportRows def={def} rows={rows} refresh={refresh} /> : null}
     </section>
   );
+}
+
+/** Essential columns first; everything else on the row (punch methods, location evidence, secondary identifiers, audit values) is one tap away under Details. A table on a desktop, cards on a phone. */
+function ReportRows({ def, rows, refresh }: { def: ReportDef; rows: Row[]; refresh: () => void }) {
+  const desktop = useIsDesktop();
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const view = VIEWS[def.key];
+  const rowKey = (r: Row, i: number) => String(r.exceptionId ?? r.visitId ?? i);
+  const toggle = (k: string) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  if (!view) {   // corrections and audit: its own full columns, with readable dates
+    return <div className="overflow-x-auto"><table className="w-full text-left text-sm" aria-label={def.title}>
+      <thead><tr>{def.columns.map(([h]) => <th key={h} className="border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}<th className="border-b border-slate-300 px-2 py-2 font-semibold">Actions</th></tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={rowKey(r, i)} className="align-top odd:bg-slate-50">
+        {def.columns.map(([h, k]) => <td key={h} className={`px-2 py-2 ${/At|When|Start|End/.test(k) ? "whitespace-nowrap" : ""}`}>{show(k, r[k])}</td>)}
+        <td className="px-2 py-2"><RowActions report={def.key} row={r} onChanged={refresh} /></td>
+      </tr>)}</tbody>
+    </table></div>;
+  }
+  const extra = def.columns.filter(([, k]) => !view.keys.includes(k) && !(k === "clientName"));
+  const details = (r: Row) => <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3" data-testid="row-details">
+    {extra.map(([h, k]) => { const t = cap(show(k, r[k])); return <div key={k} className="flex gap-2"><dt className="shrink-0 text-slate-600">{h}:</dt><dd className="min-w-0 break-words text-slate-900">{t || "—"}</dd></div>; })}
+  </dl>;
+  const toggleBtn = (k: string) => <button type="button" aria-expanded={open.has(k)} onClick={() => toggle(k)} className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold md:min-h-8">{open.has(k) ? "Hide details" : "Details"}</button>;
+  if (!desktop) {
+    return <ul className="space-y-2" aria-label={def.title}>{rows.map((r, i) => { const k = rowKey(r, i); return (
+      <li key={k} className="rounded-xl border border-slate-200 bg-white p-3" data-testid="report-card">
+        <p className="text-base">{view.cols[0]!.render(r)}</p>
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">{view.cols.slice(1).map((c) => <div key={c.h} className="contents"><dt className="text-slate-600">{c.h}</dt><dd className="min-w-0 text-slate-900">{c.render(r)}</dd></div>)}</dl>
+        <div className="mt-2 flex flex-wrap items-start gap-2">{toggleBtn(k)}<RowActions report={def.key} row={r} onChanged={refresh} /></div>
+        {open.has(k) ? <div className="mt-2 border-t border-slate-200 pt-2">{details(r)}</div> : null}
+      </li>); })}</ul>;
+  }
+  return <div className="w-full"><table className="w-full text-left text-sm" aria-label={def.title}>
+    <thead><tr>{view.cols.map((c) => <th key={c.h} scope="col" className="whitespace-nowrap border-b border-slate-300 px-3 py-2 font-semibold">{c.h}</th>)}<th scope="col" className="border-b border-slate-300 px-3 py-2 font-semibold">Action</th></tr></thead>
+    <tbody>{rows.map((r, i) => { const k = rowKey(r, i); return (<Fragment key={k}>
+      <tr className="align-top odd:bg-slate-50" data-testid="report-row">
+        {view.cols.map((c) => <td key={c.h} className={`px-3 py-2 ${c.nowrap ? "whitespace-nowrap" : ""}`}>{c.render(r)}</td>)}
+        <td className="px-3 py-2"><div className="flex flex-wrap items-start gap-2 [&_button]:whitespace-nowrap">{toggleBtn(k)}<RowActions report={def.key} row={r} onChanged={refresh} /></div></td>
+      </tr>
+      {open.has(k) ? <tr className="bg-slate-50"><td colSpan={view.cols.length + 1} className="border-b border-slate-200 px-3 pb-3">{details(r)}</td></tr> : null}
+    </Fragment>); })}</tbody>
+  </table></div>;
 }
 
 function RowActions({ report, row, onChanged }: { report: string; row: Row; onChanged: () => void }) {

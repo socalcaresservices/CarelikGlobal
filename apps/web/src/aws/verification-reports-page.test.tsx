@@ -14,7 +14,7 @@ const json = (code: number, body: unknown) => new Response(JSON.stringify(body),
 const STAFF = ["visits.read", "visits.manage", "clients.manage", "clients.names.manage", "reports.export", "clients.names.read", "billing.visits.read"];
 type Req = { method: string; path: string; query: URLSearchParams; body: Record<string, unknown> };
 
-function renderPage(opts: { start?: string; perms?: string[]; on?: boolean; reports?: Record<string, unknown[]>; post?: (r: Req) => Response | null } = {}) {
+function renderPage(opts: { start?: string; perms?: string[]; on?: boolean; reports?: Record<string, unknown[]>; extra?: Record<string, unknown>; post?: (r: Req) => Response | null } = {}) {
   const requests: Req[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -26,6 +26,7 @@ function renderPage(opts: { start?: string; perms?: string[]; on?: boolean; repo
     if (req.path === "/v1/verification-settings") return opts.on === false ? json(404, { error: { code: "not_found", message: "No such endpoint." } }) : json(200, { settings: { earlyCheckoutMinutes: 30 } });
     const m = /^\/v1\/verification-reports\/(.+)$/.exec(req.path);
     if (m) return req.query.get("format") === "csv" ? json(200, { csv: "\"A\"\r\n\"1\"", filename: `${m[1]}.csv`, rowCount: 1 }) : json(200, { rows: opts.reports?.[m[1]!] ?? [] });
+    if (opts.extra && req.method === "GET" && opts.extra[req.path] !== undefined) return json(200, opts.extra[req.path]);
     if (req.path === "/v1/home-labels" && req.method === "GET") return json(200, { labels: opts.reports?.labels ?? [] });
     return json(404, { error: { code: "not_found", message: "No such endpoint." } });
   });
@@ -226,5 +227,48 @@ describe("home label inventory and the printed label", () => {
     expect(a).not.toBe(b);
     expect(a).not.toBe(none);
     expect(qr("ab".repeat(32))).toBe(a);
+  });
+});
+
+describe("report usability: names, dates, the simplified register, signed visits", () => {
+  const reg = { visitId: "v1", visitNumber: "V-1", serviceDate: "2026-12-21", caregiverName: "Dana Okafor", clientName: "Maria Hernandez", duplicateName: true, clientCode: "CL-0412", serviceName: "Respite care",
+    scheduledStart: "2026-12-21T17:00:00Z", scheduledEnd: "2026-12-21T19:00:00Z", actualTimeIn: "2026-12-21T17:04:00Z", actualTimeOut: "2026-12-21T19:02:00Z", punchInMethod: "nfc", punchOutMethod: "manual",
+    expectedStart: "home", expectedEnd: "home", locationIn: "within_range", locationOut: "outside_range", signatureStatus: "signed", signatureMethod: "drawn", signedAt: "2026-12-21T19:05:00Z", visitStatus: "signed" };
+  it("the register shows only the essential columns, names first, readable agency-zone dates and times, and keeps every other field under Details", async () => {
+    renderPage({ start: "/verification?report=time_signature_register", reports: { time_signature_register: [reg, { ...reg, visitId: "v2", clientName: undefined, duplicateName: undefined, clientCode: "CL-0999", actualTimeOut: null }] } });
+    const table = await screen.findByRole("table", { name: "Visit time and signature register" }, T);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Client", "Caregiver", "Service date", "Scheduled time", "Actual in", "Actual out", "Signature status", "Action"]);
+    const [first, second] = within(table).getAllByTestId("report-row");
+    expect(first).toHaveTextContent("Maria Hernandez"); expect(first).toHaveTextContent("CL-0412");   // a shared name keeps its code, as the secondary identifier
+    expect(first).toHaveTextContent("Dec 21, 2026"); expect(first).toHaveTextContent("9:00 AM – 11:00 AM"); expect(first).toHaveTextContent("9:04 AM"); expect(first).toHaveTextContent("Signed");
+    expect(table.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T|Z\b/);
+    expect(second).toHaveTextContent("Name not on file"); expect(second).toHaveTextContent("CL-0999");   // missing data is stated, nothing is invented
+    expect(within(table).queryByText("nfc")).toBeNull();   // punch methods are not in the row
+    fireEvent.click(within(first!).getByRole("button", { name: "Details" }));
+    const details = await screen.findByTestId("row-details");
+    for (const t of ["Punch in", "Punch out", "Expected start", "Location in", "Location out", "Signature method", "Visit status", "V-1", "Outside range"]) expect(details).toHaveTextContent(t);
+    fireEvent.click(within(first!).getByRole("button", { name: "Hide details" }));
+    expect(screen.queryByTestId("row-details")).toBeNull();
+  });
+  it("Visit exceptions: client name | caregiver | service | date | scheduled time | exception | action, with the review actions kept", async () => {
+    renderPage({ reports: { visit_exceptions: [{ exceptionId: "e1", kind: "missing_punch", status: "open", openedAt: "2026-12-21T20:00:00Z", ageHours: 3, visitId: "v1", caregiverName: "Dana Okafor", clientName: "James O'Connell", clientCode: "CL-0377", serviceName: "Personal care", scheduledStart: "2026-12-21T17:00:00Z", scheduledEnd: "2026-12-21T19:00:00Z", actualTimeIn: null, actualTimeOut: null }] } });
+    const table = await screen.findByRole("table", { name: "Visit exceptions" }, T);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Client", "Caregiver", "Service", "Date", "Scheduled time", "Exception", "Action"]);
+    const row = within(table).getByTestId("report-row");
+    expect(row).toHaveTextContent("James O'Connell"); expect(row).not.toHaveTextContent("CL-0377"); expect(row).toHaveTextContent("Dec 21, 2026"); expect(row).toHaveTextContent("9:00 AM – 11:00 AM"); expect(row).toHaveTextContent("Missing punch");
+    expect(within(row).getByRole("button", { name: "Start review" })).toBeInTheDocument();
+  });
+  it("a role that never sees names keeps the code and is not told the name is missing", async () => {
+    renderPage({ perms: ["visits.read", "visits.manage"], start: "/verification?report=time_signature_register", reports: { time_signature_register: [{ ...reg, clientName: undefined, duplicateName: undefined }] } });
+    const row = await screen.findByTestId("report-row", {}, T);
+    expect(row).toHaveTextContent("CL-0412"); expect(row).not.toHaveTextContent("Name not on file");
+  });
+  it("a signed visit is not listed under Waiting for a family signer; it is under Recently signed", async () => {
+    const fam = (o: Record<string, unknown>) => ({ visitId: "x", visitNumber: "V", serviceDate: "2026-12-21", clientCode: "CL-1", clientName: "Ruth Waiting", caregiverName: "Dana Okafor", serviceName: "Respite", timeIn: "2026-12-21T17:00:00Z", timeOut: "2026-12-21T19:00:00Z", workedMinutes: 120, status: "needs_signature", signerName: "A Parent", signerRelationship: "parent", lastReminderAt: null, lastReminderStage: null, nextReminderAt: "2026-12-22T19:00:00Z", signedAt: null, needsOfficeFollowup: false, ...o });
+    renderPage({ start: "/verification?report=unsigned_checkouts", reports: { unsigned_checkouts: [] }, extra: { "/v1/family-signing/unsigned": { visits: [fam({ visitId: "a" }), fam({ visitId: "b", clientName: "Sam Signed", status: "signed", signedAt: "2026-12-21T20:00:00Z" })] }, "/v1/family-signing/settings": { settings: { firstReminderHours: 24, secondReminderHours: 48, emailEnabled: true } } } });
+    const waiting = await screen.findByRole("table", { name: "Waiting for a family signer" }, T);
+    expect(waiting).toHaveTextContent("Ruth Waiting"); expect(waiting).not.toHaveTextContent("Sam Signed"); expect(waiting).not.toHaveTextContent("Signed (portal)");
+    const signed = within(screen.getByTestId("recently-signed")).getByText("Sam Signed");
+    expect(signed).toBeInTheDocument();
   });
 });

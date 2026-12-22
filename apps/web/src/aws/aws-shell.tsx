@@ -564,7 +564,7 @@ export function AwsShell({ children }: PropsWithChildren) {
             </button>
           </div>
         </header>
-        <main className={cn("mx-auto max-w-[1240px] px-3 py-3 md:px-6 print:max-w-none print:p-0", caregiverBar && "pb-24")}>
+        <main className={cn("mx-auto px-3 py-3 md:px-6 print:max-w-none print:p-0", WIDE_REPORT_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)) ? "max-w-[1760px]" : "max-w-[1240px]", caregiverBar && "pb-24")}>
           <PendingInvitations />
           {children}
         </main>
@@ -590,6 +590,9 @@ export function AwsShell({ children }: PropsWithChildren) {
     </PageHelpProvider>
   );
 }
+
+/** Report screens are wide tables: they use the available content area (to 1760 px) instead of the 1240 px column every other page keeps. */
+const WIDE_REPORT_PATHS = ["/verification", "/service-verification/reports"];
 
 /** Caregivers land on My Schedule (today first); everyone else on Home. */
 export function AwsLanding({ home }: { home: React.ReactNode }) {

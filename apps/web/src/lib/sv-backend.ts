@@ -346,6 +346,8 @@ export interface ScheduledShift {
 export interface MissingScheduledVisit {
   shiftId: string; clientId: string; clientCode: string; serviceName: string | null;
   caregiverName: string; startsAt: string; endsAt: string; canRecord: boolean;
+  /** Added by the server where this role may see names (the code stays on the row). */
+  clientName?: string | null; duplicateName?: boolean;
 }
 
 export interface ServiceVerificationBackend {

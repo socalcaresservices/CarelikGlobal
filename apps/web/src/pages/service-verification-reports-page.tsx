@@ -1379,7 +1379,7 @@ export function ServiceVerificationReportsPage() {
   }
 
   return (
-    <section className="mx-auto max-w-6xl space-y-3 pb-6 print:max-w-none print:space-y-2 print:pb-0">
+    <section className="w-full space-y-3 pb-6 print:max-w-none print:space-y-2 print:pb-0">
       <div className="print:hidden">
         <PageHeader
           title={reportView === "visits" ? "Visit records" : reportView === "exceptions" ? "Visits to review" : "Reports"}
@@ -2903,7 +2903,7 @@ export function ServiceVerificationReportsPage() {
         </>
       ) : null}
 
-      {reportView === "exceptions" ? <MissingScheduledVisits clientLabel={(id, code) => clientLabelById.get(id) ?? `Client ${code}`} filters={{ clientId: clientFilter || null, serviceId: serviceFilter || null, caregiverUserId: caregiverFilter || null, dateFrom: dateFrom || null, dateTo: dateTo || null, status: null }} /> : null}
+      {reportView === "exceptions" ? <MissingScheduledVisits clientLabel={(id) => clientLabelById.get(id) ?? null} filters={{ clientId: clientFilter || null, serviceId: serviceFilter || null, caregiverUserId: caregiverFilter || null, dateFrom: dateFrom || null, dateTo: dateTo || null, status: null }} /> : null}
       {reportView === "exceptions" && incompleteVisits.length > 0 ? (
         <Card>
           <h3 className="font-semibold text-slate-950">

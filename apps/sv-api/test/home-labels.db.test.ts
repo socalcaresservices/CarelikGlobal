@@ -136,6 +136,13 @@ describe("0124 routes", () => {
     const d = await punch(s.token, { intent: "departure", latitude: 34.2, longitude: -118.2437, accuracyM: 12 });
     expect(d.body).toMatchObject({ outcome: "saved", signing: "direct_required", locationResult: "outside_range" });
     expect((await call("POST /v1/visits/{visitId}/signature-session", { sub: w.caregiverA1.sub, path: { visitId: a.body.visitId } })).status).toBe(409);
+    // names: the report carries the client's NAME beside the code where the caller may see it, and the CSV has a Client column before Client code; a name is never added to home stickers
+        const regRows = await call("GET /v1/verification-reports/{report}", { sub: w.managerA.sub, path: { report: "time_signature_register" }, query: { organizationId: w.orgA } });
+    expect(regRows.status).toBe(200);
+    const regCsv = await call("GET /v1/verification-reports/{report}", { sub: w.managerA.sub, path: { report: "time_signature_register" }, query: { organizationId: w.orgA, format: "csv" } });
+    expect(String(regCsv.body.csv).split("\r\n")[0]).toContain('"Client","Client code"');
+    const stickerCsv = await call("GET /v1/verification-reports/{report}", { sub: w.managerA.sub, path: { report: "label_inventory" }, query: { organizationId: w.orgA, format: "csv" } });
+    expect(String(stickerCsv.body.csv).split("\r\n")[0]).not.toContain('"Client",');
     const unsigned = () => call("GET /v1/verification-reports/{report}", { sub: w.managerA.sub, path: { report: "unsigned_checkouts" }, query: { organizationId: w.orgA, includeResolved: "true" } });
     const row = (await unsigned()).body.rows.find((r: any) => r.visitId === a.body.visitId);
     expect(row).toMatchObject({ state: "pending", reason: "off_site_checkout", directRequired: true });

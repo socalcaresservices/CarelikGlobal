@@ -401,19 +401,19 @@ const VERIFICATION_REPORTS = {
   visit_exceptions: {
     sql: "select * from ogevia_api.list_visit_exceptions($1,$2,$3,$4,$5,$6,$7,$8,$9)",
     params: (org: string, c: unknown[], status: string | null, query: Record<string, string | undefined>) => [org, status, query.kind ?? null, c[0], c[1], c[2], c[3], c[4], c[5]],
-    columns: [["Opened", "openedAt"], ["Age (hours)", "ageHours"], ["Kind", "kind"], ["Status", "status"], ["Caregiver", "caregiverName"], ["Client code", "clientCode"], ["Service", "serviceName"],
+    columns: [["Opened", "openedAt"], ["Age (hours)", "ageHours"], ["Kind", "kind"], ["Status", "status"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"],
       ["Scheduled start", "scheduledStart"], ["Scheduled end", "scheduledEnd"], ["Actual in", "actualTimeIn"], ["Actual out", "actualTimeOut"], ["Reviewer", "reviewerName"], ["Resolved", "resolvedAt"], ["Resolution", "resolution"]],
   },
   unsigned_checkouts: {
     sql: "select * from ogevia_api.list_unsigned_checkouts($1,$2,$3,$4,$5,$6,$7,$8)",
     params: (org: string, c: unknown[], _s: string | null, query: Record<string, string | undefined>) => [org, c[0], c[1], c[2], c[3], c[4], query.includeResolved === "true", c[5]],
-    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Checked out", "checkoutAt"], ["Pending since", "pendingSince"],
+    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Checked out", "checkoutAt"], ["Pending since", "pendingSince"],
       ["Pending (hours)", "pendingHours"], ["State", "state"], ["Reason", "reason"], ["Direct signing required", "directRequired"], ["Last request", "lastRequestAt"], ["Last delivery", "lastDelivery"], ["Owner", "ownerName"], ["Resolved", "resolvedAt"]],
   },
   time_signature_register: {
     sql: "select * from ogevia_api.list_time_signature_register($1,$2,$3,$4,$5,$6,$7,$8)",
     params: (org: string, c: unknown[], status: string | null) => [org, c[0], c[1], c[2], c[3], c[4], status, c[5]],
-    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Scheduled start", "scheduledStart"], ["Scheduled end", "scheduledEnd"],
+    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Scheduled start", "scheduledStart"], ["Scheduled end", "scheduledEnd"],
       ["Actual in", "actualTimeIn"], ["Actual out", "actualTimeOut"], ["Punch in", "punchInMethod"], ["Punch out", "punchOutMethod"], ["Expected start", "expectedStart"], ["Expected end", "expectedEnd"],
       ["Location in", "locationIn"], ["Location out", "locationOut"], ["Signature", "signatureStatus"], ["Signature method", "signatureMethod"], ["Signed", "signedAt"], ["Visit status", "visitStatus"]],
   },
@@ -425,7 +425,7 @@ const VERIFICATION_REPORTS = {
   billing_review: {
     sql: "select * from ogevia_api.list_punch_billing_review($1,$2,$3,$4,$5,$6,$7)",
     params: (org: string, c: unknown[]) => [org, c[0], c[1], c[2], c[3], c[4], c[5]],
-    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Recorded (min)", "recordedMinutes"], ["Reviewed (min)", "reviewedMinutes"],
+    columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"], ["Recorded (min)", "recordedMinutes"], ["Reviewed (min)", "reviewedMinutes"],
       ["Billable (min)", "billableMinutes"], ["Open exceptions", "openExceptions"], ["Signature", "signatureStatus"], ["Billing hold", "billingHold"], ["Hold reasons", "holdReasons"]],
   },
   label_inventory: {
@@ -1535,9 +1535,12 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const query = q(event);
       if (query.reasonLabels === "true") return { reasonLabels: await tx((db) => rows(db, "select * from ogevia_api.list_missing_visit_reason_labels($1)", [orgParam(event)])) };
-      return { missingVisits: await tx((db) => rows(db,
-        "select * from ogevia_api.list_missing_scheduled_visits($1,$2,$3,$4,$5,$6)",
-        [orgParam(event), optionalDate(query.from, "from"), optionalDate(query.to, "to"), optionalUuid(query.clientId, "clientId"), optionalUuid(query.serviceId, "serviceId"), optionalUuid(query.caregiverUserId, "caregiverUserId")])) };
+      return { missingVisits: await tx(async (db) => {
+        const list = await rows(db,
+          "select * from ogevia_api.list_missing_scheduled_visits($1,$2,$3,$4,$5,$6)",
+          [orgParam(event), optionalDate(query.from, "from"), optionalDate(query.to, "to"), optionalUuid(query.clientId, "clientId"), optionalUuid(query.serviceId, "serviceId"), optionalUuid(query.caregiverUserId, "caregiverUserId")]);
+        return list.length === 0 ? list : withClientNames(list, await nameDirectory(db, orgParam(event)));
+      }) };
     },
   },
   "POST /v1/shifts/{shiftId}/missing-visit": {
@@ -3880,7 +3883,10 @@ export const ROUTES: Record<string, Route> = {
 
   "GET /v1/family-signing/unsigned": {
     mutating: false,
-    handle: async ({ event, tx }) => ({ visits: await tx((db) => rows(db, "select * from ogevia_api.list_checked_out_without_signature($1)", [orgParam(event)])) }),
+    handle: async ({ event, tx }) => ({ visits: await tx(async (db) => {
+      const list = await rows(db, "select * from ogevia_api.list_checked_out_without_signature($1)", [orgParam(event)]);
+      return list.length === 0 ? list : withClientNames(list, await nameDirectory(db, orgParam(event)));
+    }) }),
   },
 
   // 0144 (switch language, R66): a person reads and sets only their own language preference. A display preference: it changes no record, permission or stored signature wording.
@@ -5380,7 +5386,11 @@ export const ROUTES: Record<string, Route> = {
       const common = [optionalDate(query.from, "from"), optionalDate(query.to, "to"), optionalUuid(query.caregiverUserId, "caregiverUserId"), optionalUuid(query.clientId, "clientId"), optionalUuid(query.serviceId, "serviceId"), optionalUuid(query.officeId, "officeId")];
       const def = VERIFICATION_REPORTS[report];
       const status = query.status ? oneOf(query.status, "status", ["open", "in_review", "resolved", "dismissed", "draft", "awaiting_signature", "signed", "administrator_review", "unassigned", "active", "disabled", "replaced"] as const) : null;
-      const data = await tx((db) => rows(db, def.sql, def.params(org, common, status, query)));
+      // Client names (and the duplicate-name flag) are added where this caller may see them; the code stays on the row. Home stickers never carry names.
+      const data = await tx(async (db) => {
+        const list = await rows(db, def.sql, def.params(org, common, status, query));
+        return report === "label_inventory" || list.length === 0 ? list : withClientNames(list, await nameDirectory(db, org));
+      });
       if (query.format !== "csv") return { rows: data };
       await tx((db) => db.query("select ogevia_api.authorize_verification_export($1,$2,$3)", [org, report, data.length]));
       return { rowCount: data.length, filename: `${report.replace(/_/g, "-")}.csv`, csv: rowsToCsv(data, def.columns) };
