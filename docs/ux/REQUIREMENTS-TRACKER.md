@@ -588,3 +588,10 @@ Local harness (`infra/aws/local-harness`): the real web build, the real API hand
 | V8 | Owner UI decisions of 2026-12-22 applied: wide financial tables (Monthly hours & billing, Full chain) scroll sideways inside their card with the Client column fixed (sticky) and readable headings; authorization date range does not wrap; Visit records keeps its configurable columns, its Time cell is no longer monospace and reads `1:54 AM – 2:26 AM` on one line; caregiver privacy rules unchanged | DONE, browser-verified | `service-verification-reports-page.tsx`, `monthly-chain-report.tsx` |
 | V7 | Decided by owner (see V8): wide financial tables (Monthly hours & billing, Full chain) scroll sideways inside their own card at 1280 px (11+ numeric columns); Visit records keeps its configurable columns; Billing and caregiver pages keep numeric dates (`12/22/2026`); caregiver pages are phone-width by design and show client codes by the caregiver-privacy rule | OPEN, owner decision if a different treatment is wanted | screenshots |
 
+### 2026-12-22 (serviceDelivery release switch, Option 1)
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| W1 | Ten routes of 0145-0154 moved from `homeLabels` (ON in TEST) to their own `serviceDelivery` switch, OFF in every environment; web screens, caregiver punch path and notes follow it | IMPLEMENTED, TESTED locally; NOT pushed, NOT deployed, NOT activated | commit 237550c7; `SERVICE_DELIVERY_SWITCH.md`; `service-delivery-switch.test.ts(x)` |
+| W2 | Deploy/rollback tooling for a code-only (switch OFF) TEST deployment; post-deploy read-only check; new pin 237550c7 | PREPARED | `DEPLOY_TEST_SERVICE_DELIVERY_OFF.md`, `TEST_POST_DEPLOY_CHECK.sh`, `PROPOSED_INTEGRATED_PINS_237550c7.json` |
+
