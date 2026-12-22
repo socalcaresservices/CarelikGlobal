@@ -139,7 +139,7 @@ export function MonthlyChainReport({ month }: { month: string }) {
             <thead>
               <tr className="border-b border-slate-200 text-left text-xs font-semibold text-slate-600">
                 <th scope="col" className="w-8 py-1 pr-2 text-right">No.</th>
-                <SortTh sort={sort} column="client" className="py-1 pr-2">Client · service</SortTh>
+                <SortTh sort={sort} column="client" className="sticky left-0 z-10 bg-white py-1 pr-2">Client · service</SortTh>
                 <SortTh sort={sort} column="authorized" kind="number" className="px-2 py-1 text-right" align="right">Authorized</SortTh>
                 <SortTh sort={sort} column="scheduled" kind="number" className="px-2 py-1 text-right" align="right">Scheduled</SortTh>
                 <SortTh sort={sort} column="held" kind="number" className="px-2 py-1 text-right" align="right">Held (confirming or review)</SortTh>
@@ -163,7 +163,7 @@ export function MonthlyChainReport({ month }: { month: string }) {
               {rows.map((r, i) => (
                 <tr key={r.authorizationLineageId} className="border-b border-slate-100 last:border-0">
                   <td className="w-8 py-1 pr-2 text-right text-slate-600" data-testid="row-no">{i + 1}</td>
-                  <th scope="row" className="py-1 pr-2 text-left font-semibold">{clientLabel(r, true)} · {r.serviceName}</th>
+                  <th scope="row" className="sticky left-0 z-10 min-w-[10rem] bg-white py-1 pr-2 text-left font-semibold">{clientLabel(r, true)} · {r.serviceName}</th>
                   <td className="px-2 py-1 text-right">{m(r.authorizedMinutes)}</td>
                   <td className="px-2 py-1 text-right">{m(r.scheduledMinutes)}</td>
                   <td className="px-2 py-1 text-right">{m(r.heldReviewMinutes)}</td>

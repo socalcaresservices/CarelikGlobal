@@ -2324,7 +2324,7 @@ export function ServiceVerificationReportsPage() {
                 <thead>
                   <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                     <th className="w-10 pb-2 pr-3 text-right font-medium">No.</th>
-                    <SortTh sort={monthlySort} column="client" className="pb-2 pr-3 font-medium">Client</SortTh>
+                    <SortTh sort={monthlySort} column="client" className="sticky left-0 z-10 bg-white pb-2 pr-3 font-medium">Client</SortTh>
                     <SortTh sort={monthlySort} column="service" className="pb-2 pr-3 font-medium">Service</SortTh>
                     <SortTh sort={monthlySort} column="authorized" kind="number" className="pb-2 pr-3 font-medium">Authorized</SortTh>
                     <SortTh sort={monthlySort} column="worked" kind="number" className="pb-2 pr-3 font-medium">Worked</SortTh>
@@ -2347,10 +2347,10 @@ export function ServiceVerificationReportsPage() {
                     return (
                       <tr key={row.authorizationLineageId} className="border-b border-slate-100">
                         <td className="w-10 py-1 pr-3 text-right tabular-nums text-slate-600" data-testid="row-no">{index + 1}</td>
-                        <td className="py-1 pr-3"><ClientCell name={row.clientName} code={row.clientCode} duplicate={row.clientNameDuplicate} /></td>
+                        <td className="sticky left-0 z-10 min-w-[9rem] bg-white py-1 pr-3"><ClientCell name={row.clientName} code={row.clientCode} duplicate={row.clientNameDuplicate} /></td>
                         <td className="py-1 pr-3">
                           <p className="font-medium text-slate-800">{row.serviceCode} · {row.serviceName}</p>
-                          <p className="text-xs text-slate-500">
+                          <p className="whitespace-nowrap text-xs text-slate-500">
                             {formatDateOnly(row.authorizationPeriodStart)}–{formatDateOnly(row.authorizationPeriodEnd)}
                           </p>
                         </td>
@@ -2746,8 +2746,8 @@ export function ServiceVerificationReportsPage() {
                               </td>
                             ) : null}
                             {visitColumns.has("time") ? (
-                              <td className="py-0.5 pr-2 whitespace-nowrap font-mono text-xs text-slate-600" title={`${row.scheduled_starts_at ? "Scheduled " : ""}${formatScheduledWindow(row.scheduled_starts_at, row.scheduled_ends_at, row.caregiver_scheduling_mode)}`}>
-                                {formatTimeRange(row.time_in, row.time_out)}
+                              <td className="py-0.5 pr-2 whitespace-nowrap text-sm tabular-nums text-slate-700" title={`${row.scheduled_starts_at ? "Scheduled " : ""}${formatScheduledWindow(row.scheduled_starts_at, row.scheduled_ends_at, row.caregiver_scheduling_mode)}`}>
+                                {formatTimeRange(row.time_in, row.time_out).replace("–", " – ")}
                                 {/* The scheduled window is the hover title; it stays in the page for screen readers and print. */}
                                 <span className="sr-only print:not-sr-only print:block print:font-sans">
                                   {row.scheduled_starts_at ? "Scheduled " : ""}
