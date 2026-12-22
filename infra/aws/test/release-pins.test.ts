@@ -112,10 +112,10 @@ describe.skipIf(!present)("release_pins.py", () => {
 // application change since", the lockfile, every pending migration with its up and rollback checksum, the route set, the ledger it expects and the operator tools. A later application
 // change fails here on purpose: it must be re-pinned (and approved) as a new file. The historical pins above are not touched.
 const relDir = fileURLToPath(new URL("../../../docs/releases/2026-12-21-service-delivery-utilisation/", import.meta.url));
-const INTEGRATED = "PROPOSED_INTEGRATED_PINS_237550c7.json";          // application commit 237550c7: adds the default-Off serviceDelivery switch
-const SUPERSEDED = "PROPOSED_INTEGRATED_PINS_42a9d72a.json";           // approved earlier as the inactive baseline; superseded because the ten routes moved to their own switch
+const INTEGRATED = "PROPOSED_INTEGRATED_PINS_35c8bddf.json";          // application commit 35c8bddf: the serviceDelivery owner pilot and the TEST-findings corrections
+const SUPERSEDED = "PROPOSED_INTEGRATED_PINS_237550c7.json";           // approved and deployed to TEST with the switch OFF; superseded by the owner pilot and the corrections
 const runInt = (...args: string[]) => spawnSync("python3", [join(relDir, "integrated_pins.py"), ...args], { encoding: "utf8" });
-const integratedPresent = has("237550c7");
+const integratedPresent = has("35c8bddf");
 
 describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-0154)", () => {
   const good = () => JSON.parse(readFileSync(join(relDir, INTEGRATED), "utf8"));
@@ -124,7 +124,7 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     const r = runInt("check", "--pins", join(relDir, INTEGRATED));
     expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("PINS OK");
     const p = good();
-    expect(p.applicationCommit.startsWith("237550c7")).toBe(true);
+    expect(p.applicationCommit.startsWith("35c8bddf")).toBe(true);
     expect(p.pendingMigrations).toMatchObject({ count: 51, first: "0103", last: "0154", withoutRollback: [] });
     for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154"]) {
       expect(p.pendingMigrations.files[v].upSha256).toMatch(/^[0-9a-f]{64}$/); expect(p.pendingMigrations.files[v].downSha256).toMatch(/^[0-9a-f]{64}$/);
@@ -156,7 +156,7 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
   });
 
   it("the earlier 42a9d72a pin is superseded: it no longer matches (the application changed), and the new switch is OFF in every environment config", () => {
-    const r = runInt("check", "--pins", join(relDir, SUPERSEDED)); expect(r.status).toBe(1); expect(r.stdout).toMatch(/application files changed since 42a9d72a/);
+    const r = runInt("check", "--pins", join(relDir, SUPERSEDED)); expect(r.status).toBe(1); expect(r.stdout).toMatch(/application files changed since 237550c7/);
     const cfg = readFileSync(join(fileURLToPath(new URL("../../../infra/aws/lib/", import.meta.url)), "config.ts"), "utf8");
     expect(cfg).not.toMatch(/serviceDelivery\s*:\s*true/);
   });
