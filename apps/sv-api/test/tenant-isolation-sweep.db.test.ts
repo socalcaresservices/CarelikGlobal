@@ -310,6 +310,11 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "longitude") return -118.2437;
   if (name === "accuracyM") return 20;
   if (name === "radiusM") return 150;
+  if (name === "checkpointDays") return [10, 15, 20, 25];   // 0147: utilisation settings
+  if (name === "atRiskPercent") return 85;
+  if (name === "behindPacePercent") return 15;
+  if (name === "pattern" && /utilisation\/plans/.test(route)) return "even";
+  if (name === "plannedMinutes") return 600;
   if (name === "accuracyLimitM") return 100;
   if (/Seconds$/.test(name)) return 600;
   if (name === "attested" && /\/sign$/.test(route)) return true;
@@ -506,7 +511,7 @@ describe("role sweep inside org A: a caregiver, a scheduler and a manager are re
 
   it("caregiver A2 (assigned to one client only): the only POST routes that succeed are her own availability request, experience notification read and (0124) her own clock-in attempt, which names only her own visits", async () => {
     // Release Train 2 (0113): her own notification centre (mark read/archive) and her own notification preferences, nothing else.
-    expect((await ok2xx(w.caregiverA2, POSTS)).sort()).toEqual(["POST /v1/availability/requests", "POST /v1/experience/me", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/visit-punch"]);
+    expect((await ok2xx(w.caregiverA2, POSTS)).sort()).toEqual(["POST /v1/availability/requests", "POST /v1/experience/me", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/visit-punch", "POST /v1/visit-punch/unscheduled"]);
   });
 
   it("caregiver A2: every GET answer is the stranger's answer (nothing) except her own scoped data, and none shows another caregiver's visit, shift, record, approval, authorization, document, hold or name", async () => {
