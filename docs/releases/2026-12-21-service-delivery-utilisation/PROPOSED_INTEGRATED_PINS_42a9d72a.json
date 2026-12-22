@@ -33,7 +33,7 @@
   "setSha256": "b57ebc74147a422bb82a45b960e0ce197b21d32ded73a5b3a88a520f1cd175b2",
   "total": 395
  },
- "applicationCommit": "c3cae3b741deb9cc3c17a9e1263d8992c322793f",
+ "applicationCommit": "42a9d72a44f255736215a240e0593c6924475a8c",
  "expectedLedger": {
   "after": "0154 (0145-0154 recorded; 0145-0149 NEED 0139-0144)",
   "before": "0144 (0139-0144 recorded, nothing at 0145 or above)"
@@ -294,7 +294,7 @@
    "0154": {
     "downSha256": "81b2439bc63704fa780c961325172be34a11244aa61f6fb906f6a3804d689daf",
     "file": "0154_concurrent_care_rule.sql",
-    "upSha256": "f0e47d6293124cf02e8dda539fbd9d12925c6810f4671851eeb26a185dd510bc"
+    "upSha256": "04ffd9378c2484ef0ce4de44690ecaacc7a2f2652a827fe81ef7e7deb0d1dca6"
    }
   },
   "first": "0103",
@@ -314,7 +314,7 @@
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sh": "d7bcc3501441edaf2bae31b8645190710b341fe05aeda28234185ee6bedfcfe1",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sql": "d67eb6d5fe535775fa03c958fb876846d2bec4bcdb0ce3e4c2e9600c5f4529f6",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sh": "c5ec8c44aa72f6335ff27eacc03ea6fec2d9a5ce2073adae5021cb321e51dc2e",
-  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sql": "135495049498648acffaf6057da84df5efc5b7153bae33594fd08e69c2bf745a",
+  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sql": "77a18336db087ce92ffe264ef3963afa4c1755610a9d50e60226dcca875aef8e",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_SNAPSHOT.sh": "d605a1a22b9f531f428aa63b0238d418cb4d3a03c93fdf6dfd4f0741c3579a40"
  }
 }

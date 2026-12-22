@@ -1,6 +1,6 @@
 # Proposed candidate release pin (NOT active)
 
-**Use `PROPOSED_INTEGRATED_PINS_c3cae3b7.json`.** It is made by `integrated_pins.py` for application commit `c3cae3b7`, the final application state of the integrated release. It pins:
+**Use `PROPOSED_INTEGRATED_PINS_42a9d72a.json`.** It is made by `integrated_pins.py` for application commit `42a9d72a`, the final application state of the integrated release. It pins:
 
 - the application commit, and "no application file changed since it" (test files excluded; docs may change);
 - the lockfile and the released-migration set;
@@ -15,4 +15,4 @@
 
 - Not read by the guard. `PINS_0109.json`, `PINS_0110.json` and `release_pins.py` are unchanged; the guard is not weakened.
 - The 4 `release-pins.test.ts` failures on PR #158 remain by design until the owner decides how the guard should read the integrated pin. Activating a pin, or changing what the guard reads, needs separate owner approval.
-- Docs-only commits after `c3cae3b7` are allowed. Any application file change after it means regenerating the pin.
+- Docs-only commits after `42a9d72a` are allowed. Any application file change after it means regenerating the pin.
