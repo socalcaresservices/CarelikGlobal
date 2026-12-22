@@ -221,6 +221,11 @@ select 'api function ' || sig || ' ' || :'expect',
             else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
   from (values ('ogevia_api.record_unscheduled_manual_start(uuid,uuid,uuid,text,numeric,numeric,integer,uuid)', '0150'), ('ogevia_api.list_my_pickup_decisions(uuid)', '0151')) v(sig, m) where :'mig' = m
 union all
+select 'trigger shifts_no_exact_duplicate ' || :'expect',
+       case when :'expect' = 'absent' then not exists (select 1 from pg_trigger where tgname = 'shifts_no_exact_duplicate' and not tgisinternal)
+            else exists (select 1 from pg_trigger where tgname = 'shifts_no_exact_duplicate' and not tgisinternal) end, ''
+ where :'mig' = '0152'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

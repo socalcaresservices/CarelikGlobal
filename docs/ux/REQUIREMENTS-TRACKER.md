@@ -524,3 +524,10 @@ Scale: BUILT → AUTOMATED-TESTED → INTEGRATED → TEST-VERIFIED → OWNER-ACC
 | G-svc | Service selector on the Client schedule report (rows, totals, title, CSV/Excel) | BUILT, AUTOMATED-TESTED (`client-schedule-report.test.tsx`). The Client Monthly Calendar report already had its Service selector (`calendar-service-filter.test.tsx`, passes in the full suite); it is unchanged. |
 | C3.4b-2 | Invitation status detail for the office | ALREADY BUILT (verified by reading code and tests, not new work): the care-team checklist shows "Invited, has not signed in yet" with last-sent time and send count, and the sign-in manager offers Resend, Change email and Cancel invitation (`care-team.test.tsx`, `caregiver-signin-admin.test.tsx`). Row C3.4b item struck from PENDING; no TEST evidence yet. |
 | C3.4b-3 | Today landing for the caregiver; caregiver profile redesign | NOT BUILT. Both need a layout decision from the owner (what the first screen shows, which profile fields); no design is assumed. BLOCKED on owner direction, not on engineering. |
+
+### 2026-12-22 — Scheduling rules audit (see `docs/releases/2026-12-21-service-delivery-utilisation/SCHEDULING_RULES_AUDIT.md`)
+| ID | Requirement | Status (evidence) |
+|---|---|---|
+| C4.1 / C4.2 / C4.3 | Overlap, 8 h/40 h limits, service-approval check | VERIFIED by existing and probe DB tests (see audit). 8/40 applies only to agency slug `socal-care-services`; service-approval switch default OFF: OWNER DECISIONS 1 and 2. |
+| C4.5 | No exact duplicate shifts | GAP FOUND, FIXED in the branch: NEW migration 0152 `shifts_no_exact_duplicate` (+rollback, ledger, VERIFY_PENDING). AUTOMATED-TESTED. Not applied anywhere; approval for TEST apply needed. |
+| C4.6 | Matching / coverage recommendation from a client row | NOT BUILT; depends on owner decisions 1–2. |
