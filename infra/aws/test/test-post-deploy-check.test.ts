@@ -16,7 +16,7 @@ function setup(opts: { newRoutesLive?: boolean; bundleCommit?: string; db?: stri
   for (const d of [sh, tc, bin]) mkdirSync(d, { recursive: true });
   writeFileSync(log, "");
   copyFileSync(join(root, REL, "TEST_POST_DEPLOY_CHECK.sh"), join(sh, "TEST_POST_DEPLOY_CHECK.sh"));
-  writeFileSync(join(tc, "TEST_DB_SESSION.sh"), `#!/usr/bin/env bash\necho "db $*" >> ${JSON.stringify(log)}\necho ${JSON.stringify(opts.db ?? "ogevia_sv_test|153|0154|10")}\n`);
+  writeFileSync(join(tc, "TEST_DB_SESSION.sh"), `#!/usr/bin/env bash\necho "db $*" >> ${JSON.stringify(log)}\necho ${JSON.stringify(opts.db ?? "ogevia_sv_test|154|0155|11")}\n`);
   writeFileSync(join(bin, "aws"), `#!/usr/bin/env bash
 echo "aws $*" >> ${JSON.stringify(log)}
 line="$*"
@@ -47,7 +47,7 @@ esac
 }
 
 describe("TEST_POST_DEPLOY_CHECK.sh", () => {
-  it("OFF state: passes when the routes before still require a sign-in, the ten new routes answer 404, the build is this commit and the ledger ends at 0154", () => {
+  it("OFF state: passes when the routes before still require a sign-in, the ten new routes answer 404, the build is this commit and the ledger ends at 0155", () => {
     const s = setup();
     try {
       const r = s.run(COMMIT, "off"); expect(r.status, r.stdout + r.stderr).toBe(0);
@@ -62,7 +62,7 @@ describe("TEST_POST_DEPLOY_CHECK.sh", () => {
   it("fails when a new route is live while the switch must be OFF, when the bundle is another commit, when the Handler or ledger database is not TEST, or when the ledger is wrong", () => {
     for (const [o, text] of [
       [{ newRoutesLive: true }, "GET /v1/utilisation: 401 (expected 404)"], [{ bundleCommit: "b".repeat(40) }, "the served bundle is not commit"],
-      [{ handlerDb: "ogevia_prd" }, "the Handler database is not ogevia_sv_test"], [{ db: "ogevia_sv_test|152|0153|9" }, "unexpected ledger result"],
+      [{ handlerDb: "ogevia_prd" }, "the Handler database is not ogevia_sv_test"], [{ db: "ogevia_sv_test|153|0154|10" }, "unexpected ledger result"],
     ] as const) {
       const s = setup(o);
       try { const r = s.run(COMMIT, "off"); expect(r.status, r.stdout).toBe(1); expect(r.stdout).toContain(text); expect(r.stdout).toContain("POST-DEPLOY CHECK FAILED"); } finally { rmSync(s.dir, { recursive: true, force: true }); }

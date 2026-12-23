@@ -68,7 +68,7 @@ case "$SW" in
     OFFICE_ROUTES_GET="/v1/family-signing/settings /v1/family-signing/unsigned"; OFFICE_ROUTES_POST="/v1/family-access/entitlements/$ZERO/details";;
   language)              STAGE=stage8t; NEW_ROUTES=2;  MIGS="0144"  # per-user English/Spanish preference (0144): GET and POST /v1/me/language, new Handler code, the web language framework; no schedule, variable or resource
     OFFICE_ROUTES_GET="/v1/me/language"; OFFICE_ROUTES_POST="/v1/me/language";;
-  serviceDelivery)       STAGE=stage8u; NEW_ROUTES=10; MIGS="0145 0146 0147 0148 0149 0150 0151 0152 0153 0154"   # utilisation / Planned usage, Service delivery, concurrent care, same-day time change, my pickup decisions, unscheduled punch: 10 signed-in routes, new Handler code, the web screens; no schedule, variable or resource
+  serviceDelivery)       STAGE=stage8u; NEW_ROUTES=10; MIGS="0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155"   # utilisation / Planned usage, Service delivery, concurrent care, same-day time change, my pickup decisions, unscheduled punch: 10 signed-in routes, new Handler code, the web screens; no schedule, variable or resource
     OFFICE_ROUTES_GET="/v1/utilisation /v1/service-delivery /v1/service-concurrent-care /v1/my-pickup-decisions /v1/visits/$ZERO/time-changes"
     OFFICE_ROUTES_POST="/v1/visit-punch/unscheduled /v1/services/$ZERO/concurrent-care /v1/visits/$ZERO/time-change /v1/utilisation/settings /v1/utilisation/plans";;
   availabilityAttention) STAGE=stage8h; NEW_ROUTES=0;  MIGS="0130"
