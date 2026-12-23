@@ -22,7 +22,7 @@ Owner direction: "Ogevia must never confuse recorded service, management approva
 | …RSP-221226-1159-1D | 22 Dec | in review | 1 | 1 | 0 | 1 | 0.53 |
 
 * **Why the 4-minute visit shows billable (VERIFIED).** Its own billable minutes are 0 (no signature at the visit). A person recorded an active `accept_late_confirmation` decision for 4 minutes, which made it eligible; a person then approved 4 minutes (4 min x $32.00/hr = $2.13). Nothing is defective in the arithmetic. What was missing is a policy that says a 4-minute visit is not billable. The intended policy (nearest 15 minutes) does exactly that, but **no rounding policy exists on TEST** (rounding adjustment = 0), so nothing rounded it.
-* **The two 1-minute approvals (PARTLY VERIFIED).** The approval function refuses a visit in review unless an accepting decision exists. These two have no late-confirmation decision, so each must hold an `accept_capped_billable` decision (**INFERRED**; confirm with the decision query below). Under the Hours definitions an accepted visit that is still in review stays **Pending**, which is why Hours showed 3 pending while two of those minutes were already approved. The new Chain column shows that part separately ("accepted by a reviewer"); it is not moved into Billable.
+* **The two 1-minute approvals (VERIFIED 2026-12-23 from TEST trace section D, after 0155 was applied).** `…1207-DD` holds an active `accept_capped_billable` decision (2026-12-22 20:12 UTC) and `…1159-1D` another (20:10 UTC); `…1154-79` has no decision and no approval, so it is correctly still unbillable. The 4-minute visit holds an active `accept_late_confirmation` for 4 minutes (2026-12-20 18:13 UTC) and its approval followed 90 seconds later. All three approvals therefore rest on a person's recorded acceptance, as designed. Earlier text:  The approval function refuses a visit in review unless an accepting decision exists. These two have no late-confirmation decision, so each must hold an `accept_capped_billable` decision (was INFERRED, now confirmed). Under the Hours definitions an accepted visit that is still in review stays **Pending**, which is why Hours showed 3 pending while two of those minutes were already approved. The new Chain column shows that part separately ("accepted by a reviewer"); it is not moved into Billable.
 * **No existing record is changed.** The approvals stay; they would be offset by a separate approved rounding line only after payer verification (section 5).
 
 Decision query (read-only, prints visit numbers only; run in CloudShell as before, prints one row per visit/decision):
@@ -38,7 +38,7 @@ and, for the decisions on the two 1-minute visits, the `TEST_READONLY_BILLING_TR
 | Accepted late | n/a | 4 (inside Billable) | **4** |
 | Billable total (signed + accepted late) | **7** ("Billable incl. in review") | 4 | **4**, equal to Hours |
 | Pending review | hidden inside Billable | 3 (Pending) | **3**, never in Billable |
-| of which accepted by a reviewer (eligible, not yet counted as Billable) | not shown | not shown | **2** (INFERRED until the decision query is read) |
+| of which accepted by a reviewer (eligible, not yet counted as Billable) | not shown | not shown | **2** (VERIFIED: the two capped-billable decisions) |
 | Approved by a person | 6 | 6 | 6 (4 + 1 + 1; unchanged) |
 | Combined "visit minutes" (kept only in exports, relabelled) | 7 | n/a | 7 = 0 + 4 + 3 (reconciles) |
 | Rounding adjustment | 0 | 0 | 0 (no policy active) |
