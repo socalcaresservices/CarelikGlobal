@@ -154,7 +154,11 @@ beforeAll(async () => {
     const portal = await make(w.managerA, "POST /v1/care-portals");
     const token = portal.body.portal?.token;
     if (token) {
-      const pr = await handler(event("POST /v1/public/care-portals/{token}/requests", { sub: null, path: { token }, body: { serviceId: f.service, startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 4 * 3_600_000).toISOString(), note: "Synthetic", requestKey: randomUUID() } }));
+      // A day with no series shift and not the day of the shifts above (10:00-14:00 agency-local), so the request never overlaps a visit already scheduled for this client, whatever day or time CI runs.
+      const reqDay = (await db.admin.query("select to_char(d, 'YYYY-MM-DD') d from generate_series($1::date + 2, $1::date + 8, interval '1 day') d where extract(dow from d)::int <> all($2::int[]) and d::date <> $1::date order by d limit 1", [tomorrow, seriesWeekdays])).rows[0].d as string;
+      const instantAt = async (hhmm: string) => (await db.admin.query("select to_char((($1 || ' ' || $2)::timestamp at time zone 'America/Los_Angeles') at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') t", [reqDay, hhmm])).rows[0].t as string;
+      const careStart = await instantAt("10:00"); const careEnd = await instantAt("14:00");
+      const pr = await handler(event("POST /v1/public/care-portals/{token}/requests", { sub: null, path: { token }, body: { serviceId: f.service, startsAt: careStart, endsAt: careEnd, note: "Synthetic", requestKey: randomUUID() } }));
       if (process.env.SWEEP_SETUP) console.log("SETUP public request", pr.statusCode, pr.body.slice(0, 200));
       const reqId = JSON.parse(pr.body).request?.requestId ?? JSON.parse(pr.body).requestId;
       real("careRequestId", reqId);
