@@ -16,7 +16,7 @@ function setup(opts: { newRoutesLive?: boolean; bundleCommit?: string; db?: stri
   for (const d of [sh, tc, bin]) mkdirSync(d, { recursive: true });
   writeFileSync(log, "");
   copyFileSync(join(root, REL, "TEST_POST_DEPLOY_CHECK.sh"), join(sh, "TEST_POST_DEPLOY_CHECK.sh"));
-  writeFileSync(join(tc, "TEST_DB_SESSION.sh"), `#!/usr/bin/env bash\necho "db $*" >> ${JSON.stringify(log)}\necho ${JSON.stringify(opts.db ?? "ogevia_sv_test|158|0159|15")}\n`);
+  writeFileSync(join(tc, "TEST_DB_SESSION.sh"), `#!/usr/bin/env bash\necho "db $*" >> ${JSON.stringify(log)}\necho ${JSON.stringify(opts.db ?? "ogevia_sv_test|159|0160|16")}\n`);
   writeFileSync(join(bin, "aws"), `#!/usr/bin/env bash
 echo "aws $*" >> ${JSON.stringify(log)}
 line="$*"
@@ -47,7 +47,7 @@ esac
 }
 
 describe("TEST_POST_DEPLOY_CHECK.sh", () => {
-  it("OFF state: passes when the routes before still require a sign-in, the ten new routes answer 404, the build is this commit and the ledger ends at 0159", () => {
+  it("OFF state: passes when the routes before still require a sign-in, the ten new routes answer 404, the build is this commit and the ledger ends at 0160", () => {
     const s = setup();
     try {
       const r = s.run(COMMIT, "off"); expect(r.status, r.stdout + r.stderr).toBe(0);

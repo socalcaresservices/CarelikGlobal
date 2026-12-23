@@ -269,6 +269,11 @@ select 'close request decision ' || :'expect',
               and exists (select 1 from pg_constraint c where c.conrelid = to_regclass('ogevia.care_requests') and c.conname = 'care_requests_decision_check' and pg_get_constraintdef(c.oid) like '%closed%') end, ''
  where :'mig' = '0159'
 union all
+select 'close request refused when a shift exists ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce((select pg_get_functiondef(p.oid) like '%still has a shift%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.decide_care_request(uuid,uuid,text,text)')), false)
+            else coalesce((select pg_get_functiondef(p.oid) like '%still has a shift%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.decide_care_request(uuid,uuid,text,text)')), false) end, ''
+ where :'mig' = '0160'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

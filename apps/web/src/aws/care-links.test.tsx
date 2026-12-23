@@ -452,12 +452,12 @@ describe("staff: Approve and Reject (0138)", () => {
     expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Reject" })).toBeNull();
   });
-  it("Close request shows on an unassigned request (New, Offered, Caregiver available, Coverage needed), also after Approve, and on nothing resolved, rejected or closed by the office", async () => {
+  it("Close request shows on an unassigned request (New, Offered, Caregiver available, Coverage needed), also after Approve, and on nothing resolved, rejected, closed by the office, or Coverage needed after a call-out (the request still owns its shift)", async () => {
     staff([req("n", "requested", { clientCode: "NEW-1" }), req("o", "offering", { clientCode: "OFF-1" }), req("a", "accepted_pending_assignment", { clientCode: "AVL-1" }), req("c", "coverage_needed", { clientCode: "COV-1" }), req("p", "requested", { clientCode: "APR-1", decision: "approved" }),
-      req("asg", "assigned", { clientCode: "ASG-1" }), req("f", "filled", { clientCode: "FIL-1" }), req("x", "client_cancelled", { clientCode: "CAN-1" }), req("r", "closed", { clientCode: "REJ-1", decision: "rejected", decisionReason: "Outside our hours" }), req("z", "closed", { clientCode: "CLO-1", decision: "closed", decisionReason: "Nobody could cover it" })]);
-    fireEvent.click(await screen.findByRole("button", { name: /^All 10/ }));
+      req("asg", "assigned", { clientCode: "ASG-1" }), req("f", "filled", { clientCode: "FIL-1" }), req("x", "client_cancelled", { clientCode: "CAN-1" }), req("r", "closed", { clientCode: "REJ-1", decision: "rejected", decisionReason: "Outside our hours" }), req("z", "closed", { clientCode: "CLO-1", decision: "closed", decisionReason: "Nobody could cover it" }), req("co", "coverage_needed", { clientCode: "COL-1", assignedCaregiverName: "Maria" })]);
+    fireEvent.click(await screen.findByRole("button", { name: /^All 11/ }));
     for (const code of ["NEW-1", "OFF-1", "AVL-1", "COV-1", "APR-1"]) expect(within(await rowOf(code)).getByRole("button", { name: "Close request" })).toBeInTheDocument();
-    for (const code of ["ASG-1", "FIL-1", "CAN-1", "REJ-1", "CLO-1"]) expect(within(await rowOf(code)).queryByRole("button", { name: "Close request" })).toBeNull();
+    for (const code of ["ASG-1", "FIL-1", "CAN-1", "REJ-1", "CLO-1", "COL-1"]) expect(within(await rowOf(code)).queryByRole("button", { name: "Close request" })).toBeNull();
     expect(within(await rowOf("CLO-1")).getByTestId("request-status")).toHaveTextContent("Closed by the office");
   });
   it("a person without manage access, or a database without 0138, is not offered Close request", async () => {

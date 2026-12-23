@@ -50,7 +50,8 @@ const requestStatusText = (r: RequestRow) => {
 const canDecide = (r: Pick<RequestRow, "status" | "decision">) => "decision" in r && (r.status === "requested" || r.status === "accepted_pending_assignment") && r.decision !== "rejected";
 /** 0159: Close request ends an UNASSIGNED request nobody can cover (an assigned one owns a shift and is cancelled through the shift). The reason is internal: the family sees only "Closed". The server enforces the same rule. */
 const CLOSABLE = new Set(["requested", "offering", "accepted_pending_assignment", "coverage_needed"]);
-const canClose = (r: Pick<RequestRow, "status" | "decision">) => "decision" in r && CLOSABLE.has(r.status) && r.decision !== "rejected" && r.decision !== "closed";
+// A request whose caregiver called out is Coverage needed but still owns its shift and reserved time (assignedCaregiverName stays): it is not closed here; the server refuses it too (0160).
+const canClose = (r: Pick<RequestRow, "status" | "decision" | "assignedCaregiverName">) => "decision" in r && CLOSABLE.has(r.status) && r.decision !== "rejected" && r.decision !== "closed" && !r.assignedCaregiverName;
 const ALERT_LABEL: Record<string, string> = {
   care_request_created: "New request", client_cancelled: "Client cancelled", client_cancelled_short_notice: "Client cancelled (short notice)",
   caregiver_available: "Caregiver is available", caregiver_unavailable: "Caregiver declined", assignment_confirmed: "Assignment confirmed", coverage_needed: "Coverage needed",
