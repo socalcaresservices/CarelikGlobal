@@ -7,7 +7,7 @@
 #   3 TWO assemblies are synthesized and gated BEFORE anything changes ("off": only the code assets differ from live; "on": exactly this switch's routes). Every switch that is ON on TEST today, and the email configuration, stay as they are.
 #   4 typed confirmation; cdk deploy of the ONE API stack and post-deploy checks (the routes answer 401 without a token; the earlier routes, the Handler variables and the email function are untouched)
 #   5 web: build for TEST stamped with the commit, upload (no delete), invalidate CloudFront, verify what the site serves
-#   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|availabilityAttention|dashboardOffice|shiftLength|familyPortal|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|seriesDecisions|staffDuplicates|importRollback|operationsReadiness|emailBounce|emailRecipient> [OGEVIA_TARGET=off (serviceDelivery only: deploy the new code with the switch staying OFF)] [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
+#   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|availabilityAttention|dashboardOffice|shiftLength|familyPortal|closeRequest|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|seriesDecisions|staffDuplicates|importRollback|operationsReadiness|emailBounce|emailRecipient> [OGEVIA_TARGET=off (serviceDelivery only: deploy the new code with the switch staying OFF)] [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
 #   REPO=<checkout at the release commit> OGEVIA_RELEASE_COMMIT=<full sha> OGEVIA_APP_BASE=<the same sha> WORK=<work dir> OGEVIA_DEPLOY_APPROVAL=<owner TEST authorization reference> bash TEST_R2_N8_SWITCH.sh [deploy]
 #   OGEVIA_NO_CONFIRM=1 skips the typed confirmation (automated test only).
 # Rollback modes (typed confirmation each; run in this order):  rollback-web | rollback-routes | rollback-api   (the database is rolled back separately with TEST_PENDING_LEDGER.sh rollback 0125 / 0124)
@@ -40,7 +40,7 @@ for d in "$WORK"/node-v22.*-linux-*/bin; do [[ -d "$d" ]] && export PATH="$d:$PA
 TC="$REPO/docs/releases/2026-11-20-test-plan/toolchain"
 STACK=Ogevia-prod-ServiceVerificationApi
 ZERO=00000000-0000-0000-0000-000000000000
-SW="${OGEVIA_SWITCH:?set OGEVIA_SWITCH to homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn, coverageReadiness, availabilityAttention, dashboardOffice, shiftLength, familyPortal, careDecisions, familyAccess, familySigning, language, serviceDelivery, seriesDecisions, staffDuplicates, importRollback, operationsReadiness, emailBounce or emailRecipient}"
+SW="${OGEVIA_SWITCH:?set OGEVIA_SWITCH to homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn, coverageReadiness, availabilityAttention, dashboardOffice, shiftLength, familyPortal, closeRequest, careDecisions, familyAccess, familySigning, language, serviceDelivery, seriesDecisions, staffDuplicates, importRollback, operationsReadiness, emailBounce or emailRecipient}"
 case "$SW" in
   homeLabels)            STAGE=stage8a; NEW_ROUTES=29; MIGS="0124"
     OFFICE_ROUTES_GET="/v1/home-labels /v1/verification-settings /v1/visit-exceptions"
@@ -74,6 +74,8 @@ case "$SW" in
     OFFICE_ROUTES_GET="/v1/utilisation /v1/service-delivery /v1/service-concurrent-care /v1/my-pickup-decisions /v1/visits/$ZERO/time-changes"
     OFFICE_ROUTES_POST="/v1/visit-punch/unscheduled /v1/services/$ZERO/concurrent-care /v1/visits/$ZERO/time-change /v1/utilisation/settings /v1/utilisation/plans";;
   availabilityAttention) STAGE=stage8h; NEW_ROUTES=0;  MIGS="0130"
+    OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
+  closeRequest)          STAGE=stage8w; NEW_ROUTES=0;  MIGS="0138 0159"   # code only (0159): the existing route POST /v1/care-requests/{requestId}/decision accepts decision "close"; the web shows Close request. The careDecisions switch is ALREADY ON and stays on; list it in OGEVIA_SWITCHES_ON
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
   shiftLength)           STAGE=stage8k; NEW_ROUTES=0;  MIGS="0133"   # code only: five routes accept confirmLongShift (0133 refuses a shift longer than 12 hours without it); the web sends it
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
@@ -137,7 +139,7 @@ addrs = [rcpt] + [x for x in extras.split(",") if x] + ([newr] if (newr and sw =
 arns = [rarn] + ["arn:aws:ses:us-west-2:300094796789:identity/" + x for x in addrs[1:]]
 s = open(p).read()
 assert s.count(old) == 1, "the TEST features line was not found exactly once"
-names = earlier.replace(",", " ").split() + ([sw] if (on == "true" and sw not in ("emailRecipient", "emailBounce", "availabilityAttention", "dashboardOffice", "shiftLength", "familyPortal")) else [])
+names = earlier.replace(",", " ").split() + ([sw] if (on == "true" and sw not in ("emailRecipient", "emailBounce", "availabilityAttention", "dashboardOffice", "shiftLength", "familyPortal", "closeRequest")) else [])
 bounce = (sw == "emailBounce" and on == "true") or "emailBounce" in names   # bounce handling stays ON once deployed; it is a notificationEmail setting, not a release switch
 names = [x for x in names if x != "emailBounce"]
 flip = "staffDuplicates" in names                      # an EXISTING key on TEST (false): flip it, never add a duplicate key

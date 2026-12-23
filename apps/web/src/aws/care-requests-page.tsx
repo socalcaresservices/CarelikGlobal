@@ -16,7 +16,7 @@ import { useSortedRows } from "./ui/table-sort";
 import { InfoTip } from "./ui/info-tip";
 
 
-type RequestRow = { requestId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; requestedMinutes: number; status: string; shortNotice: boolean; availableCount: number; awaitingCount: number; assignedCaregiverName: string | null; officeReviewFlag?: string | null; decision?: "approved" | "rejected" | null; decisionReason?: string | null };
+type RequestRow = { requestId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; requestedMinutes: number; status: string; shortNotice: boolean; availableCount: number; awaitingCount: number; assignedCaregiverName: string | null; officeReviewFlag?: string | null; decision?: "approved" | "rejected" | "closed" | null; decisionReason?: string | null };
 type Offer = { offerId: string; caregiverRecordId: string; caregiverName: string; status: string; respondedAt: string | null };
 type ClientOption = { clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean };
 type AlertStaff = { userId: string; displayName: string; selected: boolean };

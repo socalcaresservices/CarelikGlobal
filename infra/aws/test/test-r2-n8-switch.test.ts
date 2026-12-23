@@ -195,6 +195,7 @@ describe("TEST_R2_N8_SWITCH.sh", () => {
     { sw: "language", stage: "stage8t", routes: 2, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0144"] },
     { sw: "parentPortalOffice", stage: "stage8v", routes: 3, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0157"] },
     { sw: "serviceDelivery", stage: "stage8u", routes: 10, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155"] },
+    { sw: "closeRequest", stage: "stage8w", routes: 0, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0138", "0159"] },
     { sw: "shiftLength", stage: "stage8k", routes: 0, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0133"] },
     { sw: "familyPortal", stage: "stage8p", routes: 0, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0135"] },
     { sw: "dashboardOffice", stage: "stage8j", routes: 0, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0132"] },
@@ -219,7 +220,7 @@ describe("TEST_R2_N8_SWITCH.sh", () => {
         const idx = (re: RegExp) => cl.findIndex((l) => re.test(l));
         const order = [idx(/^ledger verify 0123/), idx(/^synth sw=/), idx(/^deploy .*deploy-on/), idx(/^web version=/)];
         expect(order.every((i) => i >= 0), JSON.stringify(order)).toBe(true); expect([...order].sort((a, b) => a - b)).toEqual(order);
-        expect(calls(s)).toMatch(new RegExp(`synth sw=${(c.sw === "availabilityAttention" || c.sw === "dashboardOffice" || c.sw === "shiftLength" || c.sw === "familyPortal" ? c.before : [...c.before, c.sw]).filter(Boolean).join(",")}`));   // a code-only stage adds no switch to the configuration
+        expect(calls(s)).toMatch(new RegExp(`synth sw=${(c.sw === "availabilityAttention" || c.sw === "dashboardOffice" || c.sw === "shiftLength" || c.sw === "familyPortal" || c.sw === "closeRequest" ? c.before : [...c.before, c.sw]).filter(Boolean).join(",")}`));   // a code-only stage adds no switch to the configuration
         expect(calls(s)).not.toMatch(/Ogevia-prd-Service|get-secret-value|delete-db/);
         expect(gitClean(s)).toBe(true); expect(readFileSync(join(s.repo, "infra/aws/lib/config.ts"), "utf8")).not.toContain(c.sw);
       } finally { done(s); }

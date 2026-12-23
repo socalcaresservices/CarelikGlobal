@@ -79,6 +79,9 @@ STAGES = {
     "stage8p": {   # Release 2, familyPortal (migration 0135): CODE ONLY (family page data, permanent link, 8-hour request limit); no route, schedule, permission, variable or resource
         "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
+    "stage8w": {   # Release 2, closeRequest (migration 0159): CODE ONLY (the existing decision route accepts "close"; the web shows Close request); no route, schedule, permission, variable or resource
+        "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
+    },
     "stage8k": {   # Release 2, shiftLength (migration 0133): CODE ONLY (five routes accept confirmLongShift; the web sends it); no route, schedule, permission, variable or resource
         "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
