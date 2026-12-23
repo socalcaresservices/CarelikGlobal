@@ -102,13 +102,17 @@ const REACHABLE: [string, string, Role][] = [
   ["/availability", "availability", "caregiver"],
   ["/documents", "documents", "caregiver"],
   ["/service-verification", "verify-visit", "caregiver"],
-  ["/settings/appearance", "appearance", "caregiver"],
 ];
 
 describe("route map: every mapped route is reachable by its authorised role", () => {
   it.each(REACHABLE)("%s shows %s for %s", async (path, page, role) => {
     renderAt(path, role);
     await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent(new RegExp(`^${page.replace(/[?.]/g, "\\$&")}$`)));
+  });
+
+  it("a caregiver who opens the Appearance page directly is sent to Verify Visit, not the page (owner correction 2026-12-23)", async () => {
+    renderAt("/settings/appearance", "caregiver");
+    await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent(/^verify-visit$/));
   });
 
   it("old direct links keep their query string when they redirect", async () => {

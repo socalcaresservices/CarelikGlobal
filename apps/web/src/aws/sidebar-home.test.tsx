@@ -157,13 +157,14 @@ describe("sidebar: expanded", () => {
     expect(screen.queryByText(/synthetic data|test environment/i)).toBeNull();
   });
 
-  it("caregiver: only My Work (My Schedule, Verify Visit); Appearance, which every person may set for themselves, is in the footer", async () => {
+  it("caregiver: only My Work (My Schedule, Verify Visit); no Appearance or chart settings (owner correction 2026-12-23), Profile and Sign out stay", async () => {
     renderAt("/service-verification", "caregiver");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     openAll(nav);
     expect(Object.keys(hrefs(nav)).sort()).toEqual(["Availability", "My Schedule", "My documents", "Verify Visit"]);
     expect(within(nav).getAllByTestId("nav-section").map((e) => e.querySelector("button")?.textContent)).toEqual(["My Work"]);
-    expect(screen.getByRole("link", { name: "Appearance" }).getAttribute("href")).toBe("/settings/appearance");
+    expect(screen.queryByRole("link", { name: "Appearance" })).toBeNull();
+    expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument();
   });
 
   it("hides the sidebar and gives the page the full width when printing", async () => {

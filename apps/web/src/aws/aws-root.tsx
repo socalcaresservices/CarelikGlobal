@@ -80,7 +80,7 @@ function OwnAvailabilityOnly({ children }: PropsWithChildren) {
 }
 
 /** The pages a caregiver can use. Anything else is an office page: a caregiver who opens one (an old bookmark, a shared link) goes to Verify Visit instead of a page that cannot load. The data is protected by the server regardless. */
-const CAREGIVER_PATHS = ["/", "/checkin", "/l", "/verify-signin-email", "/service-verification", "/my-shifts", "/availability", "/documents", "/profile", "/notifications", "/schedule", "/settings/appearance"] as const;
+const CAREGIVER_PATHS = ["/", "/checkin", "/l", "/verify-signin-email", "/service-verification", "/my-shifts", "/availability", "/documents", "/profile", "/notifications", "/schedule"] as const;
 const isCaregiverPath = (pathname: string) => CAREGIVER_PATHS.some((p) => pathname === p || (p !== "/" && pathname === `${p}/`));
 function CaregiverPathGuard({ children }: PropsWithChildren) {
   const caregiver = useCaregiverView();

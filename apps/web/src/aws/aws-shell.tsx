@@ -231,8 +231,8 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/settings/branding", label: "Branding", group: "Setup", show: staff && canSettings && agencyTo !== "/settings/branding" },
     { to: SERVICES_PATH, label: "Services", group: "Setup", show: staff && canServices && agencyTo !== SERVICES_PATH },
     { to: "/continuity", label: "Continuity", group: "Setup", show: staff && canContinuity && agencyTo !== "/continuity" },
-    // Appearance is everyone's; it is also in the menu footer next to Profile.
-    { to: "/settings/appearance", label: "Appearance", group: "Setup", tabOnly: true, under: "Agency Settings", show: true },
+    // Appearance and chart settings are for staff and management; a caregiver does not see them (owner correction 2026-12-23). It is also in the menu footer next to Profile.
+    { to: "/settings/appearance", label: "Appearance", group: "Setup", tabOnly: true, under: "Agency Settings", show: staff },
     // The caregiver's own day. There is no separate tasks page: verifying a visit is the caregiver's task.
     { to: "/my-shifts", label: ct("cg.shell.nav.mySchedule"), group: "My Work", show: hasCaregiverAccess },
     { to: "/service-verification", label: ct("cg.shell.nav.verifyVisit"), group: "My Work", show: hasCaregiverAccess },
@@ -500,19 +500,21 @@ export function AwsShell({ children }: PropsWithChildren) {
                 <span className={cn(collapsed && "sr-only")}>{ct("cg.shell.nav.profile")}</span>
               </Link>
             ) : null}
-            <Link
-              to="/settings/appearance"
-              aria-current={location.pathname === "/settings/appearance" ? "page" : undefined}
-              onClick={() => isMobile && setDrawerOpen(false)}
-              onMouseEnter={(e) => showTip(ct("cg.shell.nav.appearance"), e.currentTarget)}
-              onFocus={(e) => showTip(ct("cg.shell.nav.appearance"), e.currentTarget)}
-              onMouseLeave={() => setTip(null)}
-              onBlur={() => setTip(null)}
-              className={cn(itemClass(location.pathname === "/settings/appearance"), "min-h-[44px] md:min-h-[30px] py-0.5 text-[13px]")}
-            >
-              <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className={cn(collapsed && "sr-only")}>{ct("cg.shell.nav.appearance")}</span>
-            </Link>
+            {staff ? (
+              <Link
+                to="/settings/appearance"
+                aria-current={location.pathname === "/settings/appearance" ? "page" : undefined}
+                onClick={() => isMobile && setDrawerOpen(false)}
+                onMouseEnter={(e) => showTip(ct("cg.shell.nav.appearance"), e.currentTarget)}
+                onFocus={(e) => showTip(ct("cg.shell.nav.appearance"), e.currentTarget)}
+                onMouseLeave={() => setTip(null)}
+                onBlur={() => setTip(null)}
+                className={cn(itemClass(location.pathname === "/settings/appearance"), "min-h-[44px] md:min-h-[30px] py-0.5 text-[13px]")}
+              >
+                <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className={cn(collapsed && "sr-only")}>{ct("cg.shell.nav.appearance")}</span>
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={() => void signOut()}
