@@ -10,7 +10,7 @@ set +x +H
 export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER=""
 MODE="${1:-}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="${REPO:-$(cd "$HERE/../../.." && pwd)}"
+REPO="${REPO:-$(cd "$HERE/../../../.." && pwd)}"
 REL_DIR="$REPO/docs/releases/2026-12-21-service-delivery-utilisation"
 TC="${TC_DIR:-$REPO/docs/releases/2026-11-20-test-plan/toolchain}"
 APP_BASE=8a2265b04267cab4e9309e2a16489b8f4248b982
