@@ -17,7 +17,7 @@ Prepared 2026-12-23 (Pacific evening) on branch `claude/fix-time-of-day-skips` (
 
 ## Status (BLUE / GREEN / RED)
 **BLUE (verified current status)**
-- Register rows: 476. COMPLETE AND VERIFIED 19 (re-verify on `f9d5fbc9`) · DEPLOYED BUT NOT VERIFIED 200 · IMPLEMENTED BUT NOT DEPLOYED 120 · PARTIALLY IMPLEMENTED 66 · NOT IMPLEMENTED 31 · BLOCKED 40 · FAILED 0. Release-blocking YES: 85 rows (table below). Counts re-taken from the TSV after the test-time correction (TH-1..TH-3 moved to IMPLEMENTED BUT NOT DEPLOYED).
+- Register rows: 476. COMPLETE AND VERIFIED 19 (re-verify on `f9d5fbc9`) · DEPLOYED BUT NOT VERIFIED 200 · IMPLEMENTED BUT NOT DEPLOYED 120 · PARTIALLY IMPLEMENTED 66 · NOT IMPLEMENTED 31 · BLOCKED 40 · FAILED 0. Release-blocking YES: 84 rows (table below; ITR-7 was marked superseded by TH-1 on 2026-12-23, the row is kept). Counts re-taken from the TSV after the test-time correction (TH-1..TH-3 moved to IMPLEMENTED BUT NOT DEPLOYED).
 - Production holds migrations through 0138; TEST holds through 0155 (records of 2026-12-20 and 2026-12-23).
 
 **GREEN (completed and independently verified)**: none yet. Independent (Codex) verification has not been done. Locally verified only (PostgreSQL 16, faked clock, zero failed and zero skipped): infra database suite 1769/1769 at 8 instants and sv-api 337/337 at the same 8 plus 12 more (every weekday, winter and summer), on branch `claude/test-time-determinism`. GitHub CI result: see the section below.
@@ -40,7 +40,7 @@ Prepared 2026-12-23 (Pacific evening) on branch `claude/fix-time-of-day-skips` (
 6. NAM-03: the HIPAA checklist wants client codes in alerts/reports; the owner wants names first.
 7. Family production plan says the menu returns to the left; the staff UI release says right-side.
 
-## Release-blocking rows (85)
+## Release-blocking rows (84; ITR-7 superseded)
 | ID | Class | Requirement | Release-blocking because | Outstanding action | Responsible |
 |---|---|---|---|---|---|
 | R3 | PARTIALLY IMPLEMENTED | Fix production load failures; failed load shows unavailable never 0 | unresolved production endpoint failures (action-issues, attention, notifications) | Obtain real error (R29) then fix SQL half; verify 3 endpoints on TEST | Owner (capture); Claude |
@@ -103,7 +103,7 @@ Prepared 2026-12-23 (Pacific evening) on branch `claude/fix-time-of-day-skips` (
 | SDS-B | DEPLOYED BUT NOT VERIFIED | Activates on deploy with switch OFF: client names, QR End retry key, NFC channel, Dashboa… | changes what staff and caregivers see on day one | Owner smoke test of office, caregiver and parent apps | Owner |
 | ITR-4 | DEPLOYED BUT NOT VERIFIED | Release pin: integrated pin approved 12-22 (42a9d72a); later pins fd0ddaa8, 4ab36be2, bc9… | CI postgres red until pin/skip fixed | Pin of any commit changing app files after f9d5fbc9 needs new pin | Owner |
 | ITR-5 | NOT IMPLEMENTED | Not verified: real-device NFC/QR/GPS; behaviour on TEST; browser run on TEST; dependency … | security gate unmet | Schedule device test, browser run on TEST, dependency audit/SAST | Owner; Codex (independent run) |
-| ITR-7 | IMPLEMENTED BUT NOT DEPLOYED | Time-of-day skip in same-day-time-change-0146.db.test.ts makes CI postgres fail (CI treat… | red required check on #159 | Owner approves push of e7a25d7d; re-run CI | Owner (approve push); Claude |
+| ITR-7 | IMPLEMENTED BUT NOT DEPLOYED | Time-of-day skip in same-day-time-change-0146.db.test.ts makes CI postgres fail (CI treat… | SUPERSEDED by TH-1 (no longer blocking in its own right) | SUPERSEDED 2026-12-23: e7a25d7d will not be pushed; carried by TH-1/TH-2 (PR #160) | Claude |
 | GL-P0-1 | IMPLEMENTED BUT NOT DEPLOYED | Production tooling for migrations 0139-0144 (PRD_PENDING_LEDGER.sh) | needed for production pilot | Dry-run read-only probe (G9); confirm tooling in the merge commit | Operator; Claude |
 | GL-P0-2 | BLOCKED | No release commit: neither #155 nor #156 merged; main at 3ed29b87 |  | Owner decides release content and merges; re-pin; CI green | Owner |
 | GL-P0-6 | IMPLEMENTED BUT NOT DEPLOYED | Production release step for Parent Portal switches (production-r2-release.{sh,py} family … | pilot | Dry-run review before any production use | Claude; Operator |
@@ -148,6 +148,27 @@ Branch `claude/test-time-determinism`, built from the PR #159 head `18937215`. T
 - A scheduled CI job that runs the suite under a controlled clock (the earlier "Layer 3") was NOT built: the boundary coverage is the fixed-instant tests plus the pinned calendar. The faked-clock matrix was run from scripts kept outside the repository; it is a recorded procedure, not an automated job. Say if you want it as a job (it adds recurring CI cost).
 - Not covered (UNKNOWN): 80 web unit test files use the current time without fake timers; a local PostgreSQL 18 run.
 - The scheduled 04:15 PT rerun of the old PR #159 commit remains scheduled and becomes moot once the fix is on that branch.
+
+## Blocker reconciliation (2026-12-23): the 84 release-blocking rows grouped by what actually closes them
+No new register and no new audit: this groups the existing rows by their closing action. A row appears once, under its main blocker. "Claude" = I can do or automate it without a decision; "Owner" = a business, legal or physical act; "Operator" = someone with AWS/production access.
+
+| # | Closing action | Rows | Who | Status |
+|---|---|---|---|---|
+| 1 | CI green and independent review of PR #160, then integration into PR #159 | TH-1, TH-2, TH-3, ITR-7 (superseded), R26 (part) | Claude; Codex; Owner (merge) | CI green on `756c62f0`; final-commit run pending; review NOT done; no merge authorised |
+| 2 | Release content and merge decision (which PRs make the release; one release commit and pin) | GL-P0-2, G1, G2, G3, ITR-4, M27, G10, PILOT-G2-G3-G5-G7-G8-G9-G10 | Owner | OPEN. Records conflict: G1 says #155 only, but #156 was merged into #155's branch (see Conflicts). Pins named in G2/G3 no longer match. Needs a new pin after `f9d5fbc9` |
+| 3 | Production migrations 0139-0155: tooling, read-only ledger probe, dry run, rollback sequence | GL-P0-1, GL-P0-6, G9, D7, Ledger, M9, M11, SD6, C4.5, OD-6 | Operator (probe, apply); Claude (scripts, rollback text) | OPEN. Production holds through 0138 (records of 2026-12-20/23). I cannot reach production or TEST databases; the ledger probe is read-only but needs an operator. Duplicate rows: C4.5 = OD-6; D7 = Ledger |
+| 4 | Production email: SES production access, sender, delivery to a real parent | M8, M14, G7, H-R2-SES, SIG-03, SCH-09, CAR-5 | Operator; Owner | OPEN. SES request submitted 2026-12-02, outcome UNKNOWN; production email stage allow-listed to two addresses. Duplicate family: all one delivery check |
+| 5 | Spanish: qualified bilingual review of signing/consent wording; caregiver Spanish on TEST | G5, GL-P1-2, SPA-04, SPA-01, SPA-02, R66, C3.2 | Owner (find reviewer) or decide pilot is English-only | OPEN. Duplicate family: G5 = SPA-04 = GL-P1-2 |
+| 6 | HIPAA/BAA and security: BAA verified, retention table, security officer, restore test, token-in-logs check, QR key handling, route pen test | M25, M26, M23, CMP-03, CMP-04, QNA-T4, QNA-T13, QNA-R3, QNA-PRODGATE | Owner; Operator; qualified reviewer | OPEN. Master directive: no production PHI until the BAA gate is confirmed. M25/CMP-04 duplicate. QNA-R3 (copied QR cannot prove presence) is a recorded design gap, not closed |
+| 7 | Tenant isolation re-run on the release build | M20 | Claude (automate) | Evidence so far: the cross-tenant sweep passes in CI on PR #160. NOT closed: M20 asks for the run on the release build with new routes, which is not defined until item 2 |
+| 8 | Real-device NFC, QR and manual start/end, including switching and expired sessions | SD5, MIG-0148, TWI-1, TWI-2, TWI-3, TWI-4, TWI-6, ITR-5 | Owner (physical device) | OPEN. Cannot be automated: needs a phone and a tag |
+| 9 | One owner screen-check pass on TEST (the acceptance script in this file): December Chain/Hours/Calendar/Billing, role views, More menu, drawers, row links, wording | 0155-DEP, SDS-B, X1, X3, CAR-2, CAR-9, CAR-12, CAR-14..17, CAR-20, CAR-21, CAR-26, CAR-27, CAR-BILL, CHB-01, REL-1, C7.3, C7.4, C5.1, R50, R60, C1.1, SIG-02 | Owner; Claude for what can be probed with a login | OPEN. I have no TEST login, so I cannot verify any of these. Several are one screen seen from different rows (CAR-26/27, CAR-BILL, CHB-01, X3) |
+| 10 | Production load failures | R3, R29, R22 | Operator (error capture, live SHA); Claude (fix once the error is known) | OPEN. Real production error never obtained |
+| 11 | Business decisions that change what is built | D4, C5.3, CAR-16, G8 (pilot families) | Owner | OPEN. Not built until decided |
+
+Row check (done by script, 2026-12-23): all 84 release-blocking rows are named in items 1-11; ITR-7 is listed as superseded.
+
+**What I could and could not do for this directive.** Done: CI on the test fixes, the register reconciliation above. Not done, and why: AWS TEST verification (no TEST credentials; only unauthenticated reachability was checked: `demo.ogevia.com`, `app.ogevia.com` and `www.ogevia.com` answered HTTP 200, which proves nothing about the workflows); production migration reconciliation, backups, monitoring and the HIPAA/BAA review (they need production or AWS access, the BAA is an owner act, and the HIPAA review needs a qualified reviewer).
 
 ## Owner acceptance script (only items that need your judgment or your hands)
 Run on TEST build `f9d5fbc9`. Everything else is for automated or Codex verification.
