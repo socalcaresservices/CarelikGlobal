@@ -10,6 +10,15 @@ import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgTo
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const ROLLBACK = new URL("../pending/rollback/0155_chain_categories_and_rounding_reason.down.sql", import.meta.url);
 let db: TestDb; let w: World; let today: string; let svc: string;
+/** The owner tool's object check (VERIFY_PENDING.sql) for 0155, with its psql variables filled in and its psql-only lines removed. */
+const toolCheck = async (expectation: "present" | "absent") => {
+  const sql = readFileSync(new URL("../../../../docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql", import.meta.url), "utf8")
+    .split("\n").filter((l) => !l.startsWith("\\")).join("\n").replace(/:'mig'/g, "'0155'").replace(/:'expect'/g, `'${expectation}'`).replace(/;\s*$/, "");
+  const rows = (await db.admin.query(sql)).rows.map((r) => Object.values(r) as [string, boolean]);
+  // For mig 0155 the check returns two rows: the object check, then the ledger row (this test database has no ledger, so that one is not asserted).
+  expect(rows).toHaveLength(2);
+  return rows[0]![1];
+};
 const q = async (a: Actor, sql: string, params: unknown[] = []) => asActor(db, a.sub, async (c) => (await c.query(sql, params)).rows as any[]);
 const runSql = async (sql: string) => { const c = await db.admin.connect(); try { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(sql); await c.query("reset role"); await c.query("commit"); } catch (e) { await c.query("rollback"); throw e; } finally { c.release(); } };
 
@@ -223,6 +232,15 @@ describe("Duration-based rounding: nearest 15 minutes, a reason, a manager, and 
   });
 });
 
+describe("0155 owner tooling: TEST_PENDING_LEDGER.sh / VERIFY_PENDING.sql", () => {
+  it("the tool knows 0155, needs 0154, and its object check passes once applied", async () => {
+    const ledger = readFileSync(new URL("../../../../docs/releases/2026-11-20-test-plan/toolchain/TEST_PENDING_LEDGER.sh", import.meta.url), "utf8");
+    expect(ledger).toMatch(/0155\) STEM=0155_chain_categories_and_rounding_reason; NEED="0154"/);
+    expect(await toolCheck("present")).toBe(true);
+    expect(await toolCheck("absent")).toBe(false);                      // and it would refuse a probe once applied
+  });
+});
+
 describe("0155 rollback", () => {
   it("restores the earlier chain shape and an optional reason, without touching any record", async () => {
     const before = (await db.admin.query("select count(*)::int n from ogevia.billing_rounding_adjustments")).rows[0].n;
@@ -232,5 +250,7 @@ describe("0155 rollback", () => {
     const r = await q(w.managerA, "select * from ogevia_api.get_monthly_chain_report($1, $2::date, null)", [w.orgA, `${today.slice(0, 7)}-01`]);
     expect(r.length).toBeGreaterThan(0); expect("signed_minutes" in r[0]).toBe(false); expect("hours_billable_minutes" in r[0]).toBe(true);
     expect((await db.admin.query("select count(*)::int n from ogevia.billing_rounding_adjustments")).rows[0].n).toBe(before);
+    // After the rollback the same tool check reports the objects ABSENT (so a later probe passes again).
+    expect(await toolCheck("absent")).toBe(true);
   });
 });

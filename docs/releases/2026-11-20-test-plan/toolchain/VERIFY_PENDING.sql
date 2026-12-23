@@ -239,6 +239,13 @@ select 'concurrent care rule ' || :'expect',
                  and to_regprocedure('ogevia_api.list_service_concurrent_care(uuid)') is not null end, ''
  where :'mig' = '0154'
 union all
+select 'chain categories and rounding reason ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce((select pg_get_function_result(p.oid) like '%pending_reviewer_accepted_minutes%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.get_monthly_chain_report(uuid,date,uuid)')), false)
+                                           and not coalesce((select pg_get_functiondef(p.oid) like '%Give the reason for this rounding adjustment%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.approve_billing_rounding_adjustment(uuid,uuid,uuid,date,text,uuid)')), false)
+            else coalesce((select pg_get_function_result(p.oid) like '%pending_reviewer_accepted_minutes%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.get_monthly_chain_report(uuid,date,uuid)')), false)
+                 and coalesce((select pg_get_functiondef(p.oid) like '%Give the reason for this rounding adjustment%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.approve_billing_rounding_adjustment(uuid,uuid,uuid,date,text,uuid)')), false) end, ''
+ where :'mig' = '0155'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';
