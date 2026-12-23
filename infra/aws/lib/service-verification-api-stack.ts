@@ -101,7 +101,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery";
+  readonly feature?: "parentPortalOffice" | "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -435,10 +435,10 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.GET, path: "/v1/family-signing/settings", feature: "familySigning" },
   { method: apigw.HttpMethod.POST, path: "/v1/family-signing/settings", feature: "familySigning" },
   { method: apigw.HttpMethod.GET, path: "/v1/family-signing/unsigned", feature: "familySigning" },
-  // 0157 (pending migration): the Owner/Management "Parent Portal" section: organization-wide read-only lists over existing family data. The preview needs no route: it is a parameter on the family GET routes above.
-  { method: apigw.HttpMethod.GET, path: "/v1/family-office/parents", feature: "familyAccess" },
-  { method: apigw.HttpMethod.GET, path: "/v1/family-office/activity", feature: "familyAccess" },
-  { method: apigw.HttpMethod.GET, path: "/v1/family-office/responses", feature: "familySigning" },
+  // 0157 (pending migration): the Owner/Management "Parent Portal" section: organization-wide read-only lists over existing family data. The preview needs no route: it is a parameter on the family GET routes above. Its OWN switch (features.parentPortalOffice, OFF everywhere): it must not widen the reviewed familyAccess / familySigning production release.
+  { method: apigw.HttpMethod.GET, path: "/v1/family-office/parents", feature: "parentPortalOffice" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family-office/activity", feature: "parentPortalOffice" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family-office/responses", feature: "parentPortalOffice" },
   // 0144 (pending migration, R66): the signed-in person's own language preference (English or US Spanish). Behind features.language (OFF everywhere until released).
   { method: apigw.HttpMethod.GET, path: "/v1/me/language", feature: "language" },
   { method: apigw.HttpMethod.POST, path: "/v1/me/language", feature: "language" },

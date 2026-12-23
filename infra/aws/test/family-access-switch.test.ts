@@ -17,7 +17,6 @@ const KEYS = [
   "GET /v1/family/clients/{clientId}/visits", "GET /v1/family/clients/{clientId}/notifications", "POST /v1/family/clients/{clientId}/notifications/read",
   "GET /v1/clients/{clientId}/family-access", "POST /v1/clients/{clientId}/family-access", "POST /v1/family-access/{representativeId}/resend",
   "POST /v1/family-access/entitlements/{entitlementId}/hours", "POST /v1/family-access/entitlements/{entitlementId}/revoke",
-  "GET /v1/family-office/parents", "GET /v1/family-office/activity",     // 0157: the Owner/Management Parent Portal section (read-only lists)
 ];
 describe("family access route switch", () => {
   it("are JWT-only routes, present in the API route table", () => {
@@ -37,7 +36,7 @@ describe("family access route switch", () => {
 
 // 0141 (switch familySigning): relationship and signing authority. A separate switch so the already-deployed familyAccess stage is untouched.
 const SIGNING_KEYS = ["POST /v1/family-access/entitlements/{entitlementId}/details", "GET /v1/family/clients/{clientId}/visits/{visitId}/signing", "POST /v1/family/clients/{clientId}/visits/{visitId}/sign",
-  "GET /v1/family/clients/{clientId}/signature-summary", "GET /v1/family-signing/settings", "POST /v1/family-signing/settings", "GET /v1/family-signing/unsigned", "GET /v1/family-office/responses"];
+  "GET /v1/family/clients/{clientId}/signature-summary", "GET /v1/family-signing/settings", "POST /v1/family-signing/settings", "GET /v1/family-signing/unsigned"];
 describe("family signing route switch", () => {
   it("is a JWT-only route in the API route table", () => {
     expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "familySigning").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...SIGNING_KEYS].sort());
@@ -66,6 +65,24 @@ describe("language route switch", () => {
       const on = routes({ ...env, features: { ...env.features, language: true } } as OgeviaEnvironmentConfig);
       expect(on.length).toBe(off.length + LANGUAGE_KEYS.length);
       for (const k of LANGUAGE_KEYS) expect(on.find((r) => r.key === k)).toMatchObject({ auth: "JWT" });
+    }
+  });
+});
+
+// 0157 (switch parentPortalOffice): the Owner/Management Parent Portal section. Its own switch so the reviewed familyAccess / familySigning release is not widened.
+const OFFICE_KEYS = ["GET /v1/family-office/parents", "GET /v1/family-office/responses", "GET /v1/family-office/activity"];
+describe("parent portal office route switch", () => {
+  it("is a JWT-only route in the API route table", () => {
+    expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "parentPortalOffice").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...OFFICE_KEYS].sort());
+    for (const k of OFFICE_KEYS) { expect(ROUTES[k], k).toBeTruthy(); expect(ROUTES[k]!.public ?? false).toBe(false); }
+  });
+  it("is OFF in every environment, and with the switch on adds exactly those routes behind the JWT authorizer", () => {
+    for (const env of Object.values(ENVIRONMENTS)) {
+      expect(env.features.parentPortalOffice ?? false).toBe(false);
+      const off = routes(env); for (const k of OFFICE_KEYS) expect(off.map((r) => r.key)).not.toContain(k);
+      const on = routes({ ...env, features: { ...env.features, parentPortalOffice: true } } as OgeviaEnvironmentConfig);
+      expect(on.length).toBe(off.length + OFFICE_KEYS.length);
+      for (const k of OFFICE_KEYS) expect(on.find((r) => r.key === k)).toMatchObject({ auth: "JWT" });
     }
   });
 });
