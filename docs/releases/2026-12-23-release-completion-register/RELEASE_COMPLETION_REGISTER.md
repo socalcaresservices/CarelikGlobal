@@ -17,7 +17,7 @@ Prepared 2026-12-23 (Pacific evening) on branch `claude/fix-time-of-day-skips` (
 
 ## Status (BLUE / GREEN / RED)
 **BLUE (verified current status)**
-- Register rows: 476. COMPLETE AND VERIFIED 19 (re-verify on `f9d5fbc9`) · DEPLOYED BUT NOT VERIFIED 200 · IMPLEMENTED BUT NOT DEPLOYED 120 · PARTIALLY IMPLEMENTED 66 · NOT IMPLEMENTED 31 · BLOCKED 40 · FAILED 0. Release-blocking YES: 84 rows (table below; ITR-7 was marked superseded by TH-1 on 2026-12-23, the row is kept). Counts re-taken from the TSV after the test-time correction (TH-1..TH-3 moved to IMPLEMENTED BUT NOT DEPLOYED).
+- Register rows: 477. COMPLETE AND VERIFIED 19 (re-verify on `f9d5fbc9`) · DEPLOYED BUT NOT VERIFIED 200 · IMPLEMENTED BUT NOT DEPLOYED 120 · PARTIALLY IMPLEMENTED 66 · NOT IMPLEMENTED 32 · BLOCKED 40 · FAILED 0. Release-blocking YES: 85 rows (table below; ITR-7 superseded by TH-1, row kept; OWN-PREVIEW added 2026-12-23). Counts re-taken from the TSV after the test-time correction (TH-1..TH-3 moved to IMPLEMENTED BUT NOT DEPLOYED).
 - Production holds migrations through 0138; TEST holds through 0155 (records of 2026-12-20 and 2026-12-23).
 
 **GREEN (completed and independently verified)**: none yet. Independent (Codex) verification has not been done. Locally verified only (PostgreSQL 16, faked clock, zero failed and zero skipped): infra database suite 1769/1769 at 8 instants and sv-api 337/337 at the same 8 plus 12 more (every weekday, winter and summer), on branch `claude/test-time-determinism`. GitHub CI result: see the section below.
@@ -40,7 +40,7 @@ Prepared 2026-12-23 (Pacific evening) on branch `claude/fix-time-of-day-skips` (
 6. NAM-03: the HIPAA checklist wants client codes in alerts/reports; the owner wants names first.
 7. Family production plan says the menu returns to the left; the staff UI release says right-side.
 
-## Release-blocking rows (84; ITR-7 superseded)
+## Release-blocking rows (85; ITR-7 superseded)
 | ID | Class | Requirement | Release-blocking because | Outstanding action | Responsible |
 |---|---|---|---|---|---|
 | R3 | PARTIALLY IMPLEMENTED | Fix production load failures; failed load shows unavailable never 0 | unresolved production endpoint failures (action-issues, attention, notifications) | Obtain real error (R29) then fix SQL half; verify 3 endpoints on TEST | Owner (capture); Claude |
@@ -164,11 +164,34 @@ No new register and no new audit: this groups the existing rows by their closing
 | 8 | Real-device NFC, QR and manual start/end, including switching and expired sessions | SD5, MIG-0148, TWI-1, TWI-2, TWI-3, TWI-4, TWI-6, ITR-5 | Owner (physical device) | OPEN. Cannot be automated: needs a phone and a tag |
 | 9 | One owner screen-check pass on TEST (the acceptance script in this file): December Chain/Hours/Calendar/Billing, role views, More menu, drawers, row links, wording | 0155-DEP, SDS-B, X1, X3, CAR-2, CAR-9, CAR-12, CAR-14..17, CAR-20, CAR-21, CAR-26, CAR-27, CAR-BILL, CHB-01, REL-1, C7.3, C7.4, C5.1, R50, R60, C1.1, SIG-02 | Owner; Claude for what can be probed with a login | OPEN. I have no TEST login, so I cannot verify any of these. Several are one screen seen from different rows (CAR-26/27, CAR-BILL, CHB-01, X3) |
 | 10 | Production load failures | R3, R29, R22 | Operator (error capture, live SHA); Claude (fix once the error is known) | OPEN. Real production error never obtained |
-| 11 | Business decisions that change what is built | D4, C5.3, CAR-16, G8 (pilot families) | Owner | OPEN. Not built until decided |
+| 11 | Business decisions that change what is built | D4, C5.3, CAR-16, G8 (pilot families), OWN-PREVIEW | Owner | OPEN. Not built until decided |
 
-Row check (done by script, 2026-12-23): all 84 release-blocking rows are named in items 1-11; ITR-7 is listed as superseded.
+Row check (done by script, 2026-12-23): all release-blocking rows (84 before OWN-PREVIEW, which is in item 11) are named in items 1-11; ITR-7 is listed as superseded.
 
 **What I could and could not do for this directive.** Done: CI on the test fixes, the register reconciliation above. Not done, and why: AWS TEST verification (no TEST credentials; only unauthenticated reachability was checked: `demo.ogevia.com`, `app.ogevia.com` and `www.ogevia.com` answered HTTP 200, which proves nothing about the workflows); production migration reconciliation, backups, monitoring and the HIPAA/BAA review (they need production or AWS access, the BAA is an owner act, and the HIPAA review needs a qualified reviewer).
+
+## Owner's consolidated list of 2026-12-23 reconciled against the register and the deployed TEST build
+Method (no new audit): the existing rows and tracker, plus one targeted check of what the TEST site actually serves. **Verified:** `demo.ogevia.com` and the TEST CloudFront site `d2xumch5w0izfg.cloudfront.net` serve the identical web build (same entry assets `index-D-DJN6Oj.js` / `index-BcOsyrJH.css`); `app.ogevia.com` (production) serves a different one. That build's code contains the Parent Portal "four primary destinations plus More" navigation (R67), and strings of the Chart Settings (Save Chart Settings, Primary colors), Monthly Chain (Accepted late), Find caregivers and All services features. **Code present in the bundle is not the same as working on screen, and no row below is upgraded to verified.** Nothing here was seen by a logged-in user; I have no TEST login.
+
+| # | Item | Register rows | State (evidence) | What is open |
+|---|---|---|---|---|
+| 1 | Parent Portal navigation | R67 | DEPLOYED BUT NOT VERIFIED. In code (commits 33848a97, 9d4c690c, 35c8bddf; `family-app.tsx` PRIMARY set and More screen) and in the served bundle. **Conflicts with your report that it is unchanged.** By design the wide-screen menu still lists every destination; only the phone bar is reduced to four plus More | Exact screen, device and browser, or a hard refresh. Cannot be settled from the repository |
+| 2 | Caregiver Portal navigation | R20, CAR-2, CAR-14 | R67 in the tracker says the caregiver bar keeps four destinations with **no change**, so "unchanged" is partly by design. CAR-2 (More order, Sign Out) and CAR-14 (one Visits and EVV workspace) are in `f9d5fbc9` on TEST, not verified | Which duplicate menu you mean; no approved row names it |
+| 3 | Owner preview of the family portal | OWN-PREVIEW (new) | **NOT IMPLEMENTED, and it was in no register row.** No code found | Define the requirement, then build |
+| 4 | Spanish, Parent Portal | SPA-01, R66, G5, SPA-04 | DEPLOYED BUT NOT VERIFIED (selector and language memory live on TEST 2026-12-20). Invitation, sign-in, password-recovery and notification Spanish not confirmed; qualified bilingual review of signing wording not done | Owner checks; reviewer |
+| 5 | Spanish, Caregiver Portal | SPA-02, CAR-5, C3.2 | PARTIALLY IMPLEMENTED. No record that it is on TEST (the 2026-12-20 caregiver Spanish commit was labelled isolated, not deployed) | Confirm which commit carries it, then phone check |
+| 6 | Names instead of codes | R68, OBS-1, R23, C3.6 | PARTIALLY IMPLEMENTED; register says no deployment record. Known gap OBS-1: Visits to review prints the code while Billing review prints the name. C3.6 (name vs code on open shifts) is an open owner decision | Build the rest, verify on TEST |
+| 7 | Family signatures | SIG-01, SIG-02, R64, R65 | Owner reported PASS 2026-12-20. Not reopened | none |
+| 8 | Parent permissions | R60, G8 | Relationship not set and signing off for Demo Mother is **data set in Family access**, not shown as a code defect in any record I hold. I have not seen the screen | Office sets relationship and signing; confirm there is no defect |
+| 9 | NFC and QR | NFC-01, SD5, MIG-0148, TWI-1..4, TWI-6 | NFC happy path owner-reported PASS 2026-12-20; the shared NFC/QR/manual workflow (0148) and physical acceptance are pending | Physical device run |
+| 10 | 24/48-hour reminders | GL-P1-4, G6, R65, CX-3 | Reminders unobserved; **owner decision 2026-12-20 accepted manual follow-up** for the pilot. Known limit CX-3 (sweep takes the first 500 signers per run) | Only if you reverse that decision |
+| 11 | Monthly client calendar | P156-CALCSV, G-svc, C2.4 | Service selector and server CSV filter DEPLOYED BUT NOT VERIFIED. Selector disabled before a client is chosen: no row says whether that is intended | Decide: enable "All services" before a client is chosen, or keep |
+| 12 | Billing and visit hours | CAR-BILL, CHB-01, X3, CAR-26, CAR-27 | Automated checks pass; business acceptance not recorded; payer rounding rule UNKNOWN so rounding is not activated | Owner December screen check |
+| 13 | Dashboard and reports | C5.6, C5.7, D, C7.2, R33, R49 | PARTIALLY IMPLEMENTED (Action Queue, global search, per-report filters); chart settings code is in the served bundle, behaviour not verified | Finish partials; verify |
+| 14 | Search and accounts | R38, C5.7, V2 | Accounts search, filters and sorting were committed 2026-12-21 (42221bd5, 68fe1a26); every-list sorting is PARTIALLY IMPLEMENTED; not verified | Verify; finish R38 |
+| 15 | Service Delivery | SDS-B, 237550c7 | The switch is OFF by design (Owner-only pilot, default Off). Not accepted | No action until you authorize |
+
+**Rule applied from here:** a row moves to VERIFIED only on an observed result on the TEST site (a person, or an automated login-based check). Presence in a bundle or a green CI run moves nothing past DEPLOYED BUT NOT VERIFIED.
 
 ## Owner acceptance script (only items that need your judgment or your hands)
 Run on TEST build `f9d5fbc9`. Everything else is for automated or Codex verification.
