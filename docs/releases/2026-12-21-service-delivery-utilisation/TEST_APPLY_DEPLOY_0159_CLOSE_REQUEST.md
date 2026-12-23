@@ -25,7 +25,7 @@ bash $R apply     # separate paste: asks you to type APPLY-0159-TEST
 ## 2. API (code-only stage `closeRequest`; the route accepts "close"), then web
 The ON list must name every switch that is ON in TEST now (a switch deploy turns off any switch not listed): the list below is what TEST runs today, including `careDecisions`, without `serviceDelivery`.
 ```bash
-cd /tmp/ogevia && export REPO=/tmp/ogevia OGEVIA_RELEASE_COMMIT=$(git rev-parse HEAD) OGEVIA_APP_BASE=e7354e7f28687dfbe186bdc45a70fb581ec1bf3e WORK=/tmp/r2work && mkdir -p $WORK
+cd /tmp/ogevia && export REPO=/tmp/ogevia OGEVIA_RELEASE_COMMIT=$(git rev-parse HEAD) OGEVIA_APP_BASE=acd02d61ae516a72bbfb6caa55e21c7b71a6e429 WORK=/tmp/r2work && mkdir -p $WORK
 export OGEVIA_EXTRA_RECIPIENT=footietree@gmail.com,gegemails@yahoo.com
 export OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,familyAccess,familySigning,language,parentPortalOffice,careDecisions
 export RT2N8_DIR=/tmp/r2work/rollback-refs/rt2n8-closeRequest-$(date +%Y%m%d%H%M)
