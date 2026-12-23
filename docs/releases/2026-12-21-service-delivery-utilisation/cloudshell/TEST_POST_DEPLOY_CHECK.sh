@@ -45,7 +45,7 @@ if [[ -n "$ASSET" ]]; then JS="$(curl -fsS --max-time 60 "$SITE/$ASSET")" || JS=
 else no "the served index.html has no main script"; fi
 curl -fsS --max-time 30 -o /dev/null "$SITE/config.json" && ok "config.json is served" || no "config.json is not served"
 echo "--- 5. database (read-only): ledger and target"
-L="$(bash "$TC/TEST_DB_SESSION.sh" psql -X -At -c "select current_database(), count(*), max(version), count(*) filter (where version between '0145' and '0158') from ogevia_meta.schema_migrations" 2>&1)" || L=""
-[[ "$L" == ogevia_sv_test\|*\|0158\|14 ]] && ok "ogevia_sv_test, ledger last 0158, fourteen rows for 0145-0158 ($L)" || no "unexpected ledger result: $L"
+L="$(bash "$TC/TEST_DB_SESSION.sh" psql -X -At -c "select current_database(), count(*), max(version), count(*) filter (where version between '0145' and '0159') from ogevia_meta.schema_migrations" 2>&1)" || L=""
+[[ "$L" == ogevia_sv_test\|*\|0159\|15 ]] && ok "ogevia_sv_test, ledger last 0159, fifteen rows for 0145-0159 ($L)" || no "unexpected ledger result: $L"
 echo
 if [[ "$bad" == 0 ]]; then echo "POST-DEPLOY CHECK OK (release $COMMIT, serviceDelivery $STATE)"; else echo "POST-DEPLOY CHECK FAILED ($bad)"; exit 1; fi
