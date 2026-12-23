@@ -170,6 +170,20 @@ Row check (done by script, 2026-12-23): all release-blocking rows (84 before OWN
 
 **What I could and could not do for this directive.** Done: CI on the test fixes, the register reconciliation above. Not done, and why: AWS TEST verification (no TEST credentials; only unauthenticated reachability was checked: `demo.ogevia.com`, `app.ogevia.com` and `www.ogevia.com` answered HTTP 200, which proves nothing about the workflows); production migration reconciliation, backups, monitoring and the HIPAA/BAA review (they need production or AWS access, the BAA is an owner act, and the HIPAA review needs a qualified reviewer).
 
+## TEST deployment of the Appearance correction and tablet layout fix: approved, NOT executed (2026-12-23)
+Owner approved a deploy to **AWS TEST only**. It has **not** been performed, and nothing on TEST has changed. Rows APP-CG and LAYOUT-1 stay IMPLEMENTED BUT NOT DEPLOYED.
+
+Why this session could not do it (each checked, not assumed):
+- The TEST tooling (`TEST_H2B_DEPLOY.sh`, `TEST_PENDING_LEDGER.sh`) is operator-run and guarded. It needs the AWS CLI (not installed here), a typed confirmation on a terminal (none here), the operator's own database connection to `ogevia_sv_test` (none here), a fresh RDS snapshot or verified dump, an H2a capture, and a checkout at one pinned release commit. The API stack step is `cdk deploy`, which this session is not permitted to run.
+- Migration 0156 is in `infra/aws/db/proposed/`, not in the pinned pending set (0103-0155), and `TEST_PENDING_LEDGER.sh` does not list 0156. Applying it with the ledger tooling needs the tool extended and the release re-pinned, which changes pinned tool hashes. That is a release-set change for the owner to authorize, not a step I should take silently.
+- GitHub CI on `dbb9f1d3` had not finished when checked.
+
+What a deploy would give, so the choice is clear:
+- **Web only** (build, upload, CloudFront invalidation): Appearance disappears from the caregiver menus, a direct `/settings/appearance` redirects, and staff tablet overflow is fixed. The server-side refusal (0156) would **not** be live, so the server would still accept a caregiver's appearance call.
+- **Web + 0156**: full correction. Needs the re-pin and a ledger-tool extension first.
+
+Operator steps once CI is green on the commit to release: (1) choose web-only or web + 0156; (2) if 0156, extend the ledger tool and re-pin on a new release commit (Claude can prepare both, tests included); (3) fresh snapshot, then `TEST_PENDING_LEDGER.sh probe`, `apply 0156`, `verify 0156`; (4) web build stamped with the commit, upload, invalidate; (5) the owner checklist in the targeted-retest section above, on a phone and a tablet.
+
 ## Targeted retest and layout pass, 2026-12-23 (row LAYOUT-1; no full retest)
 Method: a real browser (Playwright) against the **local harness** (real web build, real API, disposable PostgreSQL, synthetic data) at 390, 768 and 1280 px. **This is not the AWS TEST build.** Nothing is deployed, I have no TEST login, and deploying needs your separate approval, so nothing below is verified on TEST.
 
