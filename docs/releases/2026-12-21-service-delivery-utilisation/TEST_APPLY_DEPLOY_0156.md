@@ -6,16 +6,18 @@ What changes: (1) database: `ogevia_api.set_my_appearance` refuses a caregiver (
 Release source: branch `claude/test-time-determinism` (PR #160). Application commit `28dfdbfbec20500c95d00cf3b41b62889a6fdc6e`. Pin `PROPOSED_INTEGRATED_PINS_28dfdbfb.json` (53 pending migrations 0103-0156). Before you start, GitHub CI must be green on the checked-out commit.
 
 ## 1. Check out and verify the pin (read-only)
+A fresh CloudShell has no checkout. Clone first (the repository is private: git asks for your GitHub user name and a personal access token with read access to this repository; never paste the token anywhere else).
 ```bash
+[ -d /tmp/ogevia/.git ] || git clone https://github.com/socalcaresservices/CarelikGlobal.git /tmp/ogevia
 cd /tmp/ogevia && git fetch origin claude/test-time-determinism && git checkout --detach origin/claude/test-time-determinism
 git status --porcelain            # must print nothing
 python3 docs/releases/2026-12-21-service-delivery-utilisation/integrated_pins.py check --pins docs/releases/2026-12-21-service-delivery-utilisation/PROPOSED_INTEGRATED_PINS_28dfdbfb.json   # PINS OK
-export TC=docs/releases/2026-11-20-test-plan/toolchain OGEVIA_DEPLOY_APPROVAL=<your reference, 6-64 of A-Za-z0-9._->
+export TC=docs/releases/2026-11-20-test-plan/toolchain OGEVIA_DEPLOY_APPROVAL=owner-2026-12-23-0156   # any text of 6-64 letters, digits, dot, dash or underscore; write it WITHOUT the angle brackets
 ```
 
 ## 2. Database first: 0156 (one transaction with its ledger row)
 ```bash
-export OGEVIA_TEST_SNAPSHOT=<a fresh RDS snapshot id of ogevia-postgres>    # or OGEVIA_TEST_BACKUP=<dump> (+ .sha256)
+export OGEVIA_TEST_SNAPSHOT=your-snapshot-id   # replace with the id of a FRESH RDS snapshot of ogevia-postgres, no angle brackets; or OGEVIA_TEST_BACKUP=<dump> (+ .sha256)
 bash $TC/TEST_PENDING_LEDGER.sh probe  0156      # read-only: needs 0155 recorded, 0156 absent
 bash $TC/TEST_PENDING_LEDGER.sh apply  0156
 bash $TC/TEST_PENDING_LEDGER.sh verify 0156      # ledger row with the file checksum; object check "appearance refused for caregivers present" true
