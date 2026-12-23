@@ -17,7 +17,7 @@ Prepared 2026-12-23 (Pacific evening) on branch `claude/fix-time-of-day-skips` (
 
 ## Status (BLUE / GREEN / RED)
 **BLUE (verified current status)**
-- Register rows: 479. COMPLETE AND VERIFIED 22 (re-verify on `f9d5fbc9`) · DEPLOYED BUT NOT VERIFIED 199 · IMPLEMENTED BUT NOT DEPLOYED 120 · PARTIALLY IMPLEMENTED 66 · NOT IMPLEMENTED 32 · BLOCKED 40 · FAILED 0. Release-blocking YES: 86 rows (table below; ITR-7 superseded by TH-1, row kept; OWN-PREVIEW and APP-CG added 2026-12-23). Counts re-taken from the TSV after the test-time correction (TH-1..TH-3 moved to IMPLEMENTED BUT NOT DEPLOYED).
+- Register rows: 479. COMPLETE AND VERIFIED 22 (re-verify on `f9d5fbc9`) · DEPLOYED BUT NOT VERIFIED 199 · IMPLEMENTED BUT NOT DEPLOYED 121 · PARTIALLY IMPLEMENTED 66 · NOT IMPLEMENTED 31 · BLOCKED 40 · FAILED 0. Release-blocking YES: 86 rows (table below; ITR-7 superseded by TH-1, row kept; OWN-PREVIEW and APP-CG added 2026-12-23). Counts re-taken from the TSV after the test-time correction (TH-1..TH-3 moved to IMPLEMENTED BUT NOT DEPLOYED).
 - Production holds migrations through 0138; TEST holds through 0155 (records of 2026-12-20 and 2026-12-23).
 
 **GREEN (completed and independently verified)**: none yet. Independent (Codex) verification has not been done. Locally verified only (PostgreSQL 16, faked clock, zero failed and zero skipped): infra database suite 1769/1769 at 8 instants and sv-api 337/337 at the same 8 plus 12 more (every weekday, winter and summer), on branch `claude/test-time-determinism`. GitHub CI result: see the section below.
@@ -285,3 +285,22 @@ Run on TEST build `f9d5fbc9`. Everything else is for automated or Codex verifica
 8. **Compliance enforcement (decision, one-way):** decide whether readiness enforcement (background check, CPR/TB hold) is switched ON in production.
 9. **BAA and HIPAA (action):** confirm the AWS BAA and the HIPAA review sign-off.
 10. **Merge and production (authorization):** approve or refuse merging #155 then #159, and the production migration plan, after items 1-9.
+
+
+## Owner Parent Portal section and read-only preview: BUILT, not deployed (2026-12-23)
+
+Owner approved the build plan. Implemented on `claude/test-time-determinism` (commits 78cb90bf, 84796751, 4e7bf976); pin `PROPOSED_INTEGRATED_PINS_4e7bf976.json` (PINS OK). Nothing is deployed and migration 0157 is not applied anywhere.
+
+| Owner requirement | Where it is now | Evidence |
+|---|---|---|
+| 1 View and manage parent accounts | Staff menu, Approvals group: **Parent Portal**, tab Parents: every parent across all clients (client name, relationship, status, can sign, sees hours, invited, first sign-in, last seen). Invite and edit reuse the existing Family access card through a client chooser | DB test + web test |
+| 2 Invite, resend, revoke | Same existing routes; Resend and Revoke buttons on each row | web test (routes called) |
+| 3 Pending and completed signatures | Signatures tab: the existing Family signing panel (waiting, reminders, signed) | existing panel, embedded |
+| 4 Signed documents | Signatures tab "Signed documents": signer, relationship, method, time, link to the visit record, signature image via the existing evidence route | DB + web test |
+| 5 Care requests and reported problems | Requests and problems tab: parents' reported problems with their own words, then the existing Shift requests page | DB + web test |
+| 6 Monitor access and activity | Parents tab (first sign-in, last seen), Activity tab (access granted/changed/ended, previews, parent answers) from the existing audit trail | DB test |
+| 7 Preview without logging out | "Preview portal" renders the real Parent Portal inside the Owner interface. Read-only three ways: the browser wrapper refuses every non-GET; the sign and request forms, sign-out and language are not shown; the server accepts the preview parameter only on GET family routes, only for a staff member holding care_requests.manage in that parent's own agency, audits the start, and runs the transaction READ-ONLY. A preview never marks a parent as signed in | DB test (6) |
+
+Also built: C3.6 names beside codes on Coverage readiness and the Home expiring-authorization list. Still not re-verified: notification text, pickup requests, monthly chain report, care-team headers. Two owner questions remain unanswered and were not guessed: the meaning of the "Parent Portal, Caregiver Portal, Staff & Management Portal" order, and whether unassigned caregivers keep seeing codes on the Open shifts board.
+
+NOT verified: no real signed-in browser session has used the new section; not on TEST. Owner acceptance: none.
