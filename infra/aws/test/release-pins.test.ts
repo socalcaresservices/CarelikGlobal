@@ -112,12 +112,13 @@ describe.skipIf(!present)("release_pins.py", () => {
 // application change since", the lockfile, every pending migration with its up and rollback checksum, the route set, the ledger it expects and the operator tools. A later application
 // change fails here on purpose: it must be re-pinned (and approved) as a new file. The historical pins above are not touched.
 const relDir = fileURLToPath(new URL("../../../docs/releases/2026-12-21-service-delivery-utilisation/", import.meta.url));
-const INTEGRATED = "PROPOSED_INTEGRATED_PINS_64f564a0.json";          // application commit 64f564a0: everything in 28dfdbfb plus the touch-screen link rule fix for the Parent Portal phone menu. 28dfdbfb was: everything in f9d5fbc9 plus migration 0156 (appearance refused for caregivers), the Appearance menu and tablet-layout web changes, and the apply tooling that expects 0156. f9d5fbc9 is the pin of what is deployed to TEST today
+const INTEGRATED = "PROPOSED_INTEGRATED_PINS_4e7bf976.json";          // application commit 4e7bf976: everything in 64f564a0 plus migration 0157 and the Owner/Management Parent Portal section (parents, signatures, requests and problems, activity, read-only preview) and C3.6 names. 64f564a0 was: everything in 28dfdbfb plus the touch-screen link rule fix for the Parent Portal phone menu. 28dfdbfb was: everything in f9d5fbc9 plus migration 0156 (appearance refused for caregivers), the Appearance menu and tablet-layout web changes, and the apply tooling that expects 0156. f9d5fbc9 is the pin of what is deployed to TEST today
+const SUPERSEDED_64 = "PROPOSED_INTEGRATED_PINS_64f564a0.json";          // application commit 64f564a0: what TEST runs after the Parent Portal menu fix (web only), before 0157
 const SUPERSEDED_28 = "PROPOSED_INTEGRATED_PINS_28dfdbfb.json";          // application commit 28dfdbfb: what TEST runs (web plus 0156) before the Parent Portal menu fix
 const SUPERSEDED_F9 = "PROPOSED_INTEGRATED_PINS_f9d5fbc9.json";          // application commit f9d5fbc9: everything in fd0ddaa8 plus migration 0155 (Monthly Chain categories, mandatory rounding reason) and the deploy tooling that expects it
 const SUPERSEDED = "PROPOSED_INTEGRATED_PINS_bc950c97.json";           // the pin before the deploy tooling expected 0155 (bc950c97, applied to TEST as 0155) (fd0ddaa8 covered 0145-0154); 35c8bddf and 237550c7 (deployed to TEST with the switch OFF) are older still
 const runInt = (...args: string[]) => spawnSync("python3", [join(relDir, "integrated_pins.py"), ...args], { encoding: "utf8" });
-const integratedPresent = has("64f564a0");
+const integratedPresent = has("4e7bf976");
 
 describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-0154)", () => {
   const good = () => JSON.parse(readFileSync(join(relDir, INTEGRATED), "utf8"));
@@ -126,12 +127,12 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     const r = runInt("check", "--pins", join(relDir, INTEGRATED));
     expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("PINS OK");
     const p = good();
-    expect(p.applicationCommit.startsWith("64f564a0")).toBe(true);
-    expect(p.pendingMigrations).toMatchObject({ count: 53, first: "0103", last: "0156", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
-    for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155", "0156"]) {
+    expect(p.applicationCommit.startsWith("4e7bf976")).toBe(true);
+    expect(p.pendingMigrations).toMatchObject({ count: 54, first: "0103", last: "0157", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
+    for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155", "0156", "0157"]) {
       expect(p.pendingMigrations.files[v].upSha256).toMatch(/^[0-9a-f]{64}$/); expect(p.pendingMigrations.files[v].downSha256).toMatch(/^[0-9a-f]{64}$/);
     }
-    expect(p.apiRoutes.total).toBe(395); expect(p.apiRoutes.setSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(p.apiRoutes.total).toBe(398); expect(p.apiRoutes.setSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(p.apiRoutes.perFeature).toMatchObject({ homeLabels: 29, serviceDelivery: 10 });   // the ten routes are NOT under homeLabels (ON in TEST)
     expect(p.releaseSwitches.serviceDelivery).toMatchObject({ routes: 10, enabledInAnEnvironmentConfig: false, alsoMarkedHomeLabels: 0 });
     expect(p.expectedLedger.before).toMatch(/^0144/); expect(p.expectedLedger.after).toMatch(/^015[456]/);
@@ -160,6 +161,7 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
   it("the earlier 42a9d72a pin is superseded: it no longer matches (the application changed), and the new switch is OFF in every environment config", () => {
     const r = runInt("check", "--pins", join(relDir, SUPERSEDED)); expect(r.status).toBe(1); expect(r.stdout).toMatch(/toolSha256 differs|application files changed since/);
     const r2 = runInt("check", "--pins", join(relDir, SUPERSEDED_F9)); expect(r2.status).toBe(1); expect(r2.stdout).toMatch(/pendingMigrations differs|toolSha256 differs|application files changed since/);   // the pin of the build deployed to TEST today no longer describes this checkout: 0156 and the web changes are new
+    const r4 = runInt("check", "--pins", join(relDir, SUPERSEDED_64)); expect(r4.status).toBe(1); expect(r4.stdout).toMatch(/application files changed since/);   // the pin of the build now on TEST is no longer the checkout
     const r3 = runInt("check", "--pins", join(relDir, SUPERSEDED_28)); expect(r3.status).toBe(1); expect(r3.stdout).toMatch(/application files changed since/);   // the pin of the build now on TEST no longer describes this checkout: the menu fix is new
     const cfg = readFileSync(join(fileURLToPath(new URL("../../../infra/aws/lib/", import.meta.url)), "config.ts"), "utf8");
     expect(cfg).not.toMatch(/serviceDelivery\s*:\s*true/);
