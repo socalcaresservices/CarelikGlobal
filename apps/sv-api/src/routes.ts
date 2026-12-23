@@ -3896,6 +3896,29 @@ export const ROUTES: Record<string, Route> = {
     }) }),
   },
 
+  // 0157 (Owner/Management "Parent Portal" section): organization-wide, read-only views over data that already exists. The permission is checked in the database; every route names the organization. Names are added here, as on the other administrator lists.
+  "GET /v1/family-office/parents": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ parents: await tx(async (db) => {
+      const list = await rows(db, "select * from ogevia_api.list_family_parents($1)", [orgParam(event)]);
+      return list.length === 0 ? list : withClientNames(list, await nameDirectory(db, orgParam(event)));
+    }) }),
+  },
+  "GET /v1/family-office/responses": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ responses: await tx(async (db) => {
+      const list = await rows(db, "select * from ogevia_api.list_family_responses($1, 200)", [orgParam(event)]);
+      return list.length === 0 ? list : withClientNames(list, await nameDirectory(db, orgParam(event)));
+    }) }),
+  },
+  "GET /v1/family-office/activity": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ activity: await tx(async (db) => {
+      const list = await rows(db, "select * from ogevia_api.list_family_activity($1, 100)", [orgParam(event)]);
+      return list.length === 0 ? list : withClientNames(list, await nameDirectory(db, orgParam(event)));
+    }) }),
+  },
+
   // 0144 (switch language, R66): a person reads and sets only their own language preference. A display preference: it changes no record, permission or stored signature wording.
   "GET /v1/me/language": {
     mutating: false,

@@ -17,6 +17,7 @@ const KEYS = [
   "GET /v1/family/clients/{clientId}/visits", "GET /v1/family/clients/{clientId}/notifications", "POST /v1/family/clients/{clientId}/notifications/read",
   "GET /v1/clients/{clientId}/family-access", "POST /v1/clients/{clientId}/family-access", "POST /v1/family-access/{representativeId}/resend",
   "POST /v1/family-access/entitlements/{entitlementId}/hours", "POST /v1/family-access/entitlements/{entitlementId}/revoke",
+  "GET /v1/family-office/parents", "GET /v1/family-office/activity",     // 0157: the Owner/Management Parent Portal section (read-only lists)
 ];
 describe("family access route switch", () => {
   it("are JWT-only routes, present in the API route table", () => {
@@ -36,7 +37,7 @@ describe("family access route switch", () => {
 
 // 0141 (switch familySigning): relationship and signing authority. A separate switch so the already-deployed familyAccess stage is untouched.
 const SIGNING_KEYS = ["POST /v1/family-access/entitlements/{entitlementId}/details", "GET /v1/family/clients/{clientId}/visits/{visitId}/signing", "POST /v1/family/clients/{clientId}/visits/{visitId}/sign",
-  "GET /v1/family/clients/{clientId}/signature-summary", "GET /v1/family-signing/settings", "POST /v1/family-signing/settings", "GET /v1/family-signing/unsigned"];
+  "GET /v1/family/clients/{clientId}/signature-summary", "GET /v1/family-signing/settings", "POST /v1/family-signing/settings", "GET /v1/family-signing/unsigned", "GET /v1/family-office/responses"];
 describe("family signing route switch", () => {
   it("is a JWT-only route in the API route table", () => {
     expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "familySigning").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...SIGNING_KEYS].sort());

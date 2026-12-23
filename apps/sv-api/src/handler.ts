@@ -89,6 +89,17 @@ export function createHandler(deps: HandlerDeps) {
       }
     }
 
+    // Owner preview of the Parent Portal (0157): `?previewRepresentative=<id>` on a GET family route. It is refused on every other kind of request. The database checks that this STAFF member holds care_requests.manage in the
+    // parent's own agency, audits the start of a preview, then runs the rest of the transaction as that parent, READ-ONLY. A preview can therefore never sign, request, cancel or mark anything.
+    const previewParam = event.queryStringParameters?.previewRepresentative;
+    let preview: { representativeId: string; record: boolean } | null = null;
+    if (previewParam !== undefined) {
+      if (!principal || route.public || route.mutating || !routeKey.startsWith("GET /v1/family/") || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(previewParam)) {
+        return finish(json(403, errorBody("forbidden", "A preview is read-only and only shows the Parent Portal."), requestId), { errorCode: "preview_refused" });
+      }
+      preview = { representativeId: previewParam, record: routeKey === "GET /v1/family/me" };
+    }
+
     // serviceDelivery routes: in the owner pilot only an active owner of the named agency may use the office routes, and the caregiver-operational routes are closed to everyone.
     const pilotClass = SERVICE_DELIVERY_ROUTES[routeKey];
     if (pilotClass && (deps.config.serviceDeliveryAccess ?? "owner") === "owner") {
@@ -117,7 +128,10 @@ export function createHandler(deps: HandlerDeps) {
           let broken = false;
           try {
             if (principal) {
-              return await withPrincipal(client, principal, work, {
+              const guarded: typeof work = preview
+                ? (async (db: Parameters<typeof work>[0]) => { await db.query("select ogevia_api.begin_family_preview($1, $2)", [preview!.representativeId, preview!.record]); return work(db); }) as typeof work
+                : work;
+              return await withPrincipal(client, principal, guarded, {
                 requestId,
                 ...(deps.config.dbSetRole ? { setRole: deps.config.dbSetRole } : {}),
               });

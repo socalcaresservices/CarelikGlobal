@@ -435,6 +435,10 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.GET, path: "/v1/family-signing/settings", feature: "familySigning" },
   { method: apigw.HttpMethod.POST, path: "/v1/family-signing/settings", feature: "familySigning" },
   { method: apigw.HttpMethod.GET, path: "/v1/family-signing/unsigned", feature: "familySigning" },
+  // 0157 (pending migration): the Owner/Management "Parent Portal" section: organization-wide read-only lists over existing family data. The preview needs no route: it is a parameter on the family GET routes above.
+  { method: apigw.HttpMethod.GET, path: "/v1/family-office/parents", feature: "familyAccess" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family-office/activity", feature: "familyAccess" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family-office/responses", feature: "familySigning" },
   // 0144 (pending migration, R66): the signed-in person's own language preference (English or US Spanish). Behind features.language (OFF everywhere until released).
   { method: apigw.HttpMethod.GET, path: "/v1/me/language", feature: "language" },
   { method: apigw.HttpMethod.POST, path: "/v1/me/language", feature: "language" },
