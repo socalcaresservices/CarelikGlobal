@@ -30,7 +30,7 @@ async function reserved(f: Fx, startMin: number, minutes: number, caregiver: Act
      select $1,$2,$3,$4,$5, now() + make_interval(mins => $6), now() + make_interval(mins => $6 + $7), 'scheduled', a.lineage_id
      from ogevia.client_authorizations a where a.id = $8 returning id`, [w.orgA, f.client, f.service, caregiver?.userId ?? null, rec, startMin, minutes, f.auth])).rows[0].id as string;
   await q(`insert into ogevia.authorization_reservations (organization_id, authorization_lineage_id, care_request_id, shift_id, service_date, reserved_minutes)
-           select $1, a.lineage_id, null, $2, (starts_at at time zone 'America/Los_Angeles')::date, $3 from ogevia.client_authorizations a, ogevia.shifts s where a.id = $4 and s.id = $2`,
+           select $1, a.lineage_id, null, $2, ogevia.organization_local_date($1, starts_at), $3 from ogevia.client_authorizations a, ogevia.shifts s where a.id = $4 and s.id = $2`,
     [w.orgA, shift, minutes, f.auth]);
   return shift;
 }

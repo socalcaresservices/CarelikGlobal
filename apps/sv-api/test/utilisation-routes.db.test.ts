@@ -1,7 +1,7 @@
 // Utilisation routes (0147) through the real handler: permissions, agency isolation, validation, planned-target round trip. SYNTHETIC data only.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestDb, freshClient, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { createTestDb, freshClient, orgToday, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createHandler } from "../src/handler";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { MemoryIdentityAdmin } from "../src/identity";
@@ -12,6 +12,7 @@ let db: TestDb, w: World, handler: ReturnType<typeof createHandler>;
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 1500);
+  localMonthStart = `${(await orgToday(db)).slice(0, 7)}-01`;
   const c = await db.admin.connect();
   try { for (const f of readdirSync(new URL("../../../infra/aws/db/pending/migrations/", import.meta.url)).filter((x) => x.endsWith(".sql")).sort()) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(`../../../infra/aws/db/pending/migrations/${f}`, import.meta.url), "utf8")); await c.query("reset role"); await c.query("commit"); } } finally { c.release(); }
   handler = createHandler({ config: CONFIG, db: { connect: () => db.admin.connect() }, evidence: new MemoryEvidenceStore(), identity: new MemoryIdentityAdmin(), log: () => undefined });
@@ -19,7 +20,9 @@ beforeAll(async () => {
 afterAll(async () => { await db?.drop(); });
 
 const call = async (route: string, options: Parameters<typeof event>[1]) => { const r = await handler(event(route, options)); return { status: r.statusCode, body: JSON.parse(r.body || "{}") as any }; };
-const monthStart = () => new Date().toISOString().slice(0, 7) + "-01";
+// The agency-local month (harness: America/Los_Angeles), not the UTC month: they differ for hours around every month end.
+let localMonthStart = "";
+const monthStart = () => localMonthStart;
 
 describe("utilisation routes", () => {
   it("settings: anyone who can read visits sees the defaults; only organization.update saves; values are validated; another agency is refused", async () => {
