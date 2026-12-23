@@ -2,7 +2,7 @@
 // Control first (0136 state): a started shift is refused. Then 0137: allowed with the same authorization, balance, caregiver and audit rules; frozen again once a visit exists. Then rollback.
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { api, asActor, createTestDb, expectPgError, freshClient, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { api, asActor, createTestDb, expectPgError, freshClient, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const FILE = (n: string) => new URL(`../pending/${n}`, import.meta.url);
 let db: TestDb; let w: World;
@@ -30,7 +30,7 @@ const times = async (s: string) => (await admin("select starts_at, ends_at from 
 const reserved = async (s: string) => Number((await admin("select reserved_minutes from ogevia.authorization_reservations where shift_id=$1 and released_at is null", [s]))[0].reserved_minutes);
 const audits = async (s: string) => await admin("select action, after_state, reason from ogevia.audit_events where entity_id=$1 and action='shift.rescheduled' order by id", [s]);
 
-beforeAll(async () => { db = await createTestDb(); w = await seedWorld(db, 600); }, 240_000);
+beforeAll(async () => { db = await createTestDb(); w = await seedWorld(db, 600); await pinOrgLocalClock(db, w.orgA); }, 240_000); // pinned calendar: no repeated or skipped local hour around now (see harness)
 afterAll(async () => db?.drop());
 // Every test places shifts around "now" for the same caregiver: clear earlier ones so they do not overlap (test setup only, as the other DB tests do).
 beforeEach(async () => { await admin("update ogevia.authorization_reservations set released_at=now(), release_reason='test cleanup' where released_at is null"); await admin("update ogevia.shifts set status='cancelled' where status='scheduled'"); });

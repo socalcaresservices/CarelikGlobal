@@ -2,14 +2,16 @@
 // (EOR) visits without a shift vs Direct Hire visits from a scheduled shift;
 // readable billing review rows. SYNTHETIC data only.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, endedVisit, expectPgError, freshClient, seedWorld, signedVisit, upcomingShiftWindow, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, api, asActor, createTestDb, endedVisit, expectPgError, freshClient, pinOrgLocalClock, seedWorld, signedVisit, upcomingShiftWindow, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
+let pinnedZone = "America/Los_Angeles";
 let w: World;
 const rec: Record<string, string> = {};
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  pinnedZone = (await pinOrgLocalClock(db, w.orgA)).zone; // deterministic calendar: no repeated or skipped local hour around now (DST has its own tests); see harness
   for (const r of (await db.admin.query("select id, caregiver_code from ogevia.caregiver_records where organization_id = $1", [w.orgA])).rows) rec[r.caregiver_code] = r.id;
 });
 afterAll(async () => db?.drop());
@@ -19,7 +21,7 @@ const setEmployment = (a: Actor, record: string, hire: string | null, mode: stri
   q(a, "select * from ogevia_api.set_caregiver_employment($1, $2, $3, $4, 'Synthetic', null)", [org, record, hire, mode]).then((r) => r[0]);
 const caregivers = (a: Actor = w.managerA) => q(a, "select * from ogevia_api.list_caregivers($1)", [w.orgA]);
 const review = (a: Actor = w.managerA) =>
-  q(a, "select * from ogevia_api.list_billing_review_visits($1, (now() at time zone 'America/Los_Angeles')::date - 1, (now() at time zone 'America/Los_Angeles')::date + 1)", [w.orgA]);
+  q(a, "select * from ogevia_api.list_billing_review_visits($1, (now() at time zone $2)::date - 1, (now() at time zone $2)::date + 1)", [w.orgA, pinnedZone]);
 
 describe("inventory and defaults", () => {
   it("existing Care Team records keep every value: hire type not recorded, scheduling fixed, relationship not recorded", async () => {
@@ -96,8 +98,8 @@ describe("Direct Hire with a scheduled shift vs EOR flexible visits", () => {
     await expectPgError(api.start(db, w.caregiverA2, w.orgA, unassigned.client, unassigned.service), "OGA03", /not assigned to you/);
     // Still required: a current authorization.
     const noAuth = (await db.admin.query("insert into ogevia.clients (organization_id) values ($1) returning id", [w.orgA])).rows[0].id;
-    await db.admin.query("insert into ogevia.caregiver_assignments (organization_id, caregiver_user_id, client_id, service_id, effective_start) values ($1, $2, $3, $4, (now() at time zone 'America/Los_Angeles')::date)",
-      [w.orgA, w.caregiverA2.userId, noAuth, w.serviceA]);
+    await db.admin.query("insert into ogevia.caregiver_assignments (organization_id, caregiver_user_id, client_id, service_id, effective_start) values ($1, $2, $3, $4, (now() at time zone $5)::date)",
+      [w.orgA, w.caregiverA2.userId, noAuth, w.serviceA, pinnedZone]);
     await expectPgError(api.start(db, w.caregiverA2, w.orgA, noAuth, w.serviceA), "OGC09", /No active authorization/);
     // Still capped: a visit beyond the authorized monthly minutes is not fully billable.
     const small = await freshClient(db, w, w.caregiverA2, 30, w.orgA, { before: 40, after: 40 });
@@ -143,7 +145,7 @@ describe("monthly approval summary (reconciliation: Approved separate from Billa
     const fresh = await freshClient(db, w, w.caregiverA3, 6000, w.orgA, { before: 40, after: 40 });
     const { visit } = await signedVisit(db, w.caregiverA3, w, 30, w.orgA, fresh.client, fresh.service);
     const lineage = (await db.admin.query("select a.lineage_id from ogevia.service_visits v join ogevia.client_authorizations a on a.id = v.service_authorization_id where v.id = $1", [visit])).rows[0].lineage_id;
-    const month = "date_trunc('month', now() at time zone 'America/Los_Angeles')::date";
+    const month = `date_trunc('month', now() at time zone '${pinnedZone}')::date`;
     const summary = (a: Actor, org = w.orgA) => q(a, `select * from ogevia_api.list_monthly_approval_summary($1, ${month}, $2)`, [org, fresh.client]);
     expect(await summary(w.managerA)).toEqual([]);
     const approve = (minutes: number) => q(w.managerA, "select ogevia_api.approve_visit_for_billing($1, $2, null, null) as id", [visit, minutes]).then((r) => r[0].id as string);

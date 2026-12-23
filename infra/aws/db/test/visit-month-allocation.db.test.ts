@@ -20,6 +20,8 @@ async function startAndEnd(cg: Actor, zone: string) {
   await setZone(zone);
   // a period wide enough that the fixture authorization covers the local date in either zone
   const f = await freshClient(db, w, cg, 600, w.orgA, { before: 45, after: 100 });
+  // freshClient starts the assignment on the Los Angeles date; in a zone west of it the local date can still be the day before.
+  await db.admin.query("update ogevia.caregiver_assignments set effective_start = effective_start - 3 where client_id = $1", [f.client]);
   const visit = await api.start(db, cg, w.orgA, f.client, f.service, null, "Client asked for extra help (synthetic)");
   const row = (await db.admin.query("select service_date::text sd, time_in, (time_in at time zone $2)::date::text local_date, (time_in at time zone 'UTC')::date::text utc_date from ogevia.service_visits where id = $1", [visit, zone])).rows[0];
   await ageVisit(db, visit, 45);

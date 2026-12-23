@@ -5,7 +5,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { asActor, createTestDb, expectPgError, freshClient, orgToday, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
@@ -16,7 +16,7 @@ let recA3: string;
 let cpr: string;
 let tb: string;
 let fx: { client: string; service: string; auth: string };
-const LA = "America/Los_Angeles";
+let LA = "America/Los_Angeles";   // the agency zone of this test (the pinned calendar, see beforeAll)
 const sha = "c".repeat(64);
 
 const call = <T = any>(a: Actor, sql: string, params: unknown[] = []) => asActor(db, a.sub, async (c) => (await c.query(sql, params)).rows as any[] as T[]);
@@ -27,6 +27,7 @@ const recOf = async (a: Actor) => (await db.admin.query("select id from ogevia.c
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  LA = (await pinOrgLocalClock(db, w.orgA)).zone;   // deterministic calendar: "all week 00:00-23:59" availability is not true in the last minutes of a local day (see harness)
   today = await orgToday(db);
   recA1 = await recOf(w.caregiverA1);
   recA2 = await recOf(w.caregiverA2);

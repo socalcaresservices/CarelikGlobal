@@ -84,8 +84,11 @@ beforeAll(async () => {
   const confirmationRequest = (await q(w.managerA, "select * from ogevia_api.create_visit_confirmation_request($1,'link','Synthetic Parent','parent','Called the number on file and confirmed the parent''s name',$2,$3,7,null)", [review2, tokenHash, codeHash]))[0];
   const tomorrow = (await db.admin.query("select to_char((now() at time zone 'America/Los_Angeles')::date + 3, 'YYYY-MM-DD') d")).rows[0].d as string;
   const shift = (await q(w.managerA, "select * from ogevia_api.create_shift($1,$2,$3,$4::date,'09:00'::time,'11:00'::time,null,$5)", [A, f.client, f.service, tomorrow, randomUUID()]))[0].shift_id as string;
+  // The series (13:00-15:00) must not land on the weekday of the shifts made on `tomorrow` (14:00-16:00, below): they would overlap and the setup would be refused, on 2 days in 7.
+  const tomorrowDow = Number((await db.admin.query("select extract(dow from $1::date)::int d", [tomorrow])).rows[0].d);
+  const seriesWeekdays = [1, 3].includes(tomorrowDow) ? [2, 4] : [1, 3];
   const series = (await tryQ("seriesId", w.managerA, "select * from ogevia_api.create_shift_series($1,$2,$3,null,$4::smallint[],'13:00'::time,'15:00'::time,$5::date,$6::date,'refuse',$7,null)",
-    [A, f.client, f.service, [1, 3], tomorrow, (await db.admin.query("select to_char($1::date + 21, 'YYYY-MM-DD') d", [tomorrow])).rows[0].d, randomUUID()]))?.series_id as string | undefined;
+    [A, f.client, f.service, seriesWeekdays, tomorrow, (await db.admin.query("select to_char($1::date + 21, 'YYYY-MM-DD') d", [tomorrow])).rows[0].d, randomUUID()]))?.series_id as string | undefined;
   const assignment = (await db.admin.query("select id from ogevia.caregiver_assignments where organization_id = $1 and caregiver_user_id = $2 limit 1", [A, w.caregiverA1.userId])).rows[0].id as string;
   const billingApproval = (await tryQ("approvalId", w.managerA, "select ogevia_api.approve_visit_for_billing($1, 40, null, null) id", [signed]))?.id as string | undefined;
   const lateVisit = (await signedVisit(db, w.caregiverA1, w, 30, A, f.client, f.service)).visit;
