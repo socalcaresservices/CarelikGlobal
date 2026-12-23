@@ -251,6 +251,12 @@ select 'appearance refused for caregivers ' || :'expect',
             else coalesce((select pg_get_functiondef(p.oid) like '%Appearance settings are not available for caregivers%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.set_my_appearance(uuid,text,text,text,text,text,text)')), false) end, ''
  where :'mig' = '0156'
 union all
+select 'parent portal office section ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure('ogevia_api.begin_family_preview(uuid,boolean)') is null
+            else to_regprocedure('ogevia_api.begin_family_preview(uuid,boolean)') is not null and to_regprocedure('ogevia_api.list_family_parents(uuid)') is not null and to_regprocedure('ogevia_api.list_family_responses(uuid,integer)') is not null and to_regprocedure('ogevia_api.list_family_activity(uuid,integer)') is not null
+              and exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'family_representatives' and column_name = 'last_seen_at') end, ''
+ where :'mig' = '0157'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';
