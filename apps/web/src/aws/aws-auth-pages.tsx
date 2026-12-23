@@ -36,7 +36,7 @@ export function AwsLoginPage() {
     setFailure(null);
     setRedirecting(true);
     try {
-      await signIn(fromPath(location.state));
+      await signIn(fromPath(location.state), { lang: language });
     } catch (cause) {
       setFailure(localizedFailure(cause, t("cg.auth.startFail"), t, language));
       setRedirecting(false);

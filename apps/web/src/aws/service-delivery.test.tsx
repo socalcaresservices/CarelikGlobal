@@ -10,7 +10,7 @@ const row = (o: Record<string, unknown> = {}) => ({
   startsAt: "2026-12-10T17:00:00Z", endsAt: "2026-12-10T19:00:00Z", scheduledMinutes: 120, status: "completed", matchBasis: "linked", visitId: "v1", visitStatus: "signed", actualStart: "2026-12-10T20:00:00Z", actualEnd: "2026-12-10T22:00:00Z",
   deliveredMinutes: 120, shortfallMinutes: 0, timeChanged: false, needsAttention: false, alertEligible: true, ...o,
 });
-const base = (rows: unknown[], extra: Record<string, () => Response> = {}) => ({ "GET /v1/verification-settings": () => json(200, { settings: {} }), "GET /v1/service-delivery": () => json(200, { rows }), ...extra });
+const base = (rows: unknown[], extra: Record<string, () => Response> = {}) => ({ "GET /v1/verification-settings": () => json(200, { settings: {} }), "GET /v1/utilisation": () => json(200, { settings: null, rows: [] }), "GET /v1/service-delivery": () => json(200, { rows }), ...extra });
 const PERMS = ["visits.read", "visits.manage", "clients.names.read"];
 
 describe("Service delivery", () => {

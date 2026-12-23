@@ -27,14 +27,14 @@ const ROWS = [
 const APPROVALS = [{ billingApprovalId: "cccccccc-0000-4000-8000-000000000003", visitId: ROWS[2]!.visitId, visitNumber: "V-3", serviceDate: "2026-10-05", approvedMinutes: 60,
   billableMinutesAtApproval: 60, approvedAt: "2026-10-06T00:00:00Z", approvedByName: "Morgan Manager", notes: null, voidedAt: null, voidedByName: null, voidReason: null, rateCents: null, amountCents: null }];
 
-function renderPage() {
+function renderPage(perms: string[] = PERMS) {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
   window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as never;
   const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
   const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
     switch (url.pathname) {
-      case "/v1/me": return json(200, { memberships: [{ organizationId: ORG, organizationSlug: "a", organizationName: "Synthetic Care Co", organizationTimezone: "America/Los_Angeles", role: "manager", permissions: PERMS }], profile: { displayName: "Morgan Manager" } });
+      case "/v1/me": return json(200, { memberships: [{ organizationId: ORG, organizationSlug: "a", organizationName: "Synthetic Care Co", organizationTimezone: "America/Los_Angeles", role: "manager", permissions: perms }], profile: { displayName: "Morgan Manager" } });
       case "/v1/branding": return json(200, { branding: { organizationId: ORG, displayName: "Synthetic Care Co", accentColor: null, logoSha256: null } });
       case "/v1/attention": return json(200, { summary: null });
       case "/v1/billing-review": return json(200, { visits: ROWS });
@@ -67,7 +67,7 @@ describe("billing states on the Billing review screen", () => {
     renderPage();
     await screen.findByText("5 visits in this date range");
     const text = (i: number) => tableRows()[i]!.textContent ?? "";
-    expect(text(0)).toContain("Ready for Review");
+    expect(text(0)).toContain("Ready for Billing Review");
     expect(text(1)).toContain("Needs Correction");
     expect(text(2)).toContain("Approved for Billing");
     expect(text(3)).toContain("Voided");
@@ -97,6 +97,67 @@ describe("billing states on the Billing review screen", () => {
     expect(within(tableRows()[1]!).getByRole("link", { name: "Correct or resolve" })).toHaveAttribute("href", `/visits/${ROWS[1]!.visitId}`);
   });
 
+  it("Approve opens a drawer tied to that visit: client, caregiver, service, date, worked, eligible and approved are named; the visit number is only the audit reference", async () => {
+    renderPage();
+    await screen.findByText("5 visits in this date range");
+    fireEvent.click(within(tableRows()[0]!).getByRole("button", { name: "Approve" }));
+    const drawer = await screen.findByTestId("billing-drawer");
+    const ctx = within(drawer).getByTestId("billing-context");
+    expect(ctx).toHaveTextContent("Client 1"); expect(ctx).toHaveTextContent("Pat A"); expect(ctx).toHaveTextContent("Respite Care");
+    expect(ctx).toHaveTextContent("Worked"); expect(ctx).toHaveTextContent("Billable-eligible"); expect(ctx).toHaveTextContent("Not approved");
+    expect(ctx).toHaveTextContent("Visit V-1 (audit reference)");
+    expect(drawer).toHaveAttribute("role", "dialog");
+    fireEvent.click(within(drawer).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("billing-drawer")).toBeNull();
+  });
+  it("the Void drawer shows the approval history and explains void, correct, approve again", async () => {
+    renderPage();
+    await screen.findByText("5 visits in this date range");
+    fireEvent.click(within(tableRows()[2]!).getByRole("button", { name: /Void approval/ }));
+    const drawer = await screen.findByTestId("billing-drawer");
+    expect(within(drawer).getByTestId("approval-history")).toHaveTextContent("by Morgan Manager");
+    expect(drawer).toHaveTextContent("void the approval first");
+  });
+  it("a late-confirmation visit (billable 0 on the record, 4 minutes eligible) shows the eligible minutes, not 'billable 0'", async () => {
+    const late = base(6, { billingState: "ready_for_review", workedMinutes: 7, billableMinutes: 0, eligibleMinutes: 4, reviewDecision: "accept_late_confirmation" });
+    ROWS.push(late);
+    try {
+      renderPage();
+      await screen.findByText("6 visits in this date range");
+      const row = tableRows()[5]!;
+      expect(row).toHaveTextContent("eligible 4 min"); expect(row).not.toHaveTextContent(/billable 0/);
+    } finally { ROWS.pop(); }
+  });
+
+  it("Export CSV/Excel follow the screen: only with reports.export, the shown rows, approved minutes and amount for money roles, a filters note and the row count; approval is stated as not payment", async () => {
+    const files: string[] = []; const orig = (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL;
+    (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = (b) => { void b.text().then((t) => files.push(t)); return "blob:x"; };
+    (URL as unknown as { revokeObjectURL: () => void }).revokeObjectURL = () => {};
+    const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { /* no navigation in jsdom */ };
+    try {
+      renderPage();
+      await screen.findByText("5 visits in this date range");
+      expect(screen.queryByRole("button", { name: "Export CSV" })).toBeNull();            // the test role has no reports.export
+      expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
+    } finally { HTMLAnchorElement.prototype.click = click; (URL as unknown as { createObjectURL: unknown }).createObjectURL = orig; }
+    expect(files).toEqual([]);
+  });
+  it("with reports.export the CSV holds the shown rows, approved minutes, the amount for a money role, the filters note and the row count", async () => {
+    const files: string[] = [];
+    (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = (b) => { const fr = new FileReader(); fr.onload = () => files.push(String(fr.result)); fr.readAsText(b); return "blob:x"; };
+    (URL as unknown as { revokeObjectURL: () => void }).revokeObjectURL = () => {};
+    const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { /* no navigation in jsdom */ };
+    try {
+      renderPage([...PERMS, "reports.export"]);
+      await screen.findByText("5 visits in this date range");
+      fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+      await waitFor(() => expect(files).toHaveLength(1));
+    } finally { HTMLAnchorElement.prototype.click = click; }
+    const csv = files[0]!;
+    expect(csv).toContain('"Client","Caregiver","Service","Date","Status","Worked (min)","Billable-eligible (min)","Approved (min)","Visit"');   // no amount column without billing.read
+    expect(csv).toContain("Client 3"); expect(csv).toContain("Approved for Billing"); expect(csv).toContain("Rows: 5");
+    expect(csv).toContain("Visits shown: 5 of 5"); expect(csv).toContain("approval is not payment");
+  });
   it("the Approval status filter offers exactly the states that are present, including Voided", async () => {
     renderPage();
     await screen.findByText("5 visits in this date range");

@@ -12,6 +12,8 @@ import { InfoTip } from "./ui/info-tip";
 import { CompactAlert } from "./ui/compact-alert";
 import { confirmationMethodLabel, formatHours } from "@/lib/service-verification";
 import { useIsNarrow } from "@/lib/use-is-narrow";
+import { ExportMenu } from "./export-menu";
+import type { ExportColumn } from "./report-export";
 import { newIdempotencyKey, type BillingApprovalRow, type BillingReviewRow } from "@/lib/sv-backend";
 import { useServiceVerificationBackend } from "@/lib/sv-backend-supabase";
 import { useOrganization } from "@/providers/organization-provider";
@@ -200,7 +202,7 @@ export function BillingReviewPage() {
   const timesText = (r: BillingReviewRow) => (r.timeIn ? `${formatClock(r.timeIn, tz)} – ${formatClock(r.timeOut, tz)}` : "");
   const whenText = (r: BillingReviewRow) => `${formatUsDate(r.serviceDate)}${r.timeIn ? `, ${timesText(r)}` : ""}`;
   const minutesText = (r: BillingReviewRow) =>
-    r.billableMinutes === r.workedMinutes ? `${formatDuration(r.workedMinutes)} worked and billable` : `${formatDuration(r.workedMinutes)} worked, ${formatDuration(r.billableMinutes)} billable`;
+    approvableMinutes(r) === r.workedMinutes ? `${formatDuration(r.workedMinutes)} worked and billable-eligible` : `${formatDuration(r.workedMinutes)} worked, ${formatDuration(approvableMinutes(r))} billable-eligible`;
   function detailsCell(r: BillingReviewRow, compact = false) {
     return (
       <details className={compact ? "text-xs text-slate-600 open:basis-full" : "text-xs text-slate-600"}>
@@ -231,6 +233,10 @@ export function BillingReviewPage() {
   if (!canRead) return <p className="text-sm text-slate-600">You do not have access to billing review.</p>;
 
   const options = filterOptions(loaded, approvalStatus);
+  // What is exported is what is on screen: the same filtered, sorted rows. Money appears only for a role that may see it (billing.read), exactly as on screen.
+  const activeApprovalOf = (id: string) => activeApproval.get(id);
+  const exportRowsData = rows.map((r) => ({ client: r.clientName ?? r.clientCode ?? "", caregiver: r.caregiverName ?? "", service: serviceText(r), date: r.serviceDate, status: APPROVAL_STATUS_LABEL[approvalStatus(r)], workedMinutes: r.workedMinutes ?? 0, eligibleMinutes: approvableMinutes(r), approvedMinutes: activeApprovalOf(r.visitId)?.approvedMinutes ?? "", amount: activeApprovalOf(r.visitId)?.amountCents != null ? (activeApprovalOf(r.visitId)!.amountCents! / 100).toFixed(2) : "", visit: r.visitNumber ?? "" }));
+  const exportColumns: readonly ExportColumn[] = [["Client", "client"], ["Caregiver", "caregiver"], ["Service", "service"], ["Date", "date"], ["Status", "status"], ["Worked (min)", "workedMinutes"], ["Billable-eligible (min)", "eligibleMinutes"], ["Approved (min)", "approvedMinutes"], ...(canSeeMoney ? [["Amount (USD)", "amount"] as const] : []), ["Visit", "visit"]];
   const nFilters = activeFilterCount(filters);
   const setFilter = (key: keyof BillingFilters) => (e: React.ChangeEvent<HTMLSelectElement>) => setFilters((f) => ({ ...f, [key]: e.target.value }));
   const selects: Array<{ key: keyof BillingFilters; label: string; all: string; opts: Array<[string, string]> }> = [
@@ -285,6 +291,8 @@ export function BillingReviewPage() {
           </div>
         </details>
       ) : null}
+      {loaded.length > 0 ? <ExportMenu basename="billing-review" sheet="Billing review" disabled={rows.length === 0} rows={exportRowsData} columns={exportColumns}
+        notes={[`Service dates: ${from} to ${to}`, `Visits shown: ${rows.length} of ${loaded.length}${nFilters > 0 ? " (filters applied)" : ""}`, "Worked, billable-eligible and approved are different measures: approved is the minutes a person approved for billing; approval is not payment."]} /> : null}
       {query.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
       {query.isError ? <p role="alert" className="text-sm text-red-700">{(query.error as Error).message}</p> : null}
       {approvalsQuery.isError ? <p role="alert" className="text-sm text-red-700">Approvals could not be loaded: {(approvalsQuery.error as Error).message}</p> : null}
@@ -334,7 +342,7 @@ export function BillingReviewPage() {
                   <td className="px-2 py-0.5"><div className="flex flex-wrap items-center gap-x-2"><span className="max-w-[11rem] break-words">{clientCell(r)}</span><span className="whitespace-nowrap">{statusPill(r, true)}</span></div></td>
                   <td className="max-w-[11rem] px-2 py-0.5" title={`${r.caregiverName ?? "—"} · ${serviceText(r)}`}>{r.caregiverName ?? "—"} <span className="text-slate-600">· {serviceText(r)}</span></td>
                   <td className="px-2 py-0.5" title={`${formatUsDate(r.serviceDate)} ${timesText(r)}`}><span className="whitespace-nowrap">{formatUsDate(r.serviceDate)}</span> <span className="whitespace-nowrap text-slate-600">{timesText(r)}</span></td>
-                  <td className="px-2 py-0.5" title={`${formatDuration(r.workedMinutes)}${r.billableMinutes !== r.workedMinutes ? ` · billable ${formatDuration(r.billableMinutes)}` : ""}`}>{formatDuration(r.workedMinutes)}{r.billableMinutes !== r.workedMinutes ? <span className="text-slate-600"> · billable {formatDuration(r.billableMinutes)}</span> : null}</td>
+                  <td className="px-2 py-0.5" title={`${formatDuration(r.workedMinutes)}${approvableMinutes(r) !== r.workedMinutes ? ` · eligible ${formatDuration(approvableMinutes(r))}` : ""}`}>{formatDuration(r.workedMinutes)}{approvableMinutes(r) !== r.workedMinutes ? <span className="text-slate-600"> · eligible {formatDuration(approvableMinutes(r))}</span> : null}</td>
                   <td className="px-2 py-0.5"><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">{evidenceCell(r)}{detailsCell(r, true)}</div></td>
                   <td className="px-2 py-0.5">{approvalCell(r)}</td>
                   {canSeeMoney ? <td className="px-2 py-0.5">{amountCell(r)}</td> : null}
@@ -345,7 +353,9 @@ export function BillingReviewPage() {
         </Card>
       ) : null}
       {pending ? (
-        <Card>
+        <div className="fixed inset-0 z-30 flex justify-end bg-slate-900/30" data-testid="billing-drawer-backdrop">
+        <aside role="dialog" aria-modal="true" aria-label={pending.kind === "approve" ? "Approve visit for billing" : "Void billing approval"} className="h-full w-full max-w-md overflow-y-auto bg-white p-4 shadow-xl" data-testid="billing-drawer">
+          <VisitContext row={pending.kind === "approve" ? pending.row : loaded.find((x) => x.visitId === pending.approval.visitId) ?? null} approvals={(approvalsQuery.data ?? []).filter((a) => a.visitId === (pending.kind === "approve" ? pending.row.visitId : pending.approval.visitId))} canSeeMoney={canSeeMoney} when={whenText} service={serviceText} />
           <form onSubmit={(e) => { e.preventDefault(); void submitPending(); }} className="space-y-3">
             {pending.kind === "approve" ? (
               <>
@@ -367,6 +377,7 @@ export function BillingReviewPage() {
               <>
                 <p className="text-sm font-medium text-slate-900">Void the billing approval for visit {pending.approval.visitNumber ?? ""}</p>
                 <InfoTip label="What happens when you void an approval">The approval stays in History with your reason. The visit shows as Voided and can be approved again.</InfoTip>
+                <p className="text-xs text-slate-600">To correct an approved visit: void the approval first (with a reason), correct the visit, then approve it again. Nothing is deleted, and the original approval stays in the history.</p>
                 <label className="block text-xs font-medium text-slate-600">
                   Reason (required)
                   <input value={pending.reason} maxLength={1000} onChange={(e) => setPending({ ...pending, reason: e.target.value, error: null })} className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
@@ -381,7 +392,8 @@ export function BillingReviewPage() {
               <Button type="button" variant="secondary" disabled={pending.busy} onClick={() => setPending(null)}>Cancel</Button>
             </div>
           </form>
-        </Card>
+        </aside>
+        </div>
       ) : null}
       <RoundingSection from={from} to={to} refreshKey={approvalsQuery.dataUpdatedAt} />
       {signature ? (
@@ -395,6 +407,32 @@ export function BillingReviewPage() {
           {!signature.url && !signature.error ? <p className="mt-2 text-sm text-slate-500">Loading…</p> : null}
         </Card>
       ) : null}
+    </div>
+  );
+}
+
+/** The visit the drawer is about, in words: names first, the visit number only as the audit reference. Worked, eligible and approved are different measures and are labelled as such. */
+function VisitContext({ row, approvals, canSeeMoney, when, service }: { row: BillingReviewRow | null; approvals: BillingApprovalRow[]; canSeeMoney: boolean; when: (r: BillingReviewRow) => string; service: (r: BillingReviewRow) => string }) {
+  if (!row) return null;
+  const sorted = [...approvals].sort((a, b) => a.approvedAt.localeCompare(b.approvedAt));
+  const active = [...sorted].reverse().find((x) => !x.voidedAt);
+  return (
+    <div className="mb-3 space-y-2 border-b border-slate-200 pb-3 text-sm" data-testid="billing-context">
+      <p className="text-base font-semibold text-slate-950">{row.clientName ?? row.clientCode ?? "Client"}</p>
+      <p className="text-slate-800">{row.caregiverName ?? "Caregiver not recorded"} · {service(row)}</p>
+      <p className="text-slate-700">{when(row)}</p>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+        <dt className="text-slate-600">Worked</dt><dd>{formatDuration(row.workedMinutes)}</dd>
+        <dt className="text-slate-600">Billable-eligible</dt><dd>{formatDuration(approvableMinutes(row))}</dd>
+        <dt className="text-slate-600">Approved</dt><dd>{active ? formatDuration(active.approvedMinutes) : "Not approved"}</dd>
+        {canSeeMoney ? <><dt className="text-slate-600">Amount</dt><dd>{active?.amountCents != null ? `$${(active.amountCents / 100).toFixed(2)}` : "—"}</dd></> : null}
+      </dl>
+      <p className="text-xs text-slate-600">Eligible is what the visit allows now (signature, authorization). Approved is what a person approved, fixed at that time.</p>
+      {sorted.length > 0 ? (
+        <div data-testid="approval-history"><p className="text-xs font-semibold text-slate-800">Approval history</p>
+          <ul className="mt-1 space-y-1 text-xs text-slate-700">{sorted.map((a) => <li key={a.billingApprovalId}>Approved {formatDuration(a.approvedMinutes)} by {a.approvedByName}{a.voidedAt ? `; voided by ${a.voidedByName ?? "someone"}${a.voidReason ? `: ${a.voidReason}` : ""}` : ""}</li>)}</ul></div>
+      ) : null}
+      <p className="font-mono text-[11px] text-slate-500">Visit {row.visitNumber ?? "—"} (audit reference)</p>
     </div>
   );
 }

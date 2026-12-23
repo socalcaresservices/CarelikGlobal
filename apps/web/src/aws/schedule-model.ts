@@ -38,9 +38,11 @@ export function monthTotals(shifts: ReadonlyArray<Pick<Shift, "startsAt" | "ends
   return t;
 }
 
+/** Owner decision 2026-12-22: one set of words. Scheduled = a caregiver is on it; Needs coverage = no caregiver; Called out = the caregiver called out and nobody replaced them (the server's needs_coverage state with the caregiver still attached);
+ * Awaiting signature = care was delivered and the visit has no valid signature yet; In review = a person must decide; No visit recorded = the shift has ended and nothing was recorded. Starting a review is not a correction. */
 export const DISPLAY_LABEL: Record<string, string> = {
-  covered: "Covered", needs_coverage: "Unfilled", in_progress: "In progress", verification_pending: "Verification pending", in_review: "In review", partial: "Partial visit",
-  completed: "Completed", missed: "Missed: no visit record", not_delivered: "Not delivered", delivered_not_verified: "Delivered: not verified", awaiting_record: "Awaiting a decision",
+  covered: "Scheduled", needs_coverage: "Needs coverage", in_progress: "In progress", verification_pending: "Awaiting signature", in_review: "In review", partial: "Partial visit",
+  completed: "Completed", missed: "No visit recorded", not_delivered: "Not delivered", delivered_not_verified: "Delivered: not verified", awaiting_record: "Awaiting a decision",
   cancelled: "Cancelled", no_show: "No-show",
 };
 export const DISPLAY_BADGE: Record<string, string> = {

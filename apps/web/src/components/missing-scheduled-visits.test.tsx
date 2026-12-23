@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useOrganization } from "@/providers/organization-provider";
 import { useServiceVerificationBackend } from "@/lib/sv-backend-supabase";
@@ -9,7 +10,7 @@ vi.mock("@/lib/sv-backend-supabase",()=>({useServiceVerificationBackend:vi.fn()}
 const list=vi.fn(), record=vi.fn();
 const row={shiftId:"shift",clientId:"client",clientCode:"SYN-001",serviceName:"Respite",caregiverName:"Synthetic Caregiver",startsAt:"2026-10-20T16:00:00Z",endsAt:"2026-10-20T18:00:00Z",canRecord:true};
 const filters={clientId:null,serviceId:null,caregiverUserId:null,dateFrom:"2026-10-01",dateTo:"2026-10-31",status:null};
-function show(clientLabel?:(id:string,code:string)=>string|null){return render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><MissingScheduledVisits filters={filters} {...(clientLabel?{clientLabel}:{})}/></QueryClientProvider>);}
+function show(clientLabel?:(id:string,code:string)=>string|null){return render(<MemoryRouter><QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><MissingScheduledVisits filters={filters} {...(clientLabel?{clientLabel}:{})}/></QueryClientProvider></MemoryRouter>);}
 beforeEach(()=>{
   vi.clearAllMocks(); list.mockResolvedValue([row]); record.mockResolvedValue("visit");
   vi.mocked(useOrganization).mockReturnValue({activeOrganizationId:"org",hasPermission:()=>true} as unknown as ReturnType<typeof useOrganization>);
@@ -71,5 +72,11 @@ describe("missing scheduled records",()=>{
     show();
     const r=await screen.findByTestId("missing-visit-row");
     expect(r).toHaveTextContent(/Oct 20, 2026/); expect(r).toHaveTextContent(/9:00 AM – 11:00 AM/); expect(r.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+  });
+  it("the date opens the shift on the Schedule, where its own actions are", async () => {
+    list.mockResolvedValue([row]);
+    show();
+    const link = (await screen.findAllByTestId("open-shift"))[0]!;
+    expect(link.getAttribute("href")).toMatch(/^\/schedule\?shift=shift&at=/);
   });
 });

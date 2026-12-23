@@ -83,3 +83,17 @@ describe("provider", () => {
     view.unmount(); localStorage.clear();
   });
 });
+
+describe("invitation language (?lang=)", () => {
+  it("is read once before sign-in, adopted at the person's first sign-in only when they have no saved language, and never kept for anyone else", async () => {
+    const { captureInviteLanguage, takeInviteLanguage, INVITE_LANGUAGE_KEY } = await import("./core");
+    localStorage.clear();
+    expect(captureInviteLanguage("?lang=fr")).toBeNull();               // only en or es
+    expect(captureInviteLanguage("?foo=1")).toBeNull();
+    expect(localStorage.getItem(INVITE_LANGUAGE_KEY)).toBeNull();
+    expect(captureInviteLanguage("?lang=es")).toBe("es");
+    expect(localStorage.getItem("ogevia.language")).toBe("es");          // the pre-sign-in screens open in Spanish
+    expect(takeInviteLanguage()).toBe("es");
+    expect(takeInviteLanguage()).toBeNull();                              // consumed: a later person cannot inherit it
+  });
+});

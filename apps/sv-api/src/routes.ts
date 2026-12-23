@@ -25,6 +25,11 @@ import {
   uuid,
 } from "./validate";
 
+/** The language the inviter chose for an invitation (en or es). Anything else, or no body, is "not chosen": the message is then English unless the person already has a saved language. */
+function bodyLanguage(event: HttpApiEvent): "en" | "es" | undefined {
+  try { const v = parseBody(event.body, event.isBase64Encoded).language; return v === "en" || v === "es" ? v : undefined; } catch { return undefined; }
+}
+
 export interface RouteContext {
   readonly event: HttpApiEvent;
   /** Runs work in ONE transaction bound to the verified caller (begin_request(sub)). */
@@ -32,6 +37,8 @@ export interface RouteContext {
   readonly evidence: EvidenceStore;
   /** Creates caregiver sign-ins and resends invitations (0025); database checks run first. */
   readonly identity: IdentityAdmin;
+  /** The verified caller's Cognito sub (never taken from the request), where there is one. */
+  readonly callerSub?: string;
   /** Sends one email (signing links). Absent where the environment has no email function. */
   readonly email?: { readonly send: SendEmail; readonly appOrigin: string };
 }
@@ -1203,7 +1210,7 @@ export const ROUTES: Record<string, Route> = {
       const email = text(body.email, "email", 254, { required: true })!;
       const normalized = await tx(async (db) =>
         ((await db.query("select ogevia_api.begin_caregiver_invitation($1, $2, $3) as email", [org, record, email])).rows[0] as { email: string }).email);
-      const signIn = await identity.invite(normalized, await invitationLook(tx, org, record));
+      const signIn = await identity.invite(normalized, await invitationLook(tx, org, record), bodyLanguage(event));
       const [invitation] = await tx((db) =>
         rows(db, "select * from ogevia_api.complete_caregiver_invitation($1, $2, $3, $4, $5)", [org, record, normalized, signIn.sub, signIn.existingAccount]));
       return { invitation };
@@ -1218,7 +1225,7 @@ export const ROUTES: Record<string, Route> = {
       const org = uuid(body.organizationId, "organizationId");
       const email = await tx(async (db) =>
         ((await db.query("select ogevia_api.begin_invitation_resend($1, $2) as email", [org, record])).rows[0] as { email: string }).email);
-      await identity.resend(email, await invitationLook(tx, org, record));
+      await identity.resend(email, await invitationLook(tx, org, record), bodyLanguage(event));
       const sendCount = await tx(async (db) =>
         ((await db.query("select ogevia_api.record_invitation_resent($1, $2) as n", [org, record])).rows[0] as { n: number }).n);
       return { invitation: { sendCount } };
@@ -1382,7 +1389,7 @@ export const ROUTES: Record<string, Route> = {
       const role = text(body.role, "role", 40, { required: true })!;
       const normalized = await tx(async (db) =>
         ((await db.query("select ogevia_api.begin_staff_invitation($1, $2, $3, $4) as email", [org, id, email, role])).rows[0] as { email: string }).email);
-      const signIn = await identity.invite(normalized);
+      const signIn = await identity.invite(normalized, undefined, bodyLanguage(event));
       // The reply names only the profile: it never says whether the e-mail already had a sign-in or whether it was disabled (0087, L-1).
       const [invitation] = await tx((db) =>
         rows(db, "select * from ogevia_api.complete_staff_invitation($1, $2, $3, $4, $5, $6)", [org, id, normalized, signIn.sub, signIn.existingAccount, role]));
@@ -1398,7 +1405,7 @@ export const ROUTES: Record<string, Route> = {
       const org = uuid(body.organizationId, "organizationId");
       const email = await tx(async (db) =>
         ((await db.query("select ogevia_api.begin_staff_invitation_resend($1, $2) as email", [org, id])).rows[0] as { email: string }).email);
-      await identity.resend(email);
+      await identity.resend(email, undefined, bodyLanguage(event));
       const sendCount = await tx(async (db) =>
         ((await db.query("select ogevia_api.record_staff_invitation_resent($1, $2) as n", [org, id])).rows[0] as { n: number }).n);
       return { invitation: { sendCount } };
@@ -2477,13 +2484,13 @@ export const ROUTES: Record<string, Route> = {
       if (!invited) {
         const normalized = await tx(async (db) =>
           ((await db.query("select ogevia_api.begin_caregiver_invitation($1, $2, $3) as email", [org, record, email])).rows[0] as { email: string }).email);
-        const signIn = await identity.invite(normalized, await invitationLook(tx, org, record));
+        const signIn = await identity.invite(normalized, await invitationLook(tx, org, record), bodyLanguage(event));
         const [invitation] = await tx((db) =>
           rows(db, "select * from ogevia_api.complete_caregiver_invitation($1, $2, $3, $4, $5)", [org, record, normalized, signIn.sub, signIn.existingAccount]));
         return { invitation };
       }
       const resendTo = await tx(async (db) => ((await db.query("select ogevia_api.begin_invitation_resend($1, $2) as email", [org, record])).rows[0] as { email: string }).email);
-      await identity.resend(resendTo, await invitationLook(tx, org, record));
+      await identity.resend(resendTo, await invitationLook(tx, org, record), bodyLanguage(event));
       const sendCount = await tx(async (db) => ((await db.query("select ogevia_api.record_invitation_resent($1, $2) as n", [org, record])).rows[0] as { n: number }).n);
       return { invitation: { sendCount } };
     },
@@ -3897,10 +3904,13 @@ export const ROUTES: Record<string, Route> = {
 
   "POST /v1/me/language": {
     mutating: true,
-    handle: async ({ event, tx }) => {
+    handle: async ({ event, tx, identity, callerSub }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const language = oneOf(body.language, "language", ["en", "es"] as const);
-      return { language: (await tx((db) => first(db, "select ogevia_api.set_my_language($1) as l", [language]))).l };
+      const saved = (await tx((db) => first(db, "select ogevia_api.set_my_language($1) as l", [language]))).l;
+      // Saved on their sign-in as well, so account emails (password reset) arrive in the same language. A display preference: if the sign-in service is unavailable the choice is still saved and nothing is shown to the person.
+      if (callerSub) { try { await identity.setLanguage(callerSub, language); } catch { /* the saved preference stands; the sign-in copy catches up on the next change */ } }
+      return { language: saved };
     },
   },
 
@@ -3936,7 +3946,7 @@ export const ROUTES: Record<string, Route> = {
       // 0141: the relationship is required and signing authority is separate; both are checked here BEFORE any sign-in is created or any email sent.
       const { relationship, relationshipOther, canSign } = familyDetails(body.relationship, body.relationshipOther, body.canSign);
       const normalized = await tx(async (db) => (await first(db, "select ogevia_api.begin_family_invitation($1,$2,$3) as e", [org, client, email])).e as string);
-      const signIn = await identity.invite(normalized);
+      const signIn = await identity.invite(normalized, undefined, bodyLanguage(event));
       const [access] = await tx(async (db) => {
         const made = await rows(db, "select * from ogevia_api.complete_family_invitation($1,$2,$3,$4,$5,$6)", [org, client, normalized, signIn.sub, name, hours]);
         await db.query("select ogevia_api.set_family_access_details($1,$2,$3,$4,$5,$6)", [org, made[0]!.entitlementId, relationship, relationshipOther, canSign, hours]);
@@ -3954,7 +3964,7 @@ export const ROUTES: Record<string, Route> = {
       const id = uuid(p(event).representativeId, "representativeId");
       const org = uuid(parseBody(event.body, event.isBase64Encoded).organizationId, "organizationId");
       const email = await tx(async (db) => (await first(db, "select ogevia_api.begin_family_resend($1,$2) as e", [org, id])).e as string);
-      await identity.resend(email);
+      await identity.resend(email, undefined, bodyLanguage(event));
       return { sendCount: (await tx((db) => first(db, "select ogevia_api.record_family_invitation_resent($1,$2) as n", [org, id]))).n };
     },
   },
@@ -5486,7 +5496,7 @@ export const ROUTES: Record<string, Route> = {
       const org = uuid(body.organizationId, "organizationId");
       const email = text(body.email, "email", 254, { required: true })!;
       const [plan] = await tx((db) => rows(db, "select * from ogevia_api.begin_invitation_change($1, $2, $3)", [org, record, email])) as { oldSub: string | null; newEmail: string; withdrawOld: boolean }[];
-      const signIn = await identity.invite(plan!.newEmail, await invitationLook(tx, org, record));
+      const signIn = await identity.invite(plan!.newEmail, await invitationLook(tx, org, record), bodyLanguage(event));
       const [invitation] = await tx((db) => rows(db, "select * from ogevia_api.complete_invitation_change($1, $2, $3, $4, $5)", [org, record, plan!.newEmail, signIn.sub, signIn.existingAccount]));
       let oldWithdrawn = true;
       if (plan!.withdrawOld && plan!.oldSub) { try { await identity.withdraw(plan!.oldSub); } catch { oldWithdrawn = false; } }

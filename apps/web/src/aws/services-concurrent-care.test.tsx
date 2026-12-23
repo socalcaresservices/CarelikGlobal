@@ -7,7 +7,7 @@ afterEach(() => cleanup());
 const SVC = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
 const services = { services: [{ serviceId: SVC, code: "RSP", name: "Respite", isActive: true, color: null }] };
 const base = (allowed: boolean, extra: Record<string, () => Response> = {}) => ({
-  "GET /v1/services": () => json(200, services), "GET /v1/verification-settings": () => json(200, { settings: {} }),
+  "GET /v1/services": () => json(200, services), "GET /v1/verification-settings": () => json(200, { settings: {} }), "GET /v1/utilisation": () => json(200, { settings: null, rows: [] }), 
   "GET /v1/service-concurrent-care": () => json(200, { services: [{ serviceId: SVC, allowsConcurrentCare: allowed }] }), ...extra });
 
 describe("Services: two caregivers at once", () => {

@@ -3,7 +3,7 @@
 // with a reason and an idempotency key, and Billing review links to it.
 // In-memory fake of the AWS API. SYNTHETIC data only.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CognitoAuthProvider, type CognitoAuthClient } from "@carelik/auth";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -30,6 +30,7 @@ function review(kind: "no_signer" | "over") {
   };
 }
 
+let serviceDeliveryOn = true;   // the serviceDelivery switch (the probe route); a test turns it off
 function fakeApi(kind: "no_signer" | "over") {
   const calls: Call[] = [];
   let decided = false;
@@ -49,6 +50,8 @@ function fakeApi(kind: "no_signer" | "over") {
         return json(200, { visit: decided ? { ...review(kind), decisionId: "d1", decision: "close_not_billable", decisionReason: "Parent unreachable (synthetic)", decidedByName: "Synthetic Manager", decidedAt: "2026-10-05T15:00:00Z", allowedDecisions: [] } : review(kind) });
       case "GET /v1/verification-settings":
         return json(200, { settings: {} });
+      case "GET /v1/utilisation":   // the serviceDelivery switch probe
+        return serviceDeliveryOn ? json(200, { settings: null, rows: [] }) : json(404, { message: "Not Found" });
       case `GET /v1/visits/${VISIT_ID}/time-changes`:
         return json(200, { notes: [{ id: "n1", recordedAt: "2026-10-04T18:00:00Z", clientRequested: true, verbal: false, reason: "Family event, started early (synthetic)" }] });
       case `GET /v1/visits/${VISIT_ID}/confirmation-requests`:
@@ -163,5 +166,16 @@ describe("Visit review page", () => {
     expect(card).toHaveTextContent("Family event, started early (synthetic)");
     expect(card).toHaveTextContent("client asked");
     expect(within(card).queryByRole("button")).toBeNull();
+  }, 30000);
+
+  it("serviceDelivery OFF (homeLabels ON): no time-change note card and the notes are never requested; the rest of the review page is unchanged", async () => {
+    serviceDeliveryOn = false;
+    try {
+      const { calls } = renderAt(`/visits/${VISIT_ID}`, "over");
+      await screen.findByText("Synthetic Caregiver", { exact: false }, { timeout: 15000 }).catch(() => screen.findAllByText(/Review/i, {}, { timeout: 15000 }));
+      await waitFor(() => expect(calls.some((c) => c.path === "/v1/utilisation")).toBe(true));
+      expect(screen.queryByTestId("time-change-notes")).toBeNull();
+      expect(calls.some((c) => c.path.endsWith("/time-changes"))).toBe(false);
+    } finally { serviceDeliveryOn = true; }
   }, 30000);
 });

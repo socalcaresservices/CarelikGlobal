@@ -151,5 +151,42 @@ describe("AWS Service Verification backend", () => {
       await expect(b.endVisit(VISIT, ORG)).resolves.toEqual({ time_in: "a", time_out: "b", worked_minutes: 5 });
       expect(post.mock.calls[0]![0]).toBe(`/v1/visits/${VISIT}/end`);
     });
+
+    // homeLabels is ON in TEST; serviceDelivery (migrations 0145-0154) is a separate switch, OFF by default. With it off, Start/End Service behave exactly as before this release.
+    describe("homeLabels ON, serviceDelivery OFF (the TEST state after deploying with the new switch off)", () => {
+      const labelsOnlyGet = () => vi.fn(async (path: string) => {
+        if (path === "/v1/verification-settings") return {};
+        if (path === "/v1/my-pickup-decisions") throw Object.assign(new Error("Not Found"), { status: 404 });
+        throw new Error("unexpected GET " + path);
+      });
+      it("a scheduled start keeps /v1/visits and never calls the verified punch routes", async () => {
+        const post = vi.fn().mockResolvedValue({ visitId: VISIT });
+        const b = createAwsServiceVerificationBackend({ get: labelsOnlyGet(), post } as unknown as AwsApiClient, () => null);
+        await expect(start(b, SHIFT)).resolves.toBe(VISIT);
+        expect(post.mock.calls.map((c) => c[0])).toEqual(["/v1/visits"]);
+      });
+      it("an unscheduled start keeps the older provisional /v1/visits path and never calls /v1/visit-punch/unscheduled", async () => {
+        const post = vi.fn().mockResolvedValue({ visitId: VISIT });
+        const b = createAwsServiceVerificationBackend({ get: labelsOnlyGet(), post } as unknown as AwsApiClient, () => null);
+        await expect(start(b, null)).resolves.toBe(VISIT);
+        expect(post).toHaveBeenCalledWith("/v1/visits", { organizationId: ORG, clientId: "c", serviceId: "s", unscheduledReason: "Not on the schedule" }, { idempotencyKey: KEY });
+        expect(post.mock.calls.some((c) => String(c[0]).includes("visit-punch"))).toBe(false);
+      });
+      it("End Service keeps /v1/visits/{id}/end", async () => {
+        const post = vi.fn().mockResolvedValue({ visit: { timeIn: "a", timeOut: "b", workedMinutes: 5 } });
+        const get = labelsOnlyGet();
+        const b = createAwsServiceVerificationBackend({ get, post } as unknown as AwsApiClient, () => null);
+        await expect(b.endVisit(VISIT, ORG)).resolves.toEqual({ time_in: "a", time_out: "b", worked_minutes: 5 });
+        expect(post.mock.calls.map((c) => c[0])).toEqual([`/v1/visits/${VISIT}/end`]);
+        expect(get.mock.calls.some((c) => c[0] === "/v1/visits/active")).toBe(false);
+      });
+      it("with BOTH switches on the verified punch path is used (the earlier ON tests)", async () => {
+        const post = vi.fn().mockResolvedValue({ result: { outcome: "saved", visitId: VISIT, savedAt: "2026-12-21T17:00:00Z" } });
+        const get = vi.fn().mockResolvedValue({});
+        const b = createAwsServiceVerificationBackend({ get, post } as unknown as AwsApiClient, () => null);
+        await expect(start(b, SHIFT)).resolves.toBe(VISIT);
+        expect(get.mock.calls.map((c) => c[0])).toEqual(["/v1/verification-settings", "/v1/my-pickup-decisions"]);
+      });
+    });
   });
 });

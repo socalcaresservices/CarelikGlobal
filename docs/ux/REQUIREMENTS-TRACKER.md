@@ -588,3 +588,18 @@ Local harness (`infra/aws/local-harness`): the real web build, the real API hand
 | V8 | Owner UI decisions of 2026-12-22 applied: wide financial tables (Monthly hours & billing, Full chain) scroll sideways inside their card with the Client column fixed (sticky) and readable headings; authorization date range does not wrap; Visit records keeps its configurable columns, its Time cell is no longer monospace and reads `1:54 AM – 2:26 AM` on one line; caregiver privacy rules unchanged | DONE, browser-verified | `service-verification-reports-page.tsx`, `monthly-chain-report.tsx` |
 | V7 | Decided by owner (see V8): wide financial tables (Monthly hours & billing, Full chain) scroll sideways inside their own card at 1280 px (11+ numeric columns); Visit records keeps its configurable columns; Billing and caregiver pages keep numeric dates (`12/22/2026`); caregiver pages are phone-width by design and show client codes by the caregiver-privacy rule | OPEN, owner decision if a different treatment is wanted | screenshots |
 
+### 2026-12-22 (serviceDelivery release switch, Option 1)
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| W1 | Ten routes of 0145-0154 moved from `homeLabels` (ON in TEST) to their own `serviceDelivery` switch, OFF in every environment; web screens, caregiver punch path and notes follow it | IMPLEMENTED, TESTED locally; NOT pushed, NOT deployed, NOT activated | commit 237550c7; `SERVICE_DELIVERY_SWITCH.md`; `service-delivery-switch.test.ts(x)` |
+| W2 | Deploy/rollback tooling for a code-only (switch OFF) TEST deployment; post-deploy read-only check; new pin 237550c7 | PREPARED | `DEPLOY_TEST_SERVICE_DELIVERY_OFF.md`, `TEST_POST_DEPLOY_CHECK.sh`, `PROPOSED_INTEGRATED_PINS_237550c7.json` |
+
+### 2026-12-22 (TEST findings: one register)
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| X1 | All 32 TEST findings are tracked in ONE register; Owner-only pilot for serviceDelivery (default owner, caregiver routes closed) | IMPLEMENTED, TESTED locally; NOT deployed, NOT activated | `docs/releases/2026-12-21-service-delivery-utilisation/CORRECTIVE_ACTION_REGISTER.md` |
+| X2 | 2026-12-22 owner decisions: Visits & EVV workspace, status words, Spanish invitation/reset emails, export standardisation | IMPLEMENTED, TESTED locally; NOT deployed; TEST acceptance pending | `docs/releases/2026-12-21-service-delivery-utilisation/TEST_READINESS_fd0ddaa8.md` |
+| X3 | 2026-12-22 owner direction: Monthly Chain categories (Billable / Accepted late / Pending review / Rounding / Unbillable), duration-based rounding with mandatory reason, one Billable definition in Hours, Chain, Calendar and exports | IMPLEMENTED, TESTED locally; migration 0155 APPLIED to TEST 2026-12-23 (ledger 154/0155, VERIFIED; web/API DEPLOYED to TEST 2026-12-23 from 848c4798 (post-deploy check OK; TEST_DEPLOY_RESULT_0155_BUILD.md); owner has not yet confirmed it works on screen; payer rule UNKNOWN so rounding NOT activated) | `docs/releases/2026-12-21-service-delivery-utilisation/BILLING_CATEGORIES_AND_ROUNDING_0155.md`, `TEST_APPLY_RESULT_0155.md` |
+

@@ -14,6 +14,19 @@ afterEach(() => cleanup());
 const page = () => render(<QueryClientProvider client={new QueryClient()}><LanguageProvider><MemoryRouter><AwsLoginPage /></MemoryRouter></LanguageProvider></QueryClientProvider>);
 
 describe("sign-in page language", () => {
+  it("the language chosen on this page is handed to the hosted sign-in (sign-in, MFA and reset pages), and English is passed as en", async () => {
+    auth.signIn.mockClear();
+    page();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByText(/reach the server|connect/i).catch(() => undefined);
+    expect(auth.signIn).toHaveBeenLastCalledWith("/", { lang: "en" });
+    cleanup(); auth.signIn.mockClear();
+    page();
+    fireEvent.click(screen.getByRole("radio", { name: "Español" }));
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+    await screen.findByText(/No pudimos comunicarnos/);
+    expect(auth.signIn).toHaveBeenLastCalledWith("/", { lang: "es" });
+  });
   it("English is unchanged", () => {
     page();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();

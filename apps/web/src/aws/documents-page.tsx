@@ -561,7 +561,7 @@ export function DocumentsPage() {
       {docs.isLoading ? <p className="text-sm text-slate-500">{t("common.loading")}</p> : null}
       {docs.isError ? <p role="alert" className="text-sm text-red-700">{(docs.error as Error).message}</p> : null}
       {!docs.isLoading && !docs.isError && shown.length === 0 ? (
-        <p className="text-sm text-og-sub">{canRead ? (filter === "all" ? "No documents requested yet." : "No documents match this filter.") : t("cg.shell.docs.noneRequested")}</p>
+        <p className="text-sm text-og-sub">{canRead ? (filter === "all" ? "No documents have been requested or uploaded yet. When a required document is added it appears here with its status." : "No documents match this filter.") : t("cg.shell.docs.noneRequested")}</p>
       ) : null}
       {shown.length > 0 ? (
       <>

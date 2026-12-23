@@ -42,7 +42,7 @@ describe("Schedule layout (R5)", () => {
     const panel = await screen.findByTestId("exceptions-panel", {}, { timeout: 15000 });
     await waitFor(() => expect(panel).toHaveTextContent(/1 need action/), { timeout: 15000 });
     expect(panel).toHaveAttribute("open");
-    expect(within(panel).getByRole("heading", { name: "Unfilled (1)" })).toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "Needs coverage (1)" })).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: /Assign/ })).toBeInTheDocument();
     cleanup();
     renderAws("/schedule", PERMS, { ...quiet, "GET /v1/shifts": () => json(200, { shifts: [shift("ok")] }) });

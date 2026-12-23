@@ -83,7 +83,7 @@ describe("help / contact", () => {
     const { api } = fakeApi(routes(withContact("(555) 010-0100", "help-a@example.test")));
     const { container } = mount(api, `/portal/${C1}/help`);
     expect(await screen.findByRole("heading", { name: "Help / Contact" })).toBeTruthy();
-    expect(screen.getAllByText("Help / Contact").length).toBeGreaterThan(1);                                   // navigation entry and heading
+    expect(screen.getAllByText("Help & Contact").length).toBeGreaterThan(0);                                   // the navigation entry
     expect(container.querySelector('a[href="tel:5550100100"]')).toBeTruthy(); expect(container.querySelector('a[href="mailto:help-a@example.test"]')).toBeTruthy();
     expect(container.querySelector("textarea, form")).toBeNull();
   });
@@ -279,10 +279,20 @@ describe("Parent Portal navigation (R67)", () => {
     mount(api, `/portal/${C1}/more`);
     expect(await screen.findByRole("heading", { name: "More" })).toBeTruthy();
     const list = screen.getAllByRole("list").find((l) => l.textContent?.includes("Profile"))!;
-    expect(Array.from(list.querySelectorAll("a")).map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Notifications", "My Access", "Help / Contact", "Profile"]);
+    expect(Array.from(list.querySelectorAll("a")).map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Notifications", "My Access", "Profile", "Help & Contact"]);
     const nav = screen.getByRole("navigation", { name: "Family portal" });
     const hidden = Array.from(nav.querySelectorAll("a")).filter((a) => a.className.includes("max-md:hidden")).map((a) => a.textContent?.replace(/\d+$/, ""));
-    expect(hidden).toEqual(["Notifications", "My Access", "Help / Contact", "Profile"]);              // not on the phone bar
+    expect(hidden).toEqual(["Notifications", "My Access", "Profile", "Help & Contact"]);              // not on the phone bar
     expect(Array.from(nav.querySelectorAll("a")).filter((a) => !a.className.includes("max-md:hidden") && !a.className.includes("md:hidden")).map((a) => a.textContent)).toEqual(["Home", "Schedule", "Request Care", "Visit History"]);
+  });
+  it("More ends with a full-width Sign out button; the greeting row has no duplicate Help or Profile links; the phone bar is Home, Schedule, Request, Visits, More", async () => {
+    const { api } = fakeApi({ "GET /v1/family/me": () => ME(), [`GET /v1/family/clients/${C1}/home`]: () => HOME, [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 0 }) });
+    mount(api, `/portal/${C1}/more`);
+    expect(await screen.findByRole("heading", { name: "More" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Sign out" }).length).toBeGreaterThan(0);
+    const main = document.querySelector("main")!;
+    expect(Array.from(main.querySelectorAll("a")).filter((a) => !a.closest("li") && /^(Help|Profile)$/.test(a.textContent ?? ""))).toEqual([]);
+    const nav = screen.getByRole("navigation", { name: "Family portal" });
+    expect(Array.from(nav.querySelectorAll("a")).filter((a) => !a.className.includes("max-md:hidden")).map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Home", "Schedule", "Request Care", "Visit History", "More"]);
   });
 });

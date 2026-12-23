@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AwsApiClient } from "@/lib/aws-api";
-import { useI18n, I18nContext, LANGUAGES, hasSavedLanguage, initialLanguage, storageKey, translate, type I18n, type Language } from "./core";
+import { useI18n, I18nContext, LANGUAGES, captureInviteLanguage, hasSavedLanguage, initialLanguage, storageKey, takeInviteLanguage, translate, type I18n, type Language } from "./core";
 
 const isLanguage = (v: unknown): v is Language => v === "en" || v === "es";
 
@@ -18,7 +18,7 @@ export function LanguageProvider({ api, userId, children }: { api?: AwsApiClient
 }
 
 function PersonLanguage({ api, userId, children }: { api?: AwsApiClient | undefined; userId: string | null; children: ReactNode }) {
-  const [language, setState] = useState<Language>(() => initialLanguage(userId));
+  const [language, setState] = useState<Language>(() => { if (!userId) captureInviteLanguage(); return initialLanguage(userId); });
   const remote = useQuery({ queryKey: ["my-language", userId], enabled: !!api, retry: false, staleTime: Infinity, queryFn: () => api!.get<{ language: Language | null }>("/v1/me/language") });
   const adopted = useRef(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -27,8 +27,10 @@ function PersonLanguage({ api, userId, children }: { api?: AwsApiClient | undefi
     if (adopted.current || !remote.isSuccess) return;
     adopted.current = true;
     const server = remote.data?.language;
+    const invited = takeInviteLanguage();     // always consumed here, so it can never be adopted by a later person
     if (isLanguage(server)) { setState(server); remember(server); }
     else if (hasSavedLanguage(userId) && api) void api.post("/v1/me/language", { language: initialLanguage(userId) }).catch(() => undefined);     // first time: keep what THIS person already chose on this browser
+    else { if (invited) { setState(invited); remember(invited); if (api) void api.post("/v1/me/language", { language: invited }).catch(() => undefined); } }   // first sign-in from an invitation: the language its sender chose
   }, [remote.isSuccess, remote.data, api, userId, remember]);
   useEffect(() => { document.documentElement.lang = language === "es" ? "es-US" : "en-US"; }, [language]);
   const setLanguage = useCallback((next: Language) => {

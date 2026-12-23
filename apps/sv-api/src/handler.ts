@@ -14,6 +14,7 @@ import { unavailableIdentityAdmin, type IdentityAdmin } from "./identity";
 import type { SendEmail as SendEmailFn } from "./notify";
 import { errorBody, json, type HttpApiEvent, type HttpResult } from "./http";
 import { ROUTES } from "./routes";
+import { SERVICE_DELIVERY_ROUTES, pilotAllows, requestedOrganization } from "./service-delivery-pilot";
 
 export interface LogRecord {
   readonly level: "info" | "warn" | "error";
@@ -38,7 +39,7 @@ export type Logger = (record: LogRecord) => void;
 export const consoleLogger: Logger = (record) => console.log(JSON.stringify(record));
 
 export interface HandlerDeps {
-  readonly config: Pick<ApiConfig, "issuer" | "appClientIds" | "dbSetRole">;
+  readonly config: Pick<ApiConfig, "issuer" | "appClientIds" | "dbSetRole"> & Partial<Pick<ApiConfig, "serviceDeliveryAccess">>;
   readonly db: ConnectionSource;
   readonly evidence: EvidenceStore;
   readonly identity?: IdentityAdmin;
@@ -88,11 +89,28 @@ export function createHandler(deps: HandlerDeps) {
       }
     }
 
+    // serviceDelivery routes: in the owner pilot only an active owner of the named agency may use the office routes, and the caregiver-operational routes are closed to everyone.
+    const pilotClass = SERVICE_DELIVERY_ROUTES[routeKey];
+    if (pilotClass && (deps.config.serviceDeliveryAccess ?? "owner") === "owner") {
+      let allowed = false;
+      if (principal && pilotClass === "admin") {
+        const memberships = await deps.db.connect().then(async (c) => {
+          let broken = false;
+          try { return await withPrincipal(c, principal!, async (db) => (await db.query("select organization_id as \"organizationId\", role::text as role from ogevia_api.get_my_context()")).rows as { organizationId?: string; role?: string }[], { requestId, ...(deps.config.dbSetRole ? { setRole: deps.config.dbSetRole } : {}) }); }
+          catch (e) { broken = !(e as { code?: unknown })?.code; throw e; }
+          finally { c.release(broken ? true : undefined); }
+        }).catch(() => []);
+        allowed = pilotAllows("admin", memberships, requestedOrganization(event));
+      }
+      if (!allowed) return finish(json(403, errorBody("forbidden", "This screen is not turned on for your agency yet."), requestId), { errorCode: "service_delivery_pilot" });
+    }
+
     try {
       const body = await route.handle({
         event,
         evidence: deps.evidence,
         identity: deps.identity ?? unavailableIdentityAdmin,
+        ...(principal ? { callerSub: principal.sub } : {}),
         ...(deps.email ? { email: deps.email } : {}),
         tx: async (work) => {
           const client = await deps.db.connect();

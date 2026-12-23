@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useServiceVerificationBackend } from "@/lib/sv-backend-supabase";
@@ -11,6 +12,9 @@ import { ClientCell } from "@/aws/report-cells";
 import { reportDate, reportTimeRange } from "@/aws/report-format";
 
 /** `clientLabel` (optional) turns a client id into the stored NAME where this role may see it (R68), or null; the row's own clientName (added by the server) is used first. */
+/** The shift on the Schedule, which holds the shift's own authoritative actions (assign, reschedule, call-out, document no service). */
+const shiftLink = (row: { shiftId: string; startsAt: string }) => `/schedule?shift=${row.shiftId}&at=${encodeURIComponent(row.startsAt)}`;
+
 export function MissingScheduledVisits({ filters, clientLabel }: { filters: VisitReportFilters; clientLabel?: (clientId: string, code: string) => string | null }) {
   const backend = useServiceVerificationBackend();
   const { activeOrganizationId, hasPermission } = useOrganization();
@@ -79,14 +83,14 @@ export function MissingScheduledVisits({ filters, clientLabel }: { filters: Visi
           <thead><tr>{["Client", "Caregiver", "Service", "Date", "Scheduled time", "Exception", "Action"].map((h) => <th key={h} scope="col" className="whitespace-nowrap border-b border-slate-300 px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
           <tbody>{(query.data ?? []).map((row) => <tr key={row.shiftId} className="align-top odd:bg-slate-50" data-testid="missing-visit-row">
             <td className="px-3 py-2">{who(row)}</td><td className="px-3 py-2">{row.caregiverName}</td><td className="px-3 py-2">{row.serviceName ?? "Service not set"}</td>
-            <td className="whitespace-nowrap px-3 py-2">{reportDate(row.startsAt)}</td><td className="whitespace-nowrap px-3 py-2">{reportTimeRange(row.startsAt, row.endsAt)}</td>
+            <td className="whitespace-nowrap px-3 py-2"><Link to={shiftLink(row)} data-testid="open-shift" className="font-medium text-violet-800 underline">{reportDate(row.startsAt)}</Link></td><td className="whitespace-nowrap px-3 py-2">{reportTimeRange(row.startsAt, row.endsAt)}</td>
             <td className="px-3 py-2"><span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">No punches recorded</span></td>
             <td className="px-3 py-2">{recordButton(row)}</td>
           </tr>)}</tbody></table></div>
       : <ul className="mt-2 space-y-2">{(query.data ?? []).map((row) => <li key={row.shiftId} className="rounded-xl border border-slate-200 bg-white p-3 text-sm" data-testid="missing-visit-row">
           <p className="text-base">{who(row)}</p>
           <p>{row.caregiverName} · {row.serviceName ?? "Service not set"}</p>
-          <p>{reportDate(row.startsAt)} · {reportTimeRange(row.startsAt, row.endsAt)}</p>
+          <p><Link to={shiftLink(row)} data-testid="open-shift" className="font-medium text-violet-800 underline">{reportDate(row.startsAt)}</Link> · {reportTimeRange(row.startsAt, row.endsAt)}</p>
           <p className="mt-1"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">No punches recorded</span></p>
           <div className="mt-2">{recordButton(row)}</div>
         </li>)}</ul>) : null}

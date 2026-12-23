@@ -37,7 +37,7 @@ export interface AuthContextValue {
   /** True after an active session expired and could not be renewed. */
   sessionExpired: boolean;
   /** Provider-neutral sign-in: Cognito redirects to managed login. */
-  signIn: (returnTo?: string) => Promise<void>;
+  signIn: (returnTo?: string, options?: { lang?: string }) => Promise<void>;
   /** Cognito only: finishes the OAuth callback, returns the safe in-app path. */
   completeSignIn: (callbackUrl: string) => Promise<string>;
   /** Current API access token, refreshed if needed; null when signed out. */
@@ -199,7 +199,7 @@ export function CognitoAuthProvider({
       loading,
       error,
       sessionExpired,
-      signIn: (returnTo) => client.signIn(returnTo),
+      signIn: (returnTo, options) => client.signIn(returnTo, options),
       completeSignIn: async (callbackUrl) => {
         try {
           return await client.handleCallback(callbackUrl);

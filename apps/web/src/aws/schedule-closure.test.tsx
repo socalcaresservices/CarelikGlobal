@@ -71,7 +71,7 @@ describe("views, overview and states", () => {
       shift("a", { displayState: "verification_pending" }), shift("b", { displayState: "missed", coverageState: "completed" }), shift("c", { displayState: "partial", coverageState: "completed" }),
       shift("d", { displayState: "delivered_not_verified", coverageState: "completed" }), shift("e", { displayState: "not_delivered", coverageState: "completed" })] }) });
     const states = await screen.findAllByTestId("shift-state", {}, { timeout: 15000 });
-    expect(states.map((s) => s.textContent)).toEqual(["Verification pending", "Missed: no visit record", "Partial visit", "Delivered: not verified", "Not delivered"]);
+    expect(states.map((s) => s.textContent)).toEqual(["Awaiting signature", "No visit recorded", "Partial visit", "Delivered: not verified", "Not delivered"]);
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     const bar = screen.getByTestId("shift-filters");
     fireEvent.change(within(bar).getByLabelText("Status"), { target: { value: "partial" } });

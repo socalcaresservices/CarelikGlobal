@@ -17,7 +17,7 @@ export const baseEn = {
   "nav.visits": "Visit History",
   "nav.notifications": "Notifications",
   "nav.access": "My Access",
-  "nav.help": "Help / Contact",
+  "nav.help": "Help & Contact",
   "nav.profile": "Profile",
   "nav.more": "More",
   "nav.unread": "{n} unread",

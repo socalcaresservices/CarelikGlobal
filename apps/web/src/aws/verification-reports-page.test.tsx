@@ -34,7 +34,7 @@ function renderPage(opts: { start?: string; perms?: string[]; on?: boolean; repo
     getAccessToken: vi.fn(async () => "t"), signIn: vi.fn(), handleCallback: vi.fn(), startPasswordReset: vi.fn(), signOut: vi.fn() };
   const client = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: () => auth.getAccessToken(), fetch: fetchImpl as never });
   render(
-    <MemoryRouter initialEntries={[opts.start ?? "/verification"]}>
+    <MemoryRouter initialEntries={[opts.start ?? "/service-verification/reports?view=exceptions"]}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <CognitoAuthProvider client={auth as unknown as CognitoAuthClient}><AwsRoutes api={client} publicApi={client} /></CognitoAuthProvider>
       </QueryClientProvider>
@@ -47,28 +47,33 @@ const T = { timeout: 15000 };
 
 describe("Visit verification page", () => {
   it("is not shown where the switch is off: the page says it is not turned on and the menu has no link", async () => {
-    renderPage({ on: false });
+    renderPage({ on: false, start: "/verification" });
     await screen.findByText(/not turned on for your agency yet/, undefined, T);
     expect(screen.queryByRole("tab", { name: "Visit exceptions" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Visit verification" })).toBeNull();
   });
-  it("opens on the report named in the address (?report=), changes the address when another tab is chosen, and falls back to the first for an unknown value", async () => {
+  it("opens on the report named in the address (?report=); the exceptions address and an unknown one open the Needs action tab; the four tabs are links", async () => {
     const { requests } = renderPage({ start: "/verification?report=unsigned_checkouts" });
-    expect(await screen.findByRole("tab", { name: "Checked out without signature" }, { timeout: 15000 })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "Checked out without signature" }, { timeout: 15000 })).toBeInTheDocument();
     await waitFor(() => expect(requests.some((r) => r.path === "/v1/verification-reports/unsigned_checkouts")).toBe(true));
-    expect(screen.getByRole("tab", { name: "Visit exceptions" })).toHaveAttribute("aria-selected", "false");
-    fireEvent.click(screen.getByRole("tab", { name: "Visit exceptions" }));
-    expect(screen.getByRole("tab", { name: "Visit exceptions" })).toHaveAttribute("aria-selected", "true");
+    const bar = screen.getByTestId("visits-evv-tabs");
+    expect(within(bar).getAllByRole("link").map((a) => a.textContent).slice(0, 4)).toEqual(["Needs action", "Visit records", "Signatures", "Corrections & audit"]);
+    expect(within(bar).getByRole("link", { name: "Signatures" })).toHaveAttribute("aria-current", "page");
+    expect(within(bar).getByRole("link", { name: "Needs action" })).toHaveAttribute("href", "/service-verification/reports?view=exceptions");
     cleanup();
     renderPage({ start: "/verification?report=nonsense" });
-    expect(await screen.findByRole("tab", { name: "Visit exceptions" }, { timeout: 15000 })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "Open exceptions" }, { timeout: 15000 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Needs action" })).toHaveAttribute("aria-current", "page");
+    cleanup();
+    renderPage({ start: "/verification?report=visit_exceptions" });
+    expect(await screen.findByRole("heading", { name: "Open exceptions" }, { timeout: 15000 })).toBeInTheDocument();
   }, 30000);
 
-  it("shows the six reports, reads the open exceptions first and lets a reviewer start and finish a review with a note", async () => {
+  it("shows the four Visits & EVV tabs, reads the open exceptions first and lets a reviewer start and finish a review with a note", async () => {
     const exception = { exceptionId: "e1", kind: "location_issue", status: "open", openedAt: "2026-11-23T17:00:00Z", ageHours: 3, caregiverName: "Synthetic CG", clientCode: "CL-1", scheduledStart: "2026-11-23T16:00:00Z", actualTimeIn: "2026-11-23T16:01:00Z", actualTimeOut: null, visitId: "v1" };
     const { requests } = renderPage({ reports: { visit_exceptions: [exception] } });
-    await screen.findByRole("tab", { name: "Visit exceptions" }, T);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Visit exceptions", "Checked out without signature", "Visit time and signature register", "Corrections and audit", "Payroll and billing review", "Home stickers (register and print)"]);
+    await screen.findByRole("heading", { name: "Open exceptions" }, T);
+    expect(within(screen.getByTestId("visits-evv-tabs")).getAllByRole("link").map((t) => t.textContent).slice(0, 4)).toEqual(["Needs action", "Visit records", "Signatures", "Corrections & audit"]);
     const table = await screen.findByRole("table", { name: "Visit exceptions" });
     expect(within(table).getByText("Location issue")).toBeInTheDocument();
     expect(requests.find((r) => r.path === "/v1/verification-reports/visit_exceptions")!.query.get("status")).toBe("open");
@@ -83,9 +88,9 @@ describe("Visit verification page", () => {
   it("a visit checked out without a signature can be owned and sent a signing link; the link is shown once and the delivery is logged without it", async () => {
     const row = { visitId: "v9", visitNumber: "V-9", state: "pending", reason: "signing_later", directRequired: false, caregiverName: "Synthetic CG", clientCode: "CL-9", pendingHours: 4, lastRequestAt: null };
     const writes: string[] = [];
-    const { requests } = renderPage({ reports: { unsigned_checkouts: [row] },
+    const { requests } = renderPage({ start: "/verification?report=unsigned_checkouts", reports: { unsigned_checkouts: [row] },
       post: (r) => { writes.push(r.path); return r.path === "/v1/visits/v9/confirmation-requests" ? json(201, { requestId: "r1", token: "ab".repeat(32), code: "123456", expiresAt: "2026-11-30T00:00:00Z" }) : json(200, { saved: true, logged: true }); } });
-    fireEvent.click(await screen.findByRole("tab", { name: "Checked out without signature" }, T));
+    await screen.findByRole("heading", { name: "Checked out without signature" }, T);
     const table = await screen.findByRole("table", { name: "Checked out without signature" });
     fireEvent.click(within(table).getByRole("button", { name: "Take ownership" }));
     await waitFor(() => expect(requests.find((r) => r.path === "/v1/visits/v9/signature-followup/owner")?.body).toEqual({ organizationId: ORG, assignToMe: true }));
@@ -127,9 +132,9 @@ describe("Visit verification page", () => {
   it("a signing link can be emailed: the address is sent once, the 6-digit code is shown for the phone call and is not in the email; a failed email falls back to the copyable link", async () => {
     const row = { visitId: "v8", visitNumber: "V-8", state: "pending", reason: "signing_later", directRequired: false, caregiverName: "Synthetic CG", clientCode: "CL-8", pendingHours: 2, lastRequestAt: null };
     let fail = false;
-    const { requests } = renderPage({ reports: { unsigned_checkouts: [row] }, post: (r) => r.path === "/v1/visits/v8/signature-link-email"
+    const { requests } = renderPage({ start: "/verification?report=unsigned_checkouts", reports: { unsigned_checkouts: [row] }, post: (r) => r.path === "/v1/visits/v8/signature-link-email"
       ? (fail ? json(201, { requestId: "r2", emailSent: false, error: "recipient_not_allowed", token: "cd".repeat(32), code: "654321" }) : json(201, { requestId: "r1", emailSent: true, code: "123456" })) : json(200, {}) });
-    fireEvent.click(await screen.findByRole("tab", { name: "Checked out without signature" }, T));
+    await screen.findByRole("heading", { name: "Checked out without signature" }, T);
     const table = await screen.findByRole("table", { name: "Checked out without signature" });
     fireEvent.click(within(table).getByRole("button", { name: "Send signing link" }));
     expect(within(table).queryByRole("button", { name: "Email the link" })).toBeNull();            // needs an address first
@@ -157,11 +162,40 @@ describe("Visit verification page", () => {
     expect(screen.getByRole("button", { name: "Download Excel" })).toBeInTheDocument(); expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
     cleanup();
     renderPage({ perms: ["visits.read", "visits.manage", "billing.visits.read"] });
-    await screen.findByRole("tab", { name: "Visit exceptions" }, T);
+    await screen.findByRole("heading", { name: "Open exceptions" }, T);
     expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull(); expect(screen.queryByRole("button", { name: "Download Excel" })).toBeNull();
   });
+  it("Visits & EVV: the Needs action and Visit records screens carry the same bar; where verification reports are off only the two tabs that work are offered and no exception table is requested", async () => {
+    const on = renderPage({ start: "/service-verification/reports?view=visits" });
+    const bar = await screen.findByTestId("visits-evv-tabs", {}, T);
+    await waitFor(() => expect(within(bar).getAllByRole("link").map((a) => a.textContent)).toEqual(expect.arrayContaining(["Needs action", "Visit records", "Signatures", "Corrections & audit"])), T);
+    expect(within(bar).getByRole("link", { name: "Visit records" })).toHaveAttribute("aria-current", "page");
+    expect(within(bar).getByRole("link", { name: "Time and signature register" })).toHaveAttribute("href", "/verification?report=time_signature_register");
+    expect(on.requests.some((r) => r.path === "/v1/verification-reports/visit_exceptions")).toBe(false);   // exceptions are only read on the Needs action tab
+    cleanup();
+    const off = renderPage({ on: false, start: "/service-verification/reports?view=exceptions" });
+    const bar2 = await screen.findByTestId("visits-evv-tabs", {}, T);
+    expect(within(bar2).getAllByRole("link").map((a) => a.textContent).slice(0, 2)).toEqual(["Needs action", "Visit records"]);
+    expect(within(bar2).queryByRole("link", { name: "Signatures" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Open exceptions" })).toBeNull();
+    expect(off.requests.some((r) => r.path.startsWith("/v1/verification-reports/"))).toBe(false);
+  }, 30000);
+  it("permissions on the workspace: a reader sees the rows and their links but no review, resolve or signing-link actions; a person without visits.read sees nothing on any tab", async () => {
+    const exception = { exceptionId: "e1", kind: "missing_punch", status: "open", openedAt: "2026-12-21T20:00:00Z", ageHours: 3, visitId: "v1", caregiverName: "Dana Okafor", clientName: "James O'Connell", serviceName: "Respite", scheduledStart: "2026-12-21T17:00:00Z", scheduledEnd: "2026-12-21T19:00:00Z" };
+    renderPage({ perms: ["visits.read"], reports: { visit_exceptions: [exception] } });
+    const row = await screen.findByTestId("report-row", {}, T);
+    expect(within(row).getByTestId("open-record")).toHaveAttribute("href", "/visits/v1");
+    expect(within(row).queryByRole("button", { name: "Start review" })).toBeNull(); expect(within(row).queryByRole("button", { name: "Resolve" })).toBeNull();
+    cleanup();
+    for (const start of ["/verification?report=unsigned_checkouts", "/verification?report=corrections_audit", "/service-verification/reports?view=exceptions"]) {
+      const none = renderPage({ perms: ["clients.manage"], start });
+      await screen.findByText(/do not have access|not allowed|no access|permission/i, undefined, T).catch(() => undefined);
+      expect(none.requests.some((r) => r.path.startsWith("/v1/verification-reports/"))).toBe(false);
+      cleanup();
+    }
+  }, 60000);
   it("a person without visit access sees nothing", async () => {
-    renderPage({ perms: ["clients.manage"] });
+    renderPage({ perms: ["clients.manage"], start: "/verification" });
     await screen.findByText(/do not have access to this page/, undefined, T);
   });
 });
@@ -172,8 +206,8 @@ describe("home label inventory and the printed label", () => {
       { labelId: "l1", labelCode: "OGL-AAAAAAAA", status: "active", clientCode: "CL-7", locationName: "Client home", locationCity: "Synthetictown", installedAt: "2026-11-01T10:00:00Z", lastUsedAt: null, replacedByCode: null },
       { labelId: "l2", labelCode: "OGL-BBBBBBBB", status: "unassigned", clientCode: null, locationName: null, locationCity: null, installedAt: null, lastUsedAt: null, replacedByCode: null },
     ];
-    const { requests } = renderPage({ reports: { labels }, post: (r) => r.path === "/v1/home-labels" ? json(200, { batchId: "b1", codes: ["OGL-CCCCCCCC", "OGL-DDDDDDDD"] }) : null });
-    fireEvent.click(await screen.findByRole("tab", { name: "Home stickers (register and print)" }, T));
+    const { requests } = renderPage({ start: "/verification?report=label_inventory", reports: { labels }, post: (r) => r.path === "/v1/home-labels" ? json(200, { batchId: "b1", codes: ["OGL-CCCCCCCC", "OGL-DDDDDDDD"] }) : null });
+    await screen.findByText(/Register new stickers/, undefined, T);
     const rows = await screen.findAllByTestId("label-row");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("OGL-AAAAAAAA");
@@ -257,6 +291,9 @@ describe("report usability: names, dates, the simplified register, signed visits
     const row = within(table).getByTestId("report-row");
     expect(row).toHaveTextContent("James O'Connell"); expect(row).not.toHaveTextContent("CL-0377"); expect(row).toHaveTextContent("Dec 21, 2026"); expect(row).toHaveTextContent("9:00 AM – 11:00 AM"); expect(row).toHaveTextContent("Missing punch");
     expect(within(row).getByRole("button", { name: "Start review" })).toBeInTheDocument();
+    expect(within(row).getByTestId("open-record").getAttribute("href")).toBe("/visits/v1");                           // the row opens its own visit
+    expect(row).toHaveTextContent("Open: nobody has looked yet");
+    expect(row).toHaveTextContent("Start review only marks that someone is looking. It does not correct anything.");   // review is not a correction
   });
   it("a role that never sees names keeps the code and is not told the name is missing", async () => {
     renderPage({ perms: ["visits.read", "visits.manage"], start: "/verification?report=time_signature_register", reports: { time_signature_register: [{ ...reg, clientName: undefined, duplicateName: undefined }] } });

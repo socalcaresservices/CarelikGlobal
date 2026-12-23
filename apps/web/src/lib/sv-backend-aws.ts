@@ -76,13 +76,15 @@ export function createAwsServiceVerificationBackend(
         .map((c) => [c.clientId, `${c.legalFirstName} ${c.legalLastName}`]),
     );
   }
-  // The release switch (homeLabels) decides which path Start/End Service use. Only "the switch is off" (403/404 from the settings route) counts as OFF;
+  // The release switches (homeLabels AND serviceDelivery) decide which path Start/End Service use. Only "the switch is off" (403/404 from the settings route) counts as OFF;
   // any other failure is surfaced, never read as OFF, so a network error can never quietly send a punch down the old path.
   const verifiedPath = new Map<string, Promise<boolean>>();
   function verifiedPunchPath(organizationId: string): Promise<boolean> {
     let p = verifiedPath.get(organizationId);
     if (!p) {
-      p = api.get("/v1/verification-settings", { organizationId }).then(() => true, (e: unknown) => {
+      // BOTH switches must be on: homeLabels (the verified punch routes, already ON in TEST) AND serviceDelivery (0145-0154; probed with the caregiver's own pickup-decision read, a route that
+      // exists only with that switch). With serviceDelivery off, Start/End Service keep the pre-release path (/v1/visits), exactly as before.
+      p = api.get("/v1/verification-settings", { organizationId }).then(() => api.get("/v1/my-pickup-decisions", { organizationId })).then(() => true, (e: unknown) => {
         const status = (e as { status?: number } | null)?.status;
         if (status === 403 || status === 404) return false;
         verifiedPath.delete(organizationId);

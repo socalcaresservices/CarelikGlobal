@@ -101,7 +101,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language";
+  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -362,16 +362,16 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/label-punch/preview", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/label-punch", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visit-punch", feature: "homeLabels" },
-  { method: apigw.HttpMethod.POST, path: "/v1/visit-punch/unscheduled", feature: "homeLabels" },
-  { method: apigw.HttpMethod.GET, path: "/v1/utilisation", feature: "homeLabels" },
-  { method: apigw.HttpMethod.GET, path: "/v1/service-delivery", feature: "homeLabels" },
-  { method: apigw.HttpMethod.GET, path: "/v1/service-concurrent-care", feature: "homeLabels" },
-  { method: apigw.HttpMethod.POST, path: "/v1/services/{serviceId}/concurrent-care", feature: "homeLabels" },
-  { method: apigw.HttpMethod.GET, path: "/v1/my-pickup-decisions", feature: "homeLabels" },
-  { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/time-change", feature: "homeLabels" },
-  { method: apigw.HttpMethod.GET, path: "/v1/visits/{visitId}/time-changes", feature: "homeLabels" },
-  { method: apigw.HttpMethod.POST, path: "/v1/utilisation/settings", feature: "homeLabels" },
-  { method: apigw.HttpMethod.POST, path: "/v1/utilisation/plans", feature: "homeLabels" },
+  { method: apigw.HttpMethod.POST, path: "/v1/visit-punch/unscheduled", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/utilisation", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/service-delivery", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/service-concurrent-care", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/services/{serviceId}/concurrent-care", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/my-pickup-decisions", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/time-change", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/visits/{visitId}/time-changes", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/utilisation/settings", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/utilisation/plans", feature: "serviceDelivery" },
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-session", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/sign", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/sign-later", feature: "homeLabels" },
@@ -783,7 +783,7 @@ export class ServiceVerificationApiStack extends Stack {
       }),
     );
     // 0127: present ONLY when features.caregiverSignIn is on, so every other environment keeps exactly the four Cognito actions it has today. AdminDeleteUser is only ever sent for a sign-in
-    // still waiting for its first password (the function checks AdminGetUser first and refuses anything else); AdminUpdateUserAttributes only sets a verified email. It still cannot read
+    // still waiting for its first password (the function checks AdminGetUser first and refuses anything else); AdminUpdateUserAttributes only sets a verified email and the person's language (the standard locale attribute). It still cannot read
     // or set a password or assign a group. The same one pool ARN.
     if (config.features.caregiverSignIn) {
       identityPolicy.addStatements(new iam.PolicyStatement({
@@ -939,6 +939,7 @@ export class ServiceVerificationApiStack extends Stack {
         ...(config.features.invitationBranding && config.auth.invitationEmail ? { INVITATION_BRANDING: "on" } : {}),
         ...(config.features.notifications ? { COVER_ALERT_ADDRESS_RULES: "on" } : {}),
         ...(config.features.openShiftSms ? { SMS_MODE: "mock" } : {}),
+        ...(config.features.serviceDelivery ? { SERVICE_DELIVERY_ACCESS: config.features.serviceDeliveryAccess ?? "owner" } : {}),   // who may use the serviceDelivery routes: the owner pilot unless the full release is chosen
         ...(config.features.serviceLocation ? { SERVICE_LOCATION: "on" } : {}),   // the mock sender only: nothing is ever sent
         ...(notificationEmail ? { EMAIL_FUNCTION_NAME: emailFunctionName(config), APP_ORIGIN: customOriginsFor(config)[0] ?? "https://app.invalid" } : {}),
         ...(emailEventsTopic ? { EMAIL_EVENTS_TOPIC_ARN: emailEventsTopic.topicArn } : {}),

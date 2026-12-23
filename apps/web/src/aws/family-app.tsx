@@ -137,7 +137,7 @@ const PRIMARY = new Set(["", "schedule", "request", "visits"]);
 const NAV: Array<{ to: string; label: MessageKey; icon: typeof Home; end: boolean }> = [
   { to: "", label: "nav.home", icon: Home, end: true }, { to: "schedule", label: "nav.schedule", icon: CalendarDays, end: false }, { to: "request", label: "nav.request", icon: PlusCircle, end: false },
   { to: "visits", label: "nav.visits", icon: ClipboardList, end: false }, { to: "notifications", label: "nav.notifications", icon: Bell, end: false }, { to: "access", label: "nav.access", icon: KeyRound, end: false },
-  { to: "help", label: "nav.help", icon: LifeBuoy, end: false }, { to: "profile", label: "nav.profile", icon: UserRound, end: false },
+  { to: "profile", label: "nav.profile", icon: UserRound, end: false }, { to: "help", label: "nav.help", icon: LifeBuoy, end: false },
 ];
 
 function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
@@ -169,7 +169,7 @@ function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
       <main className="min-w-0 flex-1 p-4 pb-24 md:p-8">
         <div className="mx-auto max-w-3xl">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-700">{t("area.welcome", { name: me.representative!.displayName })} <NavLink to={`${base}/help`} className="ml-2 inline-flex min-h-11 items-center font-medium text-violet-800 underline md:hidden">{t("area.help")}</NavLink> <NavLink to={`${base}/profile`} className="ml-2 inline-flex min-h-11 items-center font-medium text-violet-800 underline md:hidden">{t("nav.profile")}</NavLink></p>
+            <p className="text-sm text-slate-700">{t("area.welcome", { name: me.representative!.displayName })}</p>
             {me.clients.length > 1
               ? <label className="text-sm">{t("area.viewing")} <select aria-label={t("area.client")} value={clientId} onChange={(e) => navigate(`/portal/${e.target.value}`)} className="ml-1 min-h-11 rounded-lg border border-slate-300 bg-white px-2">{me.clients.map((c) => <option key={c.clientId} value={c.clientId}>{c.firstName}</option>)}</select></label>
               : <p className="text-sm text-slate-700">{t("area.viewing")} <strong>{mine.firstName}</strong></p>}
@@ -404,10 +404,12 @@ function AccessScreen({ me, clientId }: { me: FamilyMe; clientId: string }) {
 /** On a phone: the secondary destinations (Notifications, My Access, Help / Contact, Profile). */
 function MoreScreen({ clientId, unread }: { clientId: string; unread: number }) {
   const { t } = useI18n();
+  const { signOut } = useAuth();
   return (
     <div className="space-y-3"><h1 className="text-xl font-semibold">{t("nav.more")}</h1>
       <ul className="space-y-2">{NAV.filter((n) => !PRIMARY.has(n.to)).map((n) => <li key={n.to}><NavLink to={`/portal/${clientId}/${n.to}`} className="flex min-h-14 items-center gap-3 rounded-xl border border-violet-200 bg-white px-4 font-medium"><n.icon size={20} aria-hidden />{t(n.label)}
         {n.to === "notifications" && unread > 0 ? <span aria-label={t("nav.unread", { n: unread })} className="ml-auto rounded-full bg-teal-600 px-2 text-xs font-bold text-white">{unread}</span> : null}</NavLink></li>)}</ul>
+      <button type="button" onClick={() => void signOut()} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 font-semibold"><LogOut size={20} aria-hidden /> {t("common.signOut")}</button>
     </div>
   );
 }

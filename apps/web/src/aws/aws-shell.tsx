@@ -36,7 +36,7 @@ import { useAttentionCounts, useBranding, useLogo, useMyDisplayName, viewKind } 
 import { EnvironmentBanner } from "./environment-marker";
 import { AUTHORIZATIONS_PATH, currentLink, isCalendarView, isExceptionsView, isReportView, isSidebarCurrent, isVisitListView, landingOf, linkKey, REPORTS_PATH, SERVICES_PATH, SHIFT_REQUESTS_PATH, tabsOf, visibleGroups, type NavGroup, type NavLinkDef } from "./nav-model";
 import { useOffices } from "./offices-data";
-import { useHomeLabelsAvailable } from "./home-labels-data";
+import { useHomeLabelsAvailable, useServiceDeliveryAvailable } from "./home-labels-data";
 import { useWorklistAvailable } from "./authorization-worklist-data";
 import { useCoverageReadiness } from "./coverage-readiness-data";
 
@@ -148,6 +148,7 @@ export function AwsShell({ children }: PropsWithChildren) {
   const center = useNotificationCenter(!loading && !!activeOrganizationId);   // the Notifications link appears only where the notifications switch is on
   const { available: officesOn } = useOffices(!loading && !!activeOrganizationId && hasPermission("organization.update"));   // the Offices link appears only where the offices switch is on (hook order: before the early returns)
   const { available: verificationOn } = useHomeLabelsAvailable(!loading && !!activeOrganizationId && hasPermission("visits.read"));   // 0124: the Visit verification link appears only where the homeLabels switch is on
+  const { available: serviceDeliveryOn } = useServiceDeliveryAvailable(!loading && !!activeOrganizationId && hasPermission("visits.read"));   // 0145-0154: Planned usage and Service delivery appear only where the serviceDelivery switch is on (homeLabels alone is not enough)
   const { available: worklistOn } = useWorklistAvailable(!loading && !!activeOrganizationId && hasPermission("authorizations.read"));   // 0125: the Authorization Worklist link appears only where its switch is on
   const coverage = useCoverageReadiness(!loading && !!activeOrganizationId && hasPermission("shifts.manage"));   // 0128: the Coverage readiness link appears only where its switch is on
   if (loading) {
@@ -206,17 +207,17 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/coverage-readiness", label: coverage.data && coverage.data.summary.blocking > 0 ? `Coverage readiness (${coverage.data.summary.blocking})` : "Coverage readiness", group: "Scheduling", show: staff && hasPermission("shifts.manage") && coverage.available },
     { to: REPORTS_PATH, search: "?view=calendar", label: "Calendar", group: "Scheduling", show: canReadVisits, matchView: isCalendarView },
     { to: SHIFT_REQUESTS_PATH, label: "Requests", group: "Scheduling", show: hasPermission("care_requests.read") },
-    // Approvals: a person approves; nothing is billed automatically. Billing opens Ready for Approval; Visits to review is exception review; the two are never merged.
+    // Approvals: a person approves; nothing is billed automatically. Billing opens Ready for Approval; Visits & EVV is the one workspace for exceptions, missing visits, signatures and corrections; the two are never merged.
     { to: "/billing-review", label: "Billing", group: "Approvals", show: canBill },
-    { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits to review", group: "Approvals", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
+    { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits & EVV", group: "Approvals", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
     { to: "/outage-visits", label: "Outage records", group: "Approvals", show: staff && canManageVisits },
-    { to: "/verification", label: "Visit verification", group: "Approvals", show: staff && canReadVisits && verificationOn },
+    { to: "/verification", label: "Visit verification", group: "Approvals", tabOnly: true, under: "Visits & EVV", show: staff && canReadVisits && verificationOn },
     // Reports.
     { to: "/reports", label: "All reports", group: "Reports", show: staff && (canReadVisits || hasPermission("shifts.manage")) },
     { to: REPORTS_PATH, search: "?view=overview", label: "Overview", group: "Reports", show: canReadVisits, matchView: isReportView },
     { to: REPORTS_PATH, label: "Visits", group: "Reports", show: canReadVisits, matchView: isVisitListView },
-    { to: "/planned-usage", label: "Planned usage", group: "Reports", show: staff && canReadVisits && verificationOn },
-    { to: "/service-delivery", label: "Service delivery", group: "Reports", show: staff && canReadVisits && verificationOn },
+    { to: "/planned-usage", label: "Planned usage", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
+    { to: "/service-delivery", label: "Service delivery", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
     { to: "/reports/client-schedule", label: "Client schedule", group: "Reports", show: hasPermission("shifts.manage") || canReadVisits },
     // Setup: administration, pinned to the bottom of the menu.
     { to: "/staff", label: "Staff", group: "Setup", show: staff && hasPermission("staff.read") },
@@ -245,7 +246,7 @@ export function AwsShell({ children }: PropsWithChildren) {
   const counts = attention.data ?? null;
   const countOf = (l: NavLinkDef): { count: number; critical: number } | null => {
     if (!counts) return null;
-    if (l.label === "Visits to review") return counts.approvals.exceptions;
+    if (l.label === "Visits & EVV") return counts.approvals.exceptions;
     if (l.to === "/care-team" && l.group === "Caregivers") return counts.caregivers;
     if (l.to === "/schedule") return counts.scheduling;
     if (l.to === "/billing-review") return counts.approvals.readyForApproval === null ? null : { count: counts.approvals.readyForApproval, critical: 0 };

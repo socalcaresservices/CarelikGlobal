@@ -17,7 +17,7 @@ const baseEs: Record<keyof typeof baseEn, string> = {
   "nav.visits": "Historial de visitas",
   "nav.notifications": "Notificaciones",
   "nav.access": "Mi acceso",
-  "nav.help": "Ayuda / Contacto",
+  "nav.help": "Ayuda y contacto",
   "nav.profile": "Perfil",
   "nav.more": "Más",
   "nav.unread": "{n} sin leer",

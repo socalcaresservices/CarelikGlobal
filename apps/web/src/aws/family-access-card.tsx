@@ -1,5 +1,7 @@
 // Agency side of 0140 (switch familyAccess): who may sign in to see THIS client. Invite by email, resend, allow or hide hours, revoke. The database decides who may manage
 // (care_requests.manage: Owner, Administrator, Manager, Scheduler, Coordinator); the card only reflects it. Where the feature is not switched on the card does not appear.
+import { InviteLanguageSelect } from "./invite-language";
+import { inviteLanguageBody, type InviteLanguage } from "./invite-language-model";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Card } from "@carelik/ui";
@@ -11,17 +13,27 @@ interface Person { representativeId: string; entitlementId: string; displayName:
 interface Details { relationship: string; relationshipOther: string; canSign: boolean; canViewHours: boolean }
 const msg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
+/** A shortcut near the top of the client profile to the one Family access card below. It shares the card's query (one request) and shows only where the card itself shows: no second record, no second list. */
+export function FamilyAccessShortcut({ clientId }: { clientId: string }) {
+  const api = useAwsApi();
+  const { activeOrganizationId, hasPermission } = useOrganization();
+  const q = useQuery({ queryKey: ["family-access", activeOrganizationId, clientId], retry: false, enabled: hasPermission("care_requests.manage"), queryFn: () => api.get<{ people: Person[] }>(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId }) });
+  if (!hasPermission("care_requests.manage") || q.isError || q.isPending || !Array.isArray(q.data?.people)) return null;
+  const go = () => { const el = document.getElementById("family-access"); el?.scrollIntoView?.({ behavior: "smooth", block: "start" }); el?.focus?.({ preventScroll: true }); };
+  return <button type="button" onClick={go} data-testid="manage-family-access" className="min-h-11 rounded-lg border border-violet-300 bg-violet-50 px-3 text-sm font-semibold text-violet-900">Manage Family Access ({q.data!.people.length})</button>;
+}
+
 export function FamilyAccessCard({ clientId }: { clientId: string }) {
   const api = useAwsApi();
   const cache = useQueryClient();
   const { activeOrganizationId, hasPermission } = useOrganization();
   const key = ["family-access", activeOrganizationId, clientId];
   const q = useQuery({ queryKey: key, retry: false, enabled: hasPermission("care_requests.manage"), queryFn: () => api.get<{ people: Person[] }>(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId }) });
-  const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [hours, setHours] = useState(false); const [rel, setRel] = useState(""); const [other, setOther] = useState(""); const [sign, setSign] = useState(false); const [note, setNote] = useState<string | null>(null);
+  const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [hours, setHours] = useState(false); const [rel, setRel] = useState(""); const [other, setOther] = useState(""); const [sign, setSign] = useState(false); const [lang, setLang] = useState<InviteLanguage>(""); const [note, setNote] = useState<string | null>(null);
   const done = useRef<HTMLParagraphElement>(null);
   const refresh = () => cache.invalidateQueries({ queryKey: key });
   const invite = useMutation({
-    mutationFn: () => api.post(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId, email, displayName: name || undefined, canViewHours: hours, relationship: rel, relationshipOther: rel === "other" ? other : undefined, canSign: sign }),
+    mutationFn: () => api.post(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId, email, displayName: name || undefined, canViewHours: hours, relationship: rel, relationshipOther: rel === "other" ? other : undefined, canSign: sign, ...inviteLanguageBody(lang) }),
     onSuccess: () => { setNote(`Invitation sent to ${email.trim()}.`); setEmail(""); setName(""); setHours(false); setRel(""); setOther(""); setSign(false); void refresh(); },
   });
   const resend = useMutation({ mutationFn: (p: Person) => api.post(`/v1/family-access/${p.representativeId}/resend`, { organizationId: activeOrganizationId }), onSuccess: () => { setNote("Invitation sent again."); void refresh(); } });
@@ -30,7 +42,7 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
   if (!hasPermission("care_requests.manage") || q.isError || q.isPending || !Array.isArray(q.data?.people)) return null;      // not allowed, or the feature is not switched on in this environment
   const err = invite.error ?? resend.error ?? saveDetails.error ?? revoke.error;
   return (
-    <Card className="p-3" id="family-access">
+    <Card className="p-3" id="family-access" tabIndex={-1}>
       <h2 className="text-base font-semibold">Family access</h2>
       <p className="mt-1 text-sm text-slate-600">People who may sign in to see this client's schedule and make care requests. Each person has their own sign-in. Old shared links keep working until you replace them.</p>
       {q.data!.people.length === 0 ? <p className="mt-3 text-sm text-slate-700">Nobody has been invited yet.</p> : (
@@ -45,6 +57,7 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
         {rel === "other" ? <label className="block text-sm font-medium">Specify the relationship<input required value={other} onChange={(e) => setOther(e.target.value)} maxLength={100} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label> : null}
         <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Authorised to sign completed visits (a relationship alone never allows this)</label>
         <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={hours} onChange={(e) => setHours(e.target.checked)} /> Allow this person to see authorised and remaining hours (hours only, never rates)</label>
+        <div className="sm:col-span-2"><InviteLanguageSelect id="family-invite-language" value={lang} onChange={setLang} /></div>
         <Button type="submit" disabled={invite.isPending || !email || !rel || (rel === "other" && other.trim().length < 2)} className="min-h-11 sm:col-span-2">{invite.isPending ? "Sending…" : "Send invitation"}</Button>
       </form>
       {note ? <p ref={done} role="status" className="mt-2 text-sm text-teal-800">{note}</p> : null}

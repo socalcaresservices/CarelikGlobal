@@ -24,7 +24,7 @@ describe("deep link through sign-in", () => {
     app(`/my-shifts?shift=${SHIFT}`);
     const button = await screen.findByRole("button", { name: /sign in/i });
     fireEvent.click(button);
-    await vi.waitFor(() => expect(auth.signIn).toHaveBeenCalledWith(`/my-shifts?shift=${SHIFT}`));
+    await vi.waitFor(() => expect(auth.signIn).toHaveBeenCalledWith(`/my-shifts?shift=${SHIFT}`, expect.objectContaining({ lang: expect.any(String) })));
   });
   it("an already signed-in visitor lands on the same shift", async () => {
     auth.user = { sub: "x" };
