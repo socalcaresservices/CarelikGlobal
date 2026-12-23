@@ -341,7 +341,7 @@
   "docs/releases/2026-11-20-test-plan/toolchain/TEST_DB_SESSION.sh": "7bc6c91e5f54cca3d559b5c8d716c16b40ffed95d44bc2f233a2bb69aa4ad585",
   "docs/releases/2026-11-20-test-plan/toolchain/TEST_PENDING_LEDGER.sh": "0725ccee423f4aaf9cf885810abf4fd6068585a4f431cff65c0c20c94ffa0122",
   "docs/releases/2026-11-20-test-plan/toolchain/TEST_R2_N8_SWITCH.sh": "72b81826e557b30e8b4ed1a59f7b47f03155c52d7e1b23e979da9c63695b4574",
-  "docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql": "8cb53ae5bb8c1ffa287eb952188f49514ad9e6b5718ba6553859b7ad0d52ec05",
+  "docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql": "ff6c291056e98c38298c5bd816bb254fe6202f3ebf29e0bc04f1ec1887ce4c45",
   "docs/releases/2026-11-20-test-plan/toolchain/diff_gate_rt2.py": "061f87331e6f724212835c3a186a790c502bdbb3321bb9502a7b5aa025852dd0",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sh": "d7bcc3501441edaf2bae31b8645190710b341fe05aeda28234185ee6bedfcfe1",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sql": "d67eb6d5fe535775fa03c958fb876846d2bec4bcdb0ce3e4c2e9600c5f4529f6",

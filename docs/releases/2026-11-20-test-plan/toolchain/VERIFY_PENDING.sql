@@ -260,7 +260,7 @@ union all
 select 'care offer notifies the caregiver ' || :'expect',
        case when :'expect' = 'absent' then not coalesce((select pg_get_functiondef(p.oid) like '%care_offer:%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.send_care_offer(uuid,uuid,uuid,text)')), false)
             else coalesce((select pg_get_functiondef(p.oid) like '%care_offer:%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.send_care_offer(uuid,uuid,uuid,text)')), false)
-              and exists (select 1 from pg_constraint c where c.conrelid = 'ogevia.user_notifications'::regclass and c.conname = 'user_notifications_category_check' and pg_get_constraintdef(c.oid) like '%care_offer%') end, ''
+              and exists (select 1 from pg_constraint c where c.conrelid = to_regclass('ogevia.user_notifications') and c.conname = 'user_notifications_category_check' and pg_get_constraintdef(c.oid) like '%care_offer%') end, ''
  where :'mig' = '0158'
 union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
