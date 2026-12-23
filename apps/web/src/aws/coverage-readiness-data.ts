@@ -6,7 +6,7 @@ import { AwsApiContext } from "./aws-workspace";
 import type { ExportColumn } from "./report-export";
 
 export interface CoverageIssue {
-  issueId: string; shiftId: string | null; startsAt: string | null; endsAt: string | null; clientId: string | null; clientCode: string | null; code: string; severity: "blocking" | "warning";
+  issueId: string; shiftId: string | null; startsAt: string | null; endsAt: string | null; clientId: string | null; clientCode: string | null; clientName?: string | null; duplicateName?: boolean; code: string; severity: "blocking" | "warning";
   detail: Record<string, unknown>; title: string; fix: string; target: "settings" | "client" | "shift" | "caregivers"; firstSeenAt: string; lastSeenAt: string;
 }
 export interface CoverageSettings { digestEnabled: boolean; digestHour: number; alertsEnabled: boolean; emailEnabled: boolean; windowHours: number }

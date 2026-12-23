@@ -91,7 +91,7 @@ describe("sticker link, signed out", () => {
     expect(window.location.hash).toBe("");                                                    // the token is not left in the address bar
     expect(JSON.stringify(sessionStorage.getItem("ogevia.label.pending"))).toContain(TOKEN);  // kept for this tab only
     fireEvent.click(signIn);
-    await waitFor(() => expect(first.auth.signIn).toHaveBeenCalledWith("/l"));                // the return address is the sticker page
+    await waitFor(() => expect(first.auth.signIn).toHaveBeenCalledWith("/l", expect.objectContaining({ lang: expect.any(String) })));                // the return address is the sticker page
     cleanup();
     // Sign-in returns to /l (no fragment) in the same tab.
     window.history.pushState({}, "", "/l");
@@ -131,7 +131,7 @@ describe("sticker link, caregiver who is not authorized", () => {
     expect(await screen.findByTestId("not-saved", undefined, { timeout: 15000 })).toHaveTextContent(UNVERIFIED);
     expect(screen.queryByTestId("saved-title")).toBeNull();
     const sent = requests.find((r) => r.path === "/v1/label-punch")!.body;
-    expect(Object.keys(sent).sort()).toEqual(["intent", "shiftId"].filter((k) => k in sent).concat("token").sort());
+    expect(Object.keys(sent).sort()).toEqual(["intent", "shiftId", "channel"].filter((k) => k in sent).concat("token").sort());
     for (const forbidden of ["clientId", "organizationId", "serviceLocationId", "locationId", "caregiverId"]) expect(sent).not.toHaveProperty(forbidden);
   }, 40000);
 });

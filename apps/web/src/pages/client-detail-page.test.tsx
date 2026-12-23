@@ -628,7 +628,7 @@ describe("ClientDetailPage", () => {
     );
     expect(link.closest("a")).toHaveAttribute(
       "href",
-      `/schedule?clientId=${CLIENT_ID}`,
+      `/schedule?client=${CLIENT_ID}`,
     );
   });
 

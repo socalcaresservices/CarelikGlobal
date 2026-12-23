@@ -70,7 +70,9 @@ describe("through the routes", () => {
   it("a user without the override permission cannot approve it; an authorized user can, with a reason, for that one shift; the shift shows it", async () => {
     const day = await add(31);
     const open = await shift(w.managerA, day, "21:00", "23:00", null); const id = open.body.shift.shiftId ?? open.body.shift.shift_id;
-    const range = { rangeStart: `${day}T21:00:00-08:00`, rangeEnd: `${day}T23:00:00-08:00` };
+    // 21:00-23:00 agency-local on `day`, as UTC instants: the offset depends on whether `day` is in daylight time, so it is taken from the zone, not hard-coded (-08:00 is wrong from March to November).
+    const at = async (hhmm: string) => (await admin("select to_char((($1 || ' ' || $2)::timestamp at time zone 'America/Los_Angeles') at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') t", [day, hhmm]))[0].t as string;
+    const range = { rangeStart: await at("21:00"), rangeEnd: await at("23:00") };
     const authorize = (a: Actor, reason: string) => call("POST /v1/availability/overrides", a, { key: randomUUID(), body: { organizationId: w.orgA, caregiverRecordId: recA1, clientId: fx.client, ...range, reason } });
     for (const a of [w.managerA, w.schedulerA]) { const r = await authorize(a, "Caregiver agreed by phone"); expect(r.status).toBe(403); }
     expect((await authorize(w.ownerA, "  ")).status).toBeGreaterThanOrEqual(400);

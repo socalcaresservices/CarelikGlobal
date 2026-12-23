@@ -1,7 +1,7 @@
 // Each count on screen equals the list it opens (owner directive 2026-10-18, item 2.5). SYNTHETIC data only.
 // The sidebar badges show the SERVER's counts (GET /v1/attention -> counts, migration 0080) and never recompute them; Approvals keeps exception review and
 // billing approval (Ready for Approval) apart; red follows the server's Critical number, not the colour of an item; the Scheduling page agrees with its badge and
-// puts a running unfilled shift in "Unfilled" but never an ended one.
+// puts a running unfilled shift in "Needs coverage" but never an ended one.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CognitoAuthProvider, type CognitoAuthClient } from "@carelik/auth";
@@ -80,13 +80,13 @@ async function badgeOn(label: RegExp) {
   return b ? { n: Number(b.textContent), red: b.className.includes("bg-red-100") } : null;
 }
 describe("sidebar badges are the server's counts", () => {
-  it("someone who may bill: Caregivers 2, Schedule 3 (red: the server says 1 is Critical), Billing shows Ready for Approval 4, the Visits to review item shows exception review 5; none is a sum", async () => {
+  it("someone who may bill: Caregivers 2, Schedule 3 (red: the server says 1 is Critical), Billing shows Ready for Approval 4, the Visits & EVV item shows exception review 5; none is a sum", async () => {
     renderAt("/billing-review", BILL, COUNTS);
     await waitFor(async () => expect(await badgeOn(/^Schedule$/)).toEqual({ n: 3, red: true }));
     expect(await badgeOn(/^Caregivers$/)).toEqual({ n: 2, red: false }); // amber: nothing Critical, even though documents are shown as overdue elsewhere
     expect(await badgeOn(/^Billing$/)).toEqual({ n: 4, red: false }); // billing approval only; not 4 + 5
     expect(await badgeOn(/^Billing$/)).toEqual({ n: 4, red: false });
-    expect(await badgeOn(/^Visits to review$/)).toEqual({ n: 5, red: false }); // exception review only
+    expect(await badgeOn(/^Visits & EVV$/)).toEqual({ n: 5, red: false }); // exception review only
   });
 
   it("a closed group with work waiting in two places shows a dot, never a sum of unlike counts", async () => {
@@ -98,9 +98,9 @@ describe("sidebar badges are the server's counts", () => {
     expect(badge).toHaveAttribute("aria-label", "Items waiting");
   });
 
-  it("someone who may not bill: Visits to review is exception review (5), there is no Billing, and Ready for Approval appears nowhere", async () => {
+  it("someone who may not bill: Visits & EVV is exception review (5), there is no Billing, and Ready for Approval appears nowhere", async () => {
     renderAt("/service-verification/reports?view=exceptions", NO_BILL, { ...COUNTS, approvals: { exceptions: { count: 5, critical: 0 }, readyForApproval: null } });
-    await waitFor(async () => expect(await badgeOn(/^Visits to review$/)).toEqual({ n: 5, red: false }));
+    await waitFor(async () => expect(await badgeOn(/^Visits & EVV$/)).toEqual({ n: 5, red: false }));
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).queryByRole("link", { name: /Billing/ })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Section tabs" })).toBeNull();
@@ -112,7 +112,7 @@ describe("sidebar badges are the server's counts", () => {
     await waitFor(async () => expect(await badgeOn(/^Caregivers$/)).toBeNull());
     expect(await badgeOn(/^Schedule$/)).toBeNull();
     expect(await badgeOn(/^Billing$/)).toBeNull();
-    expect(await badgeOn(/^Visits to review$/)).toBeNull();
+    expect(await badgeOn(/^Visits & EVV$/)).toBeNull();
   });
 
   it("an older server with no counts shows no badge at all (the web does not derive one from other fields)", async () => {
@@ -136,23 +136,23 @@ describe("Scheduling: the badge, the overview figure and the lists agree; past s
   it("the sidebar badge shows the server's count; 'Unfilled' lists the running and the later shifts (3), not the two ended ones", async () => {
     renderAt("/schedule", BILL, { ...COUNTS, scheduling: { count: 2, critical: 1 } }, SHIFTS);
     await waitFor(async () => expect((await badgeOn(/^Schedule$/))?.n).toBe(2));
-    expect(await screen.findByRole("heading", { name: "Unfilled (3)" })).toBeInTheDocument();
-    const section = screen.getByRole("heading", { name: "Unfilled (3)" }).closest("section")!;
-    expect(within(section).getAllByTestId("shift-state").map((e) => e.textContent)).toEqual(["Unfilled", "Unfilled", "Unfilled"]);
+    expect(await screen.findByRole("heading", { name: "Needs coverage (3)" })).toBeInTheDocument();
+    const section = screen.getByRole("heading", { name: "Needs coverage (3)" }).closest("section")!;
+    expect(within(section).getAllByTestId("shift-state").map((e) => e.textContent)).toEqual(["Needs coverage", "Needs coverage", "Needs coverage"]);
     // the ended shifts are shown elsewhere on the page as Missed, never as needing coverage
-    expect(screen.getAllByText("Missed: no visit record").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("No visit recorded").length).toBeGreaterThanOrEqual(2);
   });
 
   it("coverage view hides ended shifts and retains the unfilled list", async () => {
     renderAt("/schedule?coverage=1", BILL, COUNTS, SHIFTS);
-    await screen.findByRole("heading", { name: "Unfilled (3)" });
+    await screen.findByRole("heading", { name: "Needs coverage (3)" });
     expect(screen.getByRole("heading", { name: "Coverage date range" })).toBeInTheDocument();
-    expect(screen.queryAllByText("Missed: no visit record")).toHaveLength(0);
+    expect(screen.queryAllByText("No visit recorded")).toHaveLength(0);
   });
 
   it("with no shift needing coverage the heading says 0 and the two ended shifts are not counted anywhere in it", async () => {
     renderAt("/schedule", BILL, { ...COUNTS, scheduling: null }, SHIFTS.slice(3));
-    expect(await screen.findByRole("heading", { name: "Unfilled (0)" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Needs coverage (0)" })).toBeInTheDocument();
     expect(screen.queryByTestId("scheduling-now")).toBeNull();
   });
 });

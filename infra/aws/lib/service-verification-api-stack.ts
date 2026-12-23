@@ -101,7 +101,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions";
+  readonly feature?: "parentPortalOffice" | "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -362,6 +362,16 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/label-punch/preview", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/label-punch", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visit-punch", feature: "homeLabels" },
+  { method: apigw.HttpMethod.POST, path: "/v1/visit-punch/unscheduled", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/utilisation", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/service-delivery", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/service-concurrent-care", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/services/{serviceId}/concurrent-care", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/my-pickup-decisions", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/time-change", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.GET, path: "/v1/visits/{visitId}/time-changes", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/utilisation/settings", feature: "serviceDelivery" },
+  { method: apigw.HttpMethod.POST, path: "/v1/utilisation/plans", feature: "serviceDelivery" },
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-session", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/sign", feature: "homeLabels" },
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/sign-later", feature: "homeLabels" },
@@ -400,6 +410,38 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/shift-series/{seriesId}/decisions", feature: "seriesDecisions" },
   // 0138 (pending migration): Approve or Reject a care request (one route, decision in the body). Behind features.careDecisions, OFF in every environment until the owner releases 0138.
   { method: apigw.HttpMethod.POST, path: "/v1/care-requests/{requestId}/decision", feature: "careDecisions" },
+  // 0140 (pending migration): individual family / authorised-representative access (16 signed-in routes). Behind features.familyAccess, OFF in every environment until the owner releases 0140.
+  { method: apigw.HttpMethod.GET, path: "/v1/family/me", feature: "familyAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family/sticker", feature: "familyAccess" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family/clients/{clientId}/home", feature: "familyAccess" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family/clients/{clientId}/schedule", feature: "familyAccess" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family/clients/{clientId}/requests", feature: "familyAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family/clients/{clientId}/requests/check", feature: "familyAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family/clients/{clientId}/requests", feature: "familyAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family/clients/{clientId}/requests/{requestId}/cancel", feature: "familyAccess" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family/clients/{clientId}/visits", feature: "familyAccess" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family/clients/{clientId}/notifications", feature: "familyAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family/clients/{clientId}/notifications/read", feature: "familyAccess" },
+  { method: apigw.HttpMethod.GET, path: "/v1/clients/{clientId}/family-access", feature: "familyAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/clients/{clientId}/family-access", feature: "familyAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family-access/{representativeId}/resend", feature: "familyAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family-access/entitlements/{entitlementId}/hours", feature: "familyAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family-access/entitlements/{entitlementId}/revoke", feature: "familyAccess" },
+  // 0141 (pending migration): relationship and signing authority for a family member; with the later signing and reminder routes of this switch. Behind features.familySigning, OFF in every environment until the owner approves a TEST release.
+  { method: apigw.HttpMethod.POST, path: "/v1/family-access/entitlements/{entitlementId}/details", feature: "familySigning" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family/clients/{clientId}/visits/{visitId}/signing", feature: "familySigning" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family/clients/{clientId}/visits/{visitId}/sign", feature: "familySigning" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family/clients/{clientId}/signature-summary", feature: "familySigning" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family-signing/settings", feature: "familySigning" },
+  { method: apigw.HttpMethod.POST, path: "/v1/family-signing/settings", feature: "familySigning" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family-signing/unsigned", feature: "familySigning" },
+  // 0157 (pending migration): the Owner/Management "Parent Portal" section: organization-wide read-only lists over existing family data. The preview needs no route: it is a parameter on the family GET routes above. Its OWN switch (features.parentPortalOffice, OFF everywhere): it must not widen the reviewed familyAccess / familySigning production release.
+  { method: apigw.HttpMethod.GET, path: "/v1/family-office/parents", feature: "parentPortalOffice" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family-office/activity", feature: "parentPortalOffice" },
+  { method: apigw.HttpMethod.GET, path: "/v1/family-office/responses", feature: "parentPortalOffice" },
+  // 0144 (pending migration, R66): the signed-in person's own language preference (English or US Spanish). Behind features.language (OFF everywhere until released).
+  { method: apigw.HttpMethod.GET, path: "/v1/me/language", feature: "language" },
+  { method: apigw.HttpMethod.POST, path: "/v1/me/language", feature: "language" },
   // Signing-link email (needs notificationEmail + notifications so the API has an email function). OFF until the owner releases it.
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-link-email", feature: "signatureEmail" },
   { method: apigw.HttpMethod.GET, path: "/v1/offices", feature: "offices" },
@@ -745,7 +787,7 @@ export class ServiceVerificationApiStack extends Stack {
       }),
     );
     // 0127: present ONLY when features.caregiverSignIn is on, so every other environment keeps exactly the four Cognito actions it has today. AdminDeleteUser is only ever sent for a sign-in
-    // still waiting for its first password (the function checks AdminGetUser first and refuses anything else); AdminUpdateUserAttributes only sets a verified email. It still cannot read
+    // still waiting for its first password (the function checks AdminGetUser first and refuses anything else); AdminUpdateUserAttributes only sets a verified email and the person's language (the standard locale attribute). It still cannot read
     // or set a password or assign a group. The same one pool ARN.
     if (config.features.caregiverSignIn) {
       identityPolicy.addStatements(new iam.PolicyStatement({
@@ -901,6 +943,7 @@ export class ServiceVerificationApiStack extends Stack {
         ...(config.features.invitationBranding && config.auth.invitationEmail ? { INVITATION_BRANDING: "on" } : {}),
         ...(config.features.notifications ? { COVER_ALERT_ADDRESS_RULES: "on" } : {}),
         ...(config.features.openShiftSms ? { SMS_MODE: "mock" } : {}),
+        ...(config.features.serviceDelivery ? { SERVICE_DELIVERY_ACCESS: config.features.serviceDeliveryAccess ?? "owner" } : {}),   // who may use the serviceDelivery routes: the owner pilot unless the full release is chosen
         ...(config.features.serviceLocation ? { SERVICE_LOCATION: "on" } : {}),   // the mock sender only: nothing is ever sent
         ...(notificationEmail ? { EMAIL_FUNCTION_NAME: emailFunctionName(config), APP_ORIGIN: customOriginsFor(config)[0] ?? "https://app.invalid" } : {}),
         ...(emailEventsTopic ? { EMAIL_EVENTS_TOPIC_ARN: emailEventsTopic.topicArn } : {}),

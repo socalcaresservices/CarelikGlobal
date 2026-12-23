@@ -1,7 +1,7 @@
 // Continuity pack (0027) and outage visit records (0028) against an in-memory
 // fake of the AWS API, through the real API client and routes. SYNTHETIC data only.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, within, render, screen } from "@testing-library/react";
+import { fireEvent, within, render, screen, waitFor } from "@testing-library/react";
 import { CognitoAuthProvider, type CognitoAuthClient } from "@carelik/auth";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -143,9 +143,9 @@ describe("Continuity page", () => {
     expect(Object.keys(post.headers).map((h) => h.toLowerCase())).toContain("idempotency-key");
   });
 
-  it("is not offered to caregivers", async () => {
+  it("is not offered to caregivers (they are sent to Verify Visit)", async () => {
     renderAt("/continuity", "caregiver");
-    expect(await screen.findByText(/Only an Administrator or a manager can download the continuity pack/)).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Verify Visit" })).toHaveAttribute("aria-current", "page"), { timeout: 15000 });
     expect(screen.queryByRole("link", { name: "Continuity pack" })).toBeNull();
   });
 });

@@ -4,7 +4,7 @@
 //   3. a pending (unverified) CPR/TB document blocks an assignment and a new visit start once the agency enforces (422 not_ready).
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, createTestDb, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { ageVisit, api, createTestDb, freshClient, orgToday, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { createHandler } from "../src/handler";
 import { MemoryIdentityAdmin } from "../src/identity";
@@ -18,8 +18,10 @@ let handler: ReturnType<typeof createHandler>;
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  await pinOrgLocalClock(db, w.orgA); // deterministic calendar: tomorrow is in the same month as today (see harness)
   today = await orgToday(db);
   tomorrow = (await db.admin.query<{ d: string }>("select to_char($1::date + 1, 'YYYY-MM-DD') d", [today])).rows[0]!.d;
+  if (tomorrow.slice(0, 7) !== today.slice(0, 7)) throw new Error("test setup: the pinned test calendar must keep tomorrow in the same month as today");
   handler = createHandler({ config: CONFIG, db: { connect: () => db.admin.connect() }, evidence: new MemoryEvidenceStore(), identity: new MemoryIdentityAdmin(), log: () => {} });
 });
 afterAll(async () => db?.drop());
@@ -36,8 +38,7 @@ const shift = (client: string, service: string, minutes: number, caregiver: stri
 };
 
 describe("pending hours and closed reviews over HTTP", () => {
-  it("an unscheduled visit awaiting confirmation (45 worked) leaves 555: a 560-minute shift is refused with 409 and not saved, 555 is created; closing the review as not billable moves the 45 out of Pending and frees them", async (ctx) => {
-    if (tomorrow.slice(0, 7) !== today.slice(0, 7)) return ctx.skip();
+  it("an unscheduled visit awaiting confirmation (45 worked) leaves 555: a 560-minute shift is refused with 409 and not saved, 555 is created; closing the review as not billable moves the 45 out of Pending and frees them", async () => {
     const cg = w.caregiverA2;
     const f = await freshClient(db, w, cg, 600);
     const started = await call("POST /v1/visits", cg, { body: { organizationId: w.orgA, clientId: f.client, serviceId: f.service, unscheduledReason: "Client asked for extra help (synthetic)" } });
@@ -67,8 +68,7 @@ describe("pending hours and closed reviews over HTTP", () => {
 });
 
 describe("owner decisions D1 and D3 over HTTP (0083): the refusal text reaches the caller", () => {
-  it("reopening a closed review that would exceed the authorization is 409 with the numbers and writes nothing; correcting a visit with an active close is 409 'Revoke the close first'; after a cancel, the reopening and the correction succeed", async (ctx) => {
-    if (tomorrow.slice(0, 7) !== today.slice(0, 7)) return ctx.skip();
+  it("reopening a closed review that would exceed the authorization is 409 with the numbers and writes nothing; correcting a visit with an active close is 409 'Revoke the close first'; after a cancel, the reopening and the correction succeed", async () => {
     const cg = w.caregiverA1;
     const f = await freshClient(db, w, cg, 600);
     const started = await call("POST /v1/visits", cg, { body: { organizationId: w.orgA, clientId: f.client, serviceId: f.service, unscheduledReason: "Client asked for extra help (synthetic)" } });

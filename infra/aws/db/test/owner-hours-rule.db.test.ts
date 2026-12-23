@@ -9,20 +9,20 @@
 // Then the rule is checked path by path: Billable + Rounding never exceeds Authorized per lineage-month; worked minutes stay exact. SYNTHETIC data only.
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
 let today: string;
 let tomorrow: string;
-let sameMonth: boolean;
 const PAYER = "SYNTHETIC-PAYER";
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  await pinOrgLocalClock(db, w.orgA); // deterministic calendar: today is never a month end, and a visit aged back by a few hours stays in this month (see harness)
   today = await orgToday(db);
   tomorrow = (await db.admin.query<{ d: string }>("select to_char($1::date + 1, 'YYYY-MM-DD') d", [today])).rows[0]!.d;
-  sameMonth = tomorrow.slice(0, 7) === today.slice(0, 7);
+  if (tomorrow.slice(0, 7) !== today.slice(0, 7)) throw new Error("test setup: the pinned test calendar must keep tomorrow in the same month as today");
   await q(w.ownerA, "select * from ogevia_api.set_billing_rounding_policy($1, $2, $3, 'up', 15, 'per_visit', 'Synthetic payer manual 7.1', '2026-01-15'::date, '2026-01-01'::date, 'Synthetic policy', null)", [w.orgA, PAYER, w.serviceA]);
 });
 afterAll(async () => db?.drop());
@@ -97,11 +97,9 @@ const visitRow = async (v: string) => (await db.admin.query("select status::text
 const close = (v: string) => q(w.managerA, "select ogevia_api.decide_visit_review($1, 'close_not_billable', 'Not a valid visit (synthetic)', null) as id", [v]).then((r) => r[0].id as string);
 const revoke = (id: string) => q(w.managerA, "select ogevia_api.revoke_visit_review_decision($1, 'Synthetic: reopened for another look', null) as id", [id]).then((r) => r[0].id as string);
 const equation = (s: any) => s.hours_billable_minutes + s.hours_rounding_minutes + s.hours_pending_minutes + s.hours_reserved_minutes + s.hours_left_minutes;
-const skipUnlessSameMonth = (ctx: { skip: () => void }) => { if (!sameMonth) ctx.skip(); };
 
 describe("D4: a draft (open) unscheduled visit holds NO provisional time", () => {
-  it("authorized 600: a draft visit already 45 minutes old changes nothing (Pending 0, Hours left 600) and does not block a 600-minute shift; the time is counted only when the visit ends (then Over limit 45)", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("authorized 600: a draft visit already 45 minutes old changes nothing (Pending 0, Hours left 600) and does not block a 600-minute shift; the time is counted only when the visit ends (then Over limit 45)", async () => {
     const f = await fx(600);
     const v = await startDraft(f, 45);
     expect(await summary(f)).toMatchObject({ hours_pending_minutes: 0, hours_left_minutes: 600, hours_over_limit_minutes: 0, hours_reserved_minutes: 0 });
@@ -120,8 +118,7 @@ describe("D4: a draft (open) unscheduled visit holds NO provisional time", () =>
 });
 
 describe("D1: ending and closing a missed visit with no capacity left are ACCEPTED and shown as Over limit", () => {
-  it("authorized 600 fully scheduled: ending 45 -> Over limit 45; a manager closes a forgotten 30-minute visit -> Over limit 75; worked minutes exact (45, 30); Billable 0", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("authorized 600 fully scheduled: ending 45 -> Over limit 45; a manager closes a forgotten 30-minute visit -> Over limit 75; worked minutes exact (45, 30); Billable 0", async () => {
     const f = await fx(600);
     const b = await startDraft(f, 30);
     await tryShift(f, 600);
@@ -141,8 +138,7 @@ describe("D1: ending and closing a missed visit with no capacity left are ACCEPT
 });
 
 describe("RULE (c): an overage is WARNED on the server figures every screen reads", () => {
-  it("authorized 600 fully scheduled, a 45-minute visit ends: Over limit 45 in the client/reports summary, the Home utilisation row (hours_over_limit 45, critical tier), the chain report row and the tier is 'critical'", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("authorized 600 fully scheduled, a 45-minute visit ends: Over limit 45 in the client/reports summary, the Home utilisation row (hours_over_limit 45, critical tier), the chain report row and the tier is 'critical'", async () => {
     const f = await fx(600);
     const v = await startDraft(f, 45);
     await tryShift(f, 600);
@@ -164,8 +160,7 @@ describe("RULE (c): an overage is WARNED on the server figures every screen read
 
 describe("D1: REOPENING is refused when it would exceed the authorization, allowed when it fits or adds nothing (migration 0083)", () => {
   const audits = async (decision: string) => Number((await db.admin.query("select count(*) n from ogevia.audit_events where entity_id = $1 and action = 'visit.review_revoked'", [decision])).rows[0].n);
-  it("closed 45 (left 600), a 600-minute shift is scheduled, reopening would be 645 of 600 -> refused with the numbers; nothing is written (decision stays active, no audit event, figures unchanged)", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("closed 45 (left 600), a 600-minute shift is scheduled, reopening would be 645 of 600 -> refused with the numbers; nothing is written (decision stays active, no audit event, figures unchanged)", async () => {
     const f = await fx(600);
     const { v } = await ended(f, 45, "unable");
     const d = await close(v);
@@ -186,8 +181,7 @@ describe("D1: REOPENING is refused when it would exceed the authorization, allow
     expect(await summary(f)).toMatchObject({ hours_pending_minutes: 45, hours_over_limit_minutes: 0 });
   });
 
-  it("a reopening that exactly fits is allowed (555 scheduled + 45 = 600, Over limit 0); one minute more is refused (556 + 45 = 601: '1 min over')", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("a reopening that exactly fits is allowed (555 scheduled + 45 = 600, Over limit 0); one minute more is refused (556 + 45 = 601: '1 min over')", async () => {
     const f = await fx(600);
     const { v } = await ended(f, 45, "unable");
     const d = await close(v);
@@ -203,8 +197,7 @@ describe("D1: REOPENING is refused when it would exceed the authorization, allow
     expect(await audits(d2)).toBe(0);
   });
 
-  it("a SCHEDULED visit closed as not billable keeps its reservation (D2), so reopening adds nothing: it stays allowed even when the authorization is already over limit", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("a SCHEDULED visit closed as not billable keeps its reservation (D2), so reopening adds nothing: it stays allowed even when the authorization is already over limit", async () => {
     const f = await fx(100);
     const shift = await reservedShift(f, 130); // fixture: 130 reserved on 100 authorized (Over limit 30)
     const { v } = await ended(f, 60, "unable");
@@ -216,8 +209,7 @@ describe("D1: REOPENING is refused when it would exceed the authorization, allow
     expect(await audits(d)).toBe(1);
   });
 
-  it("revoking an accepted late confirmation only lowers billable time and is never refused", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("revoking an accepted late confirmation only lowers billable time and is never refused", async () => {
     const f = await fx(600);
     const { v } = await ended(f, 45, "unable");
     const lc = await lateAccepted(v);
@@ -250,8 +242,7 @@ const activeDecisionOrNull = async (visit: string) => (await db.admin.query("sel
 const activeDecision = async (visit: string) => (await db.admin.query("select id from ogevia.visit_review_decisions where visit_id = $1 and revoked_at is null", [visit])).rows[0].id as string;
 
 describe("RULE (a): Billable + Rounding never exceeds Authorized, on every path that creates billable minutes; worked time is kept in full", () => {
-  it("confirm (sign): authorized 100, two visits of 80: first Billable 80, second capped at 20 (worked 80 kept, 60 'Worked, not billable'); Billable 100 of 100", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("confirm (sign): authorized 100, two visits of 80: first Billable 80, second capped at 20 (worked 80 kept, 60 'Worked, not billable'); Billable 100 of 100", async () => {
     const f = await fx(100);
     const one = await ended(f, 80, "draw", true);
     const two = await ended(f, 80, "draw", true);
@@ -264,8 +255,7 @@ describe("RULE (a): Billable + Rounding never exceeds Authorized, on every path 
     expect(s.hours_billable_minutes + s.hours_pending_minutes + s.hours_rounding_minutes).toBeLessThanOrEqual(100);
   });
 
-  it("late-confirmation acceptance is capped at the room: authorized 100, signed 80, a 60-minute visit accepted late -> accepted 20 (capped), worked 60 kept; total 100", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("late-confirmation acceptance is capped at the room: authorized 100, signed 80, a 60-minute visit accepted late -> accepted 20 (capped), worked 60 kept; total 100", async () => {
     const f = await fx(100);
     await ended(f, 80, "draw", true);
     const { v } = await ended(f, 60, "unable");
@@ -275,8 +265,7 @@ describe("RULE (a): Billable + Rounding never exceeds Authorized, on every path 
     expect((await visitRow(v)).wk).toBe(60);
   });
 
-  it("correction: authorized 100, signed 50 + signed 50; correcting the first to 70 minutes cannot raise Billable beyond the room (50 allowed -> review), total stays 100 and the corrected visit keeps worked 70", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("correction: authorized 100, signed 50 + signed 50; correcting the first to 70 minutes cannot raise Billable beyond the room (50 allowed -> review), total stays 100 and the corrected visit keeps worked 70", async () => {
     const f = await fx(100);
     const a = await ended(f, 50, "draw", true);
     await ended(f, 50, "draw", true, await secondCaregiver(f));
@@ -289,8 +278,7 @@ describe("RULE (a): Billable + Rounding never exceeds Authorized, on every path 
     expect(await usage(f)).toBe(100);
   });
 
-  it("rounding adjustment approve is capped: authorized 100, signed 95 approved, round-up to 15 would be 105 -> capped by the authorization to the largest whole unit that fits (90, adjustment -5, capped_by_authorization); Billable + Rounding = 90, never above 100; worked 95 kept", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("rounding adjustment approve is capped: authorized 100, signed 95 approved, round-up to 15 would be 105 -> capped by the authorization to the largest whole unit that fits (90, adjustment -5, capped_by_authorization); Billable + Rounding = 90, never above 100; worked 95 kept", async () => {
     const f = await fx(100);
     const { v } = await ended(f, 95, "draw", true);
     await q(w.ownerA, "select ogevia_api.approve_visit_for_billing($1, 95, 'Synthetic approval', null)", [v]);
@@ -300,8 +288,7 @@ describe("RULE (a): Billable + Rounding never exceeds Authorized, on every path 
     expect((await visitRow(v)).wk).toBe(95);
   });
 
-  it("billing approval cannot approve more than the capped billable minutes: a capped 20-minute visit is not approvable until a person accepts it, then only up to 20; the approved total per lineage-month stays within the cap", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("billing approval cannot approve more than the capped billable minutes: a capped 20-minute visit is not approvable until a person accepts it, then only up to 20; the approved total per lineage-month stays within the cap", async () => {
     const f = await fx(100);
     const one = await ended(f, 80, "draw", true);
     const two = await ended(f, 80, "draw", true, await secondCaregiver(f)); // capped 20, in review: not billable until reviewed
@@ -316,8 +303,7 @@ describe("RULE (a): Billable + Rounding never exceeds Authorized, on every path 
     expect((await summary(f)).worked_minutes).toBe(160); // worked 160 stays; 60 is 'Worked, not billable'
   });
 
-  it("retroactive decrease below what is already billed: authorized 100 -> 60 with 80 signed: the 80 signed minutes are PRESERVED (never rewritten), the visit goes to human review, approval is refused until a person resolves it, and the approvable minutes never exceed what was signed", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("retroactive decrease below what is already billed: authorized 100 -> 60 with 80 signed: the 80 signed minutes are PRESERVED (never rewritten), the visit goes to human review, approval is refused until a person resolves it, and the approvable minutes never exceed what was signed", async () => {
     const f = await fx(100);
     const { v } = await ended(f, 80, "draw", true);
     const out = await api.amend(db, w.managerA, f.auth, 60, "Synthetic: authorization lowered retroactively");
@@ -338,8 +324,7 @@ describe("RULE (a) property test: random interleavings never let Billable + Roun
   const rng = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
   const agg = { reopenRefused: 0, reopenOk: 0, shiftRefused: 0, capped: 0, over: 0, steps: 0 };
   for (const seed of [11, 23, 47, 91, 137, 311, 523, 1009]) {
-    it(`seed ${seed}: 22 random operations on a 300-minute authorization`, async (ctx) => {
-      skipUnlessSameMonth(ctx);
+    it(`seed ${seed}: 22 random operations on a 300-minute authorization`, async () => {
       const r = rng(seed);
       const f = await fx(300);
       const worked = new Map<string, number>(); // visit -> minutes aged (the real time)
@@ -397,7 +382,6 @@ describe("RULE (a) property test: random interleavings never let Billable + Roun
   }
 
   it("the interleavings were not trivial: across the seeds a reopening was refused AND another allowed, a shift was refused, a signature was capped by the authorization and Over limit was reached", () => {
-    if (!sameMonth) return;
     if (process.env.OGEVIA_TRACE) console.log(JSON.stringify(agg));
     expect(agg.reopenRefused).toBeGreaterThanOrEqual(1);
     expect(agg.reopenOk).toBeGreaterThanOrEqual(1);
@@ -406,8 +390,7 @@ describe("RULE (a) property test: random interleavings never let Billable + Roun
     expect(agg.over).toBeGreaterThanOrEqual(1);
   });
 
-  it("the 645-of-600 ordering: a shift takes the last 600 minutes, THEN a 45-minute visit ends and is signed: committed 645 (Over limit 45 warned) but Billable 45, never above 600; worked 45 exact", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("the 645-of-600 ordering: a shift takes the last 600 minutes, THEN a 45-minute visit ends and is signed: committed 645 (Over limit 45 warned) but Billable 45, never above 600; worked 45 exact", async () => {
     const f = await fx(600);
     const v = await startDraft(f, 45);
     await tryShift(f, 600);
@@ -426,8 +409,7 @@ describe("RULE (a) property test: random interleavings never let Billable + Roun
 });
 
 describe("RULE (b): worked minutes equal the real time in/out difference whatever the cap, the review outcome or rounding", () => {
-  it("capped, closed not billable, unable to confirm, late rejected and rounded: worked_minutes on the visit, the billing-review list (CSV source) and the monthly summary equal the real minutes", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("capped, closed not billable, unable to confirm, late rejected and rounded: worked_minutes on the visit, the billing-review list (CSV source) and the monthly summary equal the real minutes", async () => {
     const f = await fx(100);
     const capped1 = await ended(f, 80, "draw", true); // signed 80
     const capped2 = await ended(f, 77, "draw", true, await secondCaregiver(f)); // capped 20, worked 77
@@ -454,8 +436,7 @@ describe("RULE (b): worked minutes equal the real time in/out difference whateve
     expect((await summary(f)).worked_minutes).toBe(80 + 77 + 33 + 41);
   });
 
-  it("a visit still awaiting confirmation keeps its worked minutes on the visit row, but is NOT in the monthly summary worked column or the billing-review list (reported: payroll must read the visit row / Pending until it is confirmed)", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("a visit still awaiting confirmation keeps its worked minutes on the visit row, but is NOT in the monthly summary worked column or the billing-review list (reported: payroll must read the visit row / Pending until it is confirmed)", async () => {
     const f = await fx(600);
     const { v } = await ended(f, 52, "awaiting");
     expect(await visitRow(v)).toMatchObject({ s: "awaiting_signature", wk: 52, real: 52 });
@@ -467,8 +448,7 @@ describe("RULE (b): worked minutes equal the real time in/out difference whateve
 });
 
 describe("RULE (a): rounding down then voiding cannot lift Billable + Rounding above Authorized (found while verifying)", () => {
-  it("authorized 100, policy round DOWN to 15: signed 50 approved and rounded to 45 (-5); a second visit then takes the freed room (billable 55); voiding the -5 would make 105 of 100 -> must be refused", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("authorized 100, policy round DOWN to 15: signed 50 approved and rounded to 45 (-5); a second visit then takes the freed room (billable 55); voiding the -5 would make 105 of 100 -> must be refused", async () => {
     const f = await fx(100);
     // a dedicated payer so the 'down' policy applies to this authorization only
     const c = await db.admin.connect();

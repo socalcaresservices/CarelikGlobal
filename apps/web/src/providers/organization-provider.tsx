@@ -337,3 +337,9 @@ export function useOrganization() {
   if (!value) throw new Error("useOrganization must be used within OrganizationProvider");
   return value;
 }
+
+/** The organization context when there is one, otherwise null (for a control that can also render outside the signed-in workspace). */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useOptionalOrganization() {
+  return useContext(OrganizationContext);
+}

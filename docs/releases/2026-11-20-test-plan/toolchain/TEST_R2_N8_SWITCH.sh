@@ -7,7 +7,7 @@
 #   3 TWO assemblies are synthesized and gated BEFORE anything changes ("off": only the code assets differ from live; "on": exactly this switch's routes). Every switch that is ON on TEST today, and the email configuration, stay as they are.
 #   4 typed confirmation; cdk deploy of the ONE API stack and post-deploy checks (the routes answer 401 without a token; the earlier routes, the Handler variables and the email function are untouched)
 #   5 web: build for TEST stamped with the commit, upload (no delete), invalidate CloudFront, verify what the site serves
-#   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|availabilityAttention|dashboardOffice|shiftLength|familyPortal|careDecisions|seriesDecisions|staffDuplicates|importRollback|operationsReadiness|emailBounce|emailRecipient> [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
+#   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|availabilityAttention|dashboardOffice|shiftLength|familyPortal|closeRequest|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|seriesDecisions|staffDuplicates|importRollback|operationsReadiness|emailBounce|emailRecipient> [OGEVIA_TARGET=off (serviceDelivery only: deploy the new code with the switch staying OFF)] [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
 #   REPO=<checkout at the release commit> OGEVIA_RELEASE_COMMIT=<full sha> OGEVIA_APP_BASE=<the same sha> WORK=<work dir> OGEVIA_DEPLOY_APPROVAL=<owner TEST authorization reference> bash TEST_R2_N8_SWITCH.sh [deploy]
 #   OGEVIA_NO_CONFIRM=1 skips the typed confirmation (automated test only).
 # Rollback modes (typed confirmation each; run in this order):  rollback-web | rollback-routes | rollback-api   (the database is rolled back separately with TEST_PENDING_LEDGER.sh rollback 0125 / 0124)
@@ -40,7 +40,7 @@ for d in "$WORK"/node-v22.*-linux-*/bin; do [[ -d "$d" ]] && export PATH="$d:$PA
 TC="$REPO/docs/releases/2026-11-20-test-plan/toolchain"
 STACK=Ogevia-prod-ServiceVerificationApi
 ZERO=00000000-0000-0000-0000-000000000000
-SW="${OGEVIA_SWITCH:?set OGEVIA_SWITCH to homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn, coverageReadiness, availabilityAttention, dashboardOffice, shiftLength, familyPortal, careDecisions, seriesDecisions, staffDuplicates, importRollback, operationsReadiness, emailBounce or emailRecipient}"
+SW="${OGEVIA_SWITCH:?set OGEVIA_SWITCH to homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn, coverageReadiness, availabilityAttention, dashboardOffice, shiftLength, familyPortal, closeRequest, careDecisions, familyAccess, familySigning, language, serviceDelivery, seriesDecisions, staffDuplicates, importRollback, operationsReadiness, emailBounce or emailRecipient}"
 case "$SW" in
   homeLabels)            STAGE=stage8a; NEW_ROUTES=29; MIGS="0124"
     OFFICE_ROUTES_GET="/v1/home-labels /v1/verification-settings /v1/visit-exceptions"
@@ -62,7 +62,20 @@ case "$SW" in
     OFFICE_ROUTES_GET="/v1/shift-series/decisions"; OFFICE_ROUTES_POST="/v1/shift-series/$ZERO/decisions";;
   careDecisions)         STAGE=stage8q; NEW_ROUTES=1;  MIGS="0137 0138"   # started-shift edits (0137, database only) and Approve/Reject a care request: one route (POST /v1/care-requests/{requestId}/decision), new Handler code, the web buttons
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="/v1/care-requests/$ZERO/decision";;
+  familyAccess)          STAGE=stage8r; NEW_ROUTES=16; MIGS="0139 0140"  # individual family sign-ins (0140) and the retry/overlap fixes (0139): 16 signed-in routes, new Handler code, the family screens and the agency Family access card; no schedule, variable or resource
+    OFFICE_ROUTES_GET="/v1/family/me /v1/family/clients/$ZERO/home /v1/family/clients/$ZERO/schedule /v1/family/clients/$ZERO/requests /v1/family/clients/$ZERO/visits /v1/family/clients/$ZERO/notifications /v1/clients/$ZERO/family-access"; OFFICE_ROUTES_POST="/v1/family/sticker /v1/family/clients/$ZERO/requests/check /v1/family/clients/$ZERO/requests /v1/family/clients/$ZERO/requests/$ZERO/cancel /v1/family/clients/$ZERO/notifications/read /v1/clients/$ZERO/family-access /v1/family-access/$ZERO/resend /v1/family-access/entitlements/$ZERO/hours /v1/family-access/entitlements/$ZERO/revoke";;
+  familySigning)         STAGE=stage8s; NEW_ROUTES=7;  MIGS="0141 0142 0143"  # relationship and signing authority (0141), Review & Sign (0142), missing-signature reminders (0143): 7 signed-in routes, new Handler code, the notify sweep step, the web screens; no schedule, variable or resource
+    OFFICE_ROUTES_GET="/v1/family-signing/settings /v1/family-signing/unsigned"; OFFICE_ROUTES_POST="/v1/family-access/entitlements/$ZERO/details";;
+  language)              STAGE=stage8t; NEW_ROUTES=2;  MIGS="0144"  # per-user English/Spanish preference (0144): GET and POST /v1/me/language, new Handler code, the web language framework; no schedule, variable or resource
+    OFFICE_ROUTES_GET="/v1/me/language"; OFFICE_ROUTES_POST="/v1/me/language";;
+  parentPortalOffice)    STAGE=stage8v; NEW_ROUTES=3;  MIGS="0157"  # Owner/Management Parent Portal section (0157): 3 signed-in read-only routes (/v1/family-office/*), new Handler code, the web section and the read-only preview; no schedule, variable or resource
+    OFFICE_ROUTES_GET="/v1/family-office/parents /v1/family-office/responses /v1/family-office/activity"; OFFICE_ROUTES_POST="";;
+  serviceDelivery)       STAGE=stage8u; NEW_ROUTES=10; MIGS="0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155"   # utilisation / Planned usage, Service delivery, concurrent care, same-day time change, my pickup decisions, unscheduled punch: 10 signed-in routes, new Handler code, the web screens; no schedule, variable or resource
+    OFFICE_ROUTES_GET="/v1/utilisation /v1/service-delivery /v1/service-concurrent-care /v1/my-pickup-decisions /v1/visits/$ZERO/time-changes"
+    OFFICE_ROUTES_POST="/v1/visit-punch/unscheduled /v1/services/$ZERO/concurrent-care /v1/visits/$ZERO/time-change /v1/utilisation/settings /v1/utilisation/plans";;
   availabilityAttention) STAGE=stage8h; NEW_ROUTES=0;  MIGS="0130"
+    OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
+  closeRequest)          STAGE=stage8w; NEW_ROUTES=0;  MIGS="0138 0159"   # code only (0159): the existing route POST /v1/care-requests/{requestId}/decision accepts decision "close"; the web shows Close request. The careDecisions switch is ALREADY ON and stays on; list it in OGEVIA_SWITCHES_ON
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
   shiftLength)           STAGE=stage8k; NEW_ROUTES=0;  MIGS="0133"   # code only: five routes accept confirmLongShift (0133 refuses a shift longer than 12 hours without it); the web sends it
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
@@ -84,7 +97,11 @@ case "$SW" in
   *) stop "OGEVIA_SWITCH must be homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn or emailRecipient";;
 esac
 SWITCHES_ON="${OGEVIA_SWITCHES_ON:-}"
-for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|seriesDecisions|careDecisions|staffDuplicates|importRollback|operationsReadiness|emailBounce)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
+for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|seriesDecisions|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|staffDuplicates|importRollback|operationsReadiness|emailBounce)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
+# OGEVIA_TARGET=off (serviceDelivery only): deploy the release's new Handler code and web with the switch staying OFF. No route is added; the ten routes must still answer 404 afterwards.
+TARGET="${OGEVIA_TARGET:-on}"
+[[ "$TARGET" == on || "$TARGET" == off ]] || stop "OGEVIA_TARGET must be on or off"
+[[ "$TARGET" == on || "$SW" == serviceDelivery ]] || stop "OGEVIA_TARGET=off is only for OGEVIA_SWITCH=serviceDelivery"
 IDENTITY=ogevia.com
 RECIPIENT=admin.ogevia@gmail.com
 : "${OGEVIA_EXTRA_RECIPIENT:?set OGEVIA_EXTRA_RECIPIENT to the caregiver test address (it is not stored in Git; the live TEST email function already allows it)}"
@@ -122,7 +139,7 @@ addrs = [rcpt] + [x for x in extras.split(",") if x] + ([newr] if (newr and sw =
 arns = [rarn] + ["arn:aws:ses:us-west-2:300094796789:identity/" + x for x in addrs[1:]]
 s = open(p).read()
 assert s.count(old) == 1, "the TEST features line was not found exactly once"
-names = earlier.replace(",", " ").split() + ([sw] if (on == "true" and sw not in ("emailRecipient", "emailBounce", "availabilityAttention", "dashboardOffice", "shiftLength", "familyPortal")) else [])
+names = earlier.replace(",", " ").split() + ([sw] if (on == "true" and sw not in ("emailRecipient", "emailBounce", "availabilityAttention", "dashboardOffice", "shiftLength", "familyPortal", "closeRequest")) else [])
 bounce = (sw == "emailBounce" and on == "true") or "emailBounce" in names   # bounce handling stays ON once deployed; it is a notificationEmail setting, not a release switch
 names = [x for x in names if x != "emailBounce"]
 flip = "staffDuplicates" in names                      # an EXISTING key on TEST (false): flip it, never add a duplicate key
@@ -164,6 +181,7 @@ if [[ "$MODE" != deploy ]]; then
     A cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/index.html" "/" >/dev/null
     echo "ROLLBACK-WEB done: the captured index.html is back (allow a minute for CloudFront)";;
   rollback-routes)
+    if [[ "$(cat "$CAP/target.txt" 2>/dev/null || echo on)" == off ]]; then echo "ROLLBACK-ROUTES: nothing to do. The $SW run in this capture added no routes (target off); the route count is unchanged ($(cat "$CAP/routes-before.txt")). Continue with rollback-api."; exit 0; fi
     confirm "ROLLBACK-TEST-ROUTES" "Redeploys the saved switch-OFF assembly to TEST: removes this switch's routes (everything else, including every earlier stage and the email function, stays as it was). The new Handler code stays until rollback-api."
     [[ -f "$CAP/deploy-off/$STACK.template.json" ]] || stop "the saved switch-OFF assembly is missing"
     (cd "$REPO" && pnpm --dir infra/aws exec cdk deploy --app "$CAP/deploy-off" --exclusively "$STACK" --require-approval broadening --no-notices) || stop "cdk deploy failed"
@@ -210,7 +228,7 @@ for f in TEST_PENDING_LEDGER.sh VERIFY_PENDING.sql diff_gate_rt2.py TEST_DB_SESS
 B="${RT2N8_DIR:-$WORK/rt2n8-$(date -u +%Y%m%dT%H%M%SZ)}"
 [[ "$B" == /* && ! -L "$B" ]] || stop "the capture directory must be an absolute path"
 mkdir -p "$B"; [[ -z "$(find "$B" -mindepth 1 -maxdepth 1 -print -quit)" ]] || stop "use a new empty capture directory"
-chmod 700 "$B"; echo "CAPTURE: $B"; echo "$COMMIT" > "$B/release-commit.txt"
+chmod 700 "$B"; echo "CAPTURE: $B"; echo "$COMMIT" > "$B/release-commit.txt"; echo "$TARGET" > "$B/target.txt"
 
 echo "=== 1. read-only capture of the live TEST state ==="
 SITE_BUCKET="$(out Ogevia-prod-WebHosting SiteBucketName)"; DIST_ID="$(out Ogevia-prod-WebHosting DistributionId)"
@@ -240,7 +258,8 @@ A s3 sync "s3://$SITE_BUCKET" "$B/web-before" --only-show-errors
 echo "web files captured: $(find "$B/web-before" -type f | wc -l)"
 QR_SPEC="$(cat "$B/qr-parameter-spec.json")"; TAGS="$(cat "$B/handler-tags.json")"
 ROUTES_BEFORE="$(route_count "$B/live-api.template.json")"; echo "$ROUTES_BEFORE" > "$B/routes-before.txt"
-echo "live TEST API: $ROUTES_BEFORE routes (the earlier switches stay as they are). After this stage: $((ROUTES_BEFORE + NEW_ROUTES))."
+[[ "$TARGET" == off ]] && NEW_ROUTES=0 && NEW_ROUTE_NOTE="target OFF: no route is added"
+echo "live TEST API: $ROUTES_BEFORE routes (the earlier switches stay as they are). After this stage: $((ROUTES_BEFORE + NEW_ROUTES))${NEW_ROUTE_NOTE:+ ($NEW_ROUTE_NOTE)}."
 API_URL="$(out "$STACK" ApiUrl)"; [[ "$API_URL" == https://* ]] || stop "no API URL"
 for r in $OFFICE_ROUTES_GET; do c="$(code_get "$r")"; echo "GET $r (before): $c"; [[ "$c" == 404 ]] || stop "expected 404: the $SW routes must not exist yet"; done
 for r in $OFFICE_ROUTES_POST; do c="$(code_post "$r")"; echo "POST $r (before): $c"; [[ "$c" == 404 ]] || stop "expected 404: the $SW routes must not exist yet"; done
@@ -262,16 +281,22 @@ fi
 echo; echo "=== 2. two assemblies, checked before anything is changed ==="
 synth "$B/deploy-off" false
 python3 "$TC/diff_gate_rt2.py" --stage "$STAGE" --live "$B/live-api.template.json" --new "$B/deploy-off/$STACK.template.json" --expect off | tee "$B/gate-off.txt" || stop "the switch-OFF assembly differs from the live TEST API in more than the Handler code. Nothing was changed."
-synth "$B/deploy-on" true
-python3 "$TC/diff_gate_rt2.py" --stage "$STAGE" --live "$B/live-api.template.json" --new "$B/deploy-on/$STACK.template.json" --expect on | tee "$B/gate-on.txt" || stop "the switch-ON assembly is not exactly this stage's additions plus the new function code. Nothing was changed."
-CAND="$B/deploy-on/$STACK.template.json"
+if [[ "$TARGET" == off ]]; then
+  DEPLOY_DIR="$B/deploy-off"; : > "$B/gate-on.txt"; echo "target OFF: the switch-ON assembly is not built and not deployed" | tee "$B/gate-on.txt"
+else
+  synth "$B/deploy-on" true
+  python3 "$TC/diff_gate_rt2.py" --stage "$STAGE" --live "$B/live-api.template.json" --new "$B/deploy-on/$STACK.template.json" --expect on | tee "$B/gate-on.txt" || stop "the switch-ON assembly is not exactly this stage's additions plus the new function code. Nothing was changed."
+  DEPLOY_DIR="$B/deploy-on"
+fi
+CAND="$DEPLOY_DIR/$STACK.template.json"
 [[ "$(route_count "$CAND")" == "$((ROUTES_BEFORE + NEW_ROUTES))" ]] || stop "the assembly has the wrong route count"
 find "$B" -type f -not -name SHA256SUMS -exec sha256sum {} + > "$B/SHA256SUMS"
 
-confirm "DEPLOY-TEST-$SW" "ABOUT TO CHANGE TEST ONLY (owner authorization $OGEVIA_DEPLOY_APPROVAL): deploy the code of $COMMIT to $STACK with $SW ON ($NEW_ROUTES routes), then publish the web to the TEST site. The database is NOT changed. Email and texting settings stay as they are. Production is not touched."
+if [[ "$TARGET" == off ]]; then SWSTATE="OFF (no new route)"; CW="DEPLOY-TEST-$SW-OFF"; else SWSTATE="ON ($NEW_ROUTES routes)"; CW="DEPLOY-TEST-$SW"; fi
+confirm "$CW" "ABOUT TO CHANGE TEST ONLY (owner authorization $OGEVIA_DEPLOY_APPROVAL): deploy the code of $COMMIT to $STACK with $SW $SWSTATE, then publish the web to the TEST site. The database is NOT changed. Email and texting settings stay as they are. Production is not touched."
 
-echo; echo "=== 3. API deploy ($SW ON) ==="
-(cd "$REPO" && pnpm --dir infra/aws exec cdk deploy --app "$B/deploy-on" --exclusively "$STACK" --require-approval broadening --no-notices) || stop "cdk deploy failed or was declined. The database is unchanged by this script. Send the output; decide on rollback with me."
+echo; echo "=== 3. API deploy ($SW $SWSTATE) ==="
+(cd "$REPO" && pnpm --dir infra/aws exec cdk deploy --app "$DEPLOY_DIR" --exclusively "$STACK" --require-approval broadening --no-notices) || stop "cdk deploy failed or was declined. The database is unchanged by this script. Send the output; decide on rollback with me."
 st="$(A cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].StackStatus' --output text)"; echo "$STACK: $st"; [[ "$st" == UPDATE_COMPLETE ]] || stop "stack status is $st"
 A lambda wait function-updated --function-name "$FN"
 A lambda get-function-configuration --function-name "$FN" --query '{CodeSha256:CodeSha256,Database:{host:Environment.Variables.DB_HOST,name:Environment.Variables.DB_NAME,secretArn:Environment.Variables.DB_SECRET_ARN}}' --output json > "$B/lambda-after.json"
@@ -283,8 +308,9 @@ A cloudformation get-template --stack-name "$STACK" --template-stage Original --
 python3 "$TC/diff_gate_rt2.py" --stage "$STAGE" --live "$B/after-live.json" --new "$CAND" --expect post || stop "the deployed stack differs from the assembly"
 [[ "$(route_count "$B/after-live.json")" == "$((ROUTES_BEFORE + NEW_ROUTES))" ]] && echo "PASS $((ROUTES_BEFORE + NEW_ROUTES)) routes live" || stop "unexpected live route count"
 c="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$API_URL/v1/me")"; echo "GET /v1/me without a token: $c"; [[ "$c" == 401 ]] || stop "expected 401"
-for r in $OFFICE_ROUTES_GET; do c="$(wait_code 401 code_get "$r")"; echo "GET $r without a token: $c"; [[ "$c" == 401 ]] || stop "expected 401: the route must exist and require a sign-in"; done
-for r in $OFFICE_ROUTES_POST; do c="$(wait_code 401 code_post "$r")"; echo "POST $r without a token: $c"; [[ "$c" == 401 ]] || stop "expected 401: the route must exist and require a sign-in"; done
+WANT=401; [[ "$TARGET" == off ]] && WANT=404   # target OFF: the routes must still not exist
+for r in $OFFICE_ROUTES_GET; do c="$(wait_code $WANT code_get "$r")"; echo "GET $r without a token: $c"; [[ "$c" == "$WANT" ]] || stop "expected $WANT: ${WANT/401/the route must exist and require a sign-in}${WANT/404/the route must still not exist (switch OFF)}"; done
+for r in $OFFICE_ROUTES_POST; do c="$(wait_code $WANT code_post "$r")"; echo "POST $r without a token: $c"; [[ "$c" == "$WANT" ]] || stop "expected $WANT: ${WANT/401/the route must exist and require a sign-in}${WANT/404/the route must still not exist (switch OFF)}"; done
 for m in 0123 $MIGS; do bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" verify "$m" || stop "the database check after the deploy failed ($m)"; done
 rule="$(A events list-rules --name-prefix Ogevia-prod --query "Rules[?ScheduleExpression=='rate(5 minutes)'].Name" --output text)"; [[ -n "$rule" ]] && echo "PASS the 5-minute run still exists" || stop "the 5-minute run was not found"
 envs="$(A lambda get-function-configuration --function-name "$FN" --query 'Environment.Variables' --output json)"
@@ -302,7 +328,7 @@ if [[ "$SW" == emailBounce ]]; then
   n="$(A sns list-subscriptions-by-topic --topic-arn "$TARN" --query 'length(Subscriptions[?Protocol==`lambda`])' --output text)"; [[ "$n" == 1 ]] && echo "PASS one Lambda subscription on the topic" || stop "expected one Lambda subscription, found $n"
   [[ "$(A cloudwatch describe-alarms --alarm-name-prefix Ogevia-prod-Ses- --query 'length(MetricAlarms)' --output text)" == 2 ]] && echo "PASS the two SES reputation alarms exist" || stop "the SES alarms are missing"
 fi
-echo "API OK: new Handler code live, $((ROUTES_BEFORE + NEW_ROUTES)) routes, $SW ON"
+echo "API OK: new Handler code live, $((ROUTES_BEFORE + NEW_ROUTES)) routes, $SW $SWSTATE"
 
 echo; echo "=== 4. web ==="
 (cd "$REPO" && VITE_APP_VERSION="$COMMIT" bash infra/aws/scripts/deploy-test-slice.sh web) || stop "the web publish failed. The API is deployed; run rollback-web, then send the output."
@@ -321,5 +347,5 @@ if [[ -f "$B/web-before/config.json" ]]; then
 fi
 [[ "$bad" == 0 ]] || stop "a web check failed (see rollback-web)"
 echo
-echo "RELEASE 2 STAGE 8 COMPLETE (TEST): $SW ON ($((ROUTES_BEFORE + NEW_ROUTES)) routes), web serves $COMMIT. The database was not changed by this script. Email and live texting unchanged. Production was not touched."
+echo "RELEASE 2 STAGE 8 COMPLETE (TEST): $SW $SWSTATE ($((ROUTES_BEFORE + NEW_ROUTES)) routes), web serves $COMMIT. The database was not changed by this script. Email and live texting unchanged. Production was not touched."
 echo "Rollback reference kept in $B. Next: the acceptance table in docs/releases/2026-11-28-release-2-test/RUNBOOK.md (section 3); then the next switch."

@@ -1,6 +1,6 @@
 // 0124 through the real handler: labels, punches, strokes-only signing with the session, the direct-confirmation path, reports and CSV. SYNTHETIC data only; the evidence store is in memory.
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ageVisit, createHelperShift, createTestDb, freshClient, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createHandler } from "../src/handler";
@@ -18,7 +18,7 @@ beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 1400);
   const c = await db.admin.connect();
-  try { for (const f of ["0110_offices.sql", "0111_office_assignments_counties_colors.sql", "0124_nfc_qr_visit_verification.sql"]) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(`../../../infra/aws/db/pending/migrations/${f}`, import.meta.url), "utf8")); await c.query("reset role"); await c.query("commit"); } } finally { c.release(); }
+  try { for (const f of readdirSync(new URL("../../../infra/aws/db/pending/migrations/", import.meta.url)).filter((x) => x.endsWith(".sql")).sort()) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(`../../../infra/aws/db/pending/migrations/${f}`, import.meta.url), "utf8")); await c.query("reset role"); await c.query("commit"); } } finally { c.release(); }
   handler = createHandler({ config: CONFIG, db: { connect: () => db.admin.connect() }, evidence: store, identity: new MemoryIdentityAdmin(), log: (r) => logs.push(JSON.stringify(r)) });
 }, 180_000);
 afterAll(async () => { vi.unstubAllEnvs(); await db?.drop(); });
@@ -136,6 +136,13 @@ describe("0124 routes", () => {
     const d = await punch(s.token, { intent: "departure", latitude: 34.2, longitude: -118.2437, accuracyM: 12 });
     expect(d.body).toMatchObject({ outcome: "saved", signing: "direct_required", locationResult: "outside_range" });
     expect((await call("POST /v1/visits/{visitId}/signature-session", { sub: w.caregiverA1.sub, path: { visitId: a.body.visitId } })).status).toBe(409);
+    // names: the report carries the client's NAME beside the code where the caller may see it, and the CSV has a Client column before Client code; a name is never added to home stickers
+        const regRows = await call("GET /v1/verification-reports/{report}", { sub: w.managerA.sub, path: { report: "time_signature_register" }, query: { organizationId: w.orgA } });
+    expect(regRows.status).toBe(200);
+    const regCsv = await call("GET /v1/verification-reports/{report}", { sub: w.managerA.sub, path: { report: "time_signature_register" }, query: { organizationId: w.orgA, format: "csv" } });
+    expect(String(regCsv.body.csv).split("\r\n")[0]).toContain('"Client","Client code"');
+    const stickerCsv = await call("GET /v1/verification-reports/{report}", { sub: w.managerA.sub, path: { report: "label_inventory" }, query: { organizationId: w.orgA, format: "csv" } });
+    expect(String(stickerCsv.body.csv).split("\r\n")[0]).not.toContain('"Client",');
     const unsigned = () => call("GET /v1/verification-reports/{report}", { sub: w.managerA.sub, path: { report: "unsigned_checkouts" }, query: { organizationId: w.orgA, includeResolved: "true" } });
     const row = (await unsigned()).body.rows.find((r: any) => r.visitId === a.body.visitId);
     expect(row).toMatchObject({ state: "pending", reason: "off_site_checkout", directRequired: true });

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { asActor, createTestDb, testDbUrl, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const P = (n: string) => new URL(`../pending/${n}`, import.meta.url);
 let db: TestDb; let w: World; let today: string; let fx: { client: string; service: string; auth: string }; let cpr: string; let tb: string;
@@ -266,7 +266,7 @@ describe("compliance reports and the follow-up view keep the flag; the backgroun
   });
 });
 
-const psql = (args: string[]) => spawnSync("psql", ["-X", "-At", "-F", "|", ...args, `postgres://postgres@127.0.0.1:5432/${db.name}`], { encoding: "utf8" });
+const psql = (args: string[]) => spawnSync("psql", ["-X", "-At", "-F", "|", ...args, testDbUrl(db.name)], { encoding: "utf8" });
 const VERIFY = new URL("../../../../docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql", import.meta.url).pathname;
 describe("deployment check", () => {
   it("VERIFY_PENDING passes when present (only the ledger row is missing in a test database)", () => {

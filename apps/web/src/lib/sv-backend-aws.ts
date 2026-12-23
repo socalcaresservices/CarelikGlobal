@@ -2,6 +2,7 @@
 // row shapes the existing screens render, so the screens are unchanged.
 import type { AwsApiClient } from "@/lib/aws-api";
 import type { Branding } from "@/aws/aws-workspace";
+import { currentFix } from "@/aws/phone-location";
 import type {
   ActiveVisit,
   AssignedClient,
@@ -75,6 +76,40 @@ export function createAwsServiceVerificationBackend(
         .map((c) => [c.clientId, `${c.legalFirstName} ${c.legalLastName}`]),
     );
   }
+  // The release switches (homeLabels AND serviceDelivery) decide which path Start/End Service use. Only "the switch is off" (403/404 from the settings route) counts as OFF;
+  // any other failure is surfaced, never read as OFF, so a network error can never quietly send a punch down the old path.
+  const verifiedPath = new Map<string, Promise<boolean>>();
+  function verifiedPunchPath(organizationId: string): Promise<boolean> {
+    let p = verifiedPath.get(organizationId);
+    if (!p) {
+      // BOTH switches must be on: homeLabels (the verified punch routes, already ON in TEST) AND serviceDelivery (0145-0154; probed with the caregiver's own pickup-decision read, a route that
+      // exists only with that switch). With serviceDelivery off, Start/End Service keep the pre-release path (/v1/visits), exactly as before.
+      p = api.get("/v1/verification-settings", { organizationId }).then(() => api.get("/v1/my-pickup-decisions", { organizationId })).then(() => true, (e: unknown) => {
+        const status = (e as { status?: number } | null)?.status;
+        if (status === 403 || status === 404) return false;
+        verifiedPath.delete(organizationId);
+        throw e;
+      });
+      verifiedPath.set(organizationId, p);
+    }
+    return p;
+  }
+  interface PunchResult { outcome: "saved" | "needs_choice" | "needs_confirmation" | "not_saved"; message?: string; visitId?: string | null; savedAt?: string | null; locationResult?: string | null }
+  const PUNCH_FAILED = "That could not be saved. Nothing was recorded. Try again, or contact your office.";
+  async function punch(organizationId: string, body: Record<string, unknown>, idempotencyKey: string, path = "/v1/visit-punch"): Promise<PunchResult> {
+    const fix = await currentFix();
+    const send = (confirm: boolean) => api.post<{ result: PunchResult }>(path,
+      { organizationId, ...body, channel: "manual", ...(fix ? { latitude: fix.latitude, longitude: fix.longitude, accuracyM: fix.accuracyM } : {}), ...(confirm ? { confirm: true } : {}) },
+      { idempotencyKey: confirm ? randomKey() : idempotencyKey });
+    let { result } = await send(false);
+    if (result.outcome === "needs_confirmation") {
+      if (typeof window === "undefined" || !window.confirm(result.message ?? "Confirm this visit now?")) throw new Error(result.message ?? "Nothing was recorded.");
+      ({ result } = await send(true));
+    }
+    if (result.outcome !== "saved") throw new Error(result.message || PUNCH_FAILED);
+    return result;
+  }
+  const randomKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
   return {
     kind: "aws",
     wave1: true,
@@ -109,7 +144,19 @@ export function createAwsServiceVerificationBackend(
         };
       });
     },
-    async startVisit({ organizationId, clientId, serviceId, unscheduledReason, idempotencyKey }) {
+    async startVisit({ organizationId, clientId, serviceId, scheduledShiftId, unscheduledReason, idempotencyKey }) {
+      // Switch ON: the verified punch path (server time, phone location evidence, expected-place rules), for a scheduled shift AND for an unscheduled start. A refusal is shown to the caregiver; it
+      // never falls back to /v1/visits. An unscheduled start (0150) is still the provisional, reason-required visit: it needs a reason and goes to review, with location evidence recorded.
+      if (await verifiedPunchPath(organizationId)) {
+        if (scheduledShiftId) {
+          const r = await punch(organizationId, { intent: "arrival", shiftId: scheduledShiftId }, idempotencyKey);
+          if (!r.visitId) throw new Error(PUNCH_FAILED);
+          return r.visitId;
+        }
+        const r = await punch(organizationId, { intent: "arrival", clientId, serviceId, unscheduledReason: unscheduledReason ?? "" }, idempotencyKey, "/v1/visit-punch/unscheduled");
+        if (!r.visitId) throw new Error(PUNCH_FAILED);
+        return r.visitId;
+      }
       const { visitId } = await api.post<{ visitId: string }>(
         "/v1/visits",
         { organizationId, clientId, serviceId, ...(unscheduledReason ? { unscheduledReason } : {}) },
@@ -117,7 +164,15 @@ export function createAwsServiceVerificationBackend(
       );
       return visitId;
     },
-    async endVisit(visitId) {
+    async endVisit(visitId, organizationId) {
+      if (organizationId && (await verifiedPunchPath(organizationId))) {
+        const { visit: open } = await api.get<{ visit: Json | null }>("/v1/visits/active", { organizationId });
+        const r = await punch(organizationId, { intent: "departure", visitId }, randomKey());
+        const timeIn = String(open?.timeIn ?? open?.time_in ?? "");
+        const timeOut = String(r.savedAt ?? "");
+        const worked = timeIn && timeOut ? Math.max(0, Math.round((Date.parse(timeOut) - Date.parse(timeIn)) / 60000)) : 0;
+        return { time_in: timeIn, time_out: timeOut, worked_minutes: worked };
+      }
       const { visit } = await api.post<{ visit: Json }>(`/v1/visits/${enc(visitId)}/end`, {});
       return { time_in: String(visit.timeIn), time_out: String(visit.timeOut), worked_minutes: Number(visit.workedMinutes) };
     },

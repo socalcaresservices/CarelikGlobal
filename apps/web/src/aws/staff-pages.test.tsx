@@ -189,7 +189,7 @@ describe("Staff", () => {
 
     fireEvent.click(within(await rowOf("Nia NoAccess")).getByRole("button", { name: "Invite: Nia NoAccess" }));
     const invite = await screen.findByRole("form", { name: "Invite to sign in" });
-    expect(within(invite).getAllByRole("option").map((o) => o.textContent)).toEqual(["Administrator", "Manager", "Scheduler", "Coordinator", "Staff", "Read-only"]);   // never Owner or Caregiver
+    expect(within(within(invite).getByLabelText("Role")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Administrator", "Manager", "Scheduler", "Coordinator", "Staff", "Read-only"]);   // never Owner or Caregiver
     fireEvent.change(within(invite).getByLabelText("Sign-in email"), { target: { value: "nia.signin@example.test" } });
     fireEvent.change(within(invite).getByLabelText("Role"), { target: { value: "scheduler" } });
     fireEvent.click(within(invite).getByRole("button", { name: "Send invitation" }));

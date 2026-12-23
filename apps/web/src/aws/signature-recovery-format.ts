@@ -20,7 +20,7 @@ export const REQUEST_STATE_LABEL: Record<string, string> = {
 
 export interface ConfirmationRequestRow {
   requestId: string;
-  channel: "link" | "paper";
+  channel: "link" | "paper" | "portal";
   recipientName: string;
   recipientRole: RecipientRole;
   identityCheck: string | null;

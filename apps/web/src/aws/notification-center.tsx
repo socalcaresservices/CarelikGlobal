@@ -12,16 +12,17 @@ import { useAwsApi } from "./aws-workspace";
 import { CENTER_REFRESH_MS, type CenterItem, type CenterList, type CenterState, type CoverSettings, type HistoryRow, type Prefs } from "./notification-center-data";
 import { MySmsPanel, OfficeSmsPanel } from "./sms-settings";
 import { useAgencyClock } from "./agency-clock";
-import { isActionable, STATUS_LABEL, STATUS_TONE } from "./cover-shift-status";
+import { isActionable, STATUS_TONE } from "./cover-shift-status";
 import { PageHeader } from "./ui/page-header";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
+import { useCgT } from "./cg-shell-i18n";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
-const STATE_LABEL: Record<CenterState, string> = { inbox: "Inbox", unread: "Unread", archived: "Archived", all: "All" };
 const inputClass = "mt-1 block w-full rounded-lg border border-og-line bg-og-card px-3 py-2 text-base";
 
 export function NotificationCenterPage() {
+  const { t } = useCgT();   // the caregiver's own notifications; staff see the same screen in English
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId, hasPermission } = useOrganization();
@@ -40,34 +41,34 @@ export function NotificationCenterPage() {
   async function mark(action: "read" | "read_all" | "archive" | "unarchive", ids: string[] = []) {
     setBusy(true); setError(null);
     try { await api.post("/v1/notification-center/mark", { organizationId: activeOrganizationId, action, ids }, { idempotencyKey: newIdempotencyKey() }); await refresh(); }
-    catch (cause) { setError(message(cause, "Could not save. Nothing changed; try again.")); }
+    catch (cause) { setError(message(cause, t("cg.shell.notif.saveFailedTry"))); }
     finally { setBusy(false); }
   }
   const unavailable = list.isError && (list.error as { code?: string } | null)?.code === "not_available";
-  if (unavailable) return <div className="space-y-2"><PageHeader title="Notifications" /><p className="text-sm text-og-sub" data-testid="center-unavailable">Notifications are not available in this environment yet.</p></div>;
+  if (unavailable) return <div className="space-y-2"><PageHeader title={t("cg.shell.notif.title")} /><p className="text-sm text-og-sub" data-testid="center-unavailable">{t("cg.shell.notif.unavailable")}</p></div>;
   const data = list.data;
   return (
     <div className="space-y-3">
-      <PageHeader title="Notifications" lead="Offers to cover a shift and other messages for you. Nothing here assigns a shift: you ask for it in Schedule and the office confirms." />
+      <PageHeader title={t("cg.shell.notif.title")} lead={t("cg.shell.notif.lead")} />
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-sm">Show
+        <label className="text-sm">{t("cg.shell.notif.show")}
           <select className={inputClass} value={state} onChange={(e) => setState(e.target.value as CenterState)} data-testid="center-state">
-            {(Object.keys(STATE_LABEL) as CenterState[]).map((s) => <option key={s} value={s}>{STATE_LABEL[s]}</option>)}
+            {(["inbox", "unread", "archived", "all"] as CenterState[]).map((s) => <option key={s} value={s}>{t(`cg.shell.notif.state.${s}`)}</option>)}
           </select>
         </label>
-        <label className="text-sm">Type
+        <label className="text-sm">{t("cg.shell.notif.type")}
           <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value as "" | "cover_shift" | "cover_office" | "availability_request")} data-testid="center-category">
-            <option value="">All types</option><option value="cover_shift">Cover a shift</option><option value="cover_office">Office alerts</option><option value="availability_request">Availability requests</option>
+            <option value="">{t("cg.shell.notif.allTypes")}</option><option value="cover_shift">{t("cg.shell.notif.typeCover")}</option><option value="cover_office">{t("cg.shell.notif.typeOffice")}</option><option value="availability_request">{t("cg.shell.notif.typeAvailability")}</option>
           </select>
         </label>
-        <p className="text-sm font-semibold" role="status" data-testid="center-unread">{data ? `${data.unread} unread` : ""}</p>
-        {data && data.unread > 0 ? <Button variant="secondary" disabled={busy} onClick={() => void mark("read_all")}>Mark all read</Button> : null}
+        <p className="text-sm font-semibold" role="status" data-testid="center-unread">{data ? t("cg.shell.notif.unreadCount", { n: data.unread }) : ""}</p>
+        {data && data.unread > 0 ? <Button variant="secondary" disabled={busy} onClick={() => void mark("read_all")}>{t("cg.shell.notif.markAllRead")}</Button> : null}
       </div>
       {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
-      {list.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
-      {list.isError && !unavailable ? <p role="alert" className="text-sm text-red-700">Notifications could not be loaded. <button type="button" className="font-semibold underline" onClick={() => void list.refetch()}>Retry</button></p> : null}
-      {data && data.items.length === 0 ? <p className="text-sm text-og-sub" data-testid="center-empty">{state === "archived" ? "Nothing archived." : "Nothing here."}</p> : null}
-      <ul className="divide-y divide-og-line rounded-lg border border-og-line bg-og-card" aria-label="Notifications">
+      {list.isLoading ? <p className="text-sm text-og-sub">{t("common.loading")}</p> : null}
+      {list.isError && !unavailable ? <p role="alert" className="text-sm text-red-700">{t("cg.shell.notif.couldNotLoad")} <button type="button" className="font-semibold underline" onClick={() => void list.refetch()}>{t("cg.shell.notif.retry")}</button></p> : null}
+      {data && data.items.length === 0 ? <p className="text-sm text-og-sub" data-testid="center-empty">{state === "archived" ? t("cg.shell.notif.nothingArchived") : t("cg.shell.notif.nothingHere")}</p> : null}
+      <ul className="divide-y divide-og-line rounded-lg border border-og-line bg-og-card" aria-label={t("cg.shell.notif.listLabel")}>
         {data?.items.map((n) => <NotificationCard key={n.id} n={n} busy={busy} canManage={hasPermission("shifts.manage")} onMark={(action) => void mark(action, [n.id])} />)}
       </ul>
       <Preferences />
@@ -80,6 +81,7 @@ export function NotificationCenterPage() {
 /** One alert. An open-shift alert shows the service city, the date and time and the service type once, what state the shift is in now, and one main action; the rest is in the menu. */
 function NotificationCard({ n, busy, canManage, onMark }: { n: CenterItem; busy: boolean; canManage: boolean; onMark: (action: "read" | "archive" | "unarchive") => void }) {
   const { when, time } = useAgencyClock();
+  const { t } = useCgT();
   const sh = n.category === "cover_shift" ? n.shift ?? null : null;
   const unread = n.state === "unread";
   const to = n.shiftId && !canManage && n.category === "cover_shift" ? `/my-shifts?shift=${encodeURIComponent(n.shiftId)}` : n.link;
@@ -91,19 +93,19 @@ function NotificationCard({ n, busy, canManage, onMark }: { n: CenterItem; busy:
         <div className="min-w-0">
           <p className={`text-base ${unread ? "font-semibold text-og-ink" : "text-og-sub"}`}>
             {unread ? <span aria-hidden="true" data-testid="unread-dot">● </span> : null}
-            {sh ? `Open shift${sh.city ? ` in ${sh.city}` : ""}` : n.title}
-            <span className="sr-only">{unread ? " (unread)" : ""}</span>
+            {sh ? (sh.city ? t("cg.shell.notif.openShiftIn", { city: sh.city }) : t("cg.shell.notif.openShift")) : n.title}
+            <span className="sr-only">{unread ? t("cg.shell.notif.unreadSr") : ""}</span>
           </p>
           {sh ? (
             <p className={`text-base ${dim ? "text-og-sub" : "text-og-ink"}`} data-testid="center-when">{when(sh.startsAt)}–{time(sh.endsAt)}{sh.serviceName ? ` · ${sh.serviceName}` : ""}</p>
           ) : <p className="text-sm text-og-ink">{n.body}</p>}
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-og-sub">
-            {sh ? <span data-testid="center-status" className={`rounded-full px-2 py-0.5 font-semibold ${STATUS_TONE[sh.status]}`}>{STATUS_LABEL[sh.status]}</span> : null}
-            <span>{formatNumericDate(n.createdAt)} {formatClockTime(n.createdAt)}{n.state === "archived" ? " · Archived" : ""}</span>
+            {sh ? <span data-testid="center-status" className={`rounded-full px-2 py-0.5 font-semibold ${STATUS_TONE[sh.status]}`}>{t(`cg.shell.cover.label.${sh.status}`)}</span> : null}
+            <span>{formatNumericDate(n.createdAt)} {formatClockTime(n.createdAt)}{n.state === "archived" ? t("cg.shell.notif.archivedTag") : ""}</span>
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {to ? <Link className={`${btn} ${dim ? "border border-og-line text-og-ink" : "bg-og-accent font-semibold text-og-on-accent"} no-underline`} to={to}>{n.category === "cover_shift" ? "View shift" : n.category === "availability_request" ? "Review request" : "Open"}</Link> : null}
+          {to ? <Link className={`${btn} ${dim ? "border border-og-line text-og-ink" : "bg-og-accent font-semibold text-og-on-accent"} no-underline`} to={to}>{n.category === "cover_shift" ? t("cg.shell.notif.viewShift") : n.category === "availability_request" ? t("cg.shell.notif.reviewRequest") : n.category === "care_offer" ? t("cg.shell.notif.respondOffer") : t("cg.shell.notif.open")}</Link> : null}
           <CardMenu state={n.state} busy={busy} onMark={onMark} />
         </div>
       </div>
@@ -113,17 +115,18 @@ function NotificationCard({ n, busy, canManage, onMark }: { n: CenterItem; busy:
 
 /** Mark read and Archive live here, so the card has one obvious action. */
 function CardMenu({ state, busy, onMark }: { state: CenterItem["state"]; busy: boolean; onMark: (action: "read" | "archive" | "unarchive") => void }) {
+  const { t } = useCgT();
   const [open, setOpen] = useState(false);
   const item = "flex min-h-11 w-full items-center px-3 text-left text-sm hover:bg-og-page disabled:opacity-60";
   const act = (a: "read" | "archive" | "unarchive") => { setOpen(false); onMark(a); };
   return (
     <div className="relative" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
-      <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-og-line text-lg" aria-haspopup="menu" aria-expanded={open} aria-label="More actions" onClick={() => setOpen((v) => !v)}>⋯</button>
+      <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-og-line text-lg" aria-haspopup="menu" aria-expanded={open} aria-label={t("cg.shell.notif.moreActions")} onClick={() => setOpen((v) => !v)}>⋯</button>
       {open ? (
         <div role="menu" className="absolute right-0 z-10 mt-1 w-40 overflow-hidden rounded-lg border border-og-line bg-og-card shadow-lg">
-          {state === "unread" ? <button role="menuitem" type="button" className={item} disabled={busy} onClick={() => act("read")}>Mark read</button> : null}
-          {state === "archived" ? <button role="menuitem" type="button" className={item} disabled={busy} onClick={() => act("unarchive")}>Restore</button>
-            : <button role="menuitem" type="button" className={item} disabled={busy} onClick={() => act("archive")}>Archive</button>}
+          {state === "unread" ? <button role="menuitem" type="button" className={item} disabled={busy} onClick={() => act("read")}>{t("cg.shell.notif.markRead")}</button> : null}
+          {state === "archived" ? <button role="menuitem" type="button" className={item} disabled={busy} onClick={() => act("unarchive")}>{t("cg.shell.notif.restore")}</button>
+            : <button role="menuitem" type="button" className={item} disabled={busy} onClick={() => act("archive")}>{t("cg.shell.notif.archive")}</button>}
         </div>
       ) : null}
     </div>
@@ -131,27 +134,28 @@ function CardMenu({ state, busy, onMark }: { state: CenterItem["state"]; busy: b
 }
 
 function Preferences() {
+  const { t } = useCgT();
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId } = useOrganization();
   const [note, setNote] = useState<string | null>(null);
   const q = useQuery({ queryKey: ["notification-preferences", activeOrganizationId], queryFn: async () => (await api.get<{ preferences: Prefs }>("/v1/notification-preferences", { organizationId: activeOrganizationId })).preferences, enabled: !!activeOrganizationId, retry: false });
   if (q.isLoading) return null;
-  if (q.isError || !q.data) return <p role="alert" className="text-sm text-red-700">Your notification preferences could not be loaded.</p>;
+  if (q.isError || !q.data) return <p role="alert" className="text-sm text-red-700">{t("cg.shell.notif.prefsLoadFailed")}</p>;
   const p = q.data;
   async function save(next: { inApp: boolean; email: boolean }, category: "cover_shift" | "cover_office" = "cover_shift") {
     setNote(null);
-    try { await api.post("/v1/notification-preferences", { organizationId: activeOrganizationId, category, ...next }, { idempotencyKey: newIdempotencyKey() }); await queryClient.invalidateQueries({ queryKey: ["notification-preferences"] }); await queryClient.invalidateQueries({ queryKey: ["notification-center"] }); setNote("Saved."); }
-    catch (cause) { setNote(message(cause, "Could not save. Nothing changed.")); }
+    try { await api.post("/v1/notification-preferences", { organizationId: activeOrganizationId, category, ...next }, { idempotencyKey: newIdempotencyKey() }); await queryClient.invalidateQueries({ queryKey: ["notification-preferences"] }); await queryClient.invalidateQueries({ queryKey: ["notification-center"] }); setNote(t("cg.shell.notif.saved")); }
+    catch (cause) { setNote(message(cause, t("cg.shell.notif.saveFailed"))); }
   }
   return (
     <Card>
-      <h2 className="text-base font-semibold text-og-ink">Your preferences: offers to cover a shift</h2>
+      <h2 className="text-base font-semibold text-og-ink">{t("cg.shell.notif.prefsHeading")}</h2>
       <div className="mt-2 space-y-1">
-        <label className="flex min-h-[44px] items-center gap-2 text-sm md:min-h-[32px]"><input type="checkbox" checked={p.coverShift.inApp} onChange={(e) => void save({ ...p.coverShift, inApp: e.target.checked })} data-testid="pref-inapp" /> Show in Notifications</label>
-        <label className="flex min-h-[44px] items-center gap-2 text-sm md:min-h-[32px]"><input type="checkbox" checked={p.coverShift.email} disabled={!p.emailAvailable} onChange={(e) => void save({ ...p.coverShift, email: e.target.checked })} data-testid="pref-email" /> Email me</label>
-        {!p.emailAvailable ? <p className="text-xs text-og-sub">Email is not turned on for your agency.</p> : null}
-        {!p.coverShift.inApp && !p.coverShift.email ? <p className="text-xs text-amber-900">With both off you will not be told about open shifts. You can still see them in Schedule.</p> : null}
+        <label className="flex min-h-[44px] items-center gap-2 text-sm md:min-h-[32px]"><input type="checkbox" checked={p.coverShift.inApp} onChange={(e) => void save({ ...p.coverShift, inApp: e.target.checked })} data-testid="pref-inapp" /> {t("cg.shell.notif.prefInApp")}</label>
+        <label className="flex min-h-[44px] items-center gap-2 text-sm md:min-h-[32px]"><input type="checkbox" checked={p.coverShift.email} disabled={!p.emailAvailable} onChange={(e) => void save({ ...p.coverShift, email: e.target.checked })} data-testid="pref-email" /> {t("cg.shell.notif.prefEmail")}</label>
+        {!p.emailAvailable ? <p className="text-xs text-og-sub">{t("cg.shell.notif.emailOff")}</p> : null}
+        {!p.coverShift.inApp && !p.coverShift.email ? <p className="text-xs text-amber-900">{t("cg.shell.notif.bothOff")}</p> : null}
       </div>
       {p.canSeeOffice && p.coverOffice ? (
         <div className="mt-3 space-y-1" data-testid="office-prefs">

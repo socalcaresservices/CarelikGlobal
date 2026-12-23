@@ -133,7 +133,7 @@ export class CognitoAuthClient {
   }
 
   /** Starts Authorization Code + PKCE (S256). Redirects the browser. */
-  async signIn(returnTo?: string): Promise<void> {
+  async signIn(returnTo?: string, options?: { lang?: string }): Promise<void> {
     const codeVerifier = generateCodeVerifier();
     const state = generateState();
     const nonce = generateNonce();
@@ -144,12 +144,12 @@ export class CognitoAuthClient {
       returnTo: sanitizeReturnTo(returnTo),
       createdAt: this.now(),
     });
-    this.navigate(authorizeUrl(this.config, { state, nonce, codeChallenge: await codeChallengeS256(codeVerifier) }));
+    this.navigate(authorizeUrl(this.config, { state, nonce, codeChallenge: await codeChallengeS256(codeVerifier), ...(options?.lang ? { lang: options.lang } : {}) }));
   }
 
   /** Managed-login password reset; returns through the normal callback. */
-  startPasswordReset(): void {
-    this.navigate(forgotPasswordUrl(this.config));
+  startPasswordReset(options?: { lang?: string }): void {
+    this.navigate(forgotPasswordUrl(this.config, options?.lang));
   }
 
   /**

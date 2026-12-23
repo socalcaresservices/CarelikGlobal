@@ -20,10 +20,13 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@carelik/auth";
+import { LanguageSwitch } from "@/i18n";
+import { useCgT } from "./cg-shell-i18n";
 import { cn } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { EXCEPTIONS_ROUTE } from "./action-needed";
 import { NotificationsBell } from "./notifications-bell";
+import { AwsGlobalSearch } from "./global-search";
 import { useNotificationCenter } from "./notification-center-data";
 import { useOperationsReadinessAvailable } from "./operations-readiness-data";
 import { PageHelpButton, PageHelpProvider } from "./ui/page-help";
@@ -33,7 +36,7 @@ import { useAttentionCounts, useBranding, useLogo, useMyDisplayName, viewKind } 
 import { EnvironmentBanner } from "./environment-marker";
 import { AUTHORIZATIONS_PATH, currentLink, isCalendarView, isExceptionsView, isReportView, isSidebarCurrent, isVisitListView, landingOf, linkKey, REPORTS_PATH, SERVICES_PATH, SHIFT_REQUESTS_PATH, tabsOf, visibleGroups, type NavGroup, type NavLinkDef } from "./nav-model";
 import { useOffices } from "./offices-data";
-import { useHomeLabelsAvailable } from "./home-labels-data";
+import { useHomeLabelsAvailable, useServiceDeliveryAvailable } from "./home-labels-data";
 import { useWorklistAvailable } from "./authorization-worklist-data";
 import { useCoverageReadiness } from "./coverage-readiness-data";
 
@@ -52,10 +55,14 @@ const MOBILE_QUERY = "(max-width: 767px)";
 
 /** The remembered sidebar choice. Storage can be blocked (private windows), so every access is guarded. */
 function readCollapsed(): boolean {
+  // A person who has chosen keeps their choice. With no choice yet, a tablet-width screen (768-1023 px) starts with the icon rail so the page keeps its width
+  // (an open 256 px menu left about 510 px and tables scrolled sideways); wider screens start open as before.
+  const tabletDefault = typeof window !== "undefined" && window.innerWidth >= 768 && window.innerWidth < 1024;
   try {
-    return window.localStorage.getItem(COLLAPSE_KEY) === "1";
+    const saved = window.localStorage.getItem(COLLAPSE_KEY);
+    return saved === null ? tabletDefault : saved === "1";
   } catch {
-    return false;
+    return tabletDefault;
   }
 }
 
@@ -103,6 +110,7 @@ export function AwsShell({ children }: PropsWithChildren) {
   const { signOut, user } = useAuth();
   const { organizations, activeOrganization, activeOrganizationId, setActiveOrganizationId, hasPermission, role, loading } = useOrganization();
   const { displayName, loading: nameLoading } = useMyDisplayName();
+  const { t: ct, cg: caregiverView } = useCgT();   // caregiver view: the shared EN | ES language; staff and management always see English
   const branding = useBranding();
   const logo = useLogo();
   const attention = useAttentionCounts(); // per-area work-waiting badges in the navigation (server counts; the web never recomputes them)
@@ -144,6 +152,7 @@ export function AwsShell({ children }: PropsWithChildren) {
   const center = useNotificationCenter(!loading && !!activeOrganizationId);   // the Notifications link appears only where the notifications switch is on
   const { available: officesOn } = useOffices(!loading && !!activeOrganizationId && hasPermission("organization.update"));   // the Offices link appears only where the offices switch is on (hook order: before the early returns)
   const { available: verificationOn } = useHomeLabelsAvailable(!loading && !!activeOrganizationId && hasPermission("visits.read"));   // 0124: the Visit verification link appears only where the homeLabels switch is on
+  const { available: serviceDeliveryOn } = useServiceDeliveryAvailable(!loading && !!activeOrganizationId && hasPermission("visits.read"));   // 0145-0154: Planned usage and Service delivery appear only where the serviceDelivery switch is on (homeLabels alone is not enough)
   const { available: worklistOn } = useWorklistAvailable(!loading && !!activeOrganizationId && hasPermission("authorizations.read"));   // 0125: the Authorization Worklist link appears only where its switch is on
   const coverage = useCoverageReadiness(!loading && !!activeOrganizationId && hasPermission("shifts.manage"));   // 0128: the Coverage readiness link appears only where its switch is on
   if (loading) {
@@ -184,7 +193,7 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/action-needed", label: "Action Needed", group: "Dashboard", tabOnly: true, under: "Dashboard", show: staff && canSeeAttention },
     { to: "/operations-readiness", label: "Operations readiness", group: "Dashboard", show: staff && opsReadiness },
     // Release Train 2 (0113): the notification centre. Caregivers find it under My Work; staff reach it from the Dashboard group and the header bell.
-    { to: "/notifications", label: center.unread > 0 ? `Notifications (${center.unread})` : "Notifications", group: staff ? "Dashboard" : "My Work", show: center.available && (staff || hasCaregiverAccess) },
+    { to: "/notifications", label: center.unread > 0 ? ct("cg.shell.nav.notificationsCount", { n: center.unread }) : ct("cg.shell.nav.notifications"), group: staff ? "Dashboard" : "My Work", show: center.available && (staff || hasCaregiverAccess) },
     // Clients: people we serve, their authorizations and visit stickers.
     { to: "/clients", label: "Clients", group: "Clients", show: hasPermission("clients.names.read") },
     { to: "/authorizations/worklist", label: "Authorization worklist", group: "Clients", show: staff && hasPermission("authorizations.read") && worklistOn },
@@ -202,14 +211,18 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/coverage-readiness", label: coverage.data && coverage.data.summary.blocking > 0 ? `Coverage readiness (${coverage.data.summary.blocking})` : "Coverage readiness", group: "Scheduling", show: staff && hasPermission("shifts.manage") && coverage.available },
     { to: REPORTS_PATH, search: "?view=calendar", label: "Calendar", group: "Scheduling", show: canReadVisits, matchView: isCalendarView },
     { to: SHIFT_REQUESTS_PATH, label: "Requests", group: "Scheduling", show: hasPermission("care_requests.read") },
-    // Approvals: a person approves; nothing is billed automatically. Billing opens Ready for Approval; Visits to review is exception review; the two are never merged.
+    // Approvals: a person approves; nothing is billed automatically. Billing opens Ready for Approval; Visits & EVV is the one workspace for exceptions, missing visits, signatures and corrections; the two are never merged.
     { to: "/billing-review", label: "Billing", group: "Approvals", show: canBill },
-    { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits to review", group: "Approvals", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
+    { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits & EVV", group: "Approvals", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
     { to: "/outage-visits", label: "Outage records", group: "Approvals", show: staff && canManageVisits },
-    { to: "/verification", label: "Visit verification", group: "Approvals", show: staff && canReadVisits && verificationOn },
+    { to: "/verification", label: "Visit verification", group: "Approvals", tabOnly: true, under: "Visits & EVV", show: staff && canReadVisits && verificationOn },
+    { to: "/parent-portal", label: "Parent Portal", group: "Approvals", show: staff && hasPermission("care_requests.manage") },
     // Reports.
+    { to: "/reports", label: "All reports", group: "Reports", show: staff && (canReadVisits || hasPermission("shifts.manage")) },
     { to: REPORTS_PATH, search: "?view=overview", label: "Overview", group: "Reports", show: canReadVisits, matchView: isReportView },
     { to: REPORTS_PATH, label: "Visits", group: "Reports", show: canReadVisits, matchView: isVisitListView },
+    { to: "/planned-usage", label: "Planned usage", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
+    { to: "/service-delivery", label: "Service delivery", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
     { to: "/reports/client-schedule", label: "Client schedule", group: "Reports", show: hasPermission("shifts.manage") || canReadVisits },
     // Setup: administration, pinned to the bottom of the menu.
     { to: "/staff", label: "Staff", group: "Setup", show: staff && hasPermission("staff.read") },
@@ -223,21 +236,22 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/settings/branding", label: "Branding", group: "Setup", show: staff && canSettings && agencyTo !== "/settings/branding" },
     { to: SERVICES_PATH, label: "Services", group: "Setup", show: staff && canServices && agencyTo !== SERVICES_PATH },
     { to: "/continuity", label: "Continuity", group: "Setup", show: staff && canContinuity && agencyTo !== "/continuity" },
-    // Appearance is everyone's; it is also in the menu footer next to Profile.
-    { to: "/settings/appearance", label: "Appearance", group: "Setup", tabOnly: true, under: "Agency Settings", show: true },
+    // Appearance and chart settings are for staff and management; a caregiver does not see them (owner correction 2026-12-23). It is also in the menu footer next to Profile.
+    { to: "/settings/appearance", label: "Appearance", group: "Setup", tabOnly: true, under: "Agency Settings", show: staff },
     // The caregiver's own day. There is no separate tasks page: verifying a visit is the caregiver's task.
-    { to: "/my-shifts", label: "My Schedule", group: "My Work", show: hasCaregiverAccess },
-    { to: "/service-verification", label: "Verify Visit", group: "My Work", show: hasCaregiverAccess },
-    { to: "/availability", label: "Availability", group: "My Work", show: hasCaregiverAccess },
-    { to: "/documents", label: "My documents", group: "My Work", show: hasCaregiverAccess && hasPermission("documents.manage_own") },
+    { to: "/my-shifts", label: ct("cg.shell.nav.mySchedule"), group: "My Work", show: hasCaregiverAccess },
+    { to: "/service-verification", label: ct("cg.shell.nav.verifyVisit"), group: "My Work", show: hasCaregiverAccess },
+    { to: "/availability", label: ct("cg.shell.nav.availability"), group: "My Work", show: hasCaregiverAccess },
+    { to: "/documents", label: ct("cg.shell.nav.myDocuments"), group: "My Work", show: hasCaregiverAccess && hasPermission("documents.manage_own") },
   ];
   const groups = visibleGroups(links);
+  const groupLabel = (g: NavGroup) => (g === "My Work" ? ct("cg.shell.nav.myWork") : g);
   // Each badge is ONE server count (COUNT_DEFINITIONS.md). Billing shows what is ready for approval and Visits to review shows exception review: the two are never merged.
   // Red only when the server says Critical.
   const counts = attention.data ?? null;
   const countOf = (l: NavLinkDef): { count: number; critical: number } | null => {
     if (!counts) return null;
-    if (l.label === "Visits to review") return counts.approvals.exceptions;
+    if (l.label === "Visits & EVV") return counts.approvals.exceptions;
     if (l.to === "/care-team" && l.group === "Caregivers") return counts.caregivers;
     if (l.to === "/schedule") return counts.scheduling;
     if (l.to === "/billing-review") return counts.approvals.readyForApproval === null ? null : { count: counts.approvals.readyForApproval, critical: 0 };
@@ -308,7 +322,7 @@ export function AwsShell({ children }: PropsWithChildren) {
         id="aws-sidebar"
         ref={asideRef}
         hidden={sidebarHidden}
-        aria-label="Menu"
+        aria-label={ct("cg.shell.nav.menu")}
         onKeyDown={trapFocus}
         className={cn(
           MENU_SIDE === "right" ? "fixed inset-y-0 right-0 z-50 flex-col border-l border-og-line bg-og-side print:hidden" : "fixed inset-y-0 left-0 z-50 flex-col border-r border-og-line bg-og-side print:hidden",
@@ -323,21 +337,21 @@ export function AwsShell({ children }: PropsWithChildren) {
             <span className={cn("truncate text-lg font-bold tracking-tight text-og-ink", collapsed && "sr-only")}>Ogevia</span>
           </div>
           {isMobile ? (
-            <button ref={closeButtonRef} type="button" aria-label="Close menu" onClick={closeDrawer} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-og-ink hover:bg-og-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-og-accent">
+            <button ref={closeButtonRef} type="button" aria-label={ct("cg.shell.nav.closeMenu")} onClick={closeDrawer} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-og-ink hover:bg-og-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-og-accent">
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           ) : (
             <button
               type="button"
-              aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+              aria-label={collapsed ? ct("cg.shell.nav.expandMenu") : ct("cg.shell.nav.collapseMenu")}
               aria-expanded={!collapsed}
               aria-controls="aws-sidebar"
               onClick={() => {
                 setTip(null);
                 toggleCollapsed();
               }}
-              onMouseEnter={(e) => showTip("Expand menu", e.currentTarget)}
-              onFocus={(e) => showTip("Expand menu", e.currentTarget)}
+              onMouseEnter={(e) => showTip(ct("cg.shell.nav.expandMenu"), e.currentTarget)}
+              onFocus={(e) => showTip(ct("cg.shell.nav.expandMenu"), e.currentTarget)}
               onMouseLeave={() => setTip(null)}
               onBlur={() => setTip(null)}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-og-ink hover:bg-og-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-og-accent"
@@ -361,7 +375,11 @@ export function AwsShell({ children }: PropsWithChildren) {
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col">
-        <nav id="aws-main-nav" aria-label="Main" className="flex flex-1 flex-col overflow-y-auto px-3 pb-6">
+        <nav id="aws-main-nav" aria-label={ct("cg.shell.nav.main")} className="flex flex-1 flex-col overflow-y-auto px-3 pb-6">
+          {caregiverBar ? links.filter((l) => l.to === "/notifications" && l.show).map((l) => (
+            <Link key="caregiver-notifications" to={l.to} onClick={() => setDrawerOpen(false)} data-testid="caregiver-notifications-link"
+              className="mt-2 flex min-h-[44px] items-center rounded-lg border border-og-line px-3 text-sm font-medium text-og-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-og-accent">{l.label}</Link>
+          )) : null}
           {(caregiverBar ? [] : groups).map(({ group, links: items }) => {
             const GroupIcon = GROUP_ICON[group];
             const isCurrentGroup = current?.group === group;
@@ -374,7 +392,7 @@ export function AwsShell({ children }: PropsWithChildren) {
             const badgeEl = (b: { n: number; blocking: boolean }, floating: boolean) => (
               <span
                 data-testid="nav-badge"
-                aria-label={b.n > 0 ? `${b.n} waiting` : "Items waiting"}
+                aria-label={b.n > 0 ? ct("cg.shell.nav.waiting", { n: b.n }) : ct("cg.shell.nav.itemsWaiting")}
                 className={cn("rounded-full px-1.5 text-[11px] font-bold leading-[18px] ring-1", b.blocking ? "bg-red-100 text-red-800 ring-red-700" : "bg-amber-100 text-amber-900 ring-amber-600", floating && "absolute -mt-5 ml-4")}
               >
                 {b.n > 0 ? b.n : "•"}
@@ -391,8 +409,8 @@ export function AwsShell({ children }: PropsWithChildren) {
                       to={`${landing.to}${landing.search ?? ""}`}
                       aria-current={isCurrentGroup ? "page" : undefined}
                       onClick={() => { setTip(null); if (isMobile) setDrawerOpen(false); }}
-                      onMouseEnter={(e) => showTip(group, e.currentTarget)}
-                      onFocus={(e) => showTip(group, e.currentTarget)}
+                      onMouseEnter={(e) => showTip(groupLabel(group), e.currentTarget)}
+                      onFocus={(e) => showTip(groupLabel(group), e.currentTarget)}
                       onMouseLeave={() => setTip(null)}
                       onBlur={() => setTip(null)}
                       data-nav-level={single ? "tab" : undefined}
@@ -400,7 +418,7 @@ export function AwsShell({ children }: PropsWithChildren) {
                       style={isCurrentGroup && tone ? { backgroundColor: areaTint(group), color: tone } : undefined}
                     >
                       <GroupIcon className="h-4 w-4 shrink-0" aria-hidden="true" style={tone ? { color: tone } : undefined} />
-                      <span className={cn(collapsed && "sr-only")}>{single ? single.label : group}</span>
+                      <span className={cn(collapsed && "sr-only")}>{single ? single.label : groupLabel(group)}</span>
                       {groupBadge ? badgeEl(groupBadge, collapsed) : null}
                     </Link>
                   ) : null
@@ -415,7 +433,7 @@ export function AwsShell({ children }: PropsWithChildren) {
                     data-nav-level="section"
                   >
                     <GroupIcon className="h-4 w-4 shrink-0" aria-hidden="true" style={tone ? { color: tone } : undefined} />
-                    <span className="min-w-0 flex-1 break-words">{group}</span>
+                    <span className="min-w-0 flex-1 break-words">{groupLabel(group)}</span>
                     {!open && groupBadge ? badgeEl(groupBadge, false) : null}
                     <ChevronDown className={cn("h-4 w-4 shrink-0 text-og-sub transition-transform", open ? "rotate-0" : "-rotate-90")} aria-hidden="true" />
                   </button>
@@ -457,59 +475,62 @@ export function AwsShell({ children }: PropsWithChildren) {
           <div className={cn("flex items-center gap-2", collapsed && "justify-center")}>
             <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-og-active text-xs font-bold text-og-active-ink">{displayName ? initialsOf(displayName) : <UserCircle className="h-4 w-4" />}</span>
             <div className={cn("min-w-0 flex-1", collapsed && "sr-only")}>
-              <p className="text-[10.5px] font-bold uppercase tracking-wide text-og-link" data-testid="view-label">{view} VIEW</p>
+              <p className="text-[10.5px] font-bold uppercase tracking-wide text-og-link" data-testid="view-label">{caregiverView ? ct("cg.shell.nav.viewLabel") : `${view} VIEW`}</p>
               <p className="truncate text-[13px] leading-4 text-og-ink">
                 {displayName ? (
                   <span className="font-semibold">{displayName}</span>
                 ) : nameLoading ? (
                   <span className="text-og-sub">…</span>
                 ) : (
-                  <Link to="/profile" className="font-semibold text-amber-900 underline">Name not set – add your name</Link>
+                  <Link to="/profile" className="font-semibold text-amber-900 underline">{ct("cg.shell.nav.nameNotSet")}</Link>
                 )}
               </p>
               <p className="truncate text-[11.5px] text-og-sub">{user?.email}</p>
             </div>
           </div>
+          {caregiverView && !collapsed ? <LanguageSwitch className="mt-2 inline-flex overflow-hidden rounded-lg border border-og-line bg-og-card text-sm" /> : null}
           <div className="mt-1.5 flex flex-col">
             {displayName ? (
               <Link
                 to="/profile"
                 aria-current={location.pathname === "/profile" ? "page" : undefined}
                 onClick={() => isMobile && setDrawerOpen(false)}
-                onMouseEnter={(e) => showTip("Profile", e.currentTarget)}
-                onFocus={(e) => showTip("Profile", e.currentTarget)}
+                onMouseEnter={(e) => showTip(ct("cg.shell.nav.profile"), e.currentTarget)}
+                onFocus={(e) => showTip(ct("cg.shell.nav.profile"), e.currentTarget)}
                 onMouseLeave={() => setTip(null)}
                 onBlur={() => setTip(null)}
                 className={cn(itemClass(location.pathname === "/profile"), "min-h-[44px] md:min-h-[30px] py-0.5 text-[13px]")}
               >
                 <UserCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className={cn(collapsed && "sr-only")}>Profile</span>
+                <span className={cn(collapsed && "sr-only")}>{ct("cg.shell.nav.profile")}</span>
               </Link>
             ) : null}
-            <Link
-              to="/settings/appearance"
-              aria-current={location.pathname === "/settings/appearance" ? "page" : undefined}
-              onClick={() => isMobile && setDrawerOpen(false)}
-              onMouseEnter={(e) => showTip("Appearance", e.currentTarget)}
-              onFocus={(e) => showTip("Appearance", e.currentTarget)}
-              onMouseLeave={() => setTip(null)}
-              onBlur={() => setTip(null)}
-              className={cn(itemClass(location.pathname === "/settings/appearance"), "min-h-[44px] md:min-h-[30px] py-0.5 text-[13px]")}
-            >
-              <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className={cn(collapsed && "sr-only")}>Appearance</span>
-            </Link>
+            {staff ? (
+              <Link
+                to="/settings/appearance"
+                aria-current={location.pathname === "/settings/appearance" ? "page" : undefined}
+                onClick={() => isMobile && setDrawerOpen(false)}
+                onMouseEnter={(e) => showTip(ct("cg.shell.nav.appearance"), e.currentTarget)}
+                onFocus={(e) => showTip(ct("cg.shell.nav.appearance"), e.currentTarget)}
+                onMouseLeave={() => setTip(null)}
+                onBlur={() => setTip(null)}
+                className={cn(itemClass(location.pathname === "/settings/appearance"), "min-h-[44px] md:min-h-[30px] py-0.5 text-[13px]")}
+              >
+                <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className={cn(collapsed && "sr-only")}>{ct("cg.shell.nav.appearance")}</span>
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={() => void signOut()}
-              onMouseEnter={(e) => showTip("Sign out", e.currentTarget)}
-              onFocus={(e) => showTip("Sign out", e.currentTarget)}
+              onMouseEnter={(e) => showTip(ct("common.signOut"), e.currentTarget)}
+              onFocus={(e) => showTip(ct("common.signOut"), e.currentTarget)}
               onMouseLeave={() => setTip(null)}
               onBlur={() => setTip(null)}
               className={cn(itemClass(false), "min-h-[44px] md:min-h-[30px] py-0.5 text-left text-[13px]")}
             >
               <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className={cn(collapsed && "sr-only")}>Sign out</span>
+              <span className={cn(collapsed && "sr-only")}>{ct("common.signOut")}</span>
             </button>
           </div>
         </div>
@@ -524,12 +545,13 @@ export function AwsShell({ children }: PropsWithChildren) {
         <EnvironmentBanner />
         <header className="border-b border-og-line bg-og-card print:hidden" style={{ borderTop: `4px solid ${accent}` }}>
           <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 md:px-6">
+            {!isCaregiver ? <AwsGlobalSearch /> : null}
             {canSeeAttention ? <NotificationsBell /> : null}
             <PageHelpButton />
             {/* A user who belongs to more than one organization switches here (unchanged behaviour). */}
             {organizations.length > 1 ? (
               <select
-                aria-label="Organization"
+                aria-label={ct("cg.shell.nav.organization")}
                 value={activeOrganizationId}
                 onChange={(e) => setActiveOrganizationId(e.target.value)}
                 className="ml-auto min-h-[40px] rounded-lg border border-og-line bg-og-card px-2 text-sm max-md:ml-0"
@@ -546,17 +568,17 @@ export function AwsShell({ children }: PropsWithChildren) {
               onClick={() => setDrawerOpen(true)}
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
-              {caregiverBar ? "Account" : <>Menu <span className="text-og-sub">· {current?.label ?? "Choose a section"}</span></>}
+              {caregiverBar ? ct("cg.shell.nav.account") : <>Menu <span className="text-og-sub">· {current?.label ?? "Choose a section"}</span></>}
             </button>
           </div>
         </header>
-        <main className={cn("mx-auto max-w-[1240px] px-3 py-3 md:px-6 print:max-w-none print:p-0", caregiverBar && "pb-24")}>
+        <main className={cn("mx-auto px-3 py-3 md:px-6 print:max-w-none print:p-0", WIDE_REPORT_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)) ? "max-w-[1760px]" : "max-w-[1240px]", caregiverBar && "pb-24")}>
           <PendingInvitations />
           {children}
         </main>
         {caregiverBar ? (
-          <nav aria-label="Caregiver" data-testid="caregiver-tabs" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-og-line bg-og-card pb-[env(safe-area-inset-bottom)] print:hidden">
-            {links.filter((l) => l.group === "My Work" && l.show).map((l) => {
+          <nav aria-label={ct("cg.shell.nav.caregiverTabs")} data-testid="caregiver-tabs" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-og-line bg-og-card pb-[env(safe-area-inset-bottom)] print:hidden">
+            {links.filter((l) => l.group === "My Work" && l.show && l.to !== "/notifications").map((l) => {   // exactly four tabs: Notifications lives in the Account drawer
               const on = current !== null && linkKey(l) === linkKey(current);
               return (
                 <Link
@@ -577,10 +599,13 @@ export function AwsShell({ children }: PropsWithChildren) {
   );
 }
 
-/** Caregivers land on Verify Visit; everyone else on Home. */
+/** Report screens are wide tables: they use the available content area (to 1760 px) instead of the 1240 px column every other page keeps. */
+const WIDE_REPORT_PATHS = ["/verification", "/service-verification/reports"];
+
+/** Caregivers land on My Schedule (today first); everyone else on Home. */
 export function AwsLanding({ home }: { home: React.ReactNode }) {
   const { role, hasPermission } = useOrganization();
-  if (role === "caregiver") return <Navigate to="/service-verification" replace />;
+  if (role === "caregiver") return <Navigate to="/my-shifts" replace />;   // owner decision 2026-12-22: My Schedule is the caregiver landing
   if (hasPermission("visits.read")) return <>{home}</>;
   return <p className="text-sm text-slate-600">Your role has no Service Verification screens.</p>;
 }

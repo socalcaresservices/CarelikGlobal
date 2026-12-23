@@ -24,6 +24,40 @@ export interface InvitationBranding {
   readonly office?: { readonly name: string; readonly color?: string };
 }
 
+/** The two languages the app speaks. An unknown or unsupported value is English: it is never guessed from a name or an address. */
+export type EmailLanguage = "en" | "es";
+export const emailLanguageOf = (v: unknown): EmailLanguage | null => { const x = typeof v === "string" ? v.trim().toLowerCase().slice(0, 2) : ""; return x === "es" ? "es" : x === "en" ? "en" : null; };
+
+interface Copy {
+  subject: (company: string) => string; title: string; intro: (company: string) => string; userLabel: string; passLabel: string; expiry: string; button: string; fallback: (url: string) => string; help: (mail: string) => string;
+  footer: (company: string) => string; text: (company: string, url: string) => string;
+  resetTitle: string; resetBody: (company: string) => string; resetNote: string; resetFooter: (company: string) => string; resetSubject: (company: string) => string; resetText: (company: string) => string;
+}
+const COPY: Record<EmailLanguage, Copy> = {
+  en: {
+    subject: (c) => `You're invited to ${c} on Ogevia`, title: "Your sign-in is ready", intro: (c) => `${c} has invited you to Ogevia, where you see your schedule and record your visits.`,
+    userLabel: "Your sign-in name", passLabel: "Your temporary password", expiry: "It works once and expires in 7 days. You will choose your own password the first time you sign in.", button: "Sign in to Ogevia",
+    fallback: (u) => `If the button does not work, open this address: ${u}`, help: (m) => `Need help? Write to ${m}.`,
+    footer: (c) => `You received this because ${c} created a sign-in for you. If you were not expecting it, do not use the password; tell ${c}.`,
+    text: (c, u) => `${c} has invited you to Ogevia.\nSign-in name: ${COGNITO_USERNAME}\nTemporary password: ${COGNITO_PASSWORD} (works once; expires in 7 days)\nSign in: ${u}`,
+    resetTitle: "Reset your password", resetBody: (c) => `Someone asked to reset the password for your ${c} sign-in on Ogevia. Enter this code on the reset page:`,
+    resetNote: "The code works for a short time. If you did not ask for this, ignore this email: your password has not changed.",
+    resetFooter: (c) => `You received this because a password reset was requested for your ${c} sign-in. ${c} will never ask you for this code.`,
+    resetSubject: (c) => `Reset your ${c} password`, resetText: (c) => `Your ${c} password reset code is ${COGNITO_PASSWORD}. If you did not ask for it, ignore this email.`,
+  },
+  es: {
+    subject: (c) => `${c} te invita a Ogevia`, title: "Tu acceso está listo", intro: (c) => `${c} te ha invitado a Ogevia, donde ves tu horario y registras tus visitas.`,
+    userLabel: "Tu nombre de acceso", passLabel: "Tu contraseña temporal", expiry: "Funciona una sola vez y vence en 7 días. Elegirás tu propia contraseña la primera vez que inicies sesión.", button: "Iniciar sesión en Ogevia",
+    fallback: (u) => `Si el botón no funciona, abre esta dirección: ${u}`, help: (m) => `¿Necesitas ayuda? Escribe a ${m}.`,
+    footer: (c) => `Recibiste este mensaje porque ${c} creó un acceso para ti. Si no lo esperabas, no uses la contraseña y avisa a ${c}.`,
+    text: (c, u) => `${c} te ha invitado a Ogevia.\nNombre de acceso: ${COGNITO_USERNAME}\nContraseña temporal: ${COGNITO_PASSWORD} (funciona una vez; vence en 7 días)\nInicia sesión: ${u}`,
+    resetTitle: "Restablece tu contraseña", resetBody: (c) => `Alguien pidió restablecer la contraseña de tu acceso a ${c} en Ogevia. Escribe este código en la página de restablecimiento:`,
+    resetNote: "El código funciona por poco tiempo. Si tú no lo pediste, ignora este mensaje: tu contraseña no ha cambiado.",
+    resetFooter: (c) => `Recibiste este mensaje porque se pidió restablecer la contraseña de tu acceso a ${c}. ${c} nunca te pedirá este código.`,
+    resetSubject: (c) => `Restablece tu contraseña de ${c}`, resetText: (c) => `Tu código para restablecer la contraseña de ${c} es ${COGNITO_PASSWORD}. Si no lo pediste, ignora este mensaje.`,
+  },
+};
+
 export interface RenderedInvitationEmail { readonly subject: string; readonly html: string; readonly text: string }
 
 export const COGNITO_USERNAME = "{username}";
@@ -44,44 +78,46 @@ export function validateBranding(b: InvitationBranding): void {
   if (b.supportEmail !== undefined && !/^[^\s@<>"{}]+@[^\s@<>"{}]+\.[^\s@<>"{}]+$/.test(b.supportEmail)) throw new Error("invitation email: supportEmail is not an email address");
 }
 
-export function renderInvitationEmail(b: InvitationBranding): RenderedInvitationEmail {
+export function renderInvitationEmail(b: InvitationBranding, language: EmailLanguage = "en"): RenderedInvitationEmail {
   validateBranding(b);
+  const c = COPY[language];
   const accent = b.accentColor ?? DEFAULT_ACCENT;
   const company = esc(b.companyName);
   const url = esc(b.signInUrl);
-  const subject = `You're invited to ${b.companyName} on Ogevia`;
+  const subject = c.subject(b.companyName);
   const header = b.logoUrl
     ? `<img src="${esc(b.logoUrl)}" alt="${company}" width="160" style="display:block;border:0;max-width:160px;height:auto;margin:0 auto">`
     : `<span style="font-size:22px;font-weight:700;color:#ffffff">${company}</span>`;
   const office = b.office ? `<tr><td style="padding:6px 24px;background:${esc(b.office.color ?? accent)};color:#ffffff;font-size:13px;text-align:center">${esc(b.office.name)}</td></tr>` : "";
-  const help = b.supportEmail ? `<p style="margin:12px 0 0">Need help? Write to ${esc(b.supportEmail)}.</p>` : "";
+  const help = b.supportEmail ? `<p style="margin:12px 0 0">${c.help(esc(b.supportEmail))}</p>` : "";
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title>
+<html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title>
 <style>@media only screen and (max-width:480px){.wrap{width:100% !important}.pad{padding:20px 16px !important}.btn a{display:block !important}}</style></head>
 <body style="margin:0;padding:0;background:#f3f5f6;font-family:Arial,Helvetica,sans-serif;color:#1d2a2e">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f6"><tr><td align="center" style="padding:16px 8px">
 <table role="presentation" class="wrap" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background:#ffffff;border-radius:8px;overflow:hidden">
 <tr><td align="center" style="background:${esc(accent)};padding:20px 24px">${header}</td></tr>${office}
 <tr><td class="pad" style="padding:28px 32px;font-size:16px;line-height:1.5">
-<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#1d2a2e">Your sign-in is ready</h1>
-<p style="margin:0 0 12px">${company} has invited you to Ogevia, where you see your schedule and record your visits.</p>
-<p style="margin:0 0 4px"><strong>Your sign-in name</strong><br>${COGNITO_USERNAME}</p>
-<p style="margin:12px 0 4px"><strong>Your temporary password</strong><br><span style="font-family:Consolas,Menlo,monospace;font-size:18px;letter-spacing:1px">${COGNITO_PASSWORD}</span></p>
-<p style="margin:12px 0 20px;font-size:14px;color:#4a5a5f">It works once and expires in 7 days. You will choose your own password the first time you sign in.</p>
-<table role="presentation" class="btn" cellpadding="0" cellspacing="0"><tr><td style="background:${esc(accent)};border-radius:6px"><a href="${url}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none">Sign in to Ogevia</a></td></tr></table>
-<p style="margin:16px 0 0;font-size:13px;color:#4a5a5f">If the button does not work, open this address: ${url}</p>
+<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#1d2a2e">${c.title}</h1>
+<p style="margin:0 0 12px">${c.intro(company)}</p>
+<p style="margin:0 0 4px"><strong>${c.userLabel}</strong><br>${COGNITO_USERNAME}</p>
+<p style="margin:12px 0 4px"><strong>${c.passLabel}</strong><br><span style="font-family:Consolas,Menlo,monospace;font-size:18px;letter-spacing:1px">${COGNITO_PASSWORD}</span></p>
+<p style="margin:12px 0 20px;font-size:14px;color:#4a5a5f">${c.expiry}</p>
+<table role="presentation" class="btn" cellpadding="0" cellspacing="0"><tr><td style="background:${esc(accent)};border-radius:6px"><a href="${url}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none">${c.button}</a></td></tr></table>
+<p style="margin:16px 0 0;font-size:13px;color:#4a5a5f">${c.fallback(url)}</p>
 ${help}
 </td></tr>
-<tr><td style="padding:16px 32px;background:#f3f5f6;font-size:12px;line-height:1.5;color:#4a5a5f">You received this because ${company} created a sign-in for you. If you were not expecting it, do not use the password; tell ${company}.</td></tr>
+<tr><td style="padding:16px 32px;background:#f3f5f6;font-size:12px;line-height:1.5;color:#4a5a5f">${c.footer(company)}</td></tr>
 </table></td></tr></table></body></html>`;
-  const text = `${b.companyName} has invited you to Ogevia.\nSign-in name: ${COGNITO_USERNAME}\nTemporary password: ${COGNITO_PASSWORD} (works once; expires in 7 days)\nSign in: ${b.signInUrl}`;
+  const text = c.text(b.companyName, b.signInUrl);
   return { subject, html, text };
 }
 
 /** Cognito fills the reset code placeholder in the password-reset message. */
-export function renderPasswordResetEmail(b: InvitationBranding): RenderedInvitationEmail {
+export function renderPasswordResetEmail(b: InvitationBranding, language: EmailLanguage = "en"): RenderedInvitationEmail {
   validateBranding(b);
-  const base = renderInvitationEmail(b);
+  const c = COPY[language];
+  const base = renderInvitationEmail(b, language);
   const accent = b.accentColor ?? DEFAULT_ACCENT;
   const company = esc(b.companyName);
   // Reuse the invitation frame (header, office line, footer) and swap the body, so one place owns the look.
@@ -89,16 +125,16 @@ export function renderPasswordResetEmail(b: InvitationBranding): RenderedInvitat
   const footerStart = base.html.indexOf("<tr><td style=\"padding:16px 32px;background:#f3f5f6");
   if (headerEnd < 0 || footerStart < 0) throw new Error("invitation email: template frame not found");
   const body = `<tr><td class="pad" style="padding:28px 32px;font-size:16px;line-height:1.5">
-<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#1d2a2e">Reset your password</h1>
-<p style="margin:0 0 12px">Someone asked to reset the password for your ${company} sign-in on Ogevia. Enter this code on the reset page:</p>
+<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#1d2a2e">${c.resetTitle}</h1>
+<p style="margin:0 0 12px">${c.resetBody(company)}</p>
 <p style="margin:12px 0 4px"><span style="font-family:Consolas,Menlo,monospace;font-size:24px;letter-spacing:2px;font-weight:700;color:${esc(accent)}">${COGNITO_PASSWORD}</span></p>
-<p style="margin:12px 0 0;font-size:14px;color:#4a5a5f">The code works for a short time. If you did not ask for this, ignore this email: your password has not changed.</p>
+<p style="margin:12px 0 0;font-size:14px;color:#4a5a5f">${c.resetNote}</p>
 </td></tr>
 `;
-  const footer = `<tr><td style="padding:16px 32px;background:#f3f5f6;font-size:12px;line-height:1.5;color:#4a5a5f">You received this because a password reset was requested for your ${company} sign-in. ${company} will never ask you for this code.</td></tr>
+  const footer = `<tr><td style="padding:16px 32px;background:#f3f5f6;font-size:12px;line-height:1.5;color:#4a5a5f">${c.resetFooter(company)}</td></tr>
 </table></td></tr></table></body></html>`;
   const html = base.html.slice(0, headerEnd) + body + footer;
-  return { subject: `Reset your ${b.companyName} password`, html, text: `Your ${b.companyName} password reset code is ${COGNITO_PASSWORD}. If you did not ask for it, ignore this email.` };
+  return { subject: c.resetSubject(b.companyName), html, text: c.resetText(b.companyName) };
 }
 
 /** The reset message must contain the code placeholder exactly once (and no username placeholder is required). */

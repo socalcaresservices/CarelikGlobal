@@ -6,13 +6,17 @@ import { VerifySigninEmailGate, VerifySigninEmailPage } from "./verify-signin-em
 import { CoverageReadinessPage } from "./coverage-readiness-page";
 import { AvailabilityRequestsPage } from "./availability-requests-page";
 import { HomeStickersPage, VerificationReportsPage } from "./verification-reports-page";
+import { PlannedUsagePage } from "./planned-usage-page";
+import { ServiceDeliveryPage } from "./service-delivery-page";
+import { ServiceDeliveryGate } from "./service-delivery-gate";
 import { AuthorizationWorklistPage } from "./authorization-worklist-page";
 import { ClientScheduleReportPage } from "./client-schedule-report";
 // AWS build root (VITE_AUTH_PROVIDER=cognito): Cognito managed login (code +
 // PKCE) -> Ogevia AWS API. Nothing in this tree creates a Supabase client.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { CognitoAuthProvider } from "@carelik/auth";
+import { CognitoAuthProvider, useAuth } from "@carelik/auth";
 import { useMemo, useState, type PropsWithChildren } from "react";
+import { useCaregiverView } from "./cg-shell-i18n";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import type { AwsApiClient } from "@/lib/aws-api";
 import type { AwsRuntime } from "./aws-runtime";
@@ -32,6 +36,7 @@ import { BillingRoundingSettingsPage } from "./billing-rounding";
 import { VisitRulesPage } from "./visit-rules-page";
 import { BusinessCompliancePage } from "./business-compliance-page";
 import { AccountsPage } from "./accounts-page";
+import { ParentPortalPage } from "./parent-portal-page";
 import { CareRequestsPage } from "./care-requests-page";
 import { CaregiverAvailabilityPage } from "./caregiver-availability-page";
 import { AwsHomePage } from "./home-page";
@@ -51,10 +56,13 @@ import { OfficesPage } from "./offices";
 import { NotificationCenterPage } from "./notification-center";
 import { OperationsReadinessPage } from "./operations-readiness";
 import { PublicCareOfferPage, PublicCareRequestPage } from "./care-public-pages";
+import { FamilyGate } from "./family-app";
+import { LanguageProvider } from "@/i18n";
 import { ConfirmVisitPage } from "./confirm-visit-page";
 import { EnvironmentProvider } from "./environment-marker";
 import { ActionNeededPage } from "./action-needed-page";
 import { ReportingPage } from "./reporting-page";
+import { ReportsHubPage } from "./reports-hub-page";
 import { NeedsAttentionPage, UpcomingStaffingPage, VisitQueuePage } from "./attention-pages";
 import { RatesReviewPage } from "./rates-review-page";
 import { AppearancePage } from "./appearance/appearance-page";
@@ -70,6 +78,15 @@ function MovedTo({ to }: { to: string }) {
 function OwnAvailabilityOnly({ children }: PropsWithChildren) {
   const { hasPermission } = useOrganization();
   return hasPermission("availability.manage_own") ? <>{children}</> : <Navigate to="/" replace />;
+}
+
+/** The pages a caregiver can use. Anything else is an office page: a caregiver who opens one (an old bookmark, a shared link) goes to Verify Visit instead of a page that cannot load. The data is protected by the server regardless. */
+const CAREGIVER_PATHS = ["/", "/checkin", "/l", "/verify-signin-email", "/service-verification", "/my-shifts", "/availability", "/documents", "/profile", "/notifications", "/schedule"] as const;
+const isCaregiverPath = (pathname: string) => CAREGIVER_PATHS.some((p) => pathname === p || (p !== "/" && pathname === `${p}/`));
+function CaregiverPathGuard({ children }: PropsWithChildren) {
+  const caregiver = useCaregiverView();
+  const { pathname } = useLocation();
+  return caregiver && !isCaregiverPath(pathname) ? <Navigate to="/service-verification" replace /> : <>{children}</>;
 }
 
 function AwsBackendProvider({ api, children }: PropsWithChildren<{ api: AwsApiClient }>) {
@@ -88,6 +105,12 @@ const queryClient = new QueryClient({
   },
 });
 
+/** The language belongs to the signed-in person: keyed by their identity so a second person on the same browser starts from their own saved choice (R66). */
+function SignedInLanguage({ api, children }: { api: AwsApiClient; children: React.ReactNode }) {
+  const { user } = useAuth();
+  return <LanguageProvider api={api} userId={user?.id ?? null}>{children}</LanguageProvider>;
+}
+
 export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: AwsApiClient }) {
   const location = useLocation();
   const ProtectedRoute = location.pathname === "/checkin" ? QrSignInGate : location.pathname === "/l" ? LabelPunchGate : location.pathname === "/verify-signin-email" ? VerifySigninEmailGate : AwsProtectedRoute;
@@ -104,9 +127,12 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
         path="*"
         element={
           <ProtectedRoute key={location.pathname === "/checkin" || location.pathname === "/l" || location.pathname === "/verify-signin-email" ? location.key : "protected"}>
+            <SignedInLanguage api={api}>
+            <FamilyGate api={api}>
             <AwsOrganizationProvider api={api}>
               <AwsBackendProvider api={api}>
                 <AwsShell>
+                  <CaregiverPathGuard>
                   <Routes>
                     <Route path="/" element={<AwsLanding home={<AwsHomePage />} />} />
                     <Route path="/checkin" element={<ClientQrCheckin />} />
@@ -115,6 +141,8 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/coverage-readiness" element={<CoverageReadinessPage />} />
                     <Route path="/verification" element={<VerificationReportsPage />} />
                     <Route path="/home-stickers" element={<HomeStickersPage />} />
+                    <Route path="/planned-usage" element={<ServiceDeliveryGate><PlannedUsagePage /></ServiceDeliveryGate>} />
+                    <Route path="/service-delivery" element={<ServiceDeliveryGate><ServiceDeliveryPage /></ServiceDeliveryGate>} />
                     <Route path="/authorizations/worklist" element={<AuthorizationWorklistPage />} />
                     <Route path="/reports/client-schedule" element={<ClientScheduleReportPage />} />
                     <Route path="/service-verification" element={<ServiceVerificationPage />} />
@@ -123,6 +151,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/visits/:visitId" element={<VisitReviewPage />} />
                     <Route path={SHIFT_REQUESTS_PATH} element={<CareRequestsPage api={api} />} />
                     <Route path="/care-requests" element={<MovedTo to={SHIFT_REQUESTS_PATH} />} />
+                    <Route path="/parent-portal" element={<ParentPortalPage />} />
                     <Route path="/accounts" element={<AccountsPage />} />
                     <Route path="/business-compliance" element={<BusinessCompliancePage />} />
                     <Route path="/staff" element={<StaffPage />} />
@@ -148,6 +177,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/attention" element={<NeedsAttentionPage />} />
                     <Route path="/action-needed" element={<ActionNeededPage />} />
                     <Route path="/reporting" element={<ReportingPage />} />
+                    <Route path="/reports" element={<ReportsHubPage />} />
                     <Route path="/authorization-impacts" element={<AuthorizationImpactsPage />} />
                     <Route path="/staffing" element={<UpcomingStaffingPage />} />
                     <Route path="/visit-review" element={<VisitQueuePage />} />
@@ -161,9 +191,12 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/settings/visit-rules" element={<VisitRulesPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>
+                  </CaregiverPathGuard>
                 </AwsShell>
               </AwsBackendProvider>
             </AwsOrganizationProvider>
+            </FamilyGate>
+            </SignedInLanguage>
           </ProtectedRoute>
         }
       />

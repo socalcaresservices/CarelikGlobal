@@ -26,13 +26,38 @@ export function useHomeLabelsAvailable(enabled = true) {
     enabled: enabled && !!api && !!activeOrganizationId,
     retry: false, staleTime: 5 * 60_000,
   });
-  return { available: q.isSuccess && q.data === true };
+  return { available: q.isSuccess && q.data === true, settled: q.isSuccess || q.isError };
+}
+
+/**
+ * The serviceDelivery release switch (migrations 0145-0154: utilisation / Planned usage, Service delivery, concurrent care, same-day time-change notes, my pickup decisions and the
+ * unscheduled punch path). It is separate from homeLabels, which is already ON in TEST: homeLabels being on must NOT show any of these. Where the switch is off the routes do not exist
+ * (404) or are refused (403); `available` is true only when the probe request actually succeeded, and only where homeLabels is also available.
+ */
+export const isSwitchedOff = (e: unknown) => { const st = (e as { status?: number } | null)?.status; return st === 404 || st === 403; };
+export function useServiceDeliveryAvailable(enabled = true) {
+  const api = useContext(AwsApiContext);
+  const { activeOrganizationId } = useOrganization();
+  const { available: labels, settled: labelsSettled } = useHomeLabelsAvailable(enabled);
+  const q = useQuery({
+    queryKey: ["service-delivery-available", activeOrganizationId],
+    // Only "the route does not exist / is refused" (404 / 403) means OFF. Any other failure (a server error, a network blip) is NOT read as OFF: the screens that use the route then show their own error.
+    queryFn: async () => {
+      try { await api!.get("/v1/utilisation", { organizationId: activeOrganizationId, monthStart: `${new Date().toISOString().slice(0, 7)}-01` }); return true; } catch (e) { if (isSwitchedOff(e)) return false; return true; }
+    },
+    enabled: enabled && labels && !!api && !!activeOrganizationId,
+    retry: false, staleTime: 5 * 60_000,
+  });
+  return { available: labels && q.isSuccess && q.data === true, settled: labelsSettled && (!labels || q.isSuccess || q.isError) };
 }
 
 /** The link a sticker opens. Built in the browser from the token; the token never reaches a URL path or a query string. */
 export const labelUrl = (token: string) => `${window.location.origin}/l#${token}`;
-/** The QR on a printed label: it only opens Ogevia to sign in. It carries no sticker link, so a photograph of it can never clock anyone in. */
+/** The QR on a printed label with no sticker link available: it only opens Ogevia to sign in. */
 export const qrSignInUrl = () => `${window.location.origin}/l?src=qr`;
+/** The QR on one installed sticker (approved 2026-12-21): the same link the NFC tag holds, marked as a QR scan. It opens the visit preview after sign-in; scanning or a photograph can never start or end a visit,
+ * because Start and End are separate, authenticated, server-checked actions. A replaced or turned-off sticker's token stops working on the server. The token stays in the fragment (never sent to a server or logged). */
+export const qrStickerUrl = (token: string) => `${window.location.origin}/l?src=qr#${token}`;
 
 /** What the "Sticker ID or link" field accepts, checked as the person types. Two things work: the printed sticker ID (OGL- and 8 characters) or the sticker's link (what the NFC tag and QR code hold). The phone's NFC chip serial number does not work. */
 export const LABEL_ID_EXAMPLE = "OGL-7K3M9XQ2";

@@ -7,7 +7,7 @@ import {
   AdminUpdateUserAttributesCommand,
   CognitoIdentityProviderClient,
 } from "@aws-sdk/client-cognito-identity-provider";
-import { sanitizeOfficeLook, OFFICE_LOOK_KEYS } from "@carelik/shared";
+import { emailLanguageOf, sanitizeOfficeLook, OFFICE_LOOK_KEYS } from "@carelik/shared";
 import type { IdentityRequest, IdentityResponse } from "./identity";
 
 /**
@@ -54,6 +54,18 @@ export function createIdentityHandler(cognito: Cognito, userPoolId: string, log:
         return outcome(action, failure((error as { name?: string }).name));
       }
     }
+    if (action === "set_language") {
+      // Addressed by the Cognito sub. Writes only the standard `locale` attribute, and only "en" or "es"; nothing else on the sign-in changes.
+      const sub = typeof (event as { sub?: unknown }).sub === "string" ? (event as { sub: string }).sub.trim().toLowerCase() : "";
+      const language = emailLanguageOf((event as { language?: unknown }).language);
+      if (!SUB.test(sub) || !language) return outcome(action, { ok: false, error: "invalid_request" });
+      try {
+        await cognito.send(new AdminUpdateUserAttributesCommand({ UserPoolId: userPoolId, Username: sub, UserAttributes: [{ Name: "locale", Value: language }] }));
+        return outcome(action, { ok: true });
+      } catch (error) {
+        return outcome(action, failure((error as { name?: string }).name));
+      }
+    }
     if (action === "withdraw" || action === "change_email") {
       const sub = typeof (event as { sub?: unknown }).sub === "string" ? (event as { sub: string }).sub.trim().toLowerCase() : "";
       if (!SUB.test(sub)) return outcome(action, { ok: false, error: "invalid_request" });
@@ -83,9 +95,14 @@ export function createIdentityHandler(cognito: Cognito, userPoolId: string, log:
     }
     // The office look travels to Cognito's custom-message trigger as ClientMetadata. Malformed parts are dropped (the invitation then uses the company look).
     const look = sanitizeOfficeLook((event as { look?: unknown }).look);
-    const clientMetadata = OFFICE_LOOK_KEYS.some((k) => look[k]) ? { ClientMetadata: Object.fromEntries(OFFICE_LOOK_KEYS.filter((k) => look[k]).map((k) => [k, look[k] as string])) } : {};
+    // The inviter's choice of language for this person (en or es). Unknown or anything else: no language is sent and no `locale` is stored, so the message is English.
+    const language = emailLanguageOf((event as { language?: unknown }).language);
+    const metadata: Record<string, string> = { ...Object.fromEntries(OFFICE_LOOK_KEYS.filter((k) => look[k]).map((k) => [k, look[k] as string])), ...(language ? { language } : {}) };
+    const clientMetadata = Object.keys(metadata).length ? { ClientMetadata: metadata } : {};
     try {
       if (action === "resend") {
+        // The inviter chose a language for this resend: keep it on the sign-in too, so the person's later messages match.
+        if (language) { try { await cognito.send(new AdminUpdateUserAttributesCommand({ UserPoolId: userPoolId, Username: email, UserAttributes: [{ Name: "locale", Value: language }] })); } catch { /* the message still carries the language */ } }
         await cognito.send(new AdminCreateUserCommand({
           UserPoolId: userPoolId, Username: email, MessageAction: "RESEND", DesiredDeliveryMediums: ["EMAIL"], ...clientMetadata,
         }));
@@ -96,7 +113,7 @@ export function createIdentityHandler(cognito: Cognito, userPoolId: string, log:
           UserPoolId: userPoolId,
           Username: email,
           DesiredDeliveryMediums: ["EMAIL"],
-          UserAttributes: [{ Name: "email", Value: email }, { Name: "email_verified", Value: "true" }],
+          UserAttributes: [{ Name: "email", Value: email }, { Name: "email_verified", Value: "true" }, ...(language ? [{ Name: "locale", Value: language }] : [])],
           ...clientMetadata,
         }));
         const sub = subOf(created.User?.Attributes);

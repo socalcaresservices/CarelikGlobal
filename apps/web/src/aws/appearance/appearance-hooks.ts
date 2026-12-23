@@ -1,19 +1,24 @@
 import { useSyncExternalStore } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@carelik/auth";
+import { useOrganization } from "@/providers/organization-provider";
+import { useAwsApi } from "../aws-workspace";
+import { readCachedAppearance, SYSTEM_DEFAULTS, toEffective, type AppearanceState, type EffectiveAppearance, type PartialAppearance } from "./appearance";
+import { CHART_PALETTES, DEFAULT_CUSTOM, HEX, colorProblem, type PaletteChoice } from "./chart-palettes";
+import type { ChartKind } from "./appearance";
 
-export type DashboardChartStyle = "current" | "pie" | "bar" | "treemap";
-export const DASHBOARD_PALETTES = {
-  care: { name: "Care blue", colors: ["#235AE7", "#14B8A6", "#73A9FF", "#182B54"] },
-  mono: { name: "Blue shades", colors: ["#244986", "#3B72BB", "#68A4E8", "#A7CEF5"] },
-  primary: { name: "Primary colors", colors: ["#1D4ED8", "#DC2626", "#EAB308", "#16A34A"] },
-  brand: { name: "Ogevia", colors: ["#032393", "#00CCBB", "#7577F5", "#FDAC02"] },
-} as const;
-export type DashboardPalette = keyof typeof DASHBOARD_PALETTES;
+// ONE store for chart appearance. The Appearance screen and every chart (Dashboard visuals, the shared Chart, report charts) read it, so a saved choice shows everywhere at once.
+// "current" means "no personal choice saved": charts then follow the agency default (or the built-in default) from the server's appearance record.
+export type DashboardChartStyle = "current" | ChartKind;
+export const DASHBOARD_PALETTES = CHART_PALETTES;
+export type DashboardPalette = PaletteChoice;
 const styleKey = "ogevia.dashboard.chartStyle";
 const paletteKey = "ogevia.dashboard.palette";
+const customKey = "ogevia.dashboard.customColors";
+const STYLES: readonly string[] = ["current", "bar", "pie", "line", "treemap", "donut"];
 
-// One shared setting, not one copy per component: the Appearance controls and every chart read the same store, so a change shows at once everywhere
-// (and in another open tab, through the storage event). Browser storage is optional; without it the choice lasts until the page is closed.
-const memory: { style?: DashboardChartStyle; palette?: DashboardPalette } = {};
+// Browser storage is optional; without it the choice lasts until the page is closed. A change is also announced to other tabs through the storage event.
+const memory: { style?: DashboardChartStyle | undefined; palette?: DashboardPalette | undefined; custom?: string | undefined } = {};
 /** The saved value when browser storage works (null = nothing saved); the in-memory choice only when storage is unavailable. */
 function stored(key: string, fallback: string | undefined): string | null {
   try { return localStorage.getItem(key); } catch { return fallback ?? null; }
@@ -22,41 +27,70 @@ const listeners = new Set<() => void>();
 function notify() { for (const listener of listeners) listener(); }
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === styleKey || event.key === paletteKey) listener(); };
+  const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === styleKey || event.key === paletteKey || event.key === customKey) listener(); };
   window.addEventListener("storage", onStorage);
   return () => { listeners.delete(listener); window.removeEventListener("storage", onStorage); };
 }
-function currentStyle(): DashboardChartStyle {
+/** The personal choice that was saved, or null when none was (an old "dot" value reads as treemap). */
+function savedStyle(): DashboardChartStyle | null {
   const saved = stored(styleKey, memory.style);
   if (saved === "dot") return "treemap";
-  return saved === "current" || saved === "pie" || saved === "bar" || saved === "treemap" ? saved : "treemap";
+  return saved !== null && STYLES.includes(saved) ? (saved as DashboardChartStyle) : null;
 }
 function currentPalette(): DashboardPalette {
   const saved = stored(paletteKey, memory.palette);
-  return saved !== null && Object.hasOwn(DASHBOARD_PALETTES, saved) ? (saved as DashboardPalette) : "care";
+  return saved === "custom" || (saved !== null && Object.hasOwn(CHART_PALETTES, saved)) ? (saved as DashboardPalette) : "care";
+}
+/** The saved custom colours (four valid, readable hex colours) or the starting set. */
+function customColors(): string[] {
+  try {
+    const raw = stored(customKey, memory.custom);
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    if (Array.isArray(v) && v.length === 4 && v.every((c) => typeof c === "string" && HEX.test(c) && colorProblem(c) === null)) return v as string[];
+  } catch { /* damaged value: use the starting set */ }
+  return [...DEFAULT_CUSTOM];
+}
+let customCache: { raw: string; value: string[] } | null = null;
+function customSnapshot(): string[] {
+  const raw = JSON.stringify(customColors());
+  if (!customCache || customCache.raw !== raw) customCache = { raw, value: JSON.parse(raw) as string[] };
+  return customCache.value;
+}
+const SERVER_CUSTOM = [...DEFAULT_CUSTOM];
+
+export function paletteColors(palette: DashboardPalette, custom: readonly string[]): readonly string[] {
+  return palette === "custom" ? custom : CHART_PALETTES[palette].colors;
 }
 
+export interface ChartSettings { style: DashboardChartStyle; palette: DashboardPalette; custom: string[] }
 export function useDashboardAppearance() {
-  const chartStyle = useSyncExternalStore(subscribe, currentStyle, () => "treemap" as DashboardChartStyle);
+  const saved = useSyncExternalStore(subscribe, savedStyle, () => null);
   const palette = useSyncExternalStore(subscribe, currentPalette, () => "care" as DashboardPalette);
-  function chooseStyle(value: DashboardChartStyle) {
-    memory.style = value;
-    try { localStorage.setItem(styleKey, value); } catch { /* Browser storage is optional. */ }
+  const custom = useSyncExternalStore(subscribe, customSnapshot, () => SERVER_CUSTOM);
+  function write(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* Browser storage is optional. */ } }
+  function chooseStyle(value: DashboardChartStyle) { memory.style = value; write(styleKey, value); notify(); }
+  function choosePalette(value: DashboardPalette) { memory.palette = value; write(paletteKey, value); notify(); }
+  /** Saves style, palette and custom colours together (the "Save Chart Settings" action). Invalid custom colours are refused and nothing is changed. */
+  function saveAll(next: ChartSettings): string | null {
+    if (next.palette === "custom") {
+      const bad = next.custom.map(colorProblem).find((p) => p !== null);
+      if (bad || next.custom.length !== 4) return bad ?? "Choose four colours.";
+      memory.custom = JSON.stringify(next.custom); write(customKey, memory.custom);
+    }
+    memory.style = next.style; memory.palette = next.palette;
+    write(styleKey, next.style); write(paletteKey, next.palette);
+    notify();
+    return null;
+  }
+  function reset() {
+    memory.style = undefined; memory.palette = undefined; memory.custom = undefined;
+    try { localStorage.removeItem(styleKey); localStorage.removeItem(paletteKey); localStorage.removeItem(customKey); } catch { /* optional */ }
     notify();
   }
-  function choosePalette(value: DashboardPalette) {
-    memory.palette = value;
-    try { localStorage.setItem(paletteKey, value); } catch { /* Browser storage is optional. */ }
-    notify();
-  }
-  return { chartStyle, palette, chooseStyle, choosePalette, colors: DASHBOARD_PALETTES[palette].colors };
+  /** chartStyle: what Dashboard visuals draw (a personal choice, else treemap as before). savedStyle: the personal choice only, null when none. */
+  return { chartStyle: (saved ?? "treemap") as DashboardChartStyle, savedStyle: saved, palette, custom, chooseStyle, choosePalette, saveAll, reset, colors: paletteColors(palette, custom) };
 }
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@carelik/auth";
-import { useOrganization } from "@/providers/organization-provider";
-import { useAwsApi } from "../aws-workspace";
-import { readCachedAppearance, SYSTEM_DEFAULTS, toEffective, type AppearanceState, type EffectiveAppearance, type PartialAppearance } from "./appearance";
 
 export function useAppearanceState() {
   const api = useAwsApi();

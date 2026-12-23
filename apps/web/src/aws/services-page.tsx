@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Button, Card } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -6,6 +6,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { useServices, type AgencyService } from "./client-admin";
 import { InfoTip } from "./ui/info-tip";
+import { useServiceDeliveryAvailable } from "./home-labels-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
@@ -56,7 +57,42 @@ function AddServiceForm() {
   );
 }
 
-function ServiceRow({ s, canManage }: { s: AgencyService; canManage: boolean }) {
+/** 0154: may two caregivers be scheduled at the same time for one client on this service? Off unless an administrator turns it on, with a reason. Each overlapping shift still uses its own authorised minutes. */
+function ConcurrentCareControl({ s, allowed }: { s: AgencyService; allowed: boolean }) {
+  const api = useAwsApi();
+  const queryClient = useQueryClient();
+  const { activeOrganizationId } = useOrganization();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const key = useRef(newIdempotencyKey());
+  async function save() {
+    if (reason.trim().length < 3) return setState({ busy: false, error: "Give a reason for the change." });
+    setState({ busy: true, error: null });
+    try {
+      await api.post(`/v1/services/${encodeURIComponent(s.serviceId)}/concurrent-care`, { organizationId: activeOrganizationId, allowed: !allowed, reason: reason.trim() }, { idempotencyKey: key.current });
+      key.current = newIdempotencyKey();
+      await queryClient.invalidateQueries({ queryKey: ["service-concurrent-care"] });
+      setOpen(false); setReason(""); setState({ busy: false, error: null });
+    } catch (cause) { setState({ busy: false, error: message(cause, "Not saved.") }); }
+  }
+  return (
+    <div className="mt-2 text-sm" data-testid="concurrent-care">
+      <p className="text-slate-800">Two caregivers at once: <strong>{allowed ? "Allowed" : "Not allowed"}</strong>{" "}
+        {!open ? <button type="button" className="font-medium text-slate-800 underline" onClick={() => setOpen(true)}>{allowed ? "Turn off" : "Turn on"}</button> : null}</p>
+      {open ? (
+        <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-1 flex flex-wrap items-end gap-2">
+          <label className="min-w-[200px] flex-1 text-xs font-medium text-slate-600">Reason<input className={inputClass} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label>
+          <Button type="submit" variant="secondary" disabled={state.busy}>{allowed ? "Turn off" : "Turn on"}</Button>
+          <button type="button" className="text-sm underline" onClick={() => setOpen(false)}>Cancel</button>
+        </form>
+      ) : null}
+      {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
+    </div>
+  );
+}
+
+function ServiceRow({ s, canManage, concurrent }: { s: AgencyService; canManage: boolean; concurrent: boolean | null }) {
   const api = useAwsApi();
   const refresh = useRefreshServices();
   const { activeOrganizationId } = useOrganization();
@@ -105,6 +141,7 @@ function ServiceRow({ s, canManage }: { s: AgencyService; canManage: boolean }) 
           <button type="button" className="text-sm underline" onClick={() => setMode("view")}>Cancel</button>
         </form>
       ) : null}
+      {canManage && concurrent !== null ? <ConcurrentCareControl s={s} allowed={concurrent} /> : null}
       {state.error ? <p role="alert" className="mt-1 text-sm text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="mt-1 text-sm text-emerald-800">{state.done}</p> : null}
     </li>
@@ -116,6 +153,15 @@ export function ServicesPage() {
   const { hasPermission } = useOrganization();
   const canManage = hasPermission("services.manage");
   const services = useServices();
+  const api = useAwsApi();
+  const { activeOrganizationId } = useOrganization();
+  const { available } = useServiceDeliveryAvailable(canManage && !!activeOrganizationId);
+  const cc = useQuery({
+    queryKey: ["service-concurrent-care", activeOrganizationId],
+    queryFn: async () => (await api.get<{ services: Array<{ serviceId: string; allowsConcurrentCare: boolean }> }>("/v1/service-concurrent-care", { organizationId: activeOrganizationId })).services,
+    enabled: canManage && available && !!activeOrganizationId, retry: false,
+  });
+  const concurrentOf = (id: string) => (cc.data ? (cc.data.find((x) => x.serviceId === id)?.allowsConcurrentCare ?? false) : null);
   if (!hasPermission("authorizations.read")) return <p className="text-sm text-slate-600">You do not have access to services.</p>;
   return (
     <div className="max-w-3xl space-y-3">
@@ -127,7 +173,7 @@ export function ServicesPage() {
       {services.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
       {services.isError ? <p role="alert" className="text-sm text-red-700">{(services.error as Error).message}</p> : null}
       <ul className="space-y-1">
-        {(services.data ?? []).map((s) => <ServiceRow key={s.serviceId} s={s} canManage={canManage} />)}
+        {(services.data ?? []).map((s) => <ServiceRow key={s.serviceId} s={s} canManage={canManage} concurrent={concurrentOf(s.serviceId)} />)}
       </ul>
     </div>
   );

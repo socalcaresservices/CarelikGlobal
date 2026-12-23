@@ -15,7 +15,7 @@ const LINEAGE = "88888888-0000-4000-8000-000000000001";
 type Role = "owner" | "manager";
 type Call = { method: string; path: string; body: Record<string, unknown> | null; headers: Record<string, string> };
 
-function fakeApi(role: Role) {
+function fakeApi(role: Role, extraReady = 0) {
   const calls: Call[] = [];
   const permissions = role === "owner"
     ? ["billing.read", "billing.approve", "billing.visits.read", "billing.rounding.manage", "visits.read", "authorizations.read", "organization.update"]
@@ -47,7 +47,7 @@ function fakeApi(role: Role) {
       case "GET /v1/billing-approvals":
         return json(200, { approvals: [] });
       case "GET /v1/billing-rounding/preview":
-        return json(200, { units: [unit()] });
+        return json(200, { units: [unit(), ...(adjusted ? [] : Array.from({ length: extraReady }, (_, i) => ({ ...unit(), unitKey: `${VISIT}-x${i}`, visitId: `${VISIT.slice(0, -1)}${i + 2}`, visitNumber: `CL1-RND-051026-1000-X${i}`, workedMinutes: 4, approvedMinutes: 4, proposedMinutes: 0, adjustmentMinutes: -4, proposedUnits: null })))] });
       case "POST /v1/billing-rounding/adjustments":
         adjusted = true;
         return json(201, { adjustment: { adjustmentId: "99999999-0000-4000-8000-000000000001", baseMinutes: 50, proposedMinutes: 60, adjustmentMinutes: 10, proposedUnits: "4.00", cappedByAuthorization: false } });
@@ -67,8 +67,8 @@ function fakeApi(role: Role) {
   return { calls, fetchImpl };
 }
 
-function renderAt(path: string, role: Role) {
-  const api = fakeApi(role);
+function renderAt(path: string, role: Role, extraReady = 0) {
+  const api = fakeApi(role, extraReady);
   const auth = {
     subscribe: vi.fn(() => () => {}),
     getSession: vi.fn(async () => ({ user: { id: "11111111-2222-4333-8444-555555555555", email: "person@example.test", emailVerified: true }, access_token: "t", expires_at: 4_000_000_000 })),
@@ -103,12 +103,36 @@ describe("Billing review: rounding section", () => {
     expect(within(card).getByText("Proposed billable").nextSibling).toHaveTextContent("60 min · 4.00 units");
     expect(within(cardOf()).getByText(/policy v2: Round up, 15 min, Each visit/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Rounding policies" })).toBeNull();
+    // A reason is mandatory: the button stays disabled until one is given.
+    expect(within(cardOf()).getByRole("button", { name: "Approve adjustment" })).toBeDisabled();
+    fireEvent.change(within(cardOf()).getByLabelText("Reason for this adjustment (required)"), { target: { value: "ok" } });
+    expect(within(cardOf()).getByRole("button", { name: "Approve adjustment" })).toBeDisabled();       // two characters is not a reason
+    fireEvent.change(within(cardOf()).getByLabelText("Reason for this adjustment (required)"), { target: { value: "Payer bills whole 15-minute units (synthetic)" } });
     fireEvent.click(within(cardOf()).getByRole("button", { name: "Approve adjustment" }));
     expect(await screen.findByText(/Rounding adjustment approved: \+10 min, 60 min proposed for billing\. Visit records are unchanged\./)).toBeInTheDocument();
     const post = api.calls.find((c) => c.path === "/v1/billing-rounding/adjustments")!;
-    expect(post.body).toEqual({ organizationId: ORG, visitId: VISIT });
+    expect(post.body).toEqual({ organizationId: ORG, visitId: VISIT, notes: "Payer bills whole 15-minute units (synthetic)" });
     expect(Object.keys(post.headers).map((h) => h.toLowerCase())).toContain("idempotency-key");
     expect(await within(list).findByText("Adjustment approved")).toBeInTheDocument();
+  });
+});
+
+describe("Billing review: reviewing several proposed adjustments", () => {
+  it("one reason and one confirmation approve each adjustment on its own; nothing is approved without the reason", async () => {
+    const api = renderAt("/billing-review", "manager", 2);
+    const panel = await screen.findByTestId("rounding-approve-all");
+    expect(panel).toHaveTextContent("3 adjustments are waiting for your approval");
+    const all = within(panel).getByRole("button", { name: "Approve all 3" });
+    expect(all).toBeDisabled();
+    expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.change(within(panel).getByLabelText("One reason for all of them (required)"), { target: { value: "Payer bills whole 15-minute units (synthetic)" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Approve all 3" }));
+    expect(await screen.findByText(/3 rounding adjustments approved/)).toBeInTheDocument();
+    const posts = api.calls.filter((c) => c.method === "POST" && c.path === "/v1/billing-rounding/adjustments");
+    expect(posts).toHaveLength(3);                                                                                  // each adjustment is its own request, its own record
+    expect(new Set(posts.map((c) => (c.body as { visitId: string }).visitId)).size).toBe(3);
+    expect(posts.every((c) => (c.body as { notes: string }).notes === "Payer bills whole 15-minute units (synthetic)")).toBe(true);
+    expect(new Set(posts.map((c) => c.headers["Idempotency-Key"] ?? c.headers["idempotency-key"])).size).toBe(3);
   });
 });
 

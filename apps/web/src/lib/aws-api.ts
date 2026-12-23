@@ -28,13 +28,17 @@ export const SWITCHED_PATHS: readonly RegExp[] = [
   /^\/v1\/caregivers\/[^/]+\/(signin-summary|contact\/clear|invitation\/(change|cancel)|signin-email\/(request|cancel)|app-access\/remove)$/, /^\/v1\/me\/signin-email\/[^/]+(\/confirm)?$/,
   /^\/v1\/coverage-readiness(\/(scan|settings|reports))?$/, /^\/v1\/shift-series\/(decisions|[^/]+\/decisions)$/,
   /^\/v1\/care-requests\/[^/]+\/decision$/,   // 0138 (careDecisions switch)
+  /^\/v1\/family\/(me|sticker|clients\/.*)$/, /^\/v1\/clients\/[^/]+\/family-access$/, /^\/v1\/family-access\/.*$/,   // 0140 (familyAccess switch)
+  /^\/v1\/family-signing\/.*$/,   // 0143 (familySigning switch)
+  /^\/v1\/family-office\/.*$/,   // 0157 (Owner/Management Parent Portal lists; behind parentPortalOffice)
+  /^\/v1\/me\/language$/,   // 0144 (language switch)
   /^\/v1\/caregivers\/[^/]+\/readiness-override$/, /^\/v1\/readiness-overrides(\/[^/]+\/revoke)?$/,
   /^\/v1\/office-branding$/, /^\/v1\/operations-readiness$/, /^\/v1\/offices\/[^/]+\/branding$/,
   /^\/v1\/staff\/duplicates$/, /^\/v1\/staff\/merge-preview$/, /^\/v1\/staff-merges(\/[^/]+\/undo)?$/, /^\/v1\/staff\/[^/]+\/merge$/, /^\/v1\/imports(\/[^/]+(\/rollback)?)?$/,
   /^\/v1\/caregivers\/[^/]+\/signin-override$/, /^\/v1\/signin-overrides$/,
   /^\/v1\/reports\/missing-visits$/, /^\/v1\/shifts\/[^/]+\/missing-visit$/, /^\/v1\/business-documents$/, /^\/v1\/checkin$/, /^\/v1\/clients\/[^/]+\/qr-card$/,
   // 0124 (homeLabels switch): home labels, punches, signing, exceptions, corrections and verification reports.
-  /^\/v1\/authorization-worklist$/, /^\/v1\/verification-settings$/, /^\/v1\/verification-reports\/[^/]+$/, /^\/v1\/home-labels(\/.*)?$/, /^\/v1\/label-punch(\/preview)?$/, /^\/v1\/visit-punch$/, /^\/v1\/visit-exceptions(\/.*)?$/,
+  /^\/v1\/authorization-worklist$/, /^\/v1\/verification-settings$/, /^\/v1\/verification-reports\/[^/]+$/, /^\/v1\/home-labels(\/.*)?$/, /^\/v1\/utilisation(\/(settings|plans))?$/, /^\/v1\/service-delivery$/, /^\/v1\/service-concurrent-care$/, /^\/v1\/services\/[^/]+\/concurrent-care$/, /^\/v1\/my-pickup-decisions$/, /^\/v1\/visits\/[^/]+\/time-changes?$/, /^\/v1\/label-punch(\/preview)?$/, /^\/v1\/visit-punch(\/unscheduled)?$/, /^\/v1\/visit-exceptions(\/.*)?$/,
   /^\/v1\/clients\/[^/]+\/service-locations$/, /^\/v1\/services\/[^/]+\/location-rule$/, /^\/v1\/shifts\/[^/]+\/(location-override|expected-locations)$/,
   /^\/v1\/visits\/[^/]+\/(signature-session|sign|sign-later|punch-corrections|signature-link-email|signature-followup\/(owner|delivery))$/, /^\/v1\/punch-corrections\/[^/]+\/decide$/,
 ];

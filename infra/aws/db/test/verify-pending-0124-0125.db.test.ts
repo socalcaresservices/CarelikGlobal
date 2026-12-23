@@ -1,4 +1,4 @@
-// The TEST toolchain's read-only verification (VERIFY_PENDING.sql) for 0124 to 0133: "absent" before they are applied, every check true when "present", "absent" again after the rollback scripts.
+// The TEST toolchain's read-only verification (VERIFY_PENDING.sql) for 0124 to 0133: "absent" before they are applied, every check true when "present", "absent" again after the rollback scripts. Only 0103 to 0133 are applied here: later migrations (for example 0143) depend on objects 0124 creates, so the 0124 rollback is only valid once they are rolled back first (verify-pending-0139-0144 covers that order).
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -22,7 +22,7 @@ afterAll(async () => db?.drop());
 describe("VERIFY_PENDING.sql for 0124 to 0133", () => {
   it("is 'absent' before, 'present' after applying, and 'absent' again after the rollback scripts", async () => {
     for (const m of ["0124", "0125", "0126", "0127", "0128", "0129", "0130", "0131", "0132", "0133"]) { const a = verify(m, "absent"); expect(a.stderr).toBe(""); expect(a.failing, m).toEqual([]); expect(a.rows).toBeGreaterThanOrEqual(m === "0129" || m === "0132" || m === "0133" ? 2 : 3); }
-    for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await run(readFileSync(new URL(f, PENDING), "utf8"));
+    for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql") && x.slice(0, 4) <= "0133").sort()) await run(readFileSync(new URL(f, PENDING), "utf8"));
     const p4 = verify("0124", "present"); expect(p4.stderr).toBe(""); expect(p4.failing).toEqual(["ledger row 0124 present|f|"]); expect(p4.rows).toBe(13 + 34 * 4 + 1);   // only the ledger row fails (a test database has none); 13 tables; per function: exists, definer+search_path, no PUBLIC execute, app role execute
     const p5 = verify("0125", "present"); expect(p5.stderr).toBe(""); expect(p5.failing).toEqual(["ledger row 0125 present|f|"]); expect(p5.rows).toBe(5);
     const p6 = verify("0126", "present"); expect(p6.stderr).toBe(""); expect(p6.failing).toEqual(["ledger row 0126 present|f|"]); expect(p6.rows).toBe(21);

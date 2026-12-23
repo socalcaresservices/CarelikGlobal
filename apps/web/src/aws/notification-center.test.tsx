@@ -14,10 +14,10 @@ const N2 = "eeeeeeee-0000-4000-8000-000000000002";
 const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
 const item = (id: string, state: "unread" | "read" | "archived", n: number) => ({ id, category: "cover_shift", title: "A shift needs cover", body: `Personal care on Mon Dec ${n}, 9:00 AM to 11:00 AM. Open Ogevia to ask for it.`, link: "/schedule", shiftId: `ffffffff-0000-4000-8000-00000000000${n}`, createdAt: `2026-12-0${n}T17:00:00Z`, readAt: state === "unread" ? null : "2026-12-02T18:00:00Z", archivedAt: state === "archived" ? "2026-12-02T19:00:00Z" : null, state });
 
-function renderAt(path: string, opts: { perms: string[]; on?: boolean; role?: string; emailAvailable?: boolean; settings?: Record<string, unknown> }) {
+function renderAt(path: string, opts: { perms: string[]; on?: boolean; role?: string; emailAvailable?: boolean; settings?: Record<string, unknown>; extra?: any[] }) {
   const posts: Array<{ path: string; body: any }> = [];
   const gets: string[] = [];
-  const store = { items: [item(N1, "unread", 1), item(N2, "read", 2)], prefs: { inApp: true, email: true }, settings: { enabled: false, emailEnabled: false, autoNotify: false, windowHours: 48, maxRecipients: 25, audience: "office", subjectTemplate: "Open shift in {city} | {date} | {time}", ...(opts.settings ?? {}) } };
+  const store = { items: [item(N1, "unread", 1), item(N2, "read", 2), ...(opts.extra ?? [])], prefs: { inApp: true, email: true }, settings: { enabled: false, emailEnabled: false, autoNotify: false, windowHours: 48, maxRecipients: 25, audience: "office", subjectTemplate: "Open shift in {city} | {date} | {time}", ...(opts.settings ?? {}) } };
   const on = opts.on ?? true;
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -98,6 +98,12 @@ describe("notification centre (caregiver)", () => {
     expect(await screen.findByTestId("center-empty")).toHaveTextContent("Nothing archived.");
     fireEvent.change(screen.getByTestId("center-category"), { target: { value: "cover_shift" } });
     await waitFor(() => expect(gets.some((g) => g.includes("state=archived") && g.includes("category=cover_shift"))).toBe(true));
+  });
+  it("a care-offer notification (0158) shows its text and an Accept or decline button that opens Availability, where the offer is answered", async () => {
+    renderAt("/notifications", { perms: CG, extra: [{ id: "eeeeeeee-0000-4000-8000-0000000000c1", category: "care_offer", title: "Care opportunity: accept or decline", body: "Personal care, Tue, Dec 29 6:00 PM to 10:00 PM. Open Availability to accept or decline.", link: "/availability", shiftId: null, shift: null, createdAt: "2026-12-23T12:00:00Z", readAt: null, archivedAt: null, state: "unread" }] });
+    const card = (await screen.findAllByTestId("center-item", {}, { timeout: 15000 })).find((el) => /accept or decline/i.test(el.textContent ?? ""))!;
+    expect(within(card).getByText(/Personal care, Tue, Dec 29/)).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "Accept or decline" })).toHaveAttribute("href", "/availability");
   });
   it("marks everything read", async () => {
     const { posts } = renderAt("/notifications", { perms: CG });

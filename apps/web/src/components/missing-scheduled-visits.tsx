@@ -1,13 +1,21 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useServiceVerificationBackend } from "@/lib/sv-backend-supabase";
 import { newIdempotencyKey, type MissingScheduledVisit, type VisitReportFilters } from "@/lib/sv-backend";
-import { formatDateTime, getAgencyTimeZone, pacificWallTimeToDate, toPacificWallTime, type PacificWallTime } from "@/lib/service-verification";
+import { getAgencyTimeZone, pacificWallTimeToDate, toPacificWallTime, type PacificWallTime } from "@/lib/service-verification";
 import { PacificDateTimeInputs } from "./pacific-time-out-field";
+import { useIsDesktop } from "@/lib/use-is-desktop";
+import { ClientCell } from "@/aws/report-cells";
+import { reportDate, reportTimeRange } from "@/aws/report-format";
 
-export function MissingScheduledVisits({ filters }: { filters: VisitReportFilters }) {
+/** `clientLabel` (optional) turns a client id into the stored NAME where this role may see it (R68), or null; the row's own clientName (added by the server) is used first. */
+/** The shift on the Schedule, which holds the shift's own authoritative actions (assign, reschedule, call-out, document no service). */
+const shiftLink = (row: { shiftId: string; startsAt: string }) => `/schedule?shift=${row.shiftId}&at=${encodeURIComponent(row.startsAt)}`;
+
+export function MissingScheduledVisits({ filters, clientLabel }: { filters: VisitReportFilters; clientLabel?: (clientId: string, code: string) => string | null }) {
   const backend = useServiceVerificationBackend();
   const { activeOrganizationId, hasPermission } = useOrganization();
   const qc = useQueryClient();
@@ -20,6 +28,7 @@ export function MissingScheduledVisits({ filters }: { filters: VisitReportFilter
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const keys = useRef(new Map<string, string>());
+  const desktop = useIsDesktop();
   const query = useQuery({
     queryKey: ["missing-scheduled-visits", activeOrganizationId, filters],
     queryFn: () => backend.listMissingScheduledVisits!(activeOrganizationId!, filters),
@@ -50,6 +59,14 @@ export function MissingScheduledVisits({ filters }: { filters: VisitReportFilter
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Not saved. Try again."); }
     finally { setBusy(false); }
   }
+  /** The client's NAME leads (from the row, which the server fills where this role may see names; else the directory label); a code only beside a shared name, or alone for a role that never sees names. */
+  const who = (row: MissingScheduledVisit) => <ClientCell name={row.clientName ?? clientLabel?.(row.clientId, row.clientCode) ?? null} code={row.clientCode} duplicate={row.duplicateName} />;
+  const recordButton = (row: MissingScheduledVisit) => hasPermission("visits.manage") && row.canRecord && backend.recordMissingScheduledVisit ? <Button type="button" className="min-h-11 whitespace-nowrap md:min-h-8" disabled={busy} onClick={() => {
+    setSelected(row); setReason(""); setReasonLabel(""); setError(""); setNotice("");
+    // Never imply the scheduled times are evidence of actual work.
+    setStart({ ...toPacificWallTime(row.startsAt), hour: null, minute: null, meridiem: null });
+    setEnd({ ...toPacificWallTime(row.endsAt), hour: null, minute: null, meridiem: null });
+  }}>Record actual times</Button> : null;
   return <Card>
     <h3 className="font-semibold text-slate-950">Scheduled visits with both punches missing</h3>
     {labels.data?.length ? <details className="my-2 text-sm">
@@ -61,16 +78,24 @@ export function MissingScheduledVisits({ filters }: { filters: VisitReportFilter
     {query.isError ? <p role="alert">Could not load missing scheduled visits. This exception report is incomplete. <button className="underline" onClick={() => void query.refetch()}>Retry</button></p> : null}
     {notice ? <p role="status" className="mt-2 text-emerald-800">{notice}</p> : null}
     {query.isSuccess && !query.data.length ? <p className="mt-2 text-sm">No missing scheduled visit records for these filters.</p> : null}
-    <ul className="divide-y divide-slate-200">{(query.data ?? []).map((row) => <li key={row.shiftId} className="py-3 text-sm">
-      <p className="font-semibold">Client {row.clientCode} · {row.serviceName ?? "Service not set"}</p>
-      <p>{row.caregiverName} · {formatDateTime(row.startsAt)} – {formatDateTime(row.endsAt)}</p>
-      {hasPermission("visits.manage") && row.canRecord && backend.recordMissingScheduledVisit ? <Button type="button" className="mt-2 min-h-11" disabled={busy} onClick={() => {
-        setSelected(row); setReason(""); setReasonLabel(""); setError(""); setNotice("");
-        // Never imply the scheduled times are evidence of actual work.
-        setStart({ ...toPacificWallTime(row.startsAt), hour: null, minute: null, meridiem: null });
-        setEnd({ ...toPacificWallTime(row.endsAt), hour: null, minute: null, meridiem: null });
-      }}>Record actual times</Button> : null}
-      {selected?.shiftId === row.shiftId && start && end ? <div className="mt-3 space-y-3 rounded-lg border border-slate-300 p-3">
+    {(query.data ?? []).length ? (desktop
+      ? <div className="mt-2 w-full overflow-x-auto"><table className="w-full text-left text-sm" aria-label="Scheduled visits with both punches missing">
+          <thead><tr>{["Client", "Caregiver", "Service", "Date", "Scheduled time", "Exception", "Action"].map((h) => <th key={h} scope="col" className="whitespace-nowrap border-b border-slate-300 px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
+          <tbody>{(query.data ?? []).map((row) => <tr key={row.shiftId} className="align-top odd:bg-slate-50" data-testid="missing-visit-row">
+            <td className="px-3 py-2">{who(row)}</td><td className="px-3 py-2">{row.caregiverName}</td><td className="px-3 py-2">{row.serviceName ?? "Service not set"}</td>
+            <td className="whitespace-nowrap px-3 py-2"><Link to={shiftLink(row)} data-testid="open-shift" className="font-medium text-violet-800 underline">{reportDate(row.startsAt)}</Link></td><td className="whitespace-nowrap px-3 py-2">{reportTimeRange(row.startsAt, row.endsAt)}</td>
+            <td className="px-3 py-2"><span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">No punches recorded</span></td>
+            <td className="px-3 py-2">{recordButton(row)}</td>
+          </tr>)}</tbody></table></div>
+      : <ul className="mt-2 space-y-2">{(query.data ?? []).map((row) => <li key={row.shiftId} className="rounded-xl border border-slate-200 bg-white p-3 text-sm" data-testid="missing-visit-row">
+          <p className="text-base">{who(row)}</p>
+          <p>{row.caregiverName} · {row.serviceName ?? "Service not set"}</p>
+          <p><Link to={shiftLink(row)} data-testid="open-shift" className="font-medium text-violet-800 underline">{reportDate(row.startsAt)}</Link> · {reportTimeRange(row.startsAt, row.endsAt)}</p>
+          <p className="mt-1"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">No punches recorded</span></p>
+          <div className="mt-2">{recordButton(row)}</div>
+        </li>)}</ul>) : null}
+    {selected && start && end ? <div className="mt-3 space-y-3 rounded-lg border border-slate-300 p-3" data-testid="record-actual-times">
+        <p className="font-semibold">Record actual times: {who(selected)} · {reportDate(selected.startsAt)}</p>
         <p>Enter the actual times you verified ({getAgencyTimeZone()}). The scheduled hours are not copied into the punches.</p>
         <PacificDateTimeInputs label="Actual Time In" value={start} onChange={setStart} />
         <PacificDateTimeInputs label="Actual Time Out" value={end} onChange={setEnd} />
@@ -88,6 +113,5 @@ export function MissingScheduledVisits({ filters }: { filters: VisitReportFilter
         {error ? <p role="alert" className="text-red-700">{error}</p> : null}
         <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save actual times"}</Button><Button disabled={busy} onClick={() => setSelected(null)}>Cancel</Button></div>
       </div> : null}
-    </li>)}</ul>
   </Card>;
 }

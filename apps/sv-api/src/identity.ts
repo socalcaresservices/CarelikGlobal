@@ -19,21 +19,24 @@ import { ApiError } from "./errors";
  */
 export interface IdentityAdmin {
   /** Creates the sign-in (Cognito emails the invitation) or finds the existing one. */
-  invite(email: string, look?: OfficeLook): Promise<{ sub: string; existingAccount: boolean }>;
+  invite(email: string, look?: OfficeLook, language?: "en" | "es"): Promise<{ sub: string; existingAccount: boolean }>;
   /** Re-sends the invitation email to a person who has not set their password yet. */
-  resend(email: string, look?: OfficeLook): Promise<void>;
+  resend(email: string, look?: OfficeLook, language?: "en" | "es"): Promise<void>;
   /** Switches a sign-in off or on in Cognito. `sub` is the person's Cognito identifier. Disabled people cannot sign in; nothing is deleted. */
   setEnabled(sub: string, enabled: boolean): Promise<void>;
   /** 0127: withdraws an invitation that was never used (the sign-in is deleted ONLY while it is still waiting for its first password). Safe to repeat. */
   withdraw(sub: string): Promise<void>;
   /** 0127: switches an active sign-in to a new email the person has just verified. Same identity (same `sub`); nothing else changes. */
   changeEmail(sub: string, email: string): Promise<void>;
+  /** The person's saved language on their sign-in (`locale`), so later account emails (password reset) use it. Only "en" or "es"; safe to repeat. */
+  setLanguage(sub: string, language: "en" | "es"): Promise<void>;
 }
 
 export type IdentityRequest =
-  | { action: "invite" | "resend"; email: string; look?: OfficeLook }
+  | { action: "invite" | "resend"; email: string; look?: OfficeLook; language?: "en" | "es" }
   | { action: "disable" | "enable" | "withdraw"; sub: string }
-  | { action: "change_email"; sub: string; email: string };
+  | { action: "change_email"; sub: string; email: string }
+  | { action: "set_language"; sub: string; language: "en" | "es" };
 export type IdentityResponse =
   | { ok: true; sub?: string; existingAccount?: boolean }
   | { ok: false; error: "already_set_up" | "invalid_email" | "invalid_request" | "rate_limited" | "not_found" | "email_in_use" | "failed" };
@@ -61,6 +64,7 @@ export const unavailableIdentityAdmin: IdentityAdmin = {
   setEnabled: async () => { throw new ApiError(503, "identity_unavailable", "Account changes are not switched on for this environment."); },
   withdraw: async () => { throw new ApiError(503, "identity_unavailable", "Account changes are not switched on for this environment."); },
   changeEmail: async () => { throw new ApiError(503, "identity_unavailable", "Account changes are not switched on for this environment."); },
+  setLanguage: async () => { throw new ApiError(503, "identity_unavailable", "Account changes are not switched on for this environment."); },
 };
 
 /** Calls the identity Lambda through an injected invoker (the AWS SDK in production). */
@@ -76,13 +80,13 @@ export function lambdaIdentityAdmin(invoke: (request: IdentityRequest) => Promis
     return response;
   };
   return {
-    async invite(email, look) {
-      const r = await call({ action: "invite", email, ...(look && Object.keys(look).length ? { look } : {}) });
+    async invite(email, look, language) {
+      const r = await call({ action: "invite", email, ...(look && Object.keys(look).length ? { look } : {}), ...(language ? { language } : {}) });
       if (typeof r.sub !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(r.sub)) throw identityError("failed");
       return { sub: r.sub, existingAccount: r.existingAccount === true };
     },
-    async resend(email, look) {
-      await call({ action: "resend", email, ...(look && Object.keys(look).length ? { look } : {}) });
+    async resend(email, look, language) {
+      await call({ action: "resend", email, ...(look && Object.keys(look).length ? { look } : {}), ...(language ? { language } : {}) });
     },
     async setEnabled(sub, enabled) {
       await call({ action: enabled ? "enable" : "disable", sub });
@@ -93,6 +97,9 @@ export function lambdaIdentityAdmin(invoke: (request: IdentityRequest) => Promis
     async changeEmail(sub, email) {
       await call({ action: "change_email", sub, email });
     },
+    async setLanguage(sub, language) {
+      await call({ action: "set_language", sub, language });
+    },
   };
 }
 
@@ -100,8 +107,8 @@ export function lambdaIdentityAdmin(invoke: (request: IdentityRequest) => Promis
 export class MemoryIdentityAdmin implements IdentityAdmin {
   readonly users = new Map<string, { sub: string; confirmed: boolean }>();
   readonly calls: IdentityRequest[] = [];
-  async invite(email: string, look?: OfficeLook) {
-    this.calls.push({ action: "invite", email, ...(look ? { look } : {}) });
+  async invite(email: string, look?: OfficeLook, language?: "en" | "es") {
+    this.calls.push({ action: "invite", email, ...(look ? { look } : {}), ...(language ? { language } : {}) });
     const existing = this.users.get(email);
     if (existing) return { sub: existing.sub, existingAccount: existing.confirmed };
     const sub = crypto.randomUUID();
@@ -123,8 +130,11 @@ export class MemoryIdentityAdmin implements IdentityAdmin {
     for (const [old, u] of this.users) if (u.sub === sub) { this.users.delete(old); this.users.set(email, u); return; }
     throw identityError("not_found");
   }
-  async resend(email: string, look?: OfficeLook) {
-    this.calls.push({ action: "resend", email, ...(look ? { look } : {}) });
+  async setLanguage(sub: string, language: "en" | "es") {
+    this.calls.push({ action: "set_language", sub, language });
+  }
+  async resend(email: string, look?: OfficeLook, language?: "en" | "es") {
+    this.calls.push({ action: "resend", email, ...(look ? { look } : {}), ...(language ? { language } : {}) });
     const u = this.users.get(email);
     if (!u) throw identityError("not_found");
     if (u.confirmed) throw identityError("already_set_up");

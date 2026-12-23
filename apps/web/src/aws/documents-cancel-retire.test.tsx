@@ -42,14 +42,15 @@ function renderDocs(post: (path: string, body: unknown) => Response) {
   const auth = { subscribe: vi.fn(() => () => {}), getSession: vi.fn(async () => ({ user: { id: "11111111-2222-4333-8444-555555555555", email: "p@example.test", emailVerified: true }, access_token: "t", expires_at: 4_000_000_000 })),
     getAccessToken: vi.fn(async () => "t"), signIn: vi.fn(), handleCallback: vi.fn(), startPasswordReset: vi.fn(), signOut: vi.fn() };
   const client = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: () => auth.getAccessToken(), fetch: fetchImpl as never });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <MemoryRouter initialEntries={["/documents"]}>
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={queryClient}>
         <CognitoAuthProvider client={auth as unknown as CognitoAuthClient}><AwsRoutes api={client} publicApi={client} /></CognitoAuthProvider>
       </QueryClientProvider>
     </MemoryRouter>,
   );
-  return { posts };
+  return { posts, queryClient };
 }
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -79,6 +80,18 @@ describe("cancel a document request", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Cancel request" }));
     await waitFor(() => expect(posts).toContainEqual({ path: "/v1/documents/d1/cancel", body: { organizationId: ORG, reason: "Duplicate of TB" } }));
     expect(await screen.findByTestId("document-saved")).toHaveTextContent("Request cancelled");
+  });
+  it("after a change, the readiness and compliance summaries of the same documents are refreshed too, so no other screen keeps the old state", async () => {
+    const { posts, queryClient } = renderDocs(() => json(200, { status: "cancelled" }));
+    const keys = [["document-readiness", ORG, "me"], ["caregiver-readiness", ORG], ["compliance-holds", ORG], ["caregiver-compliance", ORG]];
+    for (const k of keys) queryClient.setQueryData(k, { seeded: true });
+    fireEvent.click((await screen.findAllByRole("button", { name: "Cancel request" }, { timeout: 15000 }))[0]!);
+    const form = screen.getByRole("form", { name: "Cancel this request" });
+    fireEvent.change(within(form).getByLabelText(/Reason for cancelling/), { target: { value: "Duplicate of TB" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Cancel request" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    await screen.findByTestId("document-saved");
+    for (const k of keys) expect(queryClient.getQueryState(k)?.isInvalidated, JSON.stringify(k)).toBe(true);
   });
   it("before the release switch is on, says it is not available yet", async () => {
     renderDocs(() => json(404, { message: "Not Found" }));

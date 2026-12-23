@@ -92,7 +92,7 @@ describe("CognitoAuthProvider", () => {
     render(<CognitoAuthProvider client={f.client}><Probe /></CognitoAuthProvider>);
     await waitFor(() => expect(screen.getByText("anonymous")).toBeInTheDocument());
     await ctx.signIn("/visits");
-    expect(f.raw.signIn).toHaveBeenCalledWith("/visits");
+    expect(f.raw.signIn).toHaveBeenCalledWith("/visits", undefined);
     expect(await ctx.completeSignIn("https://app.example.test/auth/callback?code=x&state=y")).toBe("/service-verification");
     expect(await ctx.getAccessToken()).toBe("synthetic-access");
     await ctx.resetPasswordForEmail("ignored@example.test");

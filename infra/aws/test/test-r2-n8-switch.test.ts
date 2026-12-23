@@ -42,9 +42,10 @@ S1 = ["GET /v1/cover-notification-history", "GET /v1/cover-notification-settings
 S7 = ["GET /v1/readiness-overrides", "POST /v1/caregivers/{caregiverRecordId}/readiness-override", "POST /v1/readiness-overrides/{overrideId}/revoke"]
 S2 = ["GET /v1/sms-settings", "POST /v1/sms-settings", "GET /v1/my-sms", "POST /v1/my-sms", "GET /v1/sms-oncall", "POST /v1/sms-oncall", "GET /v1/sms-history",
       "GET /v1/clients/{clientId}/service-location", "POST /v1/clients/{clientId}/service-location"]
-SW = {"careDecisions": ["POST /v1/care-requests/{requestId}/decision"], "seriesDecisions": ["GET /v1/shift-series/decisions", "POST /v1/shift-series/{seriesId}/decisions"], "coverageReadiness": ["GET /v1/coverage-readiness", "POST /v1/coverage-readiness/scan", "POST /v1/coverage-readiness/settings", "GET /v1/coverage-readiness/reports"], "caregiverSignIn": ["GET /v1/caregivers/{caregiverRecordId}/signin-summary", "POST /v1/caregivers/{caregiverRecordId}/contact/clear", "POST /v1/caregivers/{caregiverRecordId}/invitation/change", "POST /v1/caregivers/{caregiverRecordId}/invitation/cancel", "POST /v1/caregivers/{caregiverRecordId}/signin-email/request", "POST /v1/caregivers/{caregiverRecordId}/signin-email/cancel", "POST /v1/caregivers/{caregiverRecordId}/app-access/remove", "GET /v1/me/signin-email/{token}", "POST /v1/me/signin-email/{token}/confirm"], "homeLabels": ["GET /v1/clients/{clientId}/service-locations", "POST /v1/clients/{clientId}/service-locations", "POST /v1/services/{serviceId}/location-rule", "POST /v1/shifts/{shiftId}/location-override", "GET /v1/shifts/{shiftId}/expected-locations", "GET /v1/verification-settings", "POST /v1/verification-settings", "GET /v1/home-labels", "POST /v1/home-labels", "POST /v1/home-labels/assign", "POST /v1/home-labels/resolve", "POST /v1/home-labels/{labelId}/deactivate", "POST /v1/home-labels/{labelId}/replace", "POST /v1/home-labels/{labelId}/link", "GET /v1/home-labels/{labelId}/history", "POST /v1/label-punch/preview", "POST /v1/label-punch", "POST /v1/visit-punch", "POST /v1/visits/{visitId}/signature-session", "POST /v1/visits/{visitId}/sign", "POST /v1/visits/{visitId}/sign-later", "POST /v1/visits/{visitId}/signature-followup/owner", "POST /v1/visits/{visitId}/signature-followup/delivery", "GET /v1/visit-exceptions", "POST /v1/visit-exceptions/{exceptionId}/resolve", "GET /v1/visit-exceptions/{exceptionId}/history", "POST /v1/visits/{visitId}/punch-corrections", "POST /v1/punch-corrections/{requestId}/decide", "GET /v1/verification-reports/{report}"], "authorizationWorklist": ["GET /v1/authorization-worklist"], "signatureEmail": ["POST /v1/visits/{visitId}/signature-link-email"], "serviceAddresses": ["GET /v1/clients/{clientId}/service-addresses", "GET /v1/clients/{clientId}/service-addresses/history", "POST /v1/service-locations/{serviceLocationId}/state", "POST /v1/service-locations/{serviceLocationId}/delete"]}
+SW = {"parentPortalOffice": ["GET /v1/family-office/parents", "GET /v1/family-office/responses", "GET /v1/family-office/activity"], "serviceDelivery": ["POST /v1/visit-punch/unscheduled", "GET /v1/utilisation", "GET /v1/service-delivery", "GET /v1/service-concurrent-care", "POST /v1/services/{serviceId}/concurrent-care", "GET /v1/my-pickup-decisions", "POST /v1/visits/{visitId}/time-change", "GET /v1/visits/{visitId}/time-changes", "POST /v1/utilisation/settings", "POST /v1/utilisation/plans"], "familySigning": ["POST /v1/family-access/entitlements/{entitlementId}/details", "GET /v1/family/clients/{clientId}/visits/{visitId}/signing", "POST /v1/family/clients/{clientId}/visits/{visitId}/sign", "GET /v1/family/clients/{clientId}/signature-summary", "GET /v1/family-signing/settings", "POST /v1/family-signing/settings", "GET /v1/family-signing/unsigned"], "language": ["GET /v1/me/language", "POST /v1/me/language"], "familyAccess": ["GET /v1/family/me", "POST /v1/family/sticker", "GET /v1/family/clients/{clientId}/home", "GET /v1/family/clients/{clientId}/schedule", "GET /v1/family/clients/{clientId}/requests", "POST /v1/family/clients/{clientId}/requests/check", "POST /v1/family/clients/{clientId}/requests", "POST /v1/family/clients/{clientId}/requests/{requestId}/cancel", "GET /v1/family/clients/{clientId}/visits", "GET /v1/family/clients/{clientId}/notifications", "POST /v1/family/clients/{clientId}/notifications/read", "GET /v1/clients/{clientId}/family-access", "POST /v1/clients/{clientId}/family-access", "POST /v1/family-access/{representativeId}/resend", "POST /v1/family-access/entitlements/{entitlementId}/hours", "POST /v1/family-access/entitlements/{entitlementId}/revoke"], "careDecisions": ["POST /v1/care-requests/{requestId}/decision"], "seriesDecisions": ["GET /v1/shift-series/decisions", "POST /v1/shift-series/{seriesId}/decisions"], "coverageReadiness": ["GET /v1/coverage-readiness", "POST /v1/coverage-readiness/scan", "POST /v1/coverage-readiness/settings", "GET /v1/coverage-readiness/reports"], "caregiverSignIn": ["GET /v1/caregivers/{caregiverRecordId}/signin-summary", "POST /v1/caregivers/{caregiverRecordId}/contact/clear", "POST /v1/caregivers/{caregiverRecordId}/invitation/change", "POST /v1/caregivers/{caregiverRecordId}/invitation/cancel", "POST /v1/caregivers/{caregiverRecordId}/signin-email/request", "POST /v1/caregivers/{caregiverRecordId}/signin-email/cancel", "POST /v1/caregivers/{caregiverRecordId}/app-access/remove", "GET /v1/me/signin-email/{token}", "POST /v1/me/signin-email/{token}/confirm"], "homeLabels": ["GET /v1/clients/{clientId}/service-locations", "POST /v1/clients/{clientId}/service-locations", "POST /v1/services/{serviceId}/location-rule", "POST /v1/shifts/{shiftId}/location-override", "GET /v1/shifts/{shiftId}/expected-locations", "GET /v1/verification-settings", "POST /v1/verification-settings", "GET /v1/home-labels", "POST /v1/home-labels", "POST /v1/home-labels/assign", "POST /v1/home-labels/resolve", "POST /v1/home-labels/{labelId}/deactivate", "POST /v1/home-labels/{labelId}/replace", "POST /v1/home-labels/{labelId}/link", "GET /v1/home-labels/{labelId}/history", "POST /v1/label-punch/preview", "POST /v1/label-punch", "POST /v1/visit-punch", "POST /v1/visits/{visitId}/signature-session", "POST /v1/visits/{visitId}/sign", "POST /v1/visits/{visitId}/sign-later", "POST /v1/visits/{visitId}/signature-followup/owner", "POST /v1/visits/{visitId}/signature-followup/delivery", "GET /v1/visit-exceptions", "POST /v1/visit-exceptions/{exceptionId}/resolve", "GET /v1/visit-exceptions/{exceptionId}/history", "POST /v1/visits/{visitId}/punch-corrections", "POST /v1/punch-corrections/{requestId}/decide", "GET /v1/verification-reports/{report}"], "authorizationWorklist": ["GET /v1/authorization-worklist"], "signatureEmail": ["POST /v1/visits/{visitId}/signature-link-email"], "serviceAddresses": ["GET /v1/clients/{clientId}/service-addresses", "GET /v1/clients/{clientId}/service-addresses/history", "POST /v1/service-locations/{serviceLocationId}/state", "POST /v1/service-locations/{serviceLocationId}/delete"]}
 def build(switches, key, extra=False):
     env = {"DB_NAME": "ogevia_sv_test", "COVER_ALERT_ADDRESS_RULES": "on", "SMS_MODE": "mock", "SERVICE_LOCATION": "on", "EMAIL_FUNCTION_NAME": "Ogevia-prod-NotificationEmail"}
+    if "serviceDelivery" in switches: env["SERVICE_DELIVERY_ACCESS"] = "owner"   # the owner pilot: the CDK stack sets this together with the ten routes
     r = {"Handler886CB40B": {"Type": "AWS::Lambda::Function", "Properties": {"Code": {"S3Bucket": "cdk-hnb659fds-assets-300094796789-us-west-2", "S3Key": key}, "Environment": {"Variables": env}}, "Metadata": {"aws:asset:path": "asset." + key}},
          "IdentityHandlerAB": {"Type": "AWS::Lambda::Function", "Properties": {"Code": {"S3Bucket": "cdk-hnb659fds-assets-300094796789-us-west-2", "S3Key": "id-" + key}}, "Metadata": {"aws:asset:path": "asset.id-" + key}}}
     keys = ["GET /v1/r%d" % i for i in range(270)] + S1 + S2 + S7 + [k for s in switches for k in SW[s]]
@@ -113,6 +114,11 @@ case "$url" in
   */service-addresses|*/service-addresses/history|*/service-locations/*/state|*/service-locations/*/delete) if has "service-addresses"; then echo -n 401; else echo -n 404; fi;;
   */shift-series/decisions|*/shift-series/*/decisions) if has "shift-series/decisions"; then echo -n 401; else echo -n 404; fi;;
   */care-requests/*/decision) if has "care-requests/{requestId}/decision"; then echo -n 401; else echo -n 404; fi;;
+  */v1/family-signing/*|*/v1/family/clients/*/visits/*/signing|*/v1/family/clients/*/visits/*/sign|*/v1/family/clients/*/signature-summary|*/v1/family-access/entitlements/*/details) if has "/v1/family-signing/settings"; then echo -n 401; else echo -n 404; fi;;
+  */v1/family-office/*) if has "/v1/family-office/parents"; then echo -n 401; else echo -n 404; fi;;
+  */v1/me/language) if has "/v1/me/language"; then echo -n 401; else echo -n 404; fi;;
+  */v1/utilisation|*/v1/service-delivery|*/v1/service-concurrent-care|*/v1/my-pickup-decisions|*/time-changes|*/v1/visit-punch/unscheduled|*/concurrent-care|*/time-change|*/v1/utilisation/*) if has "/v1/service-delivery"; then echo -n 401; else echo -n 404; fi;;
+  */v1/family/*|*/v1/family-access/*|*/clients/*/family-access) if has "/v1/family/me"; then echo -n 401; else echo -n 404; fi;;
   */coverage-readiness|*/coverage-readiness/*) if has "coverage-readiness"; then echo -n 401; else echo -n 404; fi;;
   */signin-summary|*/contact/clear|*/invitation/change|*/invitation/cancel|*/signin-email/request|*/signin-email/cancel|*/app-access/remove|*/v1/me/signin-email/*) if has "signin-summary"; then echo -n 401; else echo -n 404; fi;;
   */index.html) if [[ -n "$out" ]]; then cp ${JSON.stringify(join(dir, "built-index.html"))} "$out"; fi;;
@@ -126,7 +132,7 @@ esac
 [[ "$1" == "--version" ]] && { echo 9.15.4; exit 0; }
 if [[ "$*" == *"cdk synth"* ]]; then out=""; prev=""; for x in "$@"; do [[ "$prev" == "--output" ]] && out="$x"; prev="$x"; done
   cfg="$(cat "$PWD/infra/aws/lib/config.ts")"; extra=0; sws=""
-  for x in homeLabels authorizationWorklist signatureEmail serviceAddresses caregiverSignIn coverageReadiness seriesDecisions careDecisions; do [[ "$cfg" == *"$x: true"* ]] && sws="$sws,$x"; done
+  for x in homeLabels authorizationWorklist signatureEmail serviceAddresses caregiverSignIn coverageReadiness seriesDecisions careDecisions familyAccess familySigning language parentPortalOffice serviceDelivery; do [[ "$cfg" == *"$x: true"* ]] && sws="$sws,$x"; done
   [[ "$cfg" == *"assignmentHistory: true"* && "$cfg" == *"notifications: true"* && "$cfg" == *"openShiftSms: true"* && "$cfg" == *"serviceLocation: true"* && "$cfg" == *"readinessOverrides: true"* ]] || { echo "the earlier switches were not kept ON" >&2; exit 7; }
   [[ "$cfg" == *"notificationEmail:"* && "$cfg" == *"allowedRecipients: ["* ]] || { echo "the email configuration was not kept" >&2; exit 7; }
   [[ -f ${JSON.stringify(join(st, "extra"))} && -n "$sws" ]] && extra=1
@@ -184,6 +190,12 @@ describe("TEST_R2_N8_SWITCH.sh", () => {
     { sw: "caregiverSignIn", stage: "stage8e", routes: 9, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses"], migs: ["0123", "0126", "0127"] },
     { sw: "seriesDecisions", stage: "stage8i", routes: 2, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0131"] },
     { sw: "careDecisions", stage: "stage8q", routes: 1, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0137", "0138"] },
+    { sw: "familyAccess", stage: "stage8r", routes: 16, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0139", "0140"] },
+    { sw: "familySigning", stage: "stage8s", routes: 7, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0141", "0142", "0143"] },
+    { sw: "language", stage: "stage8t", routes: 2, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0144"] },
+    { sw: "parentPortalOffice", stage: "stage8v", routes: 3, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0157"] },
+    { sw: "serviceDelivery", stage: "stage8u", routes: 10, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155"] },
+    { sw: "closeRequest", stage: "stage8w", routes: 0, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0138", "0159"] },
     { sw: "shiftLength", stage: "stage8k", routes: 0, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0133"] },
     { sw: "familyPortal", stage: "stage8p", routes: 0, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0135"] },
     { sw: "dashboardOffice", stage: "stage8j", routes: 0, before: ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"], migs: ["0123", "0132"] },
@@ -208,7 +220,7 @@ describe("TEST_R2_N8_SWITCH.sh", () => {
         const idx = (re: RegExp) => cl.findIndex((l) => re.test(l));
         const order = [idx(/^ledger verify 0123/), idx(/^synth sw=/), idx(/^deploy .*deploy-on/), idx(/^web version=/)];
         expect(order.every((i) => i >= 0), JSON.stringify(order)).toBe(true); expect([...order].sort((a, b) => a - b)).toEqual(order);
-        expect(calls(s)).toMatch(new RegExp(`synth sw=${(c.sw === "availabilityAttention" || c.sw === "dashboardOffice" || c.sw === "shiftLength" || c.sw === "familyPortal" ? c.before : [...c.before, c.sw]).filter(Boolean).join(",")}`));   // a code-only stage adds no switch to the configuration
+        expect(calls(s)).toMatch(new RegExp(`synth sw=${(c.sw === "availabilityAttention" || c.sw === "dashboardOffice" || c.sw === "shiftLength" || c.sw === "familyPortal" || c.sw === "closeRequest" ? c.before : [...c.before, c.sw]).filter(Boolean).join(",")}`));   // a code-only stage adds no switch to the configuration
         expect(calls(s)).not.toMatch(/Ogevia-prd-Service|get-secret-value|delete-db/);
         expect(gitClean(s)).toBe(true); expect(readFileSync(join(s.repo, "infra/aws/lib/config.ts"), "utf8")).not.toContain(c.sw);
       } finally { done(s); }
@@ -225,6 +237,47 @@ describe("TEST_R2_N8_SWITCH.sh", () => {
       r = run(s, {}, "rollback-api"); expect(r.status, r.stderr).toBe(0); expect(r.stdout).toContain("ROLLBACK-API OK");
       r = run(s, {}, "rollback-db"); expect(r.status).toBe(2); expect(r.stderr).toContain("usage");
       expect(calls(s).split("\n").some((l) => /^ledger (apply|rollback)/.test(l))).toBe(false);
+    } finally { done(s); }
+  }, 150000);
+
+  it("serviceDelivery with OGEVIA_TARGET=off: new Handler code and web, NO route added, the ten routes still answer 404, the switch-ON assembly is never built, and rollback-routes has nothing to undo", () => {
+    const before = ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"];
+    const s = setup(before);
+    try {
+      const r = run(s, { OGEVIA_SWITCH: "serviceDelivery", OGEVIA_TARGET: "off", OGEVIA_SWITCHES_ON: before.join(",") });
+      expect(r.status, r.stderr + r.stdout).toBe(0);
+      expect(r.stdout).toContain("EXPECTED-ONLY: YES (stage8u, off)"); expect(r.stdout).not.toContain("EXPECTED-ONLY: YES (stage8u, on)");
+      const total = 270 + 10 + 9 + 3 + 29 + 1 + 1 + 4 + 9 + 4;
+      expect(r.stdout).toContain(`PASS ${total} routes live`);
+      expect(r.stdout).toContain("GET /v1/utilisation without a token: 404"); expect(r.stdout).toContain("POST /v1/visit-punch/unscheduled without a token: 404");
+      expect(r.stdout).toContain("serviceDelivery OFF (no new route)"); expect(r.stdout).toContain("PASS the bundle carries commit " + s.head);
+      const cl = calls(s);
+      expect(cl).toMatch(/deploy .*deploy-off/); expect(cl).not.toMatch(/deploy .*deploy-on/);
+      expect(cl).not.toMatch(/synth sw=.*serviceDelivery/);
+      expect(cl.split("\n").some((l) => /^ledger (apply|rollback)/.test(l))).toBe(false);
+      expect(gitClean(s)).toBe(true);
+      const rr = run(s, { OGEVIA_SWITCH: "serviceDelivery", OGEVIA_TARGET: "off", OGEVIA_SWITCHES_ON: before.join(",") }, "rollback-routes");
+      expect(rr.status, rr.stderr + rr.stdout).toBe(0); expect(rr.stdout).toContain("nothing to do"); expect(rr.stdout).toContain("added no routes");
+      const ra = run(s, { OGEVIA_SWITCH: "serviceDelivery", OGEVIA_TARGET: "off", OGEVIA_SWITCHES_ON: before.join(",") }, "rollback-api");
+      expect(ra.status, ra.stderr).toBe(0); expect(ra.stdout).toContain("ROLLBACK-API OK");
+    } finally { done(s); }
+  }, 150000);
+
+  it("OGEVIA_TARGET is on or off, and off is only for serviceDelivery", () => {
+    const s = setup();
+    try {
+      let r = run(s, { OGEVIA_TARGET: "maybe" }); expect(r.status).toBe(2); expect(r.stderr).toContain("OGEVIA_TARGET must be on or off");
+      r = run(s, { OGEVIA_SWITCH: "language", OGEVIA_TARGET: "off" }); expect(r.status).toBe(2); expect(r.stderr).toContain("only for OGEVIA_SWITCH=serviceDelivery");
+      expect(changes(s)).toEqual([]);
+    } finally { done(s); }
+  });
+
+  it("serviceDelivery cannot be listed as already ON for its own run, and homeLabels alone never creates its routes (the stand-in synthesis shows the ten routes only with the switch)", () => {
+    const s = setup(["homeLabels"]);
+    try {
+      let r = run(s, { OGEVIA_SWITCH: "serviceDelivery", OGEVIA_SWITCHES_ON: "homeLabels,serviceDelivery" }); expect(r.status).toBe(2); expect(r.stderr).toContain("may list only the OTHER");
+      r = run(s, { OGEVIA_SWITCH: "serviceDelivery", OGEVIA_TARGET: "off", OGEVIA_SWITCHES_ON: "homeLabels" }); expect(r.status, r.stderr + r.stdout).toBe(0);
+      expect(r.stdout).toContain("GET /v1/utilisation without a token: 404");
     } finally { done(s); }
   }, 150000);
 });

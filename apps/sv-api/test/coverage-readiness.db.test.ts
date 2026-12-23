@@ -46,6 +46,11 @@ describe("the routes", () => {
     expect(mine.map((i: any) => i.code)).toContain("address_incomplete");
     expect(mine.find((i: any) => i.code === "address_incomplete")).toMatchObject({ severity: "blocking", target: "client", title: expect.stringMatching(/city or ZIP/) });
     expect(got.body.summary.blocking).toBeGreaterThan(0); expect(got.body.settings).toMatchObject({ windowHours: 48, digestEnabled: false });
+    // C3.6: the client's name beside the code for a person who may see names; the code stays on the row.
+    await db.admin.query("insert into ogevia.client_private_names (organization_id, client_id, legal_first_name, legal_last_name, updated_by) values ($1,$2,'Ada','Synthetic',$3) on conflict (client_id) do update set legal_first_name='Ada', legal_last_name='Synthetic'", [w.orgA, s.client, w.managerA.userId]);
+    const named = await call("GET /v1/coverage-readiness", w.managerA, { query: { organizationId: w.orgA } });
+    expect(named.body.issues.find((i: any) => i.shiftId === s.shift)).toMatchObject({ clientName: "Ada Synthetic" });
+    expect(named.body.issues.find((i: any) => i.shiftId === s.shift).clientCode).toBeTruthy();
     expect((await call("GET /v1/coverage-readiness", w.caregiverA1, { query: { organizationId: w.orgA } })).status).toBe(403);
     expect((await call("GET /v1/coverage-readiness", w.managerB, { query: { organizationId: w.orgA } })).status).toBe(404);
     expect((await call("POST /v1/coverage-readiness/settings", w.managerA, { body: { organizationId: w.orgA, digestEnabled: true, digestHour: 7 } })).status).toBe(403);

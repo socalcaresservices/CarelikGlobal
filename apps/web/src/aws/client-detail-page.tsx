@@ -26,11 +26,13 @@ import { formatDateOnly } from "@/lib/service-verification";
 import { Hint } from "./hint";
 import { linkClass } from "./ui-classes";
 import { CompactAlert } from "./ui/compact-alert";
+import { ClientCaregiverFinder } from "./client-caregiver-finder";
 import { SummarySection } from "./ui/summary-section";
 import { actionBtn, actionBtnPrimary } from "./ui-classes";
 import { InfoTip } from "./ui/info-tip";
 import { ClientOfficeControl } from "./offices";
 import { ServiceLocationCard } from "./service-location";
+import { FamilyAccessCard, FamilyAccessShortcut } from "./family-access-card";
 import { useServiceLocation } from "./service-location-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -447,7 +449,7 @@ export function ClientDetailPage() {
   if (!c) return <p className="text-sm text-slate-600">Client not found. <Link to="/clients" className="underline">Back to clients</Link></p>;
   const canManage = hasPermission("clients.manage") && hasPermission("clients.names.manage");
   return (
-    <div className="max-w-4xl space-y-3">
+    <div className="max-w-6xl space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link to="/clients" className={linkClass}>← All clients</Link>
         <h1 className="text-xl font-bold text-slate-950">{clientName(c) ?? "Name not set"}</h1>
@@ -455,16 +457,19 @@ export function ClientDetailPage() {
         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[c.status]}`}>{STATUS_LABEL[c.status]}</span>
         <span className="flex-1" />
         {hasPermission("care_requests.read") ? <Link to="/schedule/shift-requests" className={linkClass}>Care requests</Link> : null}
+        <FamilyAccessShortcut key={`family-shortcut-${c.clientId}`} clientId={c.clientId} />
         <ClientQuickActions clientId={c.clientId} canEdit={canManage} />
       </div>
       <ClientAlertsCard clientId={c.clientId} />
       <div id="authorizations"><AuthorizationsCard clientId={c.clientId} /></div>
       <NextVisitsCard clientId={c.clientId} />
+      <ClientCaregiverFinder clientId={c.clientId} />
       <CaregiverSummary clientId={c.clientId}><AssignmentsCard clientId={c.clientId} /></CaregiverSummary>
       <div id="readiness"><ReadinessCard clientId={c.clientId} /></div>
       <div id="documents"><ClientDocumentsCard clientId={c.clientId} /></div>
       <DetailsCard c={c} canManage={canManage} />
       {canManage ? <ServiceLocationCard clientId={c.clientId} /> : null}
+      <FamilyAccessCard key={`family-${c.clientId}`} clientId={c.clientId} />
       {hasPermission("matching.read") ? <ClientExperience clientId={c.clientId} /> : null}
       {hasPermission("matching.manage") && !serviceLocationAvailable ? <MatchingLocation clientId={c.clientId} /> : null}
       {canManage ? <><StatusCard c={c} /><ClientQrCard key={c.clientId} clientId={c.clientId} /><HomeLabelsPanel key={`labels-${c.clientId}`} clientId={c.clientId} /></> : null}

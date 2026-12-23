@@ -35,15 +35,15 @@ export const csvCell = (v: unknown): string => {
 const CHAIN_COLUMNS: Array<[string, string]> = [
   ["Client code", "clientCode"], ["Service", "serviceCode"], ["Authorization version", "authorizationVersion"], ["Period start", "periodStart"], ["Period end", "periodEnd"],
   ["Authorized (min)", "authorizedMinutes"], ["Scheduled (min)", "scheduledMinutes"], ["Held for confirmation or review (min)", "heldReviewMinutes"], ["Needs reconciliation (min)", "needsReconciliationMinutes"],
-  ["Reserved total (min)", "reservedMinutes"], ["Worked (min)", "workedMinutes"], ["Confirmed (min)", "confirmedMinutes"], ["Billable (min)", "billableMinutes"],
+  ["Reserved total (min)", "reservedMinutes"], ["Worked (min)", "workedMinutes"], ["Confirmed (min)", "confirmedMinutes"], ["Visit minutes: signed + accepted late + pending review (min)", "billableMinutes"],
   ["Needs correction (min)", "needsCorrectionMinutes"], ["Waiting for client (min)", "waitingMinutes"], ["Ready for review (min)", "readyForReviewMinutes"],
   ["Approved for billing (min)", "approvedForBillingMinutes"], ["Reviewed - not billable (min)", "reviewedNotBillableMinutes"], ["Approved by a person (min)", "humanApprovedMinutes"],
   ["Needs correction (visits)", "needsCorrectionVisits"], ["Waiting (visits)", "waitingVisits"], ["Ready for review (visits)", "readyForReviewVisits"], ["Approved (visits)", "approvedVisits"], ["Voided approvals", "voidedApprovals"],
   ["Rounding adjustments (min)", "adjustmentMinutes"], ["Committed (min)", "committedMinutes"],
   // 0079 hours accounting: Authorized = Billable + Rounding + Pending + Reserved + Hours left (per authorization; Over limit is the amount when Hours left is negative).
-  ["Billable - confirmed (min)", "hoursBillableMinutes"], ["Rounding (min)", "hoursRoundingMinutes"], ["Pending (min)", "hoursPendingMinutes"], ["Reserved (min)", "hoursReservedMinutes"],
+  ["Billable: signed + accepted late (min)", "hoursBillableMinutes"], ["Billable on signed visits (min)", "signedMinutes"], ["Accepted late (min)", "lateAcceptedMinutes"], ["Rounding (min)", "hoursRoundingMinutes"], ["Pending (min)", "hoursPendingMinutes"], ["Pending review: visits awaiting a decision (min)", "pendingReviewMinutes"], ["Pending review accepted by a reviewer and not yet approved (min)", "pendingReviewerAcceptedMinutes"], ["Reserved (min)", "hoursReservedMinutes"],
   ["Hours left (min, signed)", "hoursLeftMinutes"], ["Over limit (min)", "hoursOverLimitMinutes"], ["Worked, not billable (min)", "hoursWorkedNotBillableMinutes"],
-  ["Reserved adds up", "reservedOk"], ["Visits add up", "visitsOk"], ["Authorization adds up", "balanceOk"], ["Hours accounting adds up", "hoursBalanceOk"], ["Difference (min)", "differenceMinutes"],
+  ["Reserved adds up", "reservedOk"], ["Visits add up", "visitsOk"], ["Authorization adds up", "balanceOk"], ["Hours accounting adds up", "hoursBalanceOk"], ["Categories add up", "categoriesOk"], ["Difference (min)", "differenceMinutes"],
 ];
 export function chainCsv(data: Array<Record<string, unknown>>): string {
   const lines = [CHAIN_COLUMNS.map(([h]) => csvCell(h)).join(",")];
@@ -76,15 +76,17 @@ export async function buildReportCsv(db: Queryable, org: string, report: ReportK
   }
   if (report === "client_service_calendar" || report === "monthly_service_reconciliation") {
     if (report === "client_service_calendar" && !p.clientId) throw new Error("A client is required for the client service calendar.");
-    const summary = orderMonthlyServiceRows(await rowsOf(db, "select * from ogevia_api.list_monthly_service_summary($1, $2, $3)", [org, p.monthStart, p.clientId ?? null]));
+    // An optional service narrows the file to that service's rows (the Monthly Calendar's Service selector). Absent = every service, exactly as before.
+    const summary = orderMonthlyServiceRows(await rowsOf(db, "select * from ogevia_api.list_monthly_service_summary($1, $2, $3)", [org, p.monthStart, p.clientId ?? null]))
+      .filter((r) => !p.serviceId || String(r.serviceId) === p.serviceId);
     const names = await clientNames(db, org);
     const n = withNames(summary, names);
     const recon = report === "monthly_service_reconciliation";
     const approvals = recon ? new Map((await rowsOf(db, "select * from ogevia_api.list_monthly_approval_summary($1, $2, $3)", [org, p.monthStart, p.clientId ?? null])).map((a) => [String(a.authorizationLineageId), a])) : new Map<string, Row>();
-    const header = [...n.header, "Service", "Authorization period start", "Authorization period end", "Authorized (min)", "Worked (min)", "Confirmed (min)", "Billable (min)",
+    const header = [...n.header, "Service", "Authorization period start", "Authorization period end", "Authorized (min)", "Worked (min)", "Confirmed (min)", "Visit minutes: signed + accepted late + pending review (min)",
       ...(recon ? ["Approved by a person (min)", "Approved rounding adjustment (min)"] : []),
       "Scheduled, held and to reconcile together (min)", "Scheduled ahead or underway (min)", "Held for confirmation or review (min)", "Needs reconciliation (min)",
-      "Billable - confirmed (min)", "Rounding (min)", "Pending (min)", "Reserved (min)", "Hours left (min, signed)", "Over limit (min)", "Worked, not billable (min)", "Authorization tier", "In review (min worked)", ...(recon ? ["Worked minus billable (min)"] : [])];
+      "Billable: signed + accepted late (min)", "Rounding (min)", "Pending (min)", "Reserved (min)", "Hours left (min, signed)", "Over limit (min)", "Worked, not billable (min)", "Authorization tier", "In review (min worked)", ...(recon ? ["Worked minus billable (min)"] : [])];
     const lines = [line(header)];
     for (const r of summary) {
       const a = approvals.get(String(r.authorizationLineageId));

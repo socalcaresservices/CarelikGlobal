@@ -26,7 +26,7 @@ export const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
   needs_correction: "Needs Correction",
   waiting_for_signature: "Waiting for signature",
   late_response_to_review: "Signature received — review it",
-  ready_for_review: "Ready for Review",
+  ready_for_review: "Ready for Billing Review",
   approved_for_billing: "Approved for Billing",
   voided: "Voided",
   reviewed_not_billable: "Reviewed — not billable",

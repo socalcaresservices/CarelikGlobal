@@ -106,9 +106,9 @@ describe("Schedule (staff)", () => {
   it("shows what needs coverage, records a call-out with a reason, and fills the open shift", async () => {
     const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
     const api = renderAt("/schedule", "manager");
-    expect(await screen.findByText("Unfilled (1)")).toBeInTheDocument();
+    expect(await screen.findByText("Needs coverage (1)")).toBeInTheDocument();
     expect(screen.queryByText("Open: no caregiver")).toBeNull(); // one Unfilled badge, not a second line
-    expect(screen.getAllByTestId("shift-state").map((e) => e.textContent)).toContain("Unfilled");
+    expect(screen.getAllByTestId("shift-state").map((e) => e.textContent)).toContain("Needs coverage");
     const coveredRow = screen.getByText(/Synthetic Caregiver One/).closest("tbody")!;
     fireEvent.click(within(coveredRow).getByRole("button", { name: "Record call-out" }));
     // The form opens in the shift drawer, not under the row, and the drawer says which shift it is for.
@@ -119,7 +119,7 @@ describe("Schedule (staff)", () => {
     fireEvent.change(drawer.getByLabelText("Reason for the call-out"), { target: { value: "Sick (synthetic)" } });
     fireEvent.click(drawer.getByRole("button", { name: "Record call-out" }));
     expect(await screen.findByText(/Call-out recorded\. The shift now needs coverage/)).toBeInTheDocument();
-    expect(await screen.findByText("Unfilled (2)")).toBeInTheDocument();
+    expect(await screen.findByText("Needs coverage (2)")).toBeInTheDocument();
     // A saved call-out refreshes the Home dashboard's figures as well as the schedule lists.
     const refreshed = invalidate.mock.calls.map((c) => (c[0] as { queryKey: string[] }).queryKey[0]);
     for (const key of ["aws-shifts", "action-issues", "attention-overview", "aws-utilisation", "care-requests", "aws-pickups"]) expect(refreshed).toContain(key);
@@ -128,7 +128,7 @@ describe("Schedule (staff)", () => {
     expect(callout.body).toEqual({ organizationId: ORG, reason: "Sick (synthetic)" });
     expect(Object.keys(callout.headers).map((h) => h.toLowerCase())).toContain("idempotency-key");
 
-    const openRow = screen.getAllByTestId("shift-state").find((e) => e.textContent === "Unfilled")!.closest("tbody")!;
+    const openRow = screen.getAllByTestId("shift-state").find((e) => e.textContent === "Needs coverage")!.closest("tbody")!;
     fireEvent.click(within(openRow).getByRole("button", { name: /^Assign caregiver to shift for / }));
     const assignDrawer = within(await screen.findByRole("dialog"));
     fireEvent.change(assignDrawer.getByLabelText("Caregiver"), { target: { value: CG2 } });
@@ -202,8 +202,8 @@ describe("Schedule (staff)", () => {
   it("a refused assignment shows the server's sentence with one plain next step, and nothing is changed", async () => {
     const api = renderAt("/schedule", "manager");
     api.state.refuse = "This caregiver already has a shift at that time";
-    await screen.findByText("Unfilled (1)");
-    const openRow = screen.getAllByTestId("shift-state").find((e) => e.textContent === "Unfilled")!.closest("tbody")!;
+    await screen.findByText("Needs coverage (1)");
+    const openRow = screen.getAllByTestId("shift-state").find((e) => e.textContent === "Needs coverage")!.closest("tbody")!;
     fireEvent.click(within(openRow).getByRole("button", { name: /^Assign caregiver to shift for / }));
     const drawer = within(await screen.findByRole("dialog"));
     await drawer.findByRole("option", { name: /Synthetic Caregiver Two/ }); // the list has loaded
@@ -211,7 +211,7 @@ describe("Schedule (staff)", () => {
     fireEvent.click(drawer.getByRole("button", { name: "Assign" }));
     await waitFor(() => expect(drawer.getAllByRole("alert").map((a) => a.textContent).join(" | ")).toContain("This caregiver already has a shift at that time. What to do: Pick another time, or choose a different caregiver."));
     expect(screen.queryByText("Caregiver assigned. The shift is covered.")).toBeNull();
-    expect(screen.getByText("Unfilled (1)")).toBeInTheDocument();
+    expect(screen.getByText("Needs coverage (1)")).toBeInTheDocument();
   });
 
   it("history lists call-outs with who recorded them; caregivers have no Schedule", async () => {

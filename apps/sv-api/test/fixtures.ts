@@ -7,7 +7,7 @@ export const REGION = "us-west-2";
 export const POOL = "us-west-2_TESTPOOL1";
 export const CLIENT = "testclient0000000000000000";
 export const ISSUER = `https://cognito-idp.${REGION}.amazonaws.com/${POOL}`;
-export const CONFIG = { issuer: ISSUER, appClientIds: [CLIENT], dbSetRole: "ogevia_app" };
+export const CONFIG = { issuer: ISSUER, appClientIds: [CLIENT], dbSetRole: "ogevia_app", serviceDeliveryAccess: "all" as const };   // the full release: the serviceDelivery routes follow their own database permissions (the owner pilot has its own test)
 
 export function claims(sub: string, overrides: Record<string, unknown> = {}) {
   // API Gateway passes JWT claims to Lambda as strings.

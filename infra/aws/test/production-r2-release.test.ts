@@ -169,3 +169,63 @@ it("the shell script's decisions step: attests 0138, one typed word each way, re
   const r = spawnSync("bash", [sh, "decisions"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
   expect(r.status).not.toBe(0);
 });
+
+// ---- the Parent Portal step: EXACTLY the 28 reviewed API routes (familyAccess + familySigning + language + parentPortalOffice) ----
+const FAMILY = readFileSync(join(root, "infra/aws/lib/service-verification-api-stack.ts"), "utf8");
+const cdkFamilyRoutes = [...FAMILY.matchAll(/method: apigw\.HttpMethod\.([A-Z]+), path: "([^"]+)", feature: "(familyAccess|familySigning|language|parentPortalOffice)"/g)].map((m) => `${m[1]} ${m[2]}`);
+function fam(mutate?: (on: any, live: any) => void, expected = "1", routes: string[] = cdkFamilyRoutes) {
+  const base: any = tpl("old.zip"); const on: any = JSON.parse(JSON.stringify(base)); const live: any = JSON.parse(JSON.stringify(base));
+  routes.forEach((k, i) => { on.Resources[`FamRoute${i}`] = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: k } }; });
+  mutate?.(on, live);
+  const d = mkdtempSync(join(tmpdir(), "r2fam-"));
+  for (const [n, t] of Object.entries({ live, base, on })) writeFileSync(join(d, `${n}.json`), JSON.stringify(t));
+  const r = py(["family-switch", join(d, "live.json"), join(d, "base.json"), join(d, "on.json"), join(d, "out.json"), expected]);
+  const out = r.status === 0 ? JSON.parse(readFileSync(join(d, "out.json"), "utf8")) : null; rmSync(d, { recursive: true, force: true }); return { r, out };
+}
+it("the plan's 28 reviewed routes are exactly the CDK routes gated by familyAccess, familySigning, language and parentPortalOffice (drift guard)", () => {
+  expect(cdkFamilyRoutes).toHaveLength(28);
+  const src = readFileSync(plan, "utf8");
+  const block = (marker: string) => src.slice(src.indexOf(marker)).split("]\n")[0]!;
+  const listed = [...(block("FAMILY_ROUTES = [") + block("FAMILY_ROUTES += [")).matchAll(/'((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)].map((m) => m[1]);
+  expect([...listed].sort()).toEqual([...cdkFamilyRoutes].sort());
+});
+it("family-switch adds exactly the 28 reviewed routes to the live production template", () => {
+  const { r, out } = fam(undefined, "1"); expect(r.status, r.stderr).toBe(0);
+  expect(Object.keys(out.Resources)).toHaveLength(Object.keys(tpl("x").Resources).length + 28);
+});
+it("family-switch refuses: a missing route, an extra route, another resource, a changed resource, a wrong live count, a route already live", () => {
+  expect(fam(undefined, "1", cdkFamilyRoutes.slice(1)).r.stderr).toContain("not exactly the 28 reviewed");
+  expect(fam((on) => { on.Resources.Extra = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: "GET /v1/other" } }; }).r.stderr).toContain("not exactly the 28 reviewed");
+  expect(fam((on) => { on.Resources.Bucket1 = { Type: "AWS::S3::Bucket", Properties: {} }; }).r.stderr).toContain("other than API routes");
+  expect(fam((on) => { on.Resources.Handler886CB40B.Properties.Environment.Variables.EXTRA = "x"; }).r.stderr).toContain("change an existing resource");
+  expect(fam(undefined, "5").r.stderr).toContain("route count");
+  expect(fam((_o, live) => { live.Resources.Old = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: cdkFamilyRoutes[0] } }; }, "2").r.stderr).toContain("already exists");
+});
+it("family-switch-changes accepts exactly 28 added routes and nothing else", () => {
+  const d = mkdtempSync(join(tmpdir(), "r2fcs-"));
+  try {
+    const add = (i: number) => ({ ResourceChange: { LogicalResourceId: `FamRoute${i}`, ResourceType: "AWS::ApiGatewayV2::Route", Action: "Add" } });
+    const adds = Array.from({ length: 28 }, (_, i) => add(i));
+    const run = (changes: unknown[]) => { writeFileSync(join(d, "cs.json"), JSON.stringify({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: changes })); return py(["family-switch-changes", join(d, "cs.json")]); };
+    expect(run(adds).status).toBe(0);
+    expect(run(adds.slice(1)).status).not.toBe(0);
+    expect(run([...adds.slice(1), { ResourceChange: { LogicalResourceId: "Handler886CB40B", ResourceType: "AWS::Lambda::Function", Action: "Modify" } }]).status).not.toBe(0);
+    expect(run([...adds.slice(1), { ResourceChange: { ...add(0).ResourceChange, Action: "Remove" } }]).status).not.toBe(0);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+it("the shell script's family step: attests 0160, one typed word each way, restores the config, outside-shape change set is deleted", () => {
+  const s = readFileSync(sh, "utf8");
+  for (const needle of ["ENABLE-PRODUCTION-PARENT-PORTAL", "ROLLBACK-PRODUCTION-PARENT-PORTAL", "OGEVIA_LEDGER_ATTESTED:-}\" == 0160", "parentPortalOffice: true", "family-switch-changes", "family-rollback.template.json", "the checkout was not restored to the release commit", "OGEVIA_EXPECT_ROUTES + 28"]) expect(s, needle).toContain(needle);
+  const r = spawnSync("bash", [sh, "family"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
+  expect(r.status).not.toBe(0);
+});
+it("the code step accepts the 0144 (pilot) and 0160 (full release) attestations and then expects the family and office routes ABSENT (the Release 2 routes are live)", () => {
+  const s = readFileSync(sh, "utf8");
+  for (const needle of ['== 0133 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0144 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0160', "/v1/family/me /v1/me/language /v1/family-signing/settings /v1/family-office/parents", "the family switches are OFF"]) expect(s, needle).toContain(needle);
+});
+it("the family step's config edit matches the real production features line exactly once and none of the four switches is already on", () => {
+  const cfg = readFileSync(join(root, "infra/aws/lib/config.ts"), "utf8");
+  const m = cfg.match(/(envName: "prd",\n {2}features: \{[^}]*)\}/g);
+  expect(m).toHaveLength(1);
+  for (const sw of ["familyAccess", "familySigning", "language", "parentPortalOffice"]) expect(m![0], sw).not.toContain(sw);
+});

@@ -13,6 +13,8 @@ CDK assets bucket (same account); the release is accepted only if its index.js h
   switches LIVE BASE ALL OUT [ROUTES_LIVE]                switches step: apply the reviewed switches-ON delta (ALL minus BASE, both synthesized from the release commit) onto the LIVE production template
   route-switch LIVE BASE ON OUT [ROUTES]                  one-route switch (careDecisions): the delta of two syntheses of the release commit must be exactly ONE added API route; apply it onto LIVE
   route-switch-changes FILE                               the one-route change set adds exactly one API route and changes nothing else
+  family-switch LIVE BASE ON OUT [ROUTES]                 Parent Portal (familyAccess, familySigning, language, parentPortalOffice): the delta must be exactly the 28 reviewed API routes; apply it onto LIVE
+  family-switch-changes FILE                              the change set adds exactly those 28 API routes and changes nothing else
   switch-changes FILE                                     the switches change set adds only routes, the 5-minute rule and its permission, and modifies only the identity policy and the Handler
 Requires OGEVIA_UX_SOURCE_ROOT=<checkout at the release commit> (reuses the reviewed helpers of production-ux-release.py).
 """
@@ -166,6 +168,75 @@ def check_route_changes(d):
     assert r['Action'] == 'Add' and r['ResourceType'] == 'AWS::ApiGatewayV2::Route', 'the only change must be one added API route'
 
 
+FAMILY_ROUTES = [
+    'GET /v1/family/me',
+    'POST /v1/family/sticker',
+    'GET /v1/family/clients/{clientId}/home',
+    'GET /v1/family/clients/{clientId}/schedule',
+    'GET /v1/family/clients/{clientId}/requests',
+    'POST /v1/family/clients/{clientId}/requests/check',
+    'POST /v1/family/clients/{clientId}/requests',
+    'POST /v1/family/clients/{clientId}/requests/{requestId}/cancel',
+    'GET /v1/family/clients/{clientId}/visits',
+    'GET /v1/family/clients/{clientId}/notifications',
+    'POST /v1/family/clients/{clientId}/notifications/read',
+    'GET /v1/clients/{clientId}/family-access',
+    'POST /v1/clients/{clientId}/family-access',
+    'POST /v1/family-access/{representativeId}/resend',
+    'POST /v1/family-access/entitlements/{entitlementId}/hours',
+    'POST /v1/family-access/entitlements/{entitlementId}/revoke',
+    'POST /v1/family-access/entitlements/{entitlementId}/details',
+    'GET /v1/family/clients/{clientId}/visits/{visitId}/signing',
+    'POST /v1/family/clients/{clientId}/visits/{visitId}/sign',
+    'GET /v1/family/clients/{clientId}/signature-summary',
+    'GET /v1/family-signing/settings',
+    'POST /v1/family-signing/settings',
+    'GET /v1/family-signing/unsigned',
+    'GET /v1/me/language',
+    'POST /v1/me/language',
+]
+FAMILY_ROUTES += [   # Owner/Management Parent Portal section (switch parentPortalOffice, migration 0157): three read-only routes, released together with the family routes
+    'GET /v1/family-office/parents',
+    'GET /v1/family-office/activity',
+    'GET /v1/family-office/responses',
+]
+
+
+def family_delta(live, base, on, expected_routes=None):
+    """Parent Portal (familyAccess + familySigning + language + parentPortalOffice): the switches-ON synthesis of the release commit differs from the switches-OFF synthesis by EXACTLY the
+    28 reviewed API routes (FAMILY_ROUTES: 25 family routes + 3 office routes), nothing else: no changed, removed or other added resource, same parameters and outputs. Apply that delta onto LIVE."""
+    B, A = base['Resources'], on['Resources']
+    assert not (set(B) - set(A)), 'the switches-ON synthesis removes resources'
+    assert base.get('Parameters') == on.get('Parameters') and base.get('Outputs') == on.get('Outputs'), 'parameters or outputs differ'
+    added = {k: A[k] for k in A if k not in B}
+    assert all(v['Type'] == 'AWS::ApiGatewayV2::Route' for v in added.values()), 'the delta adds something other than API routes'
+    assert [k for k in B if B[k] != A[k]] == [], 'the switches change an existing resource'
+    got = sorted(v['Properties']['RouteKey'] for v in added.values())
+    assert len(got) == len(set(got)), 'duplicate route keys in the delta'
+    assert got == sorted(FAMILY_ROUTES), 'the added routes are not exactly the %d reviewed Parent Portal routes' % len(FAMILY_ROUTES)
+    lk = set(route_keys(live))
+    assert not (set(got) & lk), 'a Parent Portal route already exists in production; inspect before retrying'
+    assert not (set(added) & set(live['Resources'])), 'a route resource id already exists in production; inspect before retrying'
+    lp = live['Resources'][handler_id(live)]['Properties']['Environment']['Variables']
+    assert lp['DB_NAME'] == 'ogevia_prd' and lp['OGEVIA_ENV'] == 'prd', 'not the production Handler'
+    if expected_routes is not None:
+        assert len(route_keys(live)) == expected_routes, 'the live production route count is not the expected %s' % expected_routes
+    new = copy.deepcopy(live)
+    for k, v in added.items():
+        new['Resources'][k] = copy.deepcopy(v)
+    assert len(route_keys(new)) == len(route_keys(live)) + len(FAMILY_ROUTES), 'live routes were lost or duplicated'
+    return new
+
+
+def check_family_changes(d):
+    assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
+    ch = d['Changes']
+    assert len(ch) == len(FAMILY_ROUTES), 'the change set must contain exactly %d changes' % len(FAMILY_ROUTES)
+    for c in ch:
+        r = c['ResourceChange']
+        assert r['Action'] == 'Add' and r['ResourceType'] == 'AWS::ApiGatewayV2::Route', 'every change must be one added API route'
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
     rd = lambda p: json.loads(pathlib.Path(p).read_text())
@@ -199,6 +270,12 @@ if __name__ == '__main__':
         print('PASS: the switch adds exactly one API route (POST /v1/care-requests/{requestId}/decision); nothing else changes')
     elif cmd == 'route-switch-changes':
         check_route_changes(rd(sys.argv[2])); print('PASS: the change set adds exactly one API route and nothing else')
+    elif cmd == 'family-switch':
+        new = family_delta(rd(sys.argv[2]), rd(sys.argv[3]), rd(sys.argv[4]), int(sys.argv[6]) if len(sys.argv) > 6 else None)
+        pathlib.Path(sys.argv[5]).write_text(json.dumps(new, indent=2) + '\n')
+        print('PASS: the Parent Portal switches add exactly the %d reviewed API routes; nothing else changes' % len(FAMILY_ROUTES))
+    elif cmd == 'family-switch-changes':
+        check_family_changes(rd(sys.argv[2])); print('PASS: the change set adds exactly the %d reviewed API routes and nothing else' % len(FAMILY_ROUTES))
     elif cmd == 'equal':
         assert rd(sys.argv[2]) == rd(sys.argv[3]), 'templates differ'
     else:

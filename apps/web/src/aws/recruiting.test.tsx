@@ -1,7 +1,7 @@
 // Recruiting and onboarding (0054) against an in-memory fake of the AWS API, through the real API client and routes.
 // SYNTHETIC data only.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CognitoAuthProvider, type CognitoAuthClient } from "@carelik/auth";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -116,8 +116,8 @@ describe("Recruiting board", () => {
     expect(within(pending).getByRole("link", { name: "Open the record to approve" })).toHaveAttribute("href", `/care-team/${OB}`);
   });
 
-  it("is not available to a caregiver", async () => {
+  it("is not available to a caregiver (they are sent to Verify Visit)", async () => {
     renderAt("/care-team/recruiting", "caregiver");
-    expect(await screen.findByText("You do not have access to recruiting.")).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Verify Visit" })).toHaveAttribute("aria-current", "page"), { timeout: 15000 });
   });
 });

@@ -55,7 +55,10 @@ describe("Shift length limit (route)", () => {
     expect((await resched("06:00", "19:00")).body.error.code).toBe("shift_too_long");
     expect((await resched("06:00", "19:00", { confirmLongShift: true })).status).toBe(200);
     expect((await resched("09:00", "11:00")).status).toBe(200);
-    const series = (extra: Record<string, unknown> = {}) => call("POST /v1/shift-series", w.ownerA, { key: randomUUID(), body: { organizationId: w.orgA, clientId: f.client, serviceId: f.service, weekdays: [1, 3], startTime: "04:50", endTime: "03:00", startsOn: d, ...extra } });
+    // The overnight series must not fall on the weekday of the 09:00-11:00 shift made above, or the two overlap and the series is refused (2 days in 7, depending on the date).
+    const dDow = Number((await db.admin.query("select extract(dow from $1::date)::int d", [d])).rows[0].d);
+    const seriesWeekdays = [1, 3].includes(dDow) ? [2, 4] : [1, 3];
+    const series = (extra: Record<string, unknown> = {}) => call("POST /v1/shift-series", w.ownerA, { key: randomUUID(), body: { organizationId: w.orgA, clientId: f.client, serviceId: f.service, weekdays: seriesWeekdays, startTime: "04:50", endTime: "03:00", startsOn: d, ...extra } });
     expect((await series()).body.error.code).toBe("shift_too_long");
     const s = await series({ confirmLongShift: true }); expect(s.status, JSON.stringify(s.body)).toBe(201);
   });

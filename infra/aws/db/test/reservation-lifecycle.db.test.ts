@@ -3,7 +3,7 @@
 // SYNTHETIC data only.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, asReplica, createTestDb, expectPgError, freshClient, orgToday, seedWorld, signedVisit, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, api, asActor, asReplica, createTestDb, expectPgError, freshClient, orgToday, pinOrgLocalClock, seedWorld, signedVisit, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
@@ -30,7 +30,7 @@ async function reserved(f: Fx, startMin: number, minutes: number, caregiver: Act
      select $1,$2,$3,$4,$5, now() + make_interval(mins => $6), now() + make_interval(mins => $6 + $7), 'scheduled', a.lineage_id
      from ogevia.client_authorizations a where a.id = $8 returning id`, [w.orgA, f.client, f.service, caregiver?.userId ?? null, rec, startMin, minutes, f.auth])).rows[0].id as string;
   await q(`insert into ogevia.authorization_reservations (organization_id, authorization_lineage_id, care_request_id, shift_id, service_date, reserved_minutes)
-           select $1, a.lineage_id, null, $2, (starts_at at time zone 'America/Los_Angeles')::date, $3 from ogevia.client_authorizations a, ogevia.shifts s where a.id = $4 and s.id = $2`,
+           select $1, a.lineage_id, null, $2, ogevia.organization_local_date($1, starts_at), $3 from ogevia.client_authorizations a, ogevia.shifts s where a.id = $4 and s.id = $2`,
     [w.orgA, shift, minutes, f.auth]);
   return shift;
 }
@@ -38,6 +38,7 @@ async function reserved(f: Fx, startMin: number, minutes: number, caregiver: Act
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  await pinOrgLocalClock(db, w.orgA); // deterministic calendar (see harness)
   today = await orgToday(db);
   monthStart = `${today.slice(0, 7)}-01`;
   recA1 = (await q("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA1.userId])).rows[0].id;

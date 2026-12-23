@@ -84,8 +84,11 @@ beforeAll(async () => {
   const confirmationRequest = (await q(w.managerA, "select * from ogevia_api.create_visit_confirmation_request($1,'link','Synthetic Parent','parent','Called the number on file and confirmed the parent''s name',$2,$3,7,null)", [review2, tokenHash, codeHash]))[0];
   const tomorrow = (await db.admin.query("select to_char((now() at time zone 'America/Los_Angeles')::date + 3, 'YYYY-MM-DD') d")).rows[0].d as string;
   const shift = (await q(w.managerA, "select * from ogevia_api.create_shift($1,$2,$3,$4::date,'09:00'::time,'11:00'::time,null,$5)", [A, f.client, f.service, tomorrow, randomUUID()]))[0].shift_id as string;
+  // The series (13:00-15:00) must not land on the weekday of the shifts made on `tomorrow` (14:00-16:00, below): they would overlap and the setup would be refused, on 2 days in 7.
+  const tomorrowDow = Number((await db.admin.query("select extract(dow from $1::date)::int d", [tomorrow])).rows[0].d);
+  const seriesWeekdays = [1, 3].includes(tomorrowDow) ? [2, 4] : [1, 3];
   const series = (await tryQ("seriesId", w.managerA, "select * from ogevia_api.create_shift_series($1,$2,$3,null,$4::smallint[],'13:00'::time,'15:00'::time,$5::date,$6::date,'refuse',$7,null)",
-    [A, f.client, f.service, [1, 3], tomorrow, (await db.admin.query("select to_char($1::date + 21, 'YYYY-MM-DD') d", [tomorrow])).rows[0].d, randomUUID()]))?.series_id as string | undefined;
+    [A, f.client, f.service, seriesWeekdays, tomorrow, (await db.admin.query("select to_char($1::date + 21, 'YYYY-MM-DD') d", [tomorrow])).rows[0].d, randomUUID()]))?.series_id as string | undefined;
   const assignment = (await db.admin.query("select id from ogevia.caregiver_assignments where organization_id = $1 and caregiver_user_id = $2 limit 1", [A, w.caregiverA1.userId])).rows[0].id as string;
   const billingApproval = (await tryQ("approvalId", w.managerA, "select ogevia_api.approve_visit_for_billing($1, 40, null, null) id", [signed]))?.id as string | undefined;
   const lateVisit = (await signedVisit(db, w.caregiverA1, w, 30, A, f.client, f.service)).visit;
@@ -101,7 +104,7 @@ beforeAll(async () => {
     // kinds with no cheap real row here: well-formed unknown ids (the 404 then proves "not found", not "other agency"); counted and listed separately
     careRequestId: rnd(), offerId: rnd(), impactId: rnd(), holdId: rnd(), versionId: rnd(), documentId: rnd(), lateConfirmationId: rnd(), adjustmentId: rnd(),
     labelId: rnd(), exceptionId: rnd(), sessionId: rnd(), serviceLocationId: rnd(),   // 0124: replaced by real org A rows below (the session id stays a well-formed unknown id: a real one lives five minutes)
-    pickupRequestId: rnd(), openShiftId: shift, availabilityRequestId: rnd(), caregiverServiceApprovalId: rnd(), excludeShiftId: shift, excludeClientId: f.client, authorizationLineageId: rnd(), correctedByUserId: w.managerA.userId,
+    entitlementId: rnd(), representativeId: rnd(), pickupRequestId: rnd(), openShiftId: shift, availabilityRequestId: rnd(), caregiverServiceApprovalId: rnd(), excludeShiftId: shift, excludeClientId: f.client, authorizationLineageId: rnd(), correctedByUserId: w.managerA.userId,
   };
   // --- real rows for the rest, made through the product's own routes as org A people ------------------------------------------------------------------
   const make = async (actor: Actor, route: string, over: Record<string, unknown> = {}, pathOver: Record<string, string> = {}) => {
@@ -151,7 +154,11 @@ beforeAll(async () => {
     const portal = await make(w.managerA, "POST /v1/care-portals");
     const token = portal.body.portal?.token;
     if (token) {
-      const pr = await handler(event("POST /v1/public/care-portals/{token}/requests", { sub: null, path: { token }, body: { serviceId: f.service, startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 4 * 3_600_000).toISOString(), note: "Synthetic", requestKey: randomUUID() } }));
+      // A day with no series shift and not the day of the shifts above (10:00-14:00 agency-local), so the request never overlaps a visit already scheduled for this client, whatever day or time CI runs.
+      const reqDay = (await db.admin.query("select to_char(d, 'YYYY-MM-DD') d from generate_series($1::date + 2, $1::date + 8, interval '1 day') d where extract(dow from d)::int <> all($2::int[]) and d::date <> $1::date order by d limit 1", [tomorrow, seriesWeekdays])).rows[0].d as string;
+      const instantAt = async (hhmm: string) => (await db.admin.query("select to_char((($1 || ' ' || $2)::timestamp at time zone 'America/Los_Angeles') at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') t", [reqDay, hhmm])).rows[0].t as string;
+      const careStart = await instantAt("10:00"); const careEnd = await instantAt("14:00");
+      const pr = await handler(event("POST /v1/public/care-portals/{token}/requests", { sub: null, path: { token }, body: { serviceId: f.service, startsAt: careStart, endsAt: careEnd, note: "Synthetic", requestKey: randomUUID() } }));
       if (process.env.SWEEP_SETUP) console.log("SETUP public request", pr.statusCode, pr.body.slice(0, 200));
       const reqId = JSON.parse(pr.body).request?.requestId ?? JSON.parse(pr.body).requestId;
       real("careRequestId", reqId);
@@ -200,6 +207,10 @@ beforeAll(async () => {
   // an amendment below what is already used records an impact for the signed visits (org A people only)
   const am = await make(w.managerA, "POST /v1/authorizations/{authorizationId}/amend", { monthlyAuthorizedMinutes: 10, periodStart: (await db.admin.query("select to_char(period_start,'YYYY-MM-DD') d from ogevia.client_authorizations where id=$1", [f.auth])).rows[0].d, periodEnd: (await db.admin.query("select to_char(period_end,'YYYY-MM-DD') d from ogevia.client_authorizations where id=$1", [f.auth])).rows[0].d });
   real("impactId", am.body.affectedVisits?.[0]?.impactId);
+  // 0140 (pending migration, familyAccess switch): a real representative and entitlement of org A, invited by an org A manager through the product's own route
+  const fam = await make(w.managerA, "POST /v1/clients/{clientId}/family-access", { email: "parent-sweep@example.test", displayName: "Synthetic Parent", canViewHours: false, relationship: "mother" });
+  real("representativeId", fam.body.access?.representativeId);
+  real("entitlementId", fam.body.access?.entitlementId);
   // 0124 (pending migration, homeLabels switch): a real service location, a real label (assigned and with a link) and a real exception of org A
   const sloc = await make(w.ownerA, "POST /v1/clients/{clientId}/service-locations", { kind: "home", name: "Synthetic Home", street: "1 Synthetic Way", city: "Synthetictown", zip: "90001", latitude: 34.0522, longitude: -118.2437 });
   real("serviceLocationId", sloc.body.locationId);
@@ -259,6 +270,10 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (ids[name]) return ids[name];
   // Release Train 2 (0113-0116): well-formed values, so every probe reaches the database check
   if (name === "keepProfileId") return ids.profileId;
+  if (name === "relationship" && /family-access/.test(route)) return "mother";   // 0141: a well-formed relationship, so the probe reaches the permission and tenant checks
+  if (name === "canSign" && /family-access/.test(route)) return false;
+  if (name === "firstReminderHours" && /family-signing/.test(route)) return 24;   // 0143: a well-formed pair, so the probe reaches the permission and tenant checks
+  if (name === "secondReminderHours" && /family-signing/.test(route)) return 48;
   if (name === "serviceZip") return "92596";
   if (name === "audience" && route === "POST /v1/offices/{officeId}/cover-audience") return "none";
   if (name === "batchId") return (ids.batchId ??= randomUUID());
@@ -302,6 +317,12 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "longitude") return -118.2437;
   if (name === "accuracyM") return 20;
   if (name === "radiusM") return 150;
+  if (name === "allowed" && /concurrent-care/.test(route)) return true;
+  if (name === "checkpointDays") return [10, 15, 20, 25];   // 0147: utilisation settings
+  if (name === "atRiskPercent") return 85;
+  if (name === "behindPacePercent") return 15;
+  if (name === "pattern" && /utilisation\/plans/.test(route)) return "even";
+  if (name === "plannedMinutes") return 600;
   if (name === "accuracyLimitM") return 100;
   if (/Seconds$/.test(name)) return 600;
   if (name === "attested" && /\/sign$/.test(route)) return true;
@@ -498,17 +519,17 @@ describe("role sweep inside org A: a caregiver, a scheduler and a manager are re
 
   it("caregiver A2 (assigned to one client only): the only POST routes that succeed are her own availability request, experience notification read and (0124) her own clock-in attempt, which names only her own visits", async () => {
     // Release Train 2 (0113): her own notification centre (mark read/archive) and her own notification preferences, nothing else.
-    expect((await ok2xx(w.caregiverA2, POSTS)).sort()).toEqual(["POST /v1/availability/requests", "POST /v1/experience/me", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/visit-punch"]);
+    expect((await ok2xx(w.caregiverA2, POSTS)).sort()).toEqual(["POST /v1/availability/requests", "POST /v1/experience/me", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/visit-punch", "POST /v1/visit-punch/unscheduled"]);
   });
 
   it("caregiver A2: every GET answer is the stranger's answer (nothing) except her own scoped data, and none shows another caregiver's visit, shift, record, approval, authorization, document, hold or name", async () => {
     const OWN_SCOPE = ["GET /v1/appearance", "GET /v1/attention", "GET /v1/branding", "GET /v1/clients/assigned", "GET /v1/document-types", "GET /v1/experience-tags", "GET /v1/experience/me",
-      "GET /v1/my-sms", "GET /v1/notification-center", "GET /v1/notification-preferences", "GET /v1/notification-settings", "GET /v1/notifications", "GET /v1/work-hour-policy"];
+      "GET /v1/my-pickup-decisions", "GET /v1/my-sms", "GET /v1/notification-center", "GET /v1/notification-preferences", "GET /v1/notification-settings", "GET /v1/notifications", "GET /v1/work-hour-policy"];
     const o = ids;
     const forbidden: Record<string, string> = { [o.visitId!]: "A1's signed visit", [o.lateVisitId!]: "A1's second visit", [o.caregiverRecordId!]: "A1's Care Team record", [o.userId!]: "A1's user id",
       [o.assignmentId!]: "A1's assignment", [o.confirmationRequestId!]: "A3's confirmation request", [o.billingApprovalId!]: "billing approval", [o.adjustmentId!]: "rounding adjustment",
       [o.impactId!]: "amendment impact", [o.authorizationId!]: "A1's client authorization", [o.clientId!]: "A1's client", [o.shiftId!]: "A1's client shift", [o.openShiftId!]: "A1's client open shift",
-      [o.holdId!]: "service hold", [o.documentId!]: "A1's staff document", [o.versionId!]: "A1's document version", [o.decisionId!]: "review decision", [o.availabilityRequestId!]: "A1's availability request",
+      [o.holdId!]: "service hold", [o.entitlementId!]: "A1 client family entitlement", [o.representativeId!]: "A1 client family representative", [o.documentId!]: "A1's staff document", [o.versionId!]: "A1's document version", [o.decisionId!]: "review decision", [o.availabilityRequestId!]: "A1's availability request",
       CAREGIVER_A1: "A1's name", CAREGIVER_A3: "A3's name" };
     const problems: string[] = [];
     for (const route of GETS) {
@@ -544,8 +565,8 @@ describe("role sweep inside org A: a caregiver, a scheduler and a manager are re
     // 0109: care-notifications/read clears only the scheduler's OWN care-request alerts (care_requests.read), like notifications/read.
     // Release Train 2 (0113): her own notification centre and preferences, and "Notify caregivers" for a shift (shifts.manage; it only creates notifications, assigns no one).
     expect(got).toEqual([
-      "POST /v1/authorization-impacts/{impactId}/acknowledge", "POST /v1/care-alert-staff", "POST /v1/care-notifications/read", "POST /v1/care-portals", "POST /v1/care-portals/revoke", "POST /v1/care-requests/{requestId}/offers",
-      "POST /v1/coverage-readiness/scan", "POST /v1/hour-limits", "POST /v1/matching/candidates", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/readiness/evaluate", "POST /v1/shift-pickups/{requestId}/decline",
+      "POST /v1/authorization-impacts/{impactId}/acknowledge", "POST /v1/care-alert-staff", "POST /v1/care-notifications/read", "POST /v1/care-portals", "POST /v1/care-portals/revoke", "POST /v1/care-requests/{requestId}/offers", "POST /v1/clients/{clientId}/family-access",
+      "POST /v1/coverage-readiness/scan", "POST /v1/family-access/entitlements/{entitlementId}/details", "POST /v1/family-access/entitlements/{entitlementId}/hours", "POST /v1/family-access/entitlements/{entitlementId}/revoke", "POST /v1/hour-limits", "POST /v1/matching/candidates", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/readiness/evaluate", "POST /v1/shift-pickups/{requestId}/decline",
       "POST /v1/shift-series/{seriesId}/end", "POST /v1/shifts/{shiftId}/cancel", "POST /v1/shifts/{shiftId}/notify-cover"]);
     // billing reads: the scheduler holds no billing permission, so they are the stranger's (empty) answer
     for (const route of ["GET /v1/billing-approvals", "GET /v1/billing-review", "GET /v1/billing-rounding/policies", "GET /v1/billing-rounding/preview", "GET /v1/accounts", "GET /v1/continuity/status"]) {

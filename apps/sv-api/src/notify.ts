@@ -27,7 +27,7 @@ export interface NotifyDeps {
   readonly appOrigin?: string | undefined;
   readonly log?: (record: Record<string, unknown>) => void;
 }
-export interface NotifyResult { readonly readinessIssues?: number; readonly digestSent?: number; readonly organizations: number; readonly shiftsNotified: number; readonly notifications: number; readonly blockedShifts: number; readonly claimed: number; readonly sent: number; readonly retried: number; readonly failed: number; readonly failedOrganizations: number; readonly escalated?: number; readonly smsSent?: number; readonly smsFailed?: number }
+export interface NotifyResult { readonly readinessIssues?: number; readonly digestSent?: number; readonly organizations: number; readonly shiftsNotified: number; readonly notifications: number; readonly blockedShifts: number; readonly claimed: number; readonly sent: number; readonly retried: number; readonly failed: number; readonly failedOrganizations: number; readonly escalated?: number; readonly smsSent?: number; readonly smsFailed?: number; readonly familySigningQueued?: number; readonly familySigningSent?: number }
 
 const SAFE_ROLE = /^[a-z_][a-z0-9_]{0,62}$/;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -49,6 +49,20 @@ export function composeCoverageDigest(row: { to_email: string; delivery_id: stri
   const subject = `Coverage Readiness: ${row.blocking_count} problem${row.blocking_count === 1 ? "" : "s"} stop open-shift alerts (${date})`;
   const text = `${row.agency_name ?? "Your agency"}: ${row.blocking_count} problem${row.blocking_count === 1 ? "" : "s"} will stop open-shift alerts reaching caregivers, and ${row.warning_count} other note${row.warning_count === 1 ? "" : "s"}, across ${row.shifts_affected} shift${row.shifts_affected === 1 ? "" : "s"}.\n\n${lines.join("\n")}${more}\n\nFix them here: ${url}\n\nThis report is sent because the agency owner turned the daily coverage report on.`;
   const html = `<!doctype html><html lang="en"><body style="font-family:Arial,Helvetica,sans-serif;color:#1d2a2e;line-height:1.5"><p style="font-size:18px;font-weight:700">${esc(subject)}</p><p>${esc(text).replace(/\r?\n/g, "<br>")}</p></body></html>`;
+  return { to: row.to_email, subject, text, html, deliveryId: row.delivery_id };
+}
+
+/** 0143 (R65): the email to a verified family signer. A count and one link to the portal sign-in; never a client name, caregiver, date, service or hours. */
+export function composeFamilySigningEmail(row: { to_email: string; delivery_id: string; awaiting: number }, appOrigin: string, language: "en" | "es" = "en"): EmailMessage {
+  const n = Math.max(1, Number(row.awaiting) || 1);
+  const es = language === "es";
+  const subject = es ? (n === 1 ? "Una visita espera su firma" : `${n} visitas esperan su firma`) : (n === 1 ? "A visit is waiting for your signature" : `${n} visits are waiting for your signature`);
+  const url = `${appOrigin}/portal`;
+  const line = es ? (n === 1 ? "Una visita espera su revisión y firma." : `${n} visitas esperan su revisión y firma.`) : (n === 1 ? "A visit is waiting for your review and signature." : `${n} visits are waiting for your review and signature.`);
+  const cta = es ? "Inicie sesión para revisar" : "Sign in to review";
+  const why = es ? "Recibe este mensaje porque su agencia lo autorizó a firmar visitas completadas." : "You receive this because your agency authorised you to sign completed visits.";
+  const text = `${line}\n\n${cta}: ${url}\n\n${why}`;
+  const html = `<!doctype html><html lang="${es ? "es-US" : "en"}"><body style="font-family:Arial,Helvetica,sans-serif;color:#1d2a2e;line-height:1.5"><p style="font-size:18px;font-weight:700">${esc(subject)}</p><p>${esc(line)}</p><p><a href="${esc(url)}">${esc(cta)}</a></p><p style="font-size:12px;color:#556">${esc(why)}</p></body></html>`;
   return { to: row.to_email, subject, text, html, deliveryId: row.delivery_id };
 }
 
@@ -121,6 +135,31 @@ export async function runNotifySweep(deps: NotifyDeps): Promise<NotifyResult> {
     } catch (error) { if ((error as { code?: unknown })?.code !== "42883") log({ level: "error", task: NOTIFY_SWEEP_TASK, status: "digest_failed", ...sqlState(error) }); }
   }
 
+  // 0143 (R65): missing-signature reminders for authorised family signers. The database writes the ledger (one row per visit, signer and stage) and queues at most one email per person;
+  // a database without 0143 has no such function, which is not an error. Counts only in the log.
+  let familySigningQueued = 0, familySigningSent = 0;
+  try {
+    familySigningQueued = Number((await inTx(async (query) => (await query("select ogevia_api.system_family_signing_run() as r")).rows[0]?.r as { queued?: number }))?.queued ?? 0);
+    if (deps.sendEmail && deps.appOrigin) {
+      for (let batch = 0; batch < 2; batch++) {
+        const due = await inTx(async (query) => (await query("select * from ogevia_api.system_family_signing_email_claim(20)")).rows);
+        if (due.length === 0) break;
+        for (const row of due) {
+          let result: EmailResult;
+          // The person's own language (0144). Any failure to read it (function missing, database error) sends English rather than dropping or delaying the reminder.
+          const language = await inTx(async (query) => (await query("select ogevia_api.system_family_signing_email_language($1) as l", [row.delivery_id])).rows[0]?.l as string).then((l) => (l === "es" ? "es" as const : "en" as const), () => "en" as const);
+          try { result = await deps.sendEmail(composeFamilySigningEmail(row, deps.appOrigin, language)); }
+          catch { result = { ok: false, error: "send_failed", transient: true }; }
+          try {
+            const state = await inTx(async (query) => (await query("select ogevia_api.system_family_signing_email_record($1,$2,$3,$4) as s", [
+              row.delivery_id, result.ok ? "sent" : result.transient ? "transient" : "permanent", result.ok ? result.messageId : null, result.ok ? null : result.error])).rows[0]?.s as string);
+            if (state === "sent") familySigningSent += 1;
+          } catch (error) { log({ level: "error", task: NOTIFY_SWEEP_TASK, status: "family_signing_record_failed", ...sqlState(error) }); }
+        }
+      }
+    }
+  } catch (error) { if ((error as { code?: unknown })?.code !== "42883") log({ level: "error", task: NOTIFY_SWEEP_TASK, status: "family_signing_failed", ...sqlState(error) }); }
+
   let claimed = 0, sent = 0, retried = 0, failed = 0;
   if (deps.sendEmail && deps.appOrigin) {
     for (let batch = 0; batch < 3; batch++) {
@@ -149,7 +188,7 @@ export async function runNotifySweep(deps: NotifyDeps): Promise<NotifyResult> {
     try { const r = await runSmsSweep({ db: deps.db, dbSetRole: deps.dbSetRole, sender: deps.sms, log }); smsSent = r.sent; smsFailed = r.failed; }
     catch (error) { log({ level: "error", task: NOTIFY_SWEEP_TASK, status: "sms_failed", ...sqlState(error) }); }
   }
-  const result: NotifyResult = { readinessIssues, digestSent, organizations: orgs.length, shiftsNotified: shifts, notifications, blockedShifts, claimed, sent, retried, failed, failedOrganizations, escalated, smsSent, smsFailed };
+  const result: NotifyResult = { readinessIssues, digestSent, organizations: orgs.length, shiftsNotified: shifts, notifications, blockedShifts, claimed, sent, retried, failed, failedOrganizations, escalated, smsSent, smsFailed, familySigningQueued, familySigningSent };
   log({ level: failedOrganizations > 0 ? "error" : "info", task: NOTIFY_SWEEP_TASK, ...result });
   if (failedOrganizations > 0) throw new Error(`The notification run failed for ${failedOrganizations} of ${orgs.length} agencies.`);
   return result;

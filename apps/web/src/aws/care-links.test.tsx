@@ -386,6 +386,36 @@ describe("staff: new-request alerts follow the role", () => {
   });
 });
 
+describe("staff: a refused Assign is shown, not swallowed", () => {
+  const request = { requestId: "q9", clientCode: "ASG-1", serviceCode: "RSP", serviceName: "Respite", startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 108e5).toISOString(), requestedMinutes: 180, status: "accepted_pending_assignment", shortNotice: false, availableCount: 1, awaitingCount: 0, assignedCaregiverName: null, decision: null, decisionReason: null };
+  function staff(onAssign: () => Response) {
+    const h = harness((url) => {
+      if (url.pathname === "/v1/care-requests") return json({ requests: [request] });
+      if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
+      if (url.pathname === "/v1/care-alert-staff") return json({ staff: [] });
+      if (url.pathname === "/v1/care-portals/clients") return json({ clients: [] });
+      if (url.pathname === "/v1/care-requests/q9/offers") return json({ offers: [{ offerId: "o1", caregiverName: "Test Caregiver", status: "available" }] });
+      if (url.pathname === "/v1/care-requests/q9/assign") return onAssign();
+      return json({});
+    });
+    const api = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl });
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    return h;
+  }
+  const openRow = async () => { fireEvent.click(await screen.findByRole("button", { name: "Open" })); return screen.findByRole("button", { name: "Assign" }); };
+  it("the server's reason is shown when Assign is refused (authorized time, readiness, an overlapping shift)", async () => {
+    staff(() => json({ error: { code: "conflict", message: "Not enough authorized time remains for this assignment" } }, 409));
+    fireEvent.click(await openRow());
+    expect(await screen.findByTestId("assign-error")).toHaveTextContent("Nobody was assigned. Not enough authorized time remains for this assignment");
+  });
+  it("a server fault says it was not saved, and the Open button reads Hide details while the panel is open", async () => {
+    staff(() => json({ error: { code: "internal_error", message: "Something went wrong. Please try again." } }, 500));
+    fireEvent.click(await openRow());
+    expect(await screen.findByTestId("assign-error")).toHaveTextContent("That was not saved. Try again.");
+    expect(screen.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
 describe("staff: Approve and Reject (0138)", () => {
   const req = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ requestId: id, clientCode: "TEST-C01", serviceCode: "RSP", serviceName: "Respite", startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 108e5).toISOString(), requestedMinutes: 180, status, shortNotice: false, availableCount: 0, awaitingCount: 0, assignedCaregiverName: null, decision: null, ...extra });
   function staff(list: unknown[], onDecision: (body: Record<string, unknown>, id: string) => Response = () => json({ request: { decision: "approved" } })) {
@@ -421,6 +451,56 @@ describe("staff: Approve and Reject (0138)", () => {
     const row = await rowOf("OLD-1");
     expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Reject" })).toBeNull();
+  });
+  it("Close request shows on an unassigned request (New, Offered, Caregiver available, Coverage needed), also after Approve, and on nothing resolved, rejected, closed by the office, or Coverage needed after a call-out (the request still owns its shift)", async () => {
+    staff([req("n", "requested", { clientCode: "NEW-1" }), req("o", "offering", { clientCode: "OFF-1" }), req("a", "accepted_pending_assignment", { clientCode: "AVL-1" }), req("c", "coverage_needed", { clientCode: "COV-1" }), req("p", "requested", { clientCode: "APR-1", decision: "approved" }),
+      req("asg", "assigned", { clientCode: "ASG-1" }), req("f", "filled", { clientCode: "FIL-1" }), req("x", "client_cancelled", { clientCode: "CAN-1" }), req("r", "closed", { clientCode: "REJ-1", decision: "rejected", decisionReason: "Outside our hours" }), req("z", "closed", { clientCode: "CLO-1", decision: "closed", decisionReason: "Nobody could cover it" }), req("co", "coverage_needed", { clientCode: "COL-1", assignedCaregiverName: "Maria" })]);
+    fireEvent.click(await screen.findByRole("button", { name: /^All 11/ }));
+    for (const code of ["NEW-1", "OFF-1", "AVL-1", "COV-1", "APR-1"]) expect(within(await rowOf(code)).getByRole("button", { name: "Close request" })).toBeInTheDocument();
+    for (const code of ["ASG-1", "FIL-1", "CAN-1", "REJ-1", "CLO-1", "COL-1"]) expect(within(await rowOf(code)).queryByRole("button", { name: "Close request" })).toBeNull();
+    expect(within(await rowOf("CLO-1")).getByTestId("request-status")).toHaveTextContent("Closed by the office");
+  });
+  it("a person without manage access, or a database without 0138, is not offered Close request", async () => {
+    grants = ["care_requests.read"];
+    try { staff([req("new", "requested", { clientCode: "NEW-1" })]); expect(within(await rowOf("NEW-1")).queryByRole("button", { name: "Close request" })).toBeNull(); } finally { grants = "all"; }
+    cleanup();
+    const legacy = { ...req("old", "requested", { clientCode: "OLD-1" }) } as Record<string, unknown>; delete legacy.decision;
+    staff([legacy]); expect(within(await rowOf("OLD-1")).queryByRole("button", { name: "Close request" })).toBeNull();
+  });
+  it("Close request asks for a reason (office only), sends decision close with it, and the row then reads Closed by the office", async () => {
+    let closed = false; const sent: Array<Record<string, unknown>> = [];
+    const h = harness((url, init) => {
+      if (url.pathname === "/v1/care-requests") return json({ requests: [req("n", closed ? "closed" : "coverage_needed", { clientCode: "NEW-1", ...(closed ? { decision: "closed", decisionReason: "Nobody could cover it" } : {}) })] });
+      if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
+      if (url.pathname === "/v1/care-alert-staff") return json({ staff: [] });
+      if (url.pathname === "/v1/care-portals/clients") return json({ clients: [] });
+      if (url.pathname.endsWith("/decision")) { sent.push(JSON.parse(String(init.body))); closed = true; return json({ request: { decision: "closed" } }); }
+      return json({});
+    });
+    const api = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl });
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    fireEvent.click(within(await rowOf("NEW-1")).getByRole("button", { name: "Close request" }));
+    expect(await screen.findByText(/does not see your reason/)).toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: "Confirm close" }); expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Reason \(office only\)/), { target: { value: "  Nobody could cover it  " } });
+    expect(confirm).toBeEnabled(); fireEvent.click(confirm);
+    expect(await screen.findByTestId("decision-note")).toHaveTextContent("Closed. The family sees the request as Closed");
+    expect(sent).toEqual([{ organizationId: "aaaaaaaa-0000-4000-8000-000000000001", decision: "close", reason: "Nobody could cover it" }]);
+    fireEvent.click(await screen.findByRole("button", { name: /^All 1/ }));
+    expect(await screen.findByTestId("request-status")).toHaveTextContent("Closed by the office");
+  });
+  it("a refused Close is shown, not swallowed (a request that was assigned meanwhile; Close not deployed yet)", async () => {
+    staff([req("n", "requested", { clientCode: "NEW-1" })], () => json({ error: { code: "conflict", message: "This request can no longer be closed" } }, 409));
+    fireEvent.click(within(await rowOf("NEW-1")).getByRole("button", { name: "Close request" }));
+    fireEvent.change(await screen.findByLabelText(/Reason \(office only\)/), { target: { value: "Nobody could cover it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("can no longer be closed");
+    cleanup();
+    staff([req("n", "requested", { clientCode: "NEW-1" })], () => json({ error: { code: "validation_failed", message: "Choose Approve or Reject" } }, 422));
+    fireEvent.click(within(await rowOf("NEW-1")).getByRole("button", { name: "Close request" }));
+    fireEvent.change(await screen.findByLabelText(/Reason \(office only\)/), { target: { value: "Nobody could cover it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Close request is not available in this environment yet.");
   });
   it("Approve sends the decision, shows the plain result, and an approved New request reads 'Approved, finding coverage' with only Reject left", async () => {
     let approved = false; const sent: Array<Record<string, unknown>> = [];

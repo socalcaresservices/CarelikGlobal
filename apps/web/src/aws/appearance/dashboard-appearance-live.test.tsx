@@ -21,12 +21,15 @@ describe("dashboard chart appearance is one shared setting", () => {
     act(() => a.result.current.chooseStyle("bar"));
     expect(b.result.current.chartStyle).toBe("bar");
   });
-  it("the Appearance controls change a chart rendered beside them", () => {
+  it("the Appearance controls change a chart rendered beside them only after Save Chart Settings", () => {
     function Swatch() { const { colors } = useDashboardAppearance(); return <i data-testid="swatch" data-first={colors[0]} />; }
     render(<><DashboardAppearanceControls /><Swatch /></>);
     expect(screen.getByTestId("swatch").dataset.first).toBe(DASHBOARD_PALETTES.care.colors[0]);
-    fireEvent.change(screen.getByLabelText("Colors"), { target: { value: "primary" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Primary colors" }));
+    expect(screen.getByTestId("swatch").dataset.first).toBe(DASHBOARD_PALETTES.care.colors[0]);   // previewing saves nothing
+    fireEvent.click(screen.getByRole("button", { name: "Save Chart Settings" }));
     expect(screen.getByTestId("swatch").dataset.first).toBe(DASHBOARD_PALETTES.primary.colors[0]);
+    expect(screen.getByTestId("chart-save-message")).toHaveTextContent("Chart settings saved");
   });
   it("another browser tab's change arrives through the storage event", () => {
     const chart = renderHook(() => useDashboardAppearance());

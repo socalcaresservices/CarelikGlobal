@@ -2,7 +2,9 @@
 import { nameWithCode } from "./name-label";
 import type { Shift } from "./schedule-page";
 
-export type CalendarView = "day" | "week" | "month";
+export type CalendarView = "day" | "week" | "month" | "list";
+/** The month view and the list view both cover one whole month. */
+export const isMonthly = (view: CalendarView) => view === "month" || view === "list";
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 export const monthStart = (d: string) => `${d.slice(0, 7)}-01`;
 export const monthEnd = (d: string) => { const [y, m] = d.split("-").map(Number) as [number, number]; return new Date(Date.UTC(y, m, 0, 12)).toISOString().slice(0, 10); };
@@ -18,9 +20,29 @@ export function stepAnchor(view: CalendarView, anchor: string, direction: 1 | -1
   return view === "day" ? addDays(anchor, direction) : view === "week" ? addDays(anchor, 7 * direction) : addMonths(anchor, direction);
 }
 
+/**
+ * The totals line above a month: what was scheduled, what the visits recorded as worked, and how many shifts are unfilled or cancelled. These are operational hours, not billable hours
+ * and not authorisation balances; "Worked" is only the time the visit records show for shifts in the list, never a delivered or billing-approved total.
+ */
+export interface MonthTotals { shifts: number; scheduledMinutes: number; workedMinutes: number; unfilled: number; cancelled: number }
+export function monthTotals(shifts: ReadonlyArray<Pick<Shift, "startsAt" | "endsAt" | "coverageState" | "scheduledMinutes" | "visitWorkedMinutes"> & { displayState?: string | null }>): MonthTotals {
+  const t: MonthTotals = { shifts: 0, scheduledMinutes: 0, workedMinutes: 0, unfilled: 0, cancelled: 0 };
+  for (const s of shifts) {
+    const state = stateOfShift(s);
+    t.shifts += 1;
+    if (state === "cancelled") { t.cancelled += 1; continue; }
+    t.scheduledMinutes += s.scheduledMinutes ?? Math.max(0, Math.round((Date.parse(s.endsAt) - Date.parse(s.startsAt)) / 60000));
+    t.workedMinutes += s.visitWorkedMinutes ?? 0;
+    if (state === "needs_coverage") t.unfilled += 1;
+  }
+  return t;
+}
+
+/** Owner decision 2026-12-22: one set of words. Scheduled = a caregiver is on it; Needs coverage = no caregiver; Called out = the caregiver called out and nobody replaced them (the server's needs_coverage state with the caregiver still attached);
+ * Awaiting signature = care was delivered and the visit has no valid signature yet; In review = a person must decide; No visit recorded = the shift has ended and nothing was recorded. Starting a review is not a correction. */
 export const DISPLAY_LABEL: Record<string, string> = {
-  covered: "Covered", needs_coverage: "Unfilled", in_progress: "In progress", verification_pending: "Verification pending", in_review: "In review", partial: "Partial visit",
-  completed: "Completed", missed: "Missed: no visit record", not_delivered: "Not delivered", delivered_not_verified: "Delivered: not verified", awaiting_record: "Awaiting a decision",
+  covered: "Scheduled", needs_coverage: "Needs coverage", in_progress: "In progress", verification_pending: "Awaiting signature", in_review: "In review", partial: "Partial visit",
+  completed: "Completed", missed: "No visit recorded", not_delivered: "Not delivered", delivered_not_verified: "Delivered: not verified", awaiting_record: "Awaiting a decision",
   cancelled: "Cancelled", no_show: "No-show",
 };
 export const DISPLAY_BADGE: Record<string, string> = {

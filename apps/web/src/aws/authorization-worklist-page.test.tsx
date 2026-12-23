@@ -84,6 +84,12 @@ describe("Authorization Worklist", () => {
     await waitFor(() => expect(requests.some((r) => r.query.get("officeId") === "o1" && r.query.get("month") === "2026-12-01" && r.query.get("program") === "Regional Center")).toBe(true));
     expect(screen.getByTestId("count-ok")).toHaveTextContent("1");                      // the dashboard still counts the whole answer, not only the chosen status
   });
+  it("without the reports.export permission only Print is offered", async () => {
+    renderPage();
+    await screen.findAllByTestId("worklist-row", undefined, T);
+    expect(screen.queryByRole("button", { name: "Export CSV" })).toBeNull(); expect(screen.queryByRole("button", { name: "Export Excel" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
+  });
   it("exports CSV and Excel of the rows on screen and prints", async () => {
     const files: Array<{ name: string; type: string }> = [];
     (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = (b) => { files.push({ name: "", type: b.type }); return "blob:x"; };
@@ -91,7 +97,7 @@ describe("Authorization Worklist", () => {
     const clicked: string[] = [];
     const orig = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) { clicked.push(this.download); };
     window.print = vi.fn();
-    renderPage();
+    renderPage({ perms: ["authorizations.read", "visits.read", "organization.update", "reports.export"] });
     await screen.findAllByTestId("worklist-row", undefined, T);
     fireEvent.click(screen.getByRole("button", { name: "Export CSV" })); fireEvent.click(screen.getByRole("button", { name: "Export Excel" })); fireEvent.click(screen.getByRole("button", { name: "Print" }));
     HTMLAnchorElement.prototype.click = orig;

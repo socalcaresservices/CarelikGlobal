@@ -14,6 +14,14 @@ import { assertSafeTarget, migrate, type MigrationOptions } from "../scripts/mig
 
 export const ADMIN_URL = process.env.OGEVIA_TEST_DATABASE_URL ?? "";
 
+/** The connection URL for one test database, built from OGEVIA_TEST_DATABASE_URL so host, PORT, user and password are never assumed (psql and other child processes use this, not a literal 5432). */
+export function testDbUrl(database: string): string {
+  if (!ADMIN_URL) throw new Error("OGEVIA_TEST_DATABASE_URL is not set");
+  const u = new URL(ADMIN_URL);
+  u.pathname = `/${database}`;
+  return u.toString();
+}
+
 export interface TestDb {
   readonly name: string;
   readonly admin: pg.Pool;
@@ -167,12 +175,71 @@ export interface World {
  */
 export const AUTH_PERIOD_START = "(date_trunc('month', $5::date) - interval '1 month')::date";
 
-/** Org-local "today" for org A (America/Los_Angeles). */
+/** Zone the test org was pinned to by `pinOrgLocalClock`, per test database. Unpinned databases use the harness default, America/Los_Angeles. */
+const pinnedZone = new Map<string, string>();
+
+/** Org-local "today" for org A: the pinned zone when `pinOrgLocalClock` was used, otherwise America/Los_Angeles. */
 export async function orgToday(db: TestDb): Promise<string> {
   const { rows } = await db.admin.query<{ d: string }>(
-    "select to_char((now() at time zone 'America/Los_Angeles')::date, 'YYYY-MM-DD') as d",
+    "select to_char((now() at time zone $1)::date, 'YYYY-MM-DD') as d",
+    [pinnedZone.get(db.name) ?? "America/Los_Angeles"],
   );
   return rows[0]!.d;
+}
+
+export interface PinOptions {
+  /** Local hours (inclusive) the pinned local time of day must fall in. Default 0-23. */
+  hourWindow?: [number, number];
+  /** Also keep the local date away from a month end and keep its start of day clear of the previous month. Default true. */
+  monthSafe?: boolean;
+  /** Preferred local hour. Default 12. */
+  targetHour?: number;
+  /** With monthSafe: on the 1st, the least local time since midnight that is accepted, so a visit aged back by up to this long stays in the same month. Default 120. */
+  minMinutesSinceMonthStart?: number;
+}
+
+/**
+ * Test-fixture control of the agency calendar, so a scenario does not depend on the real time of day or date CI starts at. Changes ONLY the test
+ * organization's `timezone` row (a fixed-offset Etc/GMT zone: no daylight saving, no surprises); no application code, clock or function is touched,
+ * and the server keeps recording the real clock.
+ *
+ * Why: the scenarios create visits "now" (aged back by minutes) and shifts "ahead", and expect them in one monthly bucket and on one local day. Run at 23:30 on
+ * the last day of a month, or 00:10 on the 1st, the same code correctly files the minutes in the neighbouring month, which is a different scenario. Every
+ * UTC instant has a zone within UTC-12..UTC+14 that puts the local date away from a month end and the local time inside the window, so a suitable zone
+ * always exists (checked for every hour of 2026-2028 when this was written).
+ *
+ * Returns the chosen zone, local date and local hour. Throws, rather than skips, if no zone satisfies the options.
+ */
+export async function pinOrgLocalClock(db: TestDb, orgId: string, options: PinOptions = {}) {
+  const [hourFrom, hourTo] = options.hourWindow ?? [0, 23];
+  const monthSafe = options.monthSafe ?? true;
+  const target = options.targetHour ?? 12;
+  const minSince = options.minMinutesSinceMonthStart ?? 120;
+  const utcNow = new Date(
+    `${(await db.admin.query<{ t: string }>("select to_char(now() at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS') as t")).rows[0]!.t}Z`,
+  );
+  let best: { h: number; score: number[]; date: string; hour: number } | undefined;
+  for (let h = -12; h <= 14; h += 1) {
+    const local = new Date(utcNow.getTime() + h * 3_600_000);
+    const hour = local.getUTCHours();
+    if (hour < hourFrom || hour > hourTo) continue;
+    const lastDay = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 0)).getUTCDate();
+    let sinceMonthStart = Number.POSITIVE_INFINITY;
+    if (monthSafe) {
+      if (local.getUTCDate() === lastDay) continue; // "tomorrow" must be in the same month
+      if (local.getUTCDate() === 1) sinceMonthStart = hour * 60 + local.getUTCMinutes();
+      if (sinceMonthStart < minSince) continue;
+    }
+    const score = [Math.min(sinceMonthStart, 12 * 60), -Math.abs(hour - target)];
+    if (!best || score[0]! > best.score[0]! || (score[0] === best.score[0] && score[1]! > best.score[1]!)) {
+      best = { h, score, date: local.toISOString().slice(0, 10), hour };
+    }
+  }
+  if (!best) throw new Error(`pinOrgLocalClock: no fixed-offset zone satisfies ${JSON.stringify(options)} at ${utcNow.toISOString()}`);
+  const zone = best.h === 0 ? "Etc/GMT" : best.h > 0 ? `Etc/GMT-${best.h}` : `Etc/GMT+${-best.h}`; // POSIX sign: Etc/GMT-5 is UTC+5
+  await db.admin.query("update ogevia.organizations set timezone = $2 where id = $1", [orgId, zone]);
+  pinnedZone.set(db.name, zone);
+  return { zone, localDate: best.date, localHour: best.hour };
 }
 
 /**

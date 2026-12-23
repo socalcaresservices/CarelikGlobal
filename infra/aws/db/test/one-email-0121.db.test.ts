@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { asActor, createTestDb, testDbUrl, expectPgError, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const P = (n: string) => new URL(`../pending/${n}`, import.meta.url);
 let db: TestDb; let w: World; let typeA: string; const rec: Record<string, string> = {};
@@ -68,7 +68,7 @@ describe("staff emails and invitations", () => {
 });
 
 const TC = (f: string) => new URL(`../../../../docs/releases/2026-11-20-test-plan/toolchain/${f}`, import.meta.url).pathname;
-const psql = (args: string[]) => spawnSync("psql", ["-X", "-At", "-F", "|", ...args, `postgres://postgres@127.0.0.1:5432/${db.name}`], { encoding: "utf8" });
+const psql = (args: string[]) => spawnSync("psql", ["-X", "-At", "-F", "|", ...args, testDbUrl(db.name)], { encoding: "utf8" });
 
 describe("deployment checks", () => {
   it("VERIFY_PENDING passes when present (only the ledger row is missing in a test database) and CHECK_DUPLICATE_EMAILS lists a pre-existing shared address, masked", async () => {

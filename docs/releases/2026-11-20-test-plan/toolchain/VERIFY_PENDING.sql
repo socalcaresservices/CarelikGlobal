@@ -1,10 +1,11 @@
--- READ-ONLY verification of pending migrations 0113-0138. Writes nothing.
+-- READ-ONLY verification of pending migrations 0113-0150. Writes nothing.
 --   psql -X -At -F '|' -v mig=0113 -v expect=absent|present -f VERIFY_PENDING.sql
 -- One row per check: name|t|detail (t = ok, f = FAILING). The wrapper counts rows and fails on any "|f|".
 -- Tables: must exist (present) / not exist (absent). Functions (by schema + name): must exist, be SECURITY DEFINER, have a pinned
 -- search_path and no PUBLIC execute (present) / not exist (absent). Ledger row: present after, absent before.
 \set ON_ERROR_STOP on
 with t(mig, rel) as (values
+  ('0140','ogevia.family_representatives'),('0140','ogevia.family_entitlements'),('0140','ogevia.family_notification_reads'),
   ('0135','ogevia.client_family_links'),
   ('0113','ogevia.cover_notification_settings'),('0113','ogevia.cover_notification_office_audience'),('0113','ogevia.cover_alerts'),
   ('0113','ogevia.user_notifications'),('0113','ogevia.notification_preferences'),('0113','ogevia.notification_deliveries'),('0113','ogevia.notification_delivery_events'),
@@ -14,6 +15,12 @@ with t(mig, rel) as (values
   ('0117','ogevia.sms_settings'),('0117','ogevia.sms_contacts'),('0117','ogevia.sms_oncall'),('0117','ogevia.sms_messages'),('0117','ogevia.sms_inbound_log'),('0118','ogevia.zip_county_reference'),('0123','ogevia.caregiver_readiness_overrides'),('0126','ogevia.service_location_events'),('0127','ogevia.signin_email_changes'),('0134','ogevia.email_suppressions'),('0134','ogevia.email_events'),('0128','ogevia.coverage_readiness_settings'),('0131','ogevia.shift_series_date_decisions'),('0128','ogevia.coverage_readiness_issues'),('0128','ogevia.coverage_exception_reports'),('0128','ogevia.coverage_report_deliveries'),
   ('0124','ogevia.visit_verification_settings'),('0124','ogevia.client_service_locations'),('0124','ogevia.service_location_rules'),('0124','ogevia.shift_location_overrides'),('0124','ogevia.home_labels'),('0124','ogevia.home_label_events'),('0124','ogevia.visit_punches'),('0124','ogevia.visit_exceptions'),('0124','ogevia.visit_exception_events'),('0124','ogevia.visit_signature_followups'),('0124','ogevia.visit_signature_events'),('0124','ogevia.visit_signature_sessions'),('0124','ogevia.punch_correction_requests')
 ), f(mig, sch, fn) as (values
+  ('0139','ogevia_api','public_check_care_request_overlap'),
+  ('0141','ogevia_api','set_family_access_details'),
+  ('0144','ogevia_api','get_my_language'),('0144','ogevia_api','set_my_language'),('0144','ogevia_api','system_family_signing_email_language'),
+  ('0143','ogevia_api','get_family_signing_settings'),('0143','ogevia_api','set_family_signing_settings'),('0143','ogevia_api','family_signature_summary'),('0143','ogevia_api','system_family_signing_run'),('0143','ogevia_api','system_family_signing_email_claim'),('0143','ogevia_api','system_family_signing_email_record'),('0143','ogevia_api','list_checked_out_without_signature'),
+  ('0142','ogevia_api','family_visit_for_signing'),('0142','ogevia_api','family_sign_visit'),
+('0140','ogevia_api','family_me'),('0140','ogevia_api','family_resolve_sticker'),('0140','ogevia_api','family_home'),('0140','ogevia_api','family_schedule'),('0140','ogevia_api','family_services'),('0140','ogevia_api','family_list_requests'),('0140','ogevia_api','family_check_request'),('0140','ogevia_api','family_create_request'),('0140','ogevia_api','family_cancel_request'),('0140','ogevia_api','family_visit_history'),('0140','ogevia_api','family_hours'),('0140','ogevia_api','family_notifications'),('0140','ogevia_api','family_mark_notifications_read'),('0140','ogevia_api','begin_family_invitation'),('0140','ogevia_api','complete_family_invitation'),('0140','ogevia_api','list_family_access'),('0140','ogevia_api','set_family_hours_access'),('0140','ogevia_api','revoke_family_access'),('0140','ogevia_api','begin_family_resend'),('0140','ogevia_api','record_family_invitation_resent'),
   ('0138','ogevia_api','decide_care_request'),
   ('0135','ogevia_api','get_or_create_client_family_link'),('0135','ogevia_api','get_family_header'),('0135','ogevia_api','get_family_schedule'),
   ('0113','ogevia_api','get_cover_notification_settings'),('0113','ogevia_api','set_cover_notification_settings'),('0113','ogevia_api','set_cover_office_audience'),
@@ -144,6 +151,128 @@ union all
 select 'the follow-up queue layer exists ' || :'expect',
        case when :'expect' = 'absent' then to_regprocedure('ogevia.action_issue_rows_pre0123(uuid,boolean,boolean,boolean,boolean,boolean,integer)') is null
             else to_regprocedure('ogevia.action_issue_rows_pre0123(uuid,boolean,boolean,boolean,boolean,boolean,integer)') is not null end, '' where :'mig' = '0123'
+union all
+select 'family_entitlements relationship, signing authority columns and the signing-needs-relationship rule ' || :'expect',
+       case when :'expect' = 'absent' then not exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'family_entitlements' and column_name = 'can_sign')
+            else (select count(*) from information_schema.columns where table_schema = 'ogevia' and table_name = 'family_entitlements' and column_name in ('relationship','relationship_other','can_sign','details_changed_at','details_changed_by')) = 5
+             and exists (select 1 from pg_constraint where conname = 'family_entitlements_sign_needs_relationship') end, '' where :'mig' = '0141'
+union all
+select 'visit_confirmation_requests portal signer columns ' || :'expect',
+       case when :'expect' = 'absent' then not exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'visit_confirmation_requests' and column_name = 'family_entitlement_id')
+            else (select count(*) from information_schema.columns where table_schema = 'ogevia' and table_name = 'visit_confirmation_requests' and column_name in ('family_entitlement_id','signer_user_id','signer_relationship','signer_relationship_other')) = 4
+             and to_regprocedure('ogevia.family_signature_state(uuid)') is not null end, '' where :'mig' = '0142'
+union all
+select 'family signing reminder tables ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.family_signing_reminders') is null and to_regclass('ogevia.family_signing_emails') is null and to_regclass('ogevia.family_signing_settings') is null
+            else to_regclass('ogevia.family_signing_reminders') is not null and to_regclass('ogevia.family_signing_emails') is not null and to_regclass('ogevia.family_signing_settings') is not null end, '' where :'mig' = '0143'
+union all
+select 'app_users preferred_language ' || :'expect',
+       case when :'expect' = 'absent' then not exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'app_users' and column_name = 'preferred_language')
+            else exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'app_users' and column_name = 'preferred_language') end, '' where :'mig' = '0144'
+-- Release 3 (0145-0149). 0145 and 0146 and 0148 REPLACE earlier functions, so their checks name only the objects they ADD or the signature they change.
+union all
+select 'function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null else to_regprocedure(sig) is not null end, ''
+  from (values ('ogevia.service_delivery_rows(uuid,date,date)')) v(sig) where :'mig' = '0145'
+union all
+select 'api function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null
+            else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
+  from (values ('ogevia_api.list_service_delivery(uuid,date,date,uuid,uuid,uuid,text,boolean)')) v(sig) where :'mig' = '0145'
+union all
+select 'function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null else to_regprocedure(sig) is not null end, ''
+  from (values ('ogevia.shift_same_day_arrival_ok(uuid,timestamptz)')) v(sig) where :'mig' = '0146'
+union all
+select 'table ' || rel || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass(rel) is null else to_regclass(rel) is not null end, ''
+  from (values ('ogevia.visit_time_change_notes')) v(rel) where :'mig' = '0146'
+union all
+select 'api function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null
+            else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
+  from (values ('ogevia_api.record_visit_time_change(uuid,uuid,text,boolean,uuid)'),('ogevia_api.list_visit_time_change_notes(uuid,uuid)')) v(sig) where :'mig' = '0146'
+union all
+select 'table ' || rel || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass(rel) is null else to_regclass(rel) is not null end, ''
+  from (values ('ogevia.utilisation_settings'),('ogevia.utilisation_plans')) v(rel) where :'mig' = '0147'
+union all
+select 'api function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null
+            else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
+  from (values ('ogevia_api.save_utilisation_plan(uuid,uuid,uuid,integer,text)'),('ogevia_api.get_utilisation_settings(uuid)'),('ogevia_api.save_utilisation_settings(uuid,integer[],integer,integer)'),('ogevia_api.get_monthly_utilisation(uuid,date,date,uuid,uuid)')) v(sig) where :'mig' = '0147'
+union all
+select 'api function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null
+            else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
+  from (values ('ogevia_api.record_punch(text,uuid,text,uuid,uuid,numeric,numeric,integer,uuid,boolean,text)'),('ogevia_api.client_qr_checkin(text,uuid,uuid,uuid,numeric,numeric,integer,boolean)')) v(sig) where :'mig' = '0148'
+union all
+select 'visit_punches.channel ' || :'expect',
+       (exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'visit_punches' and column_name = 'channel')) = (:'expect' = 'present'), '' where :'mig' = '0148'
+union all
+select 'client_qr_checkin 4-argument form ' || case when :'expect' = 'present' then 'replaced' else 'still present' end,
+       (to_regprocedure('ogevia_api.client_qr_checkin(text,uuid,uuid,uuid)') is not null) = (:'expect' = 'absent'), '' where :'mig' = '0148'
+union all
+select 'list_assigned_visit_clients returns next_scheduled_shift_id ' || :'expect',
+       (coalesce(pg_get_function_result(to_regprocedure('ogevia_api.list_assigned_visit_clients(uuid)')), '') like '%next_scheduled_shift_id%') = (:'expect' = 'present'), '' where :'mig' = '0149'
+union all
+select 'api function ' || sig || ' ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure(sig) is null
+            else to_regprocedure(sig) is not null and coalesce((select p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure(sig)), false) end, ''
+  from (values ('ogevia_api.record_unscheduled_manual_start(uuid,uuid,uuid,text,numeric,numeric,integer,uuid)', '0150'), ('ogevia_api.list_my_pickup_decisions(uuid)', '0151')) v(sig, m) where :'mig' = m
+union all
+select 'trigger shifts_no_exact_duplicate ' || :'expect',
+       case when :'expect' = 'absent' then not exists (select 1 from pg_trigger where tgname = 'shifts_no_exact_duplicate' and not tgisinternal)
+            else exists (select 1 from pg_trigger where tgname = 'shifts_no_exact_duplicate' and not tgisinternal) end, ''
+ where :'mig' = '0152'
+union all
+select 'service checks need reviewed approvals ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce((select pg_get_functiondef(p.oid) like '%have no current approval%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.set_service_checks(uuid,boolean,text)')), false)
+            else coalesce((select pg_get_functiondef(p.oid) like '%have no current approval%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.set_service_checks(uuid,boolean,text)')), false) end, ''
+ where :'mig' = '0153'
+union all
+select 'concurrent care rule ' || :'expect',
+       case when :'expect' = 'absent' then not exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'services' and column_name = 'allows_concurrent_care')
+                                           and to_regprocedure('ogevia_api.set_service_concurrent_care(uuid,uuid,boolean,text)') is null
+            else exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'services' and column_name = 'allows_concurrent_care')
+                 and to_regprocedure('ogevia_api.set_service_concurrent_care(uuid,uuid,boolean,text)') is not null
+                 and to_regprocedure('ogevia_api.list_service_concurrent_care(uuid)') is not null end, ''
+ where :'mig' = '0154'
+union all
+select 'chain categories and rounding reason ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce((select pg_get_function_result(p.oid) like '%pending_reviewer_accepted_minutes%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.get_monthly_chain_report(uuid,date,uuid)')), false)
+                                           and not coalesce((select pg_get_functiondef(p.oid) like '%Give the reason for this rounding adjustment%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.approve_billing_rounding_adjustment(uuid,uuid,uuid,date,text,uuid)')), false)
+            else coalesce((select pg_get_function_result(p.oid) like '%pending_reviewer_accepted_minutes%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.get_monthly_chain_report(uuid,date,uuid)')), false)
+                 and coalesce((select pg_get_functiondef(p.oid) like '%Give the reason for this rounding adjustment%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.approve_billing_rounding_adjustment(uuid,uuid,uuid,date,text,uuid)')), false) end, ''
+ where :'mig' = '0155'
+union all
+select 'appearance refused for caregivers ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce((select pg_get_functiondef(p.oid) like '%Appearance settings are not available for caregivers%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.set_my_appearance(uuid,text,text,text,text,text,text)')), false)
+            else coalesce((select pg_get_functiondef(p.oid) like '%Appearance settings are not available for caregivers%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.set_my_appearance(uuid,text,text,text,text,text,text)')), false) end, ''
+ where :'mig' = '0156'
+union all
+select 'parent portal office section ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure('ogevia_api.begin_family_preview(uuid,boolean)') is null
+            else to_regprocedure('ogevia_api.begin_family_preview(uuid,boolean)') is not null and to_regprocedure('ogevia_api.list_family_parents(uuid)') is not null and to_regprocedure('ogevia_api.list_family_responses(uuid,integer)') is not null and to_regprocedure('ogevia_api.list_family_activity(uuid,integer)') is not null
+              and exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'family_representatives' and column_name = 'last_seen_at') end, ''
+ where :'mig' = '0157'
+union all
+select 'care offer notifies the caregiver ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce((select pg_get_functiondef(p.oid) like '%care_offer:%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.send_care_offer(uuid,uuid,uuid,text)')), false)
+            else coalesce((select pg_get_functiondef(p.oid) like '%care_offer:%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.send_care_offer(uuid,uuid,uuid,text)')), false)
+              and exists (select 1 from pg_constraint c where c.conrelid = to_regclass('ogevia.user_notifications') and c.conname = 'user_notifications_category_check' and pg_get_constraintdef(c.oid) like '%care_offer%') end, ''
+ where :'mig' = '0158'
+union all
+select 'close request decision ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce((select pg_get_functiondef(p.oid) like '%request_closed_by_office%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.decide_care_request(uuid,uuid,text,text)')), false)
+            else coalesce((select pg_get_functiondef(p.oid) like '%request_closed_by_office%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.decide_care_request(uuid,uuid,text,text)')), false)
+              and exists (select 1 from pg_constraint c where c.conrelid = to_regclass('ogevia.care_requests') and c.conname = 'care_requests_decision_check' and pg_get_constraintdef(c.oid) like '%closed%') end, ''
+ where :'mig' = '0159'
+union all
+select 'close request refused when a shift exists ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce((select pg_get_functiondef(p.oid) like '%still has a shift%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.decide_care_request(uuid,uuid,text,text)')), false)
+            else coalesce((select pg_get_functiondef(p.oid) like '%still has a shift%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.decide_care_request(uuid,uuid,text,text)')), false) end, ''
+ where :'mig' = '0160'
 union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')

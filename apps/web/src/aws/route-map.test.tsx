@@ -102,13 +102,17 @@ const REACHABLE: [string, string, Role][] = [
   ["/availability", "availability", "caregiver"],
   ["/documents", "documents", "caregiver"],
   ["/service-verification", "verify-visit", "caregiver"],
-  ["/settings/appearance", "appearance", "caregiver"],
 ];
 
 describe("route map: every mapped route is reachable by its authorised role", () => {
   it.each(REACHABLE)("%s shows %s for %s", async (path, page, role) => {
     renderAt(path, role);
     await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent(new RegExp(`^${page.replace(/[?.]/g, "\\$&")}$`)));
+  });
+
+  it("a caregiver who opens the Appearance page directly is sent to Verify Visit, not the page (owner correction 2026-12-23)", async () => {
+    renderAt("/settings/appearance", "caregiver");
+    await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent(/^verify-visit$/));
   });
 
   it("old direct links keep their query string when they redirect", async () => {
@@ -133,7 +137,7 @@ const sectionNames = async (nav: HTMLElement) => within(nav).queryAllByTestId("n
 describe("route map: the menu shows each destination only to the roles that hold its permission", () => {
   it("manager: the agreed groups; the related pages are sidebar items and there is no strip of tabs", async () => {
     renderAt("/", "manager");
-    expect(await linkNames()).toEqual(["Dashboard", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits to review", "Outage records", "Overview", "Visits", "Client schedule", "Agency Settings", "Continuity"]);
+    expect(await linkNames()).toEqual(["Dashboard", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "All reports", "Overview", "Visits", "Client schedule", "Agency Settings", "Continuity"]);
     expect(await sectionNames(screen.getByRole("navigation", { name: "Main" }))).toEqual(["Dashboard", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup"]);
     expect(screen.queryByRole("navigation", { name: "Section tabs" })).toBeNull();
   });

@@ -116,7 +116,7 @@ describe("diff_gate_rt2.py stage8b with a Handler identical to live", () => {
 
 // Stages 8l, 8m, 8n: the four #124 switches that were off in TEST (staffDuplicates 5 routes, importRollback 2, operationsReadiness 1; 8l/8m/8n are code + routes only).
 describe.each([
-  ["stage8l", "staffDuplicates", 5], ["stage8m", "importRollback", 2], ["stage8n", "operationsReadiness", 1],
+  ["stage8l", "staffDuplicates", 5], ["stage8m", "importRollback", 2], ["stage8n", "operationsReadiness", 1], ["stage8u", "serviceDelivery", 10], ["stage8v", "parentPortalOffice", 3],
 ] as const)("diff_gate_rt2.py %s (%s)", (stage, flag, routes) => {
   const synth = (on: boolean): T => {
     const cfg = { ...ENVIRONMENTS.prod, features: { ...ENVIRONMENTS.prod.features, requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, [flag]: on } } as OgeviaEnvironmentConfig;
@@ -132,5 +132,13 @@ describe.each([
     const ok = gate(live, assets(synth(true), "same"), "on");
     expect(ok.out).toContain(`EXPECTED-ONLY: YES (${stage}, on)`); expect(ok.code).toBe(0);
     expect(gate(live, assets(synth(false), "same"), "on").code).toBe(1);
+  }, 120_000);
+  it(`${flag} OFF: a code-only change is accepted as "off" and the deployed result as "post"; nothing about the routes changes`, () => {
+    const live = assets(synth(false), "old");
+    const off = assets(synth(false), "new");
+    const ok = gate(live, off, "off");
+    expect(ok.out).toContain(`EXPECTED-ONLY: YES (${stage}, off)`); expect(ok.code).toBe(0);
+    expect(gate(off, off, "post").code).toBe(0);
+    expect(gate(live, assets(synth(true), "new"), "off").code).toBe(1);   // routes appearing is not "off"
   }, 120_000);
 });

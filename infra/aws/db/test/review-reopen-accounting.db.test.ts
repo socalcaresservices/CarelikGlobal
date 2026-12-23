@@ -5,20 +5,20 @@
 // Policy kept as it is (HOURS_ACCOUNTING.md): closing a review as not billable does NOT release the shift reservation; the hold is shown as "Closed, not billable (held)".
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
 let today: string;
 let tomorrow: string;
-let sameMonth: boolean;
 const PAYER = "SYNTHETIC-PAYER";
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  await pinOrgLocalClock(db, w.orgA); // deterministic calendar: today is never a month end, and a visit aged back by a few hours stays in this month (see harness)
   today = await orgToday(db);
   tomorrow = (await db.admin.query<{ d: string }>("select to_char($1::date + 1, 'YYYY-MM-DD') d", [today])).rows[0]!.d;
-  sameMonth = tomorrow.slice(0, 7) === today.slice(0, 7);
+  if (tomorrow.slice(0, 7) !== today.slice(0, 7)) throw new Error("test setup: the pinned test calendar must keep tomorrow in the same month as today");
   // a 15-minute-unit, round-up policy for this payer and service (set the real way, as the owner)
   await q(w.ownerA, "select * from ogevia_api.set_billing_rounding_policy($1, $2, $3, 'up', 15, 'per_visit', 'Synthetic payer manual 7.1', '2026-01-15'::date, '2026-01-01'::date, 'Synthetic policy', null)", [w.orgA, PAYER, w.serviceA]);
 });
@@ -98,7 +98,6 @@ async function visit(f: Fx, worked: number, how: { confirm?: "draw" | "unable_to
 const close = (v: string, key: string | null = null) => q(w.managerA, "select ogevia_api.decide_visit_review($1, 'close_not_billable', 'Not a valid visit (synthetic)', $2) as id", [v, key]).then((r) => r[0].id as string);
 const revoke = (id: string, key: string | null = null) => q(w.managerA, "select ogevia_api.revoke_visit_review_decision($1, 'Synthetic: reopened for another look', $2) as id", [id, key]).then((r) => r[0].id as string);
 const reservation = async (shift: string) => (await db.admin.query("select released_at, release_reason, reserved_minutes from ogevia.authorization_reservations where shift_id = $1", [shift])).rows[0];
-const skipUnlessSameMonth = (ctx: { skip: () => void }) => { if (!sameMonth) ctx.skip(); };
 
 /** The office asks for a late confirmation (request) and, later, the client's response arrives through the public page. Two steps so the order against a close can be chosen. */
 async function lateRequest(visit: string) {
@@ -127,8 +126,7 @@ const auditRows = async (entityId: string | string[], action?: string) =>
     action ? [Array.isArray(entityId) ? entityId : [entityId], action] : [Array.isArray(entityId) ? entityId : [entityId]])).rows;
 
 describe("close as not billable -> reopen (revoke) -> close again: every step consistent, the reservation never released", () => {
-  it("SCHEDULED visit: shift 130, worked 60, no signer. Pending 130 -> close: Reserved 130 (closed, held), Pending 0, left 470 -> reopen: Pending 130 -> close again -> same as the first close; the reservation row is never released", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("SCHEDULED visit: shift 130, worked 60, no signer. Pending 130 -> close: Reserved 130 (closed, held), Pending 0, left 470 -> reopen: Pending 130 -> close again -> same as the first close; the reservation row is never released", async () => {
     const f = await fx(600);
     const shift = await reservedShift(f, 130);
     await inv(f, "shift reserved", { reserved: 130, pending: 0, left: 470 });
@@ -159,8 +157,7 @@ describe("close as not billable -> reopen (revoke) -> close again: every step co
     await guardRefusesBeyond(f, "full");
   });
 
-  it("UNSCHEDULED visit: worked 45, no signer. Pending 45 (left 555) -> close: Pending 0, left 600, worked 45 stays visible -> reopen: Pending 45 -> close again: left 600 (an unscheduled visit holds nothing: the policy)", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("UNSCHEDULED visit: worked 45, no signer. Pending 45 (left 555) -> close: Pending 0, left 600, worked 45 stays visible -> reopen: Pending 45 -> close again: left 600 (an unscheduled visit holds nothing: the policy)", async () => {
     const f = await fx(600);
     const v = await visit(f, 45, { confirm: "unable_to_confirm" });
     await inv(f, "in review", { pending: 45, left: 555 });
@@ -174,8 +171,7 @@ describe("close as not billable -> reopen (revoke) -> close again: every step co
     expect((await db.admin.query("select worked_minutes from ogevia.service_visits where id = $1", [v])).rows[0].worked_minutes).toBe(45);
   });
 
-  it("idempotent retries: the same key returns the same decision/revocation and writes ONE row and ONE audit event each; the figures do not move", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("idempotent retries: the same key returns the same decision/revocation and writes ONE row and ONE audit event each; the figures do not move", async () => {
     const f = await fx(600);
     const v = await visit(f, 45, { confirm: "unable_to_confirm" });
     const k1 = randomUUID(), k2 = randomUUID();
@@ -196,8 +192,7 @@ describe("close as not billable -> reopen (revoke) -> close again: every step co
 });
 
 describe("closed as not billable, then a late confirmation arrives", () => {
-  it("UNSCHEDULED: close and late confirmation exclude each other at every step (nothing moves when refused); after revoking the close the acceptance makes the 45 minutes Billable once; revoking that returns them to Pending", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("UNSCHEDULED: close and late confirmation exclude each other at every step (nothing moves when refused); after revoking the close the acceptance makes the 45 minutes Billable once; revoking that returns them to Pending", async () => {
     const f = await fx(600);
     const v = await visit(f, 45, { confirm: "unable_to_confirm" });
     // an open request or an unreviewed response blocks the close
@@ -228,8 +223,7 @@ describe("closed as not billable, then a late confirmation arrives", () => {
     await inv(f, "closed again", { pending: 0, left: 600, closedWorked: 45 });
   });
 
-  it("the race state (a response received, then a close recorded as a fixture row): acceptance is refused with the existing message, nothing moves, the close stands", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("the race state (a response received, then a close recorded as a fixture row): acceptance is refused with the existing message, nothing moves, the close stands", async () => {
     const f = await fx(600);
     const v = await visit(f, 45, { confirm: "unable_to_confirm" });
     const late = await lateResponse(v);
@@ -246,8 +240,7 @@ describe("closed as not billable, then a late confirmation arrives", () => {
     expect((await db.admin.query("select count(*)::int n from ogevia.visit_late_confirmation_reviews where late_confirmation_id = $1", [late])).rows[0].n).toBe(0);
   });
 
-  it("SCHEDULED (shift 125, worked 45): accepting a late confirmation turns the 125 held into 45 used (not 170); revoking it returns to the 125 hold; nothing is released", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("SCHEDULED (shift 125, worked 45): accepting a late confirmation turns the 125 held into 45 used (not 170); revoking it returns to the 125 hold; nothing is released", async () => {
     const f = await fx(600);
     const shift = await reservedShift(f, 125); // not 120: the test helper resizes 120-minute shifts to the worked time
     const v = await visit(f, 45, { confirm: "unable_to_confirm" });
@@ -268,8 +261,7 @@ describe("closed as not billable, then a late confirmation arrives", () => {
 });
 
 describe("rounding applied, then voided, then applied again", () => {
-  it("signed 50 with +10: Rounding 10, left 540; void: Rounding 0, left 550; applying again with a new key: +10 once; a repeat with the same key adds nothing", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("signed 50 with +10: Rounding 10, left 540; void: Rounding 0, left 550; applying again with a new key: +10 once; a repeat with the same key adds nothing", async () => {
     const f = await fx(600);
     await reservedShift(f, 50);
     const v = await visit(f, 50, { confirm: "draw" });
@@ -295,8 +287,7 @@ describe("rounding applied, then voided, then applied again", () => {
 });
 
 describe("correction after approval / after a close", () => {
-  it("a signed 50 corrected to 40: Billable 40 once (not 90), left 560, the original kept as history with the new values beside it", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("a signed 50 corrected to 40: Billable 40 once (not 90), left 560, the original kept as history with the new values beside it", async () => {
     const f = await fx(600);
     await reservedShift(f, 50);
     const v = await visit(f, 50, { confirm: "draw" });
@@ -317,8 +308,7 @@ describe("correction after approval / after a close", () => {
     expect(ev.actor_user_id).toBe(w.managerA.userId);
   });
 
-  it("D3 (owner decision, 0083): an UNSCHEDULED review closed as not billable is NOT corrected until the close is revoked: refused with a clear message, nothing moves; after revoking the close the correction works", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("D3 (owner decision, 0083): an UNSCHEDULED review closed as not billable is NOT corrected until the close is revoked: refused with a clear message, nothing moves; after revoking the close the correction works", async () => {
     const f = await fx(600);
     const v = await visit(f, 45, { confirm: "unable_to_confirm" });
     await close(v);
@@ -342,8 +332,7 @@ describe("correction after approval / after a close", () => {
 });
 
 describe("audit trail: actor, timestamp, reason, previous and new values; rows cannot be updated or deleted", () => {
-  it("decide / revoke / late review / rounding void / correction each store actor, occurred_at, reason, request id, and before AND after values", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("decide / revoke / late review / rounding void / correction each store actor, occurred_at, reason, request id, and before AND after values", async () => {
     const f = await fx(600);
     const v = await visit(f, 45, { confirm: "unable_to_confirm" });
     const d = await close(v);
@@ -372,8 +361,7 @@ describe("audit trail: actor, timestamp, reason, previous and new values; rows c
     expect(row.revoked_at).toBeInstanceOf(Date);
   });
 
-  it("rounding approve and void audit rows carry the minutes before and after, the actor and the reason", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("rounding approve and void audit rows carry the minutes before and after, the actor and the reason", async () => {
     const f = await fx(600);
     await reservedShift(f, 50);
     const v = await visit(f, 50, { confirm: "draw" });
@@ -390,8 +378,7 @@ describe("audit trail: actor, timestamp, reason, previous and new values; rows c
     expect(voided.after_state).toMatchObject({ voided: true, adjustment_minutes: 0 });
   });
 
-  it("append-only: audit rows, review decisions (history), rounding adjustments and corrections cannot be updated or deleted, even by the owner role of the schema", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("append-only: audit rows, review decisions (history), rounding adjustments and corrections cannot be updated or deleted, even by the owner role of the schema", async () => {
     const f = await fx(600);
     const v = await visit(f, 45, { confirm: "unable_to_confirm" });
     const d = await close(v);

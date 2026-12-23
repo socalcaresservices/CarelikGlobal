@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { asActor, createTestDb, testDbUrl, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const P = (n: string) => new URL(`../pending/${n}`, import.meta.url);
 let db: TestDb; let w: World; let today: string; let fx: { client: string; service: string; auth: string }; let cpr: string; let tb: string;
@@ -165,7 +165,7 @@ describe("0122 applied", () => {
   });
 });
 
-const psql = (args: string[]) => spawnSync("psql", ["-X", "-At", "-F", "|", ...args, `postgres://postgres@127.0.0.1:5432/${db.name}`], { encoding: "utf8" });
+const psql = (args: string[]) => spawnSync("psql", ["-X", "-At", "-F", "|", ...args, testDbUrl(db.name)], { encoding: "utf8" });
 describe("deployment checks", () => {
   it("CHECK_SCHEDULING_0122 runs read-only and tells the three cases apart for a real caregiver code", async () => {
     const rec = await approvedCaregiver("Probe");

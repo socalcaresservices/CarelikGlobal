@@ -20,6 +20,8 @@ export interface AssignedClient {
   active_service_count: number;
   /** Service of that same shift (AWS 0017). Absent on backends without it. */
   next_scheduled_service_id?: string | null;
+  /** The shift itself (AWS 0149). Lets Start Service use the verified punch path. Absent before 0149 and on other backends. */
+  next_scheduled_shift_id?: string | null;
   /** First name + last initial for a client this caregiver is assigned to or scheduled with (AWS 0091; computed on the server). Absent before 0091. */
   display_label?: string | null;
 }
@@ -344,6 +346,8 @@ export interface ScheduledShift {
 export interface MissingScheduledVisit {
   shiftId: string; clientId: string; clientCode: string; serviceName: string | null;
   caregiverName: string; startsAt: string; endsAt: string; canRecord: boolean;
+  /** Added by the server where this role may see names (the code stays on the row). */
+  clientName?: string | null; duplicateName?: boolean;
 }
 
 export interface ServiceVerificationBackend {
@@ -360,7 +364,8 @@ export interface ServiceVerificationBackend {
   startVisit(input: { organizationId: string; clientId: string; serviceId: string; scheduledShiftId?: string | null; /** Wave 1: why a visit with no scheduled shift is being started. */ unscheduledReason?: string | null; idempotencyKey: string }): Promise<string>;
   /** Optional: only back ends that expose the shift picker implement this (Supabase today). */
   listScheduledShifts?(organizationId: string, clientId: string): Promise<ScheduledShift[]>;
-  endVisit(visitId: string): Promise<EndedVisitTimes>;
+  /** organizationId lets the AWS back end use the verified punch path when its release switch is on. */
+  endVisit(visitId: string, organizationId?: string): Promise<EndedVisitTimes>;
   confirmVisit(input: ConfirmVisitInput): Promise<VisitResult>;
   listVisits(organizationId: string, filters: VisitReportFilters): Promise<VisitReportRow[]>;
   getLetterhead(organizationId: string): Promise<OrgLetterhead>;
