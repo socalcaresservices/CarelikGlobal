@@ -30,6 +30,7 @@ export const SWITCHED_PATHS: readonly RegExp[] = [
   /^\/v1\/care-requests\/[^/]+\/decision$/,   // 0138 (careDecisions switch)
   /^\/v1\/family\/(me|sticker|clients\/.*)$/, /^\/v1\/clients\/[^/]+\/family-access$/, /^\/v1\/family-access\/.*$/,   // 0140 (familyAccess switch)
   /^\/v1\/family-signing\/.*$/,   // 0143 (familySigning switch)
+  /^\/v1\/family-office\/.*$/,   // 0157 (Owner/Management Parent Portal lists; behind familyAccess / familySigning)
   /^\/v1\/me\/language$/,   // 0144 (language switch)
   /^\/v1\/caregivers\/[^/]+\/readiness-override$/, /^\/v1\/readiness-overrides(\/[^/]+\/revoke)?$/,
   /^\/v1\/office-branding$/, /^\/v1\/operations-readiness$/, /^\/v1\/offices\/[^/]+\/branding$/,
