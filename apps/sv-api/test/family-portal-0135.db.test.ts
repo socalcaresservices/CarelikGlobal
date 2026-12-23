@@ -53,7 +53,8 @@ describe("0135 applied", () => {
   });
   it("a request over 8 hours is refused with the policy message (422); 8 hours is accepted", async () => {
     const token = (await link()).body.portal.token as string;
-    const at = (h: number) => new Date(Date.now() + 6 * 86_400_000 + h * 3_600_000).toISOString();
+    const base = Date.now() + 6 * 86_400_000;   // read the clock ONCE: two separate Date.now() calls can differ by a millisecond, which turned "exactly 8 hours" into 8 h + 1 ms and a correct 422
+    const at = (h: number) => new Date(base + h * 3_600_000).toISOString();
     const send = (hours: number) => run(handler, "POST /v1/public/care-portals/{token}/requests", null, { path: { token }, body: { serviceId: fx.service, startsAt: at(0), endsAt: at(hours), note: "Synthetic", requestKey: randomUUID() } });
     for (const hours of [8.5, 9, 147]) { const r = await send(hours); expect(r.status, String(hours)).toBe(422); expect(r.body.error.message).toBe("Maximum request length is 8 hours."); }
     expect((await send(8)).status).toBe(201);
