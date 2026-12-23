@@ -78,7 +78,7 @@ function DashboardVisual({ title, data, style, current, colors }: {
 const QUIET = /^(Nothing|Every)\b/;
 
 interface ExpiringAuthorization {
-  clientId: string; clientCode: string; serviceName: string; endsOn: string;
+  clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; serviceName: string; endsOn: string;
   daysLeft: number; availableMinutes: number; estimatedCents: number | string | null;
 }
 
@@ -113,7 +113,7 @@ function ExpiringHours({ showMoney }: { showMoney: boolean }) {
           {showMoney && rated.length ? <p className="text-sm">Estimated value {moneyLabel(rated.reduce((total, r) => total + Number(r.estimatedCents), 0))}</p> : null}
           {showMoney && rated.length < rows.length ? <p className="text-sm">Some hours have no rate.</p> : null}
           <ul className="mt-2 space-y-1 text-sm">{rows.map((r, i) => <li key={i}>
-            <Link className="underline" to={`/service-verification/reports?${new URLSearchParams({ view: "reconciliation", client: r.clientId, month: r.endsOn.slice(0, 7) })}`}>{r.clientCode}</Link> · {r.serviceName} · {hoursLabel(r.availableMinutes)} · {r.endsOn}
+            <Link className="underline" to={`/service-verification/reports?${new URLSearchParams({ view: "reconciliation", client: r.clientId, month: r.endsOn.slice(0, 7) })}`}>{r.clientName ? (r.duplicateName ? `${r.clientName} (${r.clientCode})` : r.clientName) : r.clientCode}</Link> · {r.serviceName} · {hoursLabel(r.availableMinutes)} · {r.endsOn}
           </li>)}</ul>
         </details>;
       })}

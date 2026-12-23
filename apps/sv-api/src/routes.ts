@@ -2637,7 +2637,10 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const org = orgParam(event);
       if (q(event).expiring === "true") {
-        return { expiring: await tx((db) => rows(db, "select * from ogevia_api.list_expiring_authorization_hours($1)", [org])) };
+        return { expiring: await tx(async (db) => {
+          const list = await rows(db, "select * from ogevia_api.list_expiring_authorization_hours($1)", [org]);
+          return list.length === 0 ? list : withClientNames(list, await nameDirectory(db, org));   // C3.6
+        }) };
       }
       const month = date(q(event).monthStart, "monthStart");
       // 0132: an optional location. `officeId=<uuid>` keeps clients with that office (primary or secondary); `office=none` keeps clients with no office. Without either, the
@@ -5631,7 +5634,9 @@ export const ROUTES: Record<string, Route> = {
       const issues = await tx((db) => rows(db, "select * from ogevia_api.list_coverage_readiness($1)", [org]));
       const [settings] = await tx((db) => rows(db, "select * from ogevia_api.get_coverage_readiness_settings($1)", [org]));
       const blocking = issues.filter((i) => i.severity === "blocking"), shifts = new Set(issues.filter((i) => i.shiftId).map((i) => i.shiftId));
-      return { issues, settings, summary: { blocking: blocking.length, warning: issues.length - blocking.length, shifts: shifts.size } };
+      // C3.6: the client's name beside the code, where the caller may see names (the directory is permission-checked; no permission, no name).
+      const named = issues.length === 0 ? issues : await tx(async (db) => withClientNames(issues, await nameDirectory(db, org)));
+      return { issues: named, settings, summary: { blocking: blocking.length, warning: issues.length - blocking.length, shifts: shifts.size } };
     },
   },
 

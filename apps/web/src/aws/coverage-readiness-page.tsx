@@ -85,7 +85,7 @@ export function CoverageReadinessPage() {
                 <p className="text-sm font-semibold text-slate-950">{i.title}</p>
                 <span className="text-xs font-semibold">{i.severity === "blocking" ? "Alert will not be sent" : "Note"}</span>
               </div>
-              <p className="text-sm text-slate-800">{i.shiftId ? `${when(i.startsAt)} · ${i.clientCode ?? "client"}` : "Whole agency"}</p>
+              <p className="text-sm text-slate-800">{i.shiftId ? `${when(i.startsAt)} · ${i.clientName ? (i.duplicateName ? `${i.clientName} (${i.clientCode})` : i.clientName) : i.clientCode ?? "client"}` : "Whole agency"}</p>
               {detailWords(i) ? <p className="text-sm text-slate-700">{detailWords(i)}</p> : null}
               <p className="text-sm text-slate-900"><strong>To fix:</strong> {i.fix}</p>
               <FixLink issue={i} canClients={canClients} />
