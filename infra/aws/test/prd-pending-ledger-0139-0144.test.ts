@@ -1,4 +1,4 @@
-// PRD_PENDING_LEDGER.sh must cover the Parent Portal migrations 0139 to 0144 exactly as the TEST ledger tool (already applied and verified in TEST) does.
+// PRD_PENDING_LEDGER.sh must cover the Parent Portal and Release 3 migrations 0139 to 0160 exactly as the TEST ledger tool (already applied and verified in TEST) does.
 // Static checks only: the script is never run here and touches no AWS or database. It guards against a typo in a migration file name or a prerequisite list,
 // which in production would stop a release night or, worse, let a migration run before what it needs.
 import { existsSync, readFileSync } from "node:fs";
@@ -17,9 +17,9 @@ const entries = (src: string) => {
   for (const m of src.matchAll(/^\s*(0\d{3})\) STEM=(\S+?);?\s+NEED="([^"]*)"/gm)) map.set(m[1]!, { stem: m[2]!.replace(/;$/, ""), need: m[3]! });
   return map;
 };
-const MIGRATIONS = ["0135", "0136", "0137", "0138", "0139", "0140", "0141", "0142", "0143", "0144"];
+const MIGRATIONS = ["0135", "0136", "0137", "0138", "0139", "0140", "0141", "0142", "0143", "0144", "0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155", "0156", "0157", "0158", "0159", "0160"];
 
-describe("PRD_PENDING_LEDGER.sh covers 0135 to 0144", () => {
+describe("PRD_PENDING_LEDGER.sh covers 0135 to 0160", () => {
   const p = entries(prd); const t = entries(test);
   it("has an entry for every Parent Portal migration", () => { for (const m of MIGRATIONS) expect(p.has(m), m).toBe(true); });
   it("uses the same file name and prerequisites as the TEST ledger tool", () => { for (const m of MIGRATIONS) expect(p.get(m), m).toEqual(t.get(m)); });
@@ -33,10 +33,11 @@ describe("PRD_PENDING_LEDGER.sh covers 0135 to 0144", () => {
   it("only requires migrations lower than itself, so strict numeric order is always possible", () => {
     for (const [m, e] of p) for (const n of e.need.split(/\s+/).filter(Boolean)) expect(Number(n), `${m} needs ${n}`).toBeLessThan(Number(m));
   });
-  it("accepts 0144 and refuses anything above it", () => {
-    expect(prd).toContain('migration must be one of 0113 to 0144');
-    expect(prd).toContain('usage: probe|apply|verify|rollback <0113..0144>');
-    expect(p.has("0145")).toBe(false);
+  it("accepts 0160 and refuses anything above it", () => {
+    expect(prd).toContain('migration must be one of 0113 to 0160');
+    expect(prd).toContain('usage: probe|apply|verify|rollback <0113..0160>');
+    expect(p.has("0160")).toBe(true);
+    expect(p.has("0161")).toBe(false);
   });
   it("keeps every production guard", () => {
     for (const guard of ["300094796789", "ogevia-prod-postgres", "PRODUCTION-APPLY-", "PRODUCTION-ROLLBACK-", "OGEVIA_PRD_SNAPSHOT", "OGEVIA_DEPLOY_APPROVAL", "ogevia_prd"]) expect(prd).toContain(guard);

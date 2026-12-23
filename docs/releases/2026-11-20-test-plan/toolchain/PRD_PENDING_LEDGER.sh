@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# PRODUCTION database (ogevia_prd): Release 2 and Parent Portal migrations 0113-0144, ONE migration per run, each in ONE transaction with its ledger row.
+# PRODUCTION database (ogevia_prd): Release 2, Parent Portal and Release 3 migrations 0113-0160, ONE migration per run, each in ONE transaction with its ledger row.
 # Counterpart of TEST_PENDING_LEDGER.sh with production guards. NOT YET RUN ANYWHERE. Nothing here is authorised to execute until the owner records the release GO
 # (CLAUDE.md section 0; docs/TESTING_AND_RELEASE_PROCESS.md; completed release checklist). Each run opens a temporary production access window (admin host gets the
 # application security group, restored on exit), opens a tunnel, and runs ONE mode:
 #
-#   PRD_PENDING_LEDGER.sh probe    <0113..0144>   read-only: ledger, prerequisites, strict numeric order, target absent
+#   PRD_PENDING_LEDGER.sh probe    <0113..0160>   read-only: ledger, prerequisites, strict numeric order, target absent
 #   PRD_PENDING_LEDGER.sh apply    <migration>    needs OGEVIA_DEPLOY_APPROVAL=<owner GO reference> + OGEVIA_PRD_SNAPSHOT=<manual snapshot id of ogevia-prod-postgres, available, < 24 h>
 #                                                 + you TYPE  PRODUCTION-APPLY-<migration>
 #   PRD_PENDING_LEDGER.sh verify   <migration>    read-only: ledger row with this checkout's checksum + VERIFY_PENDING.sql all true
-#   PRD_PENDING_LEDGER.sh rollback <migration>    needs OGEVIA_DEPLOY_APPROVAL; only the NEWEST applied of 0113-0144; you TYPE  PRODUCTION-ROLLBACK-<migration>
+#   PRD_PENDING_LEDGER.sh rollback <migration>    needs OGEVIA_DEPLOY_APPROVAL; only the NEWEST applied of 0113-0160; you TYPE  PRODUCTION-ROLLBACK-<migration>
 #
 # Guards: account 300094796789; instance ogevia-prod-postgres at the reviewed host, private, deletion-protected; admin host has exactly its one group before the window;
 # database must be ogevia_prd; apply requires every lower migration 0113..N-1 already recorded (no gaps, no skipping); the migration file and its rollback must exist.
@@ -20,7 +20,7 @@ export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AU
 A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
 stop() { echo "STOP: $*" >&2; exit 2; }
 MODE="${1:-}"; MIG="${2:-}"
-case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113..0144>";; esac
+case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113..0160>";; esac
 case "$MIG" in
   0113) STEM=0113_notifications; NEED="0091 0110 0111";;
   0114) STEM=0114_office_branding; NEED="0113";;
@@ -54,7 +54,23 @@ case "$MIG" in
   0142) STEM=0142_family_visit_signing; NEED="0124 0140 0141";;
   0143) STEM=0143_family_signing_reminders; NEED="0113 0124 0134 0140 0141 0142";;
   0144) STEM=0144_user_language; NEED="0139 0143";;
-  *) stop "migration must be one of 0113 to 0144";;
+  0145) STEM=0145_service_delivery_classification; NEED="0089 0124 0139 0140 0141 0142 0143 0144";;
+  0146) STEM=0146_same_day_time_change;      NEED="0124 0145";;
+  0147) STEM=0147_utilisation_projection;    NEED="0079 0146";;
+  0148) STEM=0148_three_ways_in;             NEED="0124 0146 0147";;
+  0149) STEM=0149_assigned_clients_next_shift; NEED="0104 0148";;
+  0150) STEM=0150_unscheduled_manual_punch;  NEED="0124 0148";;
+  0151) STEM=0151_my_pickup_decisions;       NEED="0063";;
+  0152) STEM=0152_no_duplicate_shift;        NEED="0026";;
+  0153) STEM=0153_service_checks_need_reviewed_approvals; NEED="0040 0042";;
+  0154) STEM=0154_concurrent_care_rule;      NEED="0152";;
+  0155) STEM=0155_chain_categories_and_rounding_reason; NEED="0154";;
+  0156) STEM=0156_appearance_not_for_caregivers; NEED="0155";;
+  0157) STEM=0157_parent_portal_office; NEED="0156";;
+  0158) STEM=0158_care_offer_notification; NEED="0130";;
+  0159) STEM=0159_close_care_request; NEED="0138";;
+  0160) STEM=0160_close_request_shift_guard; NEED="0159";;
+  *) stop "migration must be one of 0113 to 0160";;
 esac
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${REPO:-$(cd "$HERE/../../../.." && pwd)}"

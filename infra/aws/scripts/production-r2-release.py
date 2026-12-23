@@ -13,8 +13,8 @@ CDK assets bucket (same account); the release is accepted only if its index.js h
   switches LIVE BASE ALL OUT [ROUTES_LIVE]                switches step: apply the reviewed switches-ON delta (ALL minus BASE, both synthesized from the release commit) onto the LIVE production template
   route-switch LIVE BASE ON OUT [ROUTES]                  one-route switch (careDecisions): the delta of two syntheses of the release commit must be exactly ONE added API route; apply it onto LIVE
   route-switch-changes FILE                               the one-route change set adds exactly one API route and changes nothing else
-  family-switch LIVE BASE ON OUT [ROUTES]                 Parent Portal (familyAccess, familySigning, language): the delta must be exactly the 25 reviewed API routes; apply it onto LIVE
-  family-switch-changes FILE                              the change set adds exactly those 25 API routes and changes nothing else
+  family-switch LIVE BASE ON OUT [ROUTES]                 Parent Portal (familyAccess, familySigning, language, parentPortalOffice): the delta must be exactly the 28 reviewed API routes; apply it onto LIVE
+  family-switch-changes FILE                              the change set adds exactly those 28 API routes and changes nothing else
   switch-changes FILE                                     the switches change set adds only routes, the 5-minute rule and its permission, and modifies only the identity policy and the Handler
 Requires OGEVIA_UX_SOURCE_ROOT=<checkout at the release commit> (reuses the reviewed helpers of production-ux-release.py).
 """
@@ -195,11 +195,16 @@ FAMILY_ROUTES = [
     'GET /v1/me/language',
     'POST /v1/me/language',
 ]
+FAMILY_ROUTES += [   # Owner/Management Parent Portal section (switch parentPortalOffice, migration 0157): three read-only routes, released together with the family routes
+    'GET /v1/family-office/parents',
+    'GET /v1/family-office/activity',
+    'GET /v1/family-office/responses',
+]
 
 
 def family_delta(live, base, on, expected_routes=None):
-    """Parent Portal (familyAccess + familySigning + language): the switches-ON synthesis of the release commit differs from the switches-OFF synthesis by EXACTLY the
-    25 reviewed API routes (FAMILY_ROUTES), nothing else: no changed, removed or other added resource, same parameters and outputs. Apply that delta onto LIVE."""
+    """Parent Portal (familyAccess + familySigning + language + parentPortalOffice): the switches-ON synthesis of the release commit differs from the switches-OFF synthesis by EXACTLY the
+    28 reviewed API routes (FAMILY_ROUTES: 25 family routes + 3 office routes), nothing else: no changed, removed or other added resource, same parameters and outputs. Apply that delta onto LIVE."""
     B, A = base['Resources'], on['Resources']
     assert not (set(B) - set(A)), 'the switches-ON synthesis removes resources'
     assert base.get('Parameters') == on.get('Parameters') and base.get('Outputs') == on.get('Outputs'), 'parameters or outputs differ'
@@ -208,7 +213,7 @@ def family_delta(live, base, on, expected_routes=None):
     assert [k for k in B if B[k] != A[k]] == [], 'the switches change an existing resource'
     got = sorted(v['Properties']['RouteKey'] for v in added.values())
     assert len(got) == len(set(got)), 'duplicate route keys in the delta'
-    assert got == sorted(FAMILY_ROUTES), 'the added routes are not exactly the 25 reviewed Parent Portal routes'
+    assert got == sorted(FAMILY_ROUTES), 'the added routes are not exactly the %d reviewed Parent Portal routes' % len(FAMILY_ROUTES)
     lk = set(route_keys(live))
     assert not (set(got) & lk), 'a Parent Portal route already exists in production; inspect before retrying'
     assert not (set(added) & set(live['Resources'])), 'a route resource id already exists in production; inspect before retrying'
