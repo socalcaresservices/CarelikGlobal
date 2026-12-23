@@ -5,7 +5,7 @@
 --   * Agency defaults (set_organization_appearance) were already administrator-only (organization.update): unchanged.
 --   * Families are not organization members, so the existing is_active_member check already refuses them on both functions: unchanged.
 --   * Nothing is deleted. A choice a caregiver saved earlier stays in ogevia.user_appearance and keeps being read by get_appearance, so no stored preference is lost.
--- Rollback (proposed/rollback/0156_appearance_not_for_caregivers.down.sql) restores the 0056 function.
+-- Rollback (pending/rollback/0156_appearance_not_for_caregivers.down.sql) restores the 0056 function.
 create or replace function ogevia_api.set_my_appearance(
   p_organization_id uuid, p_background text, p_accent text, p_density text, p_text_size text, p_chart_type text, p_layout text
 )

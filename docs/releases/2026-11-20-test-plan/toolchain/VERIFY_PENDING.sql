@@ -246,6 +246,11 @@ select 'chain categories and rounding reason ' || :'expect',
                  and coalesce((select pg_get_functiondef(p.oid) like '%Give the reason for this rounding adjustment%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.approve_billing_rounding_adjustment(uuid,uuid,uuid,date,text,uuid)')), false) end, ''
  where :'mig' = '0155'
 union all
+select 'appearance refused for caregivers ' || :'expect',
+       case when :'expect' = 'absent' then not coalesce((select pg_get_functiondef(p.oid) like '%Appearance settings are not available for caregivers%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.set_my_appearance(uuid,text,text,text,text,text,text)')), false)
+            else coalesce((select pg_get_functiondef(p.oid) like '%Appearance settings are not available for caregivers%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.set_my_appearance(uuid,text,text,text,text,text,text)')), false) end, ''
+ where :'mig' = '0156'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';
