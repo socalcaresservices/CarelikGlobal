@@ -518,6 +518,7 @@ function ShiftList({ shifts, canManage, onDone, focusShift, autoAssign, withDate
     </>
   );
   return (
+    <div className="relative overflow-x-auto">
     <table aria-label={label} className="w-full border-collapse text-left text-sm">
       <thead className={hideHeader ? "sr-only" : "text-xs font-semibold uppercase tracking-wide text-slate-600"}>
         <tr>
@@ -532,6 +533,7 @@ function ShiftList({ shifts, canManage, onDone, focusShift, autoAssign, withDate
       </thead>
       {rows}
     </table>
+    </div>
   );
 }
 

@@ -55,10 +55,14 @@ const MOBILE_QUERY = "(max-width: 767px)";
 
 /** The remembered sidebar choice. Storage can be blocked (private windows), so every access is guarded. */
 function readCollapsed(): boolean {
+  // A person who has chosen keeps their choice. With no choice yet, a tablet-width screen (768-1023 px) starts with the icon rail so the page keeps its width
+  // (an open 256 px menu left about 510 px and tables scrolled sideways); wider screens start open as before.
+  const tabletDefault = typeof window !== "undefined" && window.innerWidth >= 768 && window.innerWidth < 1024;
   try {
-    return window.localStorage.getItem(COLLAPSE_KEY) === "1";
+    const saved = window.localStorage.getItem(COLLAPSE_KEY);
+    return saved === null ? tabletDefault : saved === "1";
   } catch {
-    return false;
+    return tabletDefault;
   }
 }
 

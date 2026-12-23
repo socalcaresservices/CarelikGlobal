@@ -17,7 +17,7 @@ Prepared 2026-12-23 (Pacific evening) on branch `claude/fix-time-of-day-skips` (
 
 ## Status (BLUE / GREEN / RED)
 **BLUE (verified current status)**
-- Register rows: 478. COMPLETE AND VERIFIED 19 (re-verify on `f9d5fbc9`) · DEPLOYED BUT NOT VERIFIED 200 · IMPLEMENTED BUT NOT DEPLOYED 121 · PARTIALLY IMPLEMENTED 66 · NOT IMPLEMENTED 32 · BLOCKED 40 · FAILED 0. Release-blocking YES: 86 rows (table below; ITR-7 superseded by TH-1, row kept; OWN-PREVIEW and APP-CG added 2026-12-23). Counts re-taken from the TSV after the test-time correction (TH-1..TH-3 moved to IMPLEMENTED BUT NOT DEPLOYED).
+- Register rows: 479. COMPLETE AND VERIFIED 19 (re-verify on `f9d5fbc9`) · DEPLOYED BUT NOT VERIFIED 200 · IMPLEMENTED BUT NOT DEPLOYED 122 · PARTIALLY IMPLEMENTED 66 · NOT IMPLEMENTED 32 · BLOCKED 40 · FAILED 0. Release-blocking YES: 86 rows (table below; ITR-7 superseded by TH-1, row kept; OWN-PREVIEW and APP-CG added 2026-12-23). Counts re-taken from the TSV after the test-time correction (TH-1..TH-3 moved to IMPLEMENTED BUT NOT DEPLOYED).
 - Production holds migrations through 0138; TEST holds through 0155 (records of 2026-12-20 and 2026-12-23).
 
 **GREEN (completed and independently verified)**: none yet. Independent (Codex) verification has not been done. Locally verified only (PostgreSQL 16, faked clock, zero failed and zero skipped): infra database suite 1769/1769 at 8 instants and sv-api 337/337 at the same 8 plus 12 more (every weekday, winter and summer), on branch `claude/test-time-determinism`. GitHub CI result: see the section below.
@@ -169,6 +169,24 @@ No new register and no new audit: this groups the existing rows by their closing
 Row check (done by script, 2026-12-23): all release-blocking rows (84 before OWN-PREVIEW and APP-CG; OWN-PREVIEW is in item 11, APP-CG in item 2 and item 9) are named in items 1-11; ITR-7 is listed as superseded.
 
 **What I could and could not do for this directive.** Done: CI on the test fixes, the register reconciliation above. Not done, and why: AWS TEST verification (no TEST credentials; only unauthenticated reachability was checked: `demo.ogevia.com`, `app.ogevia.com` and `www.ogevia.com` answered HTTP 200, which proves nothing about the workflows); production migration reconciliation, backups, monitoring and the HIPAA/BAA review (they need production or AWS access, the BAA is an owner act, and the HIPAA review needs a qualified reviewer).
+
+## Targeted retest and layout pass, 2026-12-23 (row LAYOUT-1; no full retest)
+Method: a real browser (Playwright) against the **local harness** (real web build, real API, disposable PostgreSQL, synthetic data) at 390, 768 and 1280 px. **This is not the AWS TEST build.** Nothing is deployed, I have no TEST login, and deploying needs your separate approval, so nothing below is verified on TEST.
+
+| Item | Result (local) | Status |
+|---|---|---|
+| Appearance and chart settings for caregivers | Caregiver screens (10 routes x 3 widths): no Appearance control anywhere; `/settings/appearance` redirects to Verify Visit at all three widths. DB test: server refuses (403) | APP-CG: IMPLEMENTED BUT NOT DEPLOYED |
+| Horizontal scrolling, staff screens (9 screens x 3 widths) | Before: 3 screens overflowed at 768 px (Action Needed, Clients, Schedule), because the 256 px menu left about 510 px. After: 0 | LAYOUT-1: IMPLEMENTED BUT NOT DEPLOYED |
+| Horizontal scrolling, caregiver screens | 0 of 30 | no change needed |
+| Names instead of codes | Staff screens (13): no `CL-` codes. Caregiver: codes appear **only** in "Open shifts you can ask for", which is the open owner decision C3.6 (privacy before assignment). Not changed | R68/OBS-1 stay PARTIALLY IMPLEMENTED; C3.6 stays BLOCKED |
+| Touch targets | Caregiver phone: 0 under 44 px. Tablet: one, the 40 px "Help for this page" button. Desktop mouse density is by design | noted, not changed |
+| Text size | Only sub-12 px text found was a decorative bullet | none |
+| Duplicate mobile menus, navigation organization | Not re-examined: no approved definition (see item 2 of the owner list) | OPEN, needs the owner's description |
+| Secure Owner preview of the Parent Portal | **Not built** (OWN-PREVIEW). It touches what a parent may see and sign, so it needs a requirement first | NOT IMPLEMENTED |
+| Spanish, both portals | Not re-run here (the harness has no parent person; caregiver Spanish was not re-checked in this pass) | unchanged |
+| Parent Portal layout | **Not covered** (no parent person in the harness) | NOT VERIFIED |
+
+**Not done, on purpose:** a layout redesign of every screen in three portals. That would change working screens without a measured defect, which you asked me not to do. Only measured defects were fixed.
 
 ## Correction 2026-12-23: Appearance and chart settings removed from the Caregiver and Parent experience (row APP-CG)
 Owner finding on AWS TEST: the Caregiver Portal showed Settings > Appearance (chart types, chart colours, dashboard customization). **Status: IMPLEMENTED BUT NOT DEPLOYED. Nothing here is verified on TEST, and I have no TEST login.**
