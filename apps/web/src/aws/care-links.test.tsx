@@ -386,6 +386,36 @@ describe("staff: new-request alerts follow the role", () => {
   });
 });
 
+describe("staff: a refused Assign is shown, not swallowed", () => {
+  const request = { requestId: "q9", clientCode: "ASG-1", serviceCode: "RSP", serviceName: "Respite", startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 108e5).toISOString(), requestedMinutes: 180, status: "accepted_pending_assignment", shortNotice: false, availableCount: 1, awaitingCount: 0, assignedCaregiverName: null, decision: null, decisionReason: null };
+  function staff(onAssign: () => Response) {
+    const h = harness((url) => {
+      if (url.pathname === "/v1/care-requests") return json({ requests: [request] });
+      if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
+      if (url.pathname === "/v1/care-alert-staff") return json({ staff: [] });
+      if (url.pathname === "/v1/care-portals/clients") return json({ clients: [] });
+      if (url.pathname === "/v1/care-requests/q9/offers") return json({ offers: [{ offerId: "o1", caregiverName: "Test Caregiver", status: "available" }] });
+      if (url.pathname === "/v1/care-requests/q9/assign") return onAssign();
+      return json({});
+    });
+    const api = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl });
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    return h;
+  }
+  const openRow = async () => { fireEvent.click(await screen.findByRole("button", { name: "Open" })); return screen.findByRole("button", { name: "Assign" }); };
+  it("the server's reason is shown when Assign is refused (authorized time, readiness, an overlapping shift)", async () => {
+    staff(() => json({ error: { code: "conflict", message: "Not enough authorized time remains for this assignment" } }, 409));
+    fireEvent.click(await openRow());
+    expect(await screen.findByTestId("assign-error")).toHaveTextContent("Nobody was assigned. Not enough authorized time remains for this assignment");
+  });
+  it("a server fault says it was not saved, and the Open button reads Hide details while the panel is open", async () => {
+    staff(() => json({ error: { code: "internal_error", message: "Something went wrong. Please try again." } }, 500));
+    fireEvent.click(await openRow());
+    expect(await screen.findByTestId("assign-error")).toHaveTextContent("That was not saved. Try again.");
+    expect(screen.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
 describe("staff: Approve and Reject (0138)", () => {
   const req = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ requestId: id, clientCode: "TEST-C01", serviceCode: "RSP", serviceName: "Respite", startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), endsAt: new Date(Date.now() + 5 * 86_400_000 + 108e5).toISOString(), requestedMinutes: 180, status, shortNotice: false, availableCount: 0, awaitingCount: 0, assignedCaregiverName: null, decision: null, ...extra });
   function staff(list: unknown[], onDecision: (body: Record<string, unknown>, id: string) => Response = () => json({ request: { decision: "approved" } })) {

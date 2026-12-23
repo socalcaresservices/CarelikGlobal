@@ -56,12 +56,21 @@ const alertLabel = (key: string) => ALERT_LABEL[key] ?? key.replaceAll("_", " ")
 const when = (value: string) => formatDateTime(value);
 const duration = (minutes: number) => minutes % 60 ? Math.floor(minutes / 60) + " hr " + (minutes % 60) + " min" : (minutes / 60) + " hr";
 
+/** Why a button's action was refused, in the server's own words for business rules (for example "Not enough authorized time remains for this assignment"). A failed click must never be silent. */
+function failureText(e: unknown): string {
+  if (e instanceof ApiRequestError) {
+    if (e.status === 404 && e.code !== "not_found") return "This is not available in this environment yet.";
+    if (e.status < 500) return e.message;
+  }
+  return "That was not saved. Try again.";
+}
+
 export function CareRequestsPage({ api }: { api: AwsApiClient }) {
   const { activeOrganizationId, hasPermission } = useOrganization();
   const canManage = hasPermission("care_requests.manage");
   const qc = useQueryClient();
   const [selectedRequestId, setSelectedRequestIdRaw] = useState<string | null>(null);
-  const setSelectedRequestId = (id: string | null) => { setSelectedRequestIdRaw(id); setLongOk(false); };
+  const setSelectedRequestId = (id: string | null) => { setSelectedRequestIdRaw(id); setLongOk(false); sendOffer.reset(); assign.reset(); };
   const [clientId, setClientId] = useState("");
   const [portalLink, setPortalLink] = useState("");
   const [offerLink, setOfferLink] = useState("");
@@ -243,7 +252,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
                   <div className="flex flex-wrap gap-2">
                     {canManage && canDecide(r) && r.decision !== "approved" ? <Button size="sm" className="min-h-[44px] md:min-h-[36px]" loading={decide.isPending && decide.variables?.requestId === r.requestId} onClick={() => { setDecisionNote(""); decide.reset(); decide.mutate({ requestId: r.requestId, decision: "approve" }); }}>Approve</Button> : null}
                     {canManage && canDecide(r) ? <Button size="sm" variant="secondary" className="min-h-[44px] md:min-h-[36px]" onClick={() => { setSelectedRequestId(r.requestId); setRejecting(r.requestId); setRejectReason(""); setDecisionNote(""); decide.reset(); }}>Reject</Button> : null}
-                    <Button size="sm" variant="secondary" className="min-h-[44px] md:min-h-[36px]" aria-expanded={selectedRequestId === r.requestId} onClick={() => setSelectedRequestId(selectedRequestId === r.requestId ? null : r.requestId)}>{selectedRequestId === r.requestId ? "Close" : "Open"}</Button>
+                    <Button size="sm" variant="secondary" className="min-h-[44px] md:min-h-[36px]" aria-expanded={selectedRequestId === r.requestId} onClick={() => setSelectedRequestId(selectedRequestId === r.requestId ? null : r.requestId)}>{selectedRequestId === r.requestId ? "Hide details" : "Open"}</Button>
                   </div>
                 </td>
               </tr>
@@ -280,12 +289,14 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
           <h2 className="font-semibold text-slate-950">Matches</h2>
           <Hint details="Checks: approved hours, documents, conflicts, and services where required.">Caregivers are checked first, then ranked. A score never makes a blocked caregiver assignable.</Hint>
           <div className="mt-3"><MatchingPanel requestId={selected.requestId} onOffer={(id) => sendOffer.mutate(id)} offering={sendOffer.isPending} /></div>
+          {sendOffer.isError ? <p role="alert" className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="offer-error">The offer was not sent. {failureText(sendOffer.error)}</p> : null}
           {offerLink ? <div className="mt-3 rounded-lg bg-slate-50 p-3"><InfoTip label="Help">Secure fallback link. Caregivers with Ogevia access also see the opportunity in-app.</InfoTip><div className="mt-2 flex gap-2"><input readOnly value={offerLink} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1 text-xs" /><Button size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(offerLink)}>Copy</Button></div></div> : null}
         </Card>
         <Card>
           <h2 className="font-semibold text-slate-950">Responses</h2>
           {selected && selected.requestedMinutes > LONG_SHIFT_MINUTES ? <div className="mt-2"><LongShiftNotice minutes={selected.requestedMinutes} confirmed={longOk} onChange={setLongOk} /></div> : null}
           <div className="mt-3 space-y-2">{(offers.data?.offers ?? []).map((o) => <div key={o.offerId} className="flex items-center justify-between rounded-lg border border-slate-100 p-3"><div><p className="text-sm font-medium">{o.caregiverName}</p><p className="text-xs text-slate-500">{o.status.replaceAll("_"," ")}</p></div>{o.status==="available" ? <Button size="sm" loading={assign.isPending} disabled={!!selected && selected.requestedMinutes > LONG_SHIFT_MINUTES && !longOk} onClick={() => assign.mutate(o.offerId)}>Assign</Button> : null}</div>)}</div>
+          {assign.isError ? <p role="alert" className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="assign-error">Nobody was assigned. {failureText(assign.error)}</p> : null}
         </Card>
       </div> : null}
 
