@@ -1,7 +1,7 @@
 # TEST web-only deploy: Parent Portal phone menu fix (owner-approved 2026-12-23)
 
 Scope: AWS TEST only. Web build only. No migration, no API deploy, no switch change (serviceDelivery stays OFF). Production (`app.ogevia.com`, `Ogevia-prd-*`) is not touched.
-Application commit with the fix: `64f564a0` (pin `PROPOSED_INTEGRATED_PINS_64f564a0.json`). The branch head `861d76c3` adds only docs and tests on top.
+Application commit with the fix: `64f564a0` (pin `PROPOSED_INTEGRATED_PINS_64f564a0.json`). Later commits on the branch add only docs and tests.
 Run in your CloudShell, one block at a time. Stop at the first line that says STOP or fails, and send me that output.
 
 1. Get the code and check the pin (must print PINS OK):
@@ -11,7 +11,7 @@ cd /tmp/ogevia && git fetch origin claude/test-time-determinism && git checkout 
 ```bash
 python3 docs/releases/2026-12-21-service-delivery-utilisation/integrated_pins.py check --pins docs/releases/2026-12-21-service-delivery-utilisation/PROPOSED_INTEGRATED_PINS_64f564a0.json
 ```
-Expected: no files listed by `git status`, the log line starts `861d76c3`, and the check ends `PINS OK`.
+Expected: no files listed by `git status`, the log line is the newest commit of `claude/test-time-determinism` (the check below proves the application files match the pin), and the check ends `PINS OK`.
 
 2. Settings for this shell (a fresh CloudShell has lost these):
 ```bash
