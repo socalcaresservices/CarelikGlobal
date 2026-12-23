@@ -10,24 +10,18 @@ Prepared 2026-12-23 at the owner's request ("Prepare TEST runbook"). **This is t
 
 Release source: branch `claude/test-time-determinism` (PR #160). Application commit `8a2265b04267cab4e9309e2a16489b8f4248b982`. Pin `PROPOSED_INTEGRATED_PINS_8a2265b0.json` (54 pending migrations 0103-0157, 398 routes). Before you start, GitHub CI must be green on the commit you check out.
 
-## 1. Check out and verify the pin (read-only)
+## 1 and 2. Database: preflight, probe, apply, verify (guided, fail-closed)
+`cloudshell/TEST_RUN_0157.sh` runs the reviewed tools in the right order with colored `[COMMAND]` `[PASS]` `[FAIL]` `[STOP]` labels. It was tested locally with stand-ins (preflight, failing probe, cancelled apply, apply refused when the probe fails, wrong commit). It has NOT yet run in CloudShell. The ledger tool needs the database session wrapper `TEST_DB_SESSION.sh`; the script supplies it.
 ```bash
 [ -d /tmp/ogevia/.git ] || git clone https://github.com/socalcaresservices/CarelikGlobal.git /tmp/ogevia
-cd /tmp/ogevia && git fetch origin claude/test-time-determinism && git checkout --detach origin/claude/test-time-determinism
-git status --porcelain            # must print nothing
-python3 docs/releases/2026-12-21-service-delivery-utilisation/integrated_pins.py check --pins docs/releases/2026-12-21-service-delivery-utilisation/PROPOSED_INTEGRATED_PINS_8a2265b0.json   # PINS OK
-export TC=docs/releases/2026-11-20-test-plan/toolchain OGEVIA_DEPLOY_APPROVAL=owner-2026-12-23-0157
+cd /tmp/ogevia && git fetch origin claude/test-time-determinism && git checkout --detach RELEASE_COMMIT_HERE
+export REL=$(git rev-parse HEAD) OGEVIA_TEST_SNAPSHOT=SNAPSHOT_ID_HERE OGEVIA_DEPLOY_APPROVAL=owner-2026-12-23-0157
+R=docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_RUN_0157.sh
+bash $R preflight     # read-only. Ends PREFLIGHT OK or lists the FAIL lines
+bash $R probe         # read-only. Ends [PASS] probe ...
+bash $R apply         # re-runs the probe, asks you to type APPLY-0157-TEST, applies, then verifies
 ```
-(If git asks for credentials, type the token only at git's own prompt.)
-
-## 2. Database first: 0157 (one transaction with its ledger row)
-The ledger tool needs a database connection; `TEST_DB_SESSION.sh` opens it for one command and forgets the credential. Without it the tool stops with "PGDATABASE must be ogevia_sv_test".
-```bash
-export OGEVIA_TEST_SNAPSHOT=your-snapshot-id   # the id of a FRESH RDS snapshot of ogevia-postgres, no angle brackets
-bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe 0157      # read-only: needs 0156 recorded, 0157 absent
-bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply 0157
-bash $TC/TEST_PENDING_LEDGER.sh verify 0157      # ledger row with the file checksum; object check "parent portal office section present" true
-```
+Replace RELEASE_COMMIT_HERE with the full commit given with this runbook, and SNAPSHOT_ID_HERE with a fresh verified snapshot id (take one with `cloudshell/TEST_SNAPSHOT.sh create`).
 
 ## 3. API and web (the new switch ON, serviceDelivery stays OFF)
 ```bash
@@ -39,7 +33,7 @@ export RT2N8_DIR=$HOME/ogevia-rollback-refs/rt2n8-parentPortalOffice-$(date +%Y%
 OGEVIA_SWITCH=parentPortalOffice bash $TC/TEST_R2_N8_SWITCH.sh      # asks for DEPLOY-TEST-parentPortalOffice
 bash docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh $OGEVIA_RELEASE_COMMIT off     # ends POST-DEPLOY CHECK OK
 ```
-The switch list is the one the 0156 runbook used (what TEST runs today), without `serviceDelivery`; `serviceDelivery` must stay OFF (the check expects its ten routes to answer 404 and the three new routes 401). Run step 2 first: the post-deploy check expects the ledger to end at 0157 with thirteen rows for 0145-0157. If the switch tool stops at its expected-additions gate, STOP and send me the output; do not work around it.
+The switch list is the one the 0156 runbook used (what TEST runs today), without `serviceDelivery`; `serviceDelivery` must stay OFF (the check expects its ten routes to answer 404 and the three new routes 401). Run the database step first: the post-deploy check expects the ledger to end at 0157 with thirteen rows for 0145-0157. If the switch tool stops at its expected-additions gate, STOP and send me the output; do not work around it.
 
 ## Rollback (newest first; TEST only)
 ```bash
