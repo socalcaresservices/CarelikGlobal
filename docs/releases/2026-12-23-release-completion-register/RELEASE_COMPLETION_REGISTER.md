@@ -1,7 +1,7 @@
 # Ogevia release completion register (one register)
 
 Prepared 2026-12-23 (Pacific evening) on branch `claude/fix-time-of-day-skips` (PR #159 head `18937215` plus one local, unpushed commit).
-**Full table: `release-completion-register.tsv` (488 rows, 13 columns: ID, source, description, owner directive and date, classification, code and migration refs, automated test results, TEST deployment status, functional verification evidence, owner acceptance, outstanding action, responsible party, release-blocking).** This file is the index, the blocker list and the acceptance script. It replaces no existing record: it points at them.
+**Full table: `release-completion-register.tsv` (489 rows, 13 columns: ID, source, description, owner directive and date, classification, code and migration refs, automated test results, TEST deployment status, functional verification evidence, owner acceptance, outstanding action, responsible party, release-blocking).** This file is the index, the blocker list and the acceptance script. It replaces no existing record: it points at them.
 
 ## Final owner acceptance, language scope and release recommendation (2026-12-23, after the owner statement "Final Owner Acceptance and Language Scope Confirmation")
 
@@ -33,7 +33,7 @@ Prepared 2026-12-23 (Pacific evening) on branch `claude/fix-time-of-day-skips` (
 
 ## Status (BLUE / GREEN / RED)
 **BLUE (verified current status)**
-- Register rows: 488. COMPLETE AND VERIFIED 32 · DEPLOYED BUT NOT VERIFIED 199 · IMPLEMENTED BUT NOT DEPLOYED 120 · PARTIALLY IMPLEMENTED 65 · NOT IMPLEMENTED 31 · BLOCKED 41 · FAILED 0. Release-blocking YES and not complete: 80 (see the TSV, column 13).
+- Register rows: 489. COMPLETE AND VERIFIED 32 · DEPLOYED BUT NOT VERIFIED 199 · IMPLEMENTED BUT NOT DEPLOYED 120 · PARTIALLY IMPLEMENTED 65 · NOT IMPLEMENTED 31 · BLOCKED 42 · FAILED 0. Release-blocking YES and not complete: 81 (see the TSV, column 13).
 - Production holds migrations through 0138; TEST holds through 0155 (records of 2026-12-20 and 2026-12-23).
 
 **GREEN (completed and independently verified)**: none yet. Independent (Codex) verification has not been done. Locally verified only (PostgreSQL 16, faked clock, zero failed and zero skipped): infra database suite 1769/1769 at 8 instants and sv-api 337/337 at the same 8 plus 12 more (every weekday, winter and summer), on branch `claude/test-time-determinism`. GitHub CI result: see the section below.
