@@ -170,6 +170,10 @@ Row check (done by script, 2026-12-23): all release-blocking rows (84 before OWN
 
 **What I could and could not do for this directive.** Done: CI on the test fixes, the register reconciliation above. Not done, and why: AWS TEST verification (no TEST credentials; only unauthenticated reachability was checked: `demo.ogevia.com`, `app.ogevia.com` and `www.ogevia.com` answered HTTP 200, which proves nothing about the workflows); production migration reconciliation, backups, monitoring and the HIPAA/BAA review (they need production or AWS access, the BAA is an owner act, and the HIPAA review needs a qualified reviewer).
 
+## Owner TEST check of the Appearance correction and tablet layout (2026-12-23, commit `f7a1e545`)
+- Owner-reported PASS: 1 to 6 (caregiver phone and desktop, direct `/settings/appearance`, Profile/Language/Sign Out, manager Appearance, parent no Appearance entry) and 8 to 10 (tablet Schedule, Clients, Action Needed). Not marked Owner Accepted; the owner has not accepted.
+- Owner-reported **FAIL: 7** (Parent Portal phone bar and More): "all those items are still listed on the menu and in more". Open. Cause not yet established: the Parent Portal menu code (family-app.tsx) was not changed in this release; by the code, a phone shows Home, Schedule, Request, Visits and More, and More lists Notifications, Access, Profile and Help, while a wide screen shows all eight in the sidebar. Needs the owner's screenshot, device width, and which items should not be there. No cache assumption made.
+
 ## TEST deployment of web plus 0156: DONE (owner-run, 2026-12-23); screens NOT yet checked
 - Database: 0156 applied and verified (see above). Web: published with `deploy-test-slice.sh web` for commit `f7a1e545` (the API Handler needed no change, so the API stack update was a no-op for code).
 - `TEST_POST_DEPLOY_CHECK.sh ... off` ended **POST-DEPLOY CHECK OK**: ten serviceDelivery routes 404 (switch OFF, unchanged), served bundle carries `f7a1e545` and is built for TEST, ledger `ogevia_sv_test|155|0156|12`.
