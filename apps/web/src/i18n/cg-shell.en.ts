@@ -250,6 +250,7 @@ export const cgShellEn = {
   "cg.shell.notif.typeCover": "Cover a shift",
   "cg.shell.notif.typeOffice": "Office alerts",
   "cg.shell.notif.typeAvailability": "Availability requests",
+  "cg.shell.notif.respondOffer": "Accept or decline",
   "cg.shell.notif.unreadCount": "{n} unread",
   "cg.shell.notif.markAllRead": "Mark all read",
   "cg.shell.notif.couldNotLoad": "Notifications could not be loaded.",

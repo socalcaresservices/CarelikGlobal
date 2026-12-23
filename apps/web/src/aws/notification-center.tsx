@@ -105,7 +105,7 @@ function NotificationCard({ n, busy, canManage, onMark }: { n: CenterItem; busy:
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {to ? <Link className={`${btn} ${dim ? "border border-og-line text-og-ink" : "bg-og-accent font-semibold text-og-on-accent"} no-underline`} to={to}>{n.category === "cover_shift" ? t("cg.shell.notif.viewShift") : n.category === "availability_request" ? t("cg.shell.notif.reviewRequest") : t("cg.shell.notif.open")}</Link> : null}
+          {to ? <Link className={`${btn} ${dim ? "border border-og-line text-og-ink" : "bg-og-accent font-semibold text-og-on-accent"} no-underline`} to={to}>{n.category === "cover_shift" ? t("cg.shell.notif.viewShift") : n.category === "availability_request" ? t("cg.shell.notif.reviewRequest") : n.category === "care_offer" ? t("cg.shell.notif.respondOffer") : t("cg.shell.notif.open")}</Link> : null}
           <CardMenu state={n.state} busy={busy} onMark={onMark} />
         </div>
       </div>

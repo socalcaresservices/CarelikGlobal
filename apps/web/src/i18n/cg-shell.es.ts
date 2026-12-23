@@ -244,6 +244,7 @@ export const cgShellEs: Record<keyof typeof cgShellEn, string> = {
   "cg.shell.notif.typeCover": "Cubrir un turno",
   "cg.shell.notif.typeOffice": "Avisos de la oficina",
   "cg.shell.notif.typeAvailability": "Solicitudes de disponibilidad",
+  "cg.shell.notif.respondOffer": "Aceptar o rechazar",
   "cg.shell.notif.unreadCount": "{n} sin leer",
   "cg.shell.notif.markAllRead": "Marcar todas como leídas",
   "cg.shell.notif.couldNotLoad": "No se pudieron cargar las notificaciones.",
