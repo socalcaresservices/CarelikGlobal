@@ -32,6 +32,9 @@ echo "--- 3. the ten serviceDelivery routes (switch must be $STATE)"
 WANT=404; [[ "$STATE" == on ]] && WANT=401
 for r in GET:/v1/utilisation GET:/v1/service-delivery GET:/v1/service-concurrent-care GET:/v1/my-pickup-decisions GET:/v1/visits/$ZERO/time-changes POST:/v1/visit-punch/unscheduled POST:/v1/services/$ZERO/concurrent-care POST:/v1/visits/$ZERO/time-change POST:/v1/utilisation/settings POST:/v1/utilisation/plans; do
   m="${r%%:*}"; p="${r#*:}"; c="$(code "$m" "$p")"; [[ "$c" == "$WANT" ]] && ok "$m $p: $c" || no "$m $p: $c (expected $WANT)"; done
+echo "--- 3b. the three Parent Portal office routes (switch parentPortalOffice ON in TEST for this release: a sign-in is required, so 401)"
+for r in GET:/v1/family-office/parents GET:/v1/family-office/responses GET:/v1/family-office/activity; do
+  m="${r%%:*}"; p="${r#*:}"; c="$(code "$m" "$p")"; [[ "$c" == 401 ]] && ok "$m $p: 401" || no "$m $p: $c (expected 401)"; done
 echo "--- 4. web: the served build is this release and built for TEST"
 SITE="$(out Ogevia-prod-WebHosting WebOrigin)"
 IDX="$(curl -fsS --max-time 60 "$SITE/index.html")" || IDX=""

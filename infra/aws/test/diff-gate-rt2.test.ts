@@ -116,7 +116,7 @@ describe("diff_gate_rt2.py stage8b with a Handler identical to live", () => {
 
 // Stages 8l, 8m, 8n: the four #124 switches that were off in TEST (staffDuplicates 5 routes, importRollback 2, operationsReadiness 1; 8l/8m/8n are code + routes only).
 describe.each([
-  ["stage8l", "staffDuplicates", 5], ["stage8m", "importRollback", 2], ["stage8n", "operationsReadiness", 1], ["stage8u", "serviceDelivery", 10],
+  ["stage8l", "staffDuplicates", 5], ["stage8m", "importRollback", 2], ["stage8n", "operationsReadiness", 1], ["stage8u", "serviceDelivery", 10], ["stage8v", "parentPortalOffice", 3],
 ] as const)("diff_gate_rt2.py %s (%s)", (stage, flag, routes) => {
   const synth = (on: boolean): T => {
     const cfg = { ...ENVIRONMENTS.prod, features: { ...ENVIRONMENTS.prod.features, requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, [flag]: on } } as OgeviaEnvironmentConfig;
