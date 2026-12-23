@@ -1,9 +1,47 @@
-# Parent Portal controlled pilot: release runbook (PREPARED 2026-12-20; NOT RUN; NOT APPROVED)
+# Parent Portal controlled pilot: release runbook (PREPARED 2026-12-20; REVISION 2 2026-12-23; NOT RUN; NOT APPROVED)
 
 **Nothing in this runbook is authorised to run.** Production is changed only after the owner records a GO reference and each typed confirmation below. Every statement about production comes from the two owner-run read-only checks of 2026-12-20 (`GO_LIVE_ASSESSMENT.md`, tracker). Implemented never means deployed.
 
 **Production today (VERIFIED, read-only checks):** ledger 137 rows, newest 0138; API Handler code `yLdlADaA…` (2026-12-05), 358 routes; web build `3ee1b17d…` (= `main` application files); switches `careDecisions`, `homeLabels`, `notifications` ON; `familyAccess`, `familySigning`, `language` OFF; 5-minute NotifySweep ENABLED.
 **Pilot adds:** migrations 0139 to 0144 (6), the Handler code of the release commit (Code only), 25 API routes (3 switches), the web build of the release commit.
+
+## REVISION 2 (2026-12-23). Read this first: where it differs from the rest of this file, this block wins
+
+**R1. The pilot candidate (VERIFIED today, repo and GitHub only).** Pilot content = `83b855d7`, the last pilot-only state of PR #155. Against the TEST-accepted pilot build `e5dba76` its non-test application, infra and package diff is empty; its migrations beyond `main` are exactly 0139 to 0144; it is 50 commits ahead and 0 behind `main` (`3ed29b87`); it merges into `main` without conflict; CI `harness`, `postgres`, `validate` all success. **PR #155 itself is no longer pilot-only:** its branch (`claude/family-portal-test`, head `39e2f3fb`) now also carries 0145 to 0154 (service delivery and later). Merging #155 as it stands would NOT be the pilot. `REL` must be cut from `83b855d7` (see R3, step P1).
+
+**R2. What the pilot ships and does not.** Ships: migrations 0139 to 0144; the pilot Handler code; 25 API routes (switches `familyAccess`, `familySigning`, `language`); the pilot web build. Already ON in production and unchanged: `careDecisions`, `homeLabels`, `notifications`. Not shipped (not in the pilot build): migrations 0145 to 0160, `serviceDelivery`, `parentPortalOffice` (the Parent Portal section of the Owner view that you accepted on TEST today is NOT in the pilot build; offices invite families from the Family access card of section 4), `closeRequest`, the caregiver Spanish menu and bottom-bar fix (PR #156), the Assign/Close fixes. Accepted limits stay as decided: the three G1 known issues; Codex P2 on 0142 and 0143 recorded as known limits unless the owner decides otherwise.
+
+**R3. BLOCKER B1: the `code` step would ship the WRONG Handler (VERIFIED in `production-r2-release.py patch`).** `production-r2-release.sh code` copies the Handler asset from the live TEST stack template, not from `REL`. TEST now runs the superset Handler `525ba4f6...d2ab.zip` (built for migrations up to 0160). The pilot Handler is `78e3e16fe057acd3b66bca9b6dce8dda0e0c87454e3ed241f023f609d16f5043.zip` (synthesized today from `83b855d7` with `-c env=prd` and with `-c env=prod`: identical key, so the bundle does not depend on the environment). Running `code` today would put code written for migration 0160 on a production database at 0144, and `family` mode would then see a code difference and stop. Required, in this order:
+- **P1 (Claude, needs the owner's OK to push a new branch):** create branch `claude/parent-portal-pilot-release` at `83b855d7` and add ONE commit that changes only release tooling: `production-r2-release.py patch` and `.sh code` accept `OGEVIA_HANDLER_ASSET_KEY` (must match `^[0-9a-f]{64}\.zip$`, bucket fixed to the CDK assets bucket, everything else in the patch unchanged, key compared with the key synthesized from `REL`), with tests; update `G3_PART_B_CHECK.sh` for the new head; no application file changes. Open a draft PR to `main`. Estimate 2 to 3 hours including CI.
+- **P2 (owner, CloudShell, read-only):** confirm the pilot asset still exists in the CDK assets bucket and record its `index.js` hash (this becomes `OGEVIA_EXPECT_JS_SHA256`):
+```bash
+B=cdk-hnb659fds-assets-300094796789-us-west-2; K=78e3e16fe057acd3b66bca9b6dce8dda0e0c87454e3ed241f023f609d16f5043.zip; D=$(mktemp -d) && aws s3api head-object --bucket $B --key $K --query ContentLength --output text && aws s3 cp s3://$B/$K $D/h.zip --only-show-errors && unzip -p $D/h.zip index.js | sha256sum | cut -d' ' -f1
+```
+If `head-object` says Not Found, the pilot asset was cleaned up: rebuild is then a TEST-side step (publish the pilot Handler asset without changing TEST routes) and needs its own approval; report it and stop.
+
+**R4. Gate state, corrected (evidence in the register `docs/releases/2026-12-23-release-completion-register/`).**
+| Gate | State 2026-12-23 |
+|---|---|
+| G1 scope | DECIDED 2026-12-20: pilot only. R2 above is the exact content. |
+| G2 merge | OPEN, owner action: merge the P1 branch into `main` with "Create a merge commit". `REL` = the merge commit. |
+| G3 equality | OPEN, re-based: TEST no longer runs pilot code, so Part A (hash from TEST) is replaced by P2; Part B runs on `REL` against the P1 head. |
+| G4 TEST checks | Parent Portal accepted by the owner on TEST 2026-12-23 (superset build); the pilot-only build was exercised on TEST 2026-12-20/21. The owner decides whether that suffices; no new test is requested. |
+| G5 Spanish wording | OPEN: a qualified bilingual reviewer signs the Spanish wording of the Parent/Client Portal signing, consent, attestation and privacy screens (219 keys and the signing-reminder email, `G5_SPANISH_REVIEW_PACKET.md`), OR the owner records that pilot families receive English-only signing, consent and email until reviewed. Not needed for Owner/Admin/Staff screens. |
+| G6 reminders | DECIDED: manual follow-up. |
+| G7 email sender | OPEN, owner read (`PRD_EMAIL_CONFIG_CHECK.md`). |
+| G8 families | OPEN, owner fills the sheet. |
+| G9 ledger dry-run | OPEN, owner window (`G9_PRODUCTION_DRYRUN_WINDOW.md`); the PRD ledger tool covers 0139 to 0144 (test `prd-pending-ledger-0139-0144.test.ts`). |
+| G10 GO reference | OPEN, owner signs after the others. |
+| G11 (new) B1 | OPEN: P1 and P2 above. |
+| BAA (M26) | UNVERIFIED: pilot families are real clients (PHI). The master directive forbids production PHI until the owner confirms the AWS BAA gate. |
+
+**R5. Production baseline is the 2026-12-20 read.** Release night 3.1 must reproduce it exactly: ledger 137 rows newest 0138, 358 routes, Handler code `yLdlADaA...`, web `3ee1b17d`. Anything else: STOP, the plan below was written against a different state.
+
+**R6. Section 3.4 below is replaced by:** set `OGEVIA_HANDLER_ASSET_KEY=78e3e16fe057acd3b66bca9b6dce8dda0e0c87454e3ed241f023f609d16f5043.zip` and `OGEVIA_EXPECT_JS_SHA256=<hash from P2>`, then run `production-r2-release.sh code` as written; do not read the hash from TEST.
+
+**R7. Smoke tests after release night (read-only first, then owner):** 3.7 (`PRD_PARENT_PORTAL_READ.sh`: 383 routes, three switches ON, web = `REL`, NotifySweep ENABLED, the three family routes 401 without a token), then section 4 steps 1 to 4 for the first family only. Rollback readiness: the 3.2 snapshot plus section 6 (`rollback-family`, `rollback-web`, `rollback-code`, then database newest first); none of these has run in production yet, so the first live use is the first test: do not start without the snapshot id written down.
+
+**R8. GO today is not possible:** P1, P2, G2, G3, G5 (or its decision), G7 to G10 and the BAA are all open and several are owner-only. Earliest honest GO: after those close; the release night itself is a single session once they do.
 
 ## 1. Gates before release night (all must be YES; none is done yet)
 | # | Gate | Owner of the action | State |
@@ -57,7 +95,7 @@ for m in 0140 0141 0142 0143 0144; do bash $TC/PRD_PENDING_LEDGER.sh probe $m &&
 ```
 Then re-read: `bash $TC/PRD_LEDGER_READ.sh` must show `143 rows, newest version 0144`. (Old code runs against the new database safely until step 3.5: the migrations are additive.)
 
-**3.4 Code only (no route change).** First the TEST Handler hash from the same release commit:
+**3.4 Code only (no route change). REPLACED BY REVISION 2 R6: do not read the hash from TEST (TEST no longer runs the pilot Handler). The two commands below are the Dec 20 text, kept for history; they must not be run as written.**
 ```bash
 FN=$(aws cloudformation list-stack-resources --stack-name Ogevia-prod-ServiceVerificationApi --query 'StackResourceSummaries[?ResourceType==`AWS::Lambda::Function` && starts_with(LogicalResourceId,`Handler`)].PhysicalResourceId' --output text) && curl -fsS "$(aws lambda get-function --function-name $FN --query Code.Location --output text)" -o /tmp/test-handler.zip && unzip -p /tmp/test-handler.zip index.js | sha256sum | cut -d' ' -f1
 ```
