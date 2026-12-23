@@ -112,7 +112,8 @@ describe.skipIf(!present)("release_pins.py", () => {
 // application change since", the lockfile, every pending migration with its up and rollback checksum, the route set, the ledger it expects and the operator tools. A later application
 // change fails here on purpose: it must be re-pinned (and approved) as a new file. The historical pins above are not touched.
 const relDir = fileURLToPath(new URL("../../../docs/releases/2026-12-21-service-delivery-utilisation/", import.meta.url));
-const INTEGRATED = "PROPOSED_INTEGRATED_PINS_64de11d6.json";          // application commit 64de11d6: everything in 7d32f9d5 plus the Shift requests page showing why Assign or Send offer was refused (web only)
+const INTEGRATED = "PROPOSED_INTEGRATED_PINS_e7354e7f.json";          // application commit e7354e7f: everything in 64de11d6 plus 0159 Close request (database, route decision close, web)
+const SUPERSEDED_64DE = "PROPOSED_INTEGRATED_PINS_64de11d6.json";          // application commit 64de11d6: what TEST runs after the Shift requests error messages (web b2ed1e91), before 0159 Close request
 const SUPERSEDED_7D = "PROPOSED_INTEGRATED_PINS_7d32f9d5.json";          // application commit 7d32f9d5: what TEST runs after 0158 (web 10432e78), before the Shift requests error messages
 const SUPERSEDED_8A = "PROPOSED_INTEGRATED_PINS_8a2265b0.json";          // application commit 8a2265b0: what TEST runs after 0157 (Parent Portal office section) and Approve/Reject, before 0158 (Send offer notifies the caregiver)
 const SUPERSEDED_64 = "PROPOSED_INTEGRATED_PINS_64f564a0.json";          // application commit 64f564a0: what TEST runs after the Parent Portal menu fix (web only), before 0157
@@ -121,7 +122,7 @@ const SUPERSEDED_28 = "PROPOSED_INTEGRATED_PINS_28dfdbfb.json";          // appl
 const SUPERSEDED_F9 = "PROPOSED_INTEGRATED_PINS_f9d5fbc9.json";          // application commit f9d5fbc9: everything in fd0ddaa8 plus migration 0155 (Monthly Chain categories, mandatory rounding reason) and the deploy tooling that expects it
 const SUPERSEDED = "PROPOSED_INTEGRATED_PINS_bc950c97.json";           // the pin before the deploy tooling expected 0155 (bc950c97, applied to TEST as 0155) (fd0ddaa8 covered 0145-0154); 35c8bddf and 237550c7 (deployed to TEST with the switch OFF) are older still
 const runInt = (...args: string[]) => spawnSync("python3", [join(relDir, "integrated_pins.py"), ...args], { encoding: "utf8" });
-const integratedPresent = has("64de11d6");
+const integratedPresent = has("e7354e7f");
 
 describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-0154)", () => {
   const good = () => JSON.parse(readFileSync(join(relDir, INTEGRATED), "utf8"));
@@ -130,9 +131,9 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     const r = runInt("check", "--pins", join(relDir, INTEGRATED));
     expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("PINS OK");
     const p = good();
-    expect(p.applicationCommit.startsWith("64de11d6")).toBe(true);
-    expect(p.pendingMigrations).toMatchObject({ count: 55, first: "0103", last: "0158", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
-    for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155", "0156", "0157", "0158"]) {
+    expect(p.applicationCommit.startsWith("e7354e7f")).toBe(true);
+    expect(p.pendingMigrations).toMatchObject({ count: 56, first: "0103", last: "0159", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
+    for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155", "0156", "0157", "0158", "0159"]) {
       expect(p.pendingMigrations.files[v].upSha256).toMatch(/^[0-9a-f]{64}$/); expect(p.pendingMigrations.files[v].downSha256).toMatch(/^[0-9a-f]{64}$/);
     }
     expect(p.apiRoutes.total).toBe(398); expect(p.apiRoutes.setSha256).toMatch(/^[0-9a-f]{64}$/);
@@ -165,6 +166,7 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     const r = runInt("check", "--pins", join(relDir, SUPERSEDED)); expect(r.status).toBe(1); expect(r.stdout).toMatch(/toolSha256 differs|application files changed since/);
     const r2 = runInt("check", "--pins", join(relDir, SUPERSEDED_F9)); expect(r2.status).toBe(1); expect(r2.stdout).toMatch(/pendingMigrations differs|toolSha256 differs|application files changed since/);   // the pin of the build deployed to TEST today no longer describes this checkout: 0156 and the web changes are new
     const r5 = runInt("check", "--pins", join(relDir, SUPERSEDED_4E)); expect(r5.status).toBe(1); expect(r5.stdout).toMatch(/application files changed since/);
+    const r8 = runInt("check", "--pins", join(relDir, SUPERSEDED_64DE)); expect(r8.status).toBe(1); expect(r8.stdout).toMatch(/application files changed since/);   // the pin of the build now on TEST no longer describes the checkout
     const r7 = runInt("check", "--pins", join(relDir, SUPERSEDED_7D)); expect(r7.status).toBe(1); expect(r7.stdout).toMatch(/application files changed since/);   // the pin of the build now on TEST no longer describes the checkout
     const r6 = runInt("check", "--pins", join(relDir, SUPERSEDED_8A)); expect(r6.status).toBe(1); expect(r6.stdout).toMatch(/application files changed since|pendingMigrations differs|toolSha256 differs/);   // the pin of the build now on TEST no longer describes the checkout
     const r4 = runInt("check", "--pins", join(relDir, SUPERSEDED_64)); expect(r4.status).toBe(1); expect(r4.stdout).toMatch(/application files changed since/);   // the pin of the build now on TEST is no longer the checkout
