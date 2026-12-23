@@ -17,7 +17,7 @@ Prepared 2026-12-23 (Pacific evening) on branch `claude/fix-time-of-day-skips` (
 
 ## Status (BLUE / GREEN / RED)
 **BLUE (verified current status)**
-- Register rows: 479. COMPLETE AND VERIFIED 19 (re-verify on `f9d5fbc9`) · DEPLOYED BUT NOT VERIFIED 200 · IMPLEMENTED BUT NOT DEPLOYED 122 · PARTIALLY IMPLEMENTED 66 · NOT IMPLEMENTED 32 · BLOCKED 40 · FAILED 0. Release-blocking YES: 86 rows (table below; ITR-7 superseded by TH-1, row kept; OWN-PREVIEW and APP-CG added 2026-12-23). Counts re-taken from the TSV after the test-time correction (TH-1..TH-3 moved to IMPLEMENTED BUT NOT DEPLOYED).
+- Register rows: 479. COMPLETE AND VERIFIED 19 (re-verify on `f9d5fbc9`) · DEPLOYED BUT NOT VERIFIED 202 · IMPLEMENTED BUT NOT DEPLOYED 120 · PARTIALLY IMPLEMENTED 66 · NOT IMPLEMENTED 32 · BLOCKED 40 · FAILED 0. Release-blocking YES: 86 rows (table below; ITR-7 superseded by TH-1, row kept; OWN-PREVIEW and APP-CG added 2026-12-23). Counts re-taken from the TSV after the test-time correction (TH-1..TH-3 moved to IMPLEMENTED BUT NOT DEPLOYED).
 - Production holds migrations through 0138; TEST holds through 0155 (records of 2026-12-20 and 2026-12-23).
 
 **GREEN (completed and independently verified)**: none yet. Independent (Codex) verification has not been done. Locally verified only (PostgreSQL 16, faked clock, zero failed and zero skipped): infra database suite 1769/1769 at 8 instants and sv-api 337/337 at the same 8 plus 12 more (every weekday, winter and summer), on branch `claude/test-time-determinism`. GitHub CI result: see the section below.
@@ -169,6 +169,13 @@ No new register and no new audit: this groups the existing rows by their closing
 Row check (done by script, 2026-12-23): all release-blocking rows (84 before OWN-PREVIEW and APP-CG; OWN-PREVIEW is in item 11, APP-CG in item 2 and item 9) are named in items 1-11; ITR-7 is listed as superseded.
 
 **What I could and could not do for this directive.** Done: CI on the test fixes, the register reconciliation above. Not done, and why: AWS TEST verification (no TEST credentials; only unauthenticated reachability was checked: `demo.ogevia.com`, `app.ogevia.com` and `www.ogevia.com` answered HTTP 200, which proves nothing about the workflows); production migration reconciliation, backups, monitoring and the HIPAA/BAA review (they need production or AWS access, the BAA is an owner act, and the HIPAA review needs a qualified reviewer).
+
+## TEST deployment of web plus 0156: DONE (owner-run, 2026-12-23); screens NOT yet checked
+- Database: 0156 applied and verified (see above). Web: published with `deploy-test-slice.sh web` for commit `f7a1e545` (the API Handler needed no change, so the API stack update was a no-op for code).
+- `TEST_POST_DEPLOY_CHECK.sh ... off` ended **POST-DEPLOY CHECK OK**: ten serviceDelivery routes 404 (switch OFF, unchanged), served bundle carries `f7a1e545` and is built for TEST, ledger `ogevia_sv_test|155|0156|12`.
+- Claude's own outside check: the TEST CloudFront site and `demo.ogevia.com` serve the same new bundle (`index-1Xg0Aqa8.js`, `VITE_APP_VERSION` = `f7a1e545`, `VITE_APP_ENV` = test). `app.ogevia.com` (production) was not touched.
+- **Script defect found (not fixed, pinned tool):** `TEST_R2_N8_SWITCH.sh` line 302 checks `gate-on.txt` for "function code assets changed: no" even when the target is OFF, so a release with no API code change stops with "the Handler code did not change" after a successful stack update. This run stopped there, before the web step, and the web was published by running `deploy-test-slice.sh web` directly, then the post-deploy check. The fix is one word (`gate-$TARGET.txt`); it changes a pinned tool, so it needs a re-pin and your approval. The skipped post-guard API checks were covered by the post-deploy check, not by the script.
+- Rows APP-CG and LAYOUT-1 are now DEPLOYED BUT NOT VERIFIED. They become ACCEPTED only after the owner's screen check (see the runbook's checks).
 
 ## TEST deployment of the Appearance correction and tablet layout fix: approved (web plus 0156), PREPARED, NOT executed (2026-12-23)
 Owner approved a deploy to **AWS TEST only**, web plus migration 0156. **It has not been performed and nothing on TEST has changed.** This session has no AWS CLI, no terminal confirmation, no TEST database connection, and may not run `cdk deploy`. Rows APP-CG and LAYOUT-1 stay IMPLEMENTED BUT NOT DEPLOYED.
