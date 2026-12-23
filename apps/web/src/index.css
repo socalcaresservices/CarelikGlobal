@@ -97,7 +97,9 @@ body {
   textarea {
     min-height: 44px;
   }
-  a[href]:not(p a, li a, dd a, td a, th a, label a, span a, h1 a, h2 a, h3 a, h4 a, strong a, em a) {
+  /* :where() gives this rule zero specificity, so a link that is deliberately hidden or laid out by a class (for example max-md:hidden on the Parent Portal's
+     secondary items) is not forced back into view on a touch screen. Plain links still become 44 px controls. */
+  :where(a[href]:not(p a, li a, dd a, td a, th a, label a, span a, h1 a, h2 a, h3 a, h4 a, strong a, em a)) {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
