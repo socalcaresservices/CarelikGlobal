@@ -21,10 +21,11 @@ export TC=docs/releases/2026-11-20-test-plan/toolchain OGEVIA_DEPLOY_APPROVAL=ow
 (If git asks for credentials, type the token only at git's own prompt.)
 
 ## 2. Database first: 0157 (one transaction with its ledger row)
+The ledger tool needs a database connection; `TEST_DB_SESSION.sh` opens it for one command and forgets the credential. Without it the tool stops with "PGDATABASE must be ogevia_sv_test".
 ```bash
 export OGEVIA_TEST_SNAPSHOT=your-snapshot-id   # the id of a FRESH RDS snapshot of ogevia-postgres, no angle brackets
-bash $TC/TEST_PENDING_LEDGER.sh probe  0157      # read-only: needs 0156 recorded, 0157 absent
-bash $TC/TEST_PENDING_LEDGER.sh apply  0157
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe 0157      # read-only: needs 0156 recorded, 0157 absent
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply 0157
 bash $TC/TEST_PENDING_LEDGER.sh verify 0157      # ledger row with the file checksum; object check "parent portal office section present" true
 ```
 
@@ -45,7 +46,7 @@ The switch list is the one the 0156 runbook used (what TEST runs today), without
 OGEVIA_SWITCH=parentPortalOffice bash $TC/TEST_R2_N8_SWITCH.sh rollback-web
 OGEVIA_SWITCH=parentPortalOffice bash $TC/TEST_R2_N8_SWITCH.sh rollback-routes
 OGEVIA_SWITCH=parentPortalOffice bash $TC/TEST_R2_N8_SWITCH.sh rollback-api
-bash $TC/TEST_PENDING_LEDGER.sh rollback 0157     # restores family_me and removes the new functions, the column and the ledger row atomically
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh rollback 0157     # restores family_me and removes the new functions, the column and the ledger row atomically
 ```
 
 ## Owner checks after it passes (about 10 minutes, TEST; report as 1 PASS, 2 FAIL ... with screenshots of failures)
