@@ -143,7 +143,7 @@ Branch `claude/test-time-determinism`, built from the PR #159 head `18937215`. T
 - Before the fixes, the same sweeps showed failures at every boundary instant: see TH-3 for the causes. All were fixtures. Three were real CI flakes on the real clock regardless of month end: a Monday/Wednesday series overlapping a same-day shift (about 2 days in 7), the sweep's care request overlapping that series (about 1 run in 14), and a hard-coded `-08:00` offset in `scheduling-enforcement` (would fail from February to October).
 
 **Not done / open.**
-- GitHub CI on this branch: see the PR for the actual run. Not claimed here.
+- GitHub CI on PR #160, commit `756c62f0` (PostgreSQL 18 service container, run started 00:26 PT 23 Dec 2026): `validate`, `postgres` and `harness` all succeeded. `pnpm test:all`: unit/static 15+10+20+15+231+104 files all passed; infra database 178 files, 1769 passed, 0 failed, 0 skipped; sv-api database 64 files, 337 passed, 0 failed, 0 skipped; result line "PASS all suites ran, none skipped, all passed". This is one run on the real clock at one time of day; the faked-clock results above cover the other times.
 - Independent Codex review: NOT done. I cannot invoke Codex; the review package is `CODEX_REVIEW_PACKAGE_TEST_TIME.md` in this folder.
 - A scheduled CI job that runs the suite under a controlled clock (the earlier "Layer 3") was NOT built: the boundary coverage is the fixed-instant tests plus the pinned calendar. The faked-clock matrix was run from scripts kept outside the repository; it is a recorded procedure, not an automated job. Say if you want it as a job (it adds recurring CI cost).
 - Not covered (UNKNOWN): 80 web unit test files use the current time without fake timers; a local PostgreSQL 18 run.
