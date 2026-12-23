@@ -289,7 +289,7 @@ Run on TEST build `f9d5fbc9`. Everything else is for automated or Codex verifica
 
 ## Owner Parent Portal section and read-only preview: BUILT, not deployed (2026-12-23)
 
-Owner approved the build plan. Implemented on `claude/test-time-determinism` (commits 78cb90bf, 84796751, 4e7bf976); pin `PROPOSED_INTEGRATED_PINS_4e7bf976.json` (PINS OK). Nothing is deployed and migration 0157 is not applied anywhere.
+Owner approved the build plan. Implemented on `claude/test-time-determinism` (commits 78cb90bf, 84796751, 8a2265b0); pin `PROPOSED_INTEGRATED_PINS_8a2265b0.json` (PINS OK). Nothing is deployed and migration 0157 is not applied anywhere.
 
 | Owner requirement | Where it is now | Evidence |
 |---|---|---|
