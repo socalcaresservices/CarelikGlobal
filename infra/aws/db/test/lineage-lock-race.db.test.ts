@@ -11,20 +11,20 @@
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
 let today: string;
 let tomorrow: string;
-let sameMonth: boolean;
 
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  await pinOrgLocalClock(db, w.orgA); // deterministic calendar: today is never a month end, and a visit aged back by a few hours stays in this month (see harness)
   today = await orgToday(db);
   tomorrow = (await db.admin.query<{ d: string }>("select to_char($1::date + 1, 'YYYY-MM-DD') d", [today])).rows[0]!.d;
-  sameMonth = tomorrow.slice(0, 7) === today.slice(0, 7);
+  if (tomorrow.slice(0, 7) !== today.slice(0, 7)) throw new Error("test setup: the pinned test calendar must keep tomorrow in the same month as today");
   // TEST-ONLY pause hook (this disposable database only): sleeps when the session set test.race_sleep_ms, after the write and before the commit.
   await db.admin.query(`
     create function public.test_race_pause() returns trigger language plpgsql as $$
@@ -125,7 +125,6 @@ async function unscheduledEnded(f: Fx, worked: number, how: "awaiting" | "review
 }
 const decisionOf = async (visit: string) => (await db.admin.query("select id from ogevia.visit_review_decisions where visit_id = $1 and revoked_at is null", [visit])).rows[0]?.id as string;
 const shiftCount = async (f: Fx) => Number((await db.admin.query("select count(*) n from ogevia.shifts where client_id = $1", [f.client])).rows[0].n);
-const skipUnlessSameMonth = (ctx: { skip: () => void }) => { if (!sameMonth) ctx.skip(); };
 
 /** A (writer) pauses after its write inside an open transaction; B (scheduling) starts only then. Returns both outcomes after A commits. */
 async function writerThenScheduler(f: Fx, writer: { actor: Actor; sql: string; params: unknown[] }, shiftMinutes: number) {
@@ -157,8 +156,7 @@ async function schedulerThenWriter(f: Fx, writer: { actor: Actor; sql: string; p
 }
 
 describe("a writer that has already changed consumed minutes (not yet committed) is seen by the scheduling guard: nothing is promised twice", () => {
-  it("end_service_visit then create_shift: authorized 600, an unscheduled 45-minute visit ends (uncommitted); a 600-minute shift is REFUSED, not promised on top (committed total 45, never 645)", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("end_service_visit then create_shift: authorized 600, an unscheduled 45-minute visit ends (uncommitted); a 600-minute shift is REFUSED, not promised on top (committed total 45, never 645)", async () => {
     const f = await fx(600);
     const v = await api.start(db, f.cg, w.orgA, f.client, f.service, null, "Client asked for extra help (synthetic)");
     await ageVisit(db, v, 45);
@@ -174,8 +172,7 @@ describe("a writer that has already changed consumed minutes (not yet committed)
     expect(equation(s)).toBe(600);
   });
 
-  it("revoke_visit_review_decision (reopen) then create_shift: a visit closed as not billable (Pending 0, left 600) is reopened (uncommitted): a 600-minute shift is refused, total 45", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("revoke_visit_review_decision (reopen) then create_shift: a visit closed as not billable (Pending 0, left 600) is reopened (uncommitted): a 600-minute shift is refused, total 45", async () => {
     const f = await fx(600);
     const v = await unscheduledEnded(f, 45, "review");
     await q(w.managerA, SQL.close, [v]);
@@ -190,8 +187,7 @@ describe("a writer that has already changed consumed minutes (not yet committed)
     expect(equation(await summary(f))).toBe(600);
   });
 
-  it("close_missed_service_visit then create_shift: a manager closes a forgotten open visit of 45 minutes (uncommitted); a 600-minute shift is refused", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("close_missed_service_visit then create_shift: a manager closes a forgotten open visit of 45 minutes (uncommitted); a 600-minute shift is refused", async () => {
     const f = await fx(600);
     const v = await api.start(db, f.cg, w.orgA, f.client, f.service, null, "Client asked for extra help (synthetic)");
     await ageVisit(db, v, 45);
@@ -202,8 +198,7 @@ describe("a writer that has already changed consumed minutes (not yet committed)
     expect(await consumed(f)).toBe(45);
   });
 
-  it("decrease paths are exact, not stale: close_not_billable, void_service_visit and void_billing_rounding_adjustment release minutes (uncommitted); a shift that needs them WAITS and then fits", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("decrease paths are exact, not stale: close_not_billable, void_service_visit and void_billing_rounding_adjustment release minutes (uncommitted); a shift that needs them WAITS and then fits", async () => {
     // close as not billable (unscheduled, in review): Pending 45 -> 0
     const f1 = await fx(600);
     const v1 = await unscheduledEnded(f1, 45, "review");
@@ -244,8 +239,7 @@ describe("a writer that has already changed consumed minutes (not yet committed)
     expect(await consumed(f3)).toBe(600);
   });
 
-  it("the reverse order cannot hide minutes either: a 555-minute shift in flight (uncommitted) makes the closing/voiding/reopening wait for it, then everything adds up (equation exact)", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("the reverse order cannot hide minutes either: a 555-minute shift in flight (uncommitted) makes the closing/voiding/reopening wait for it, then everything adds up (equation exact)", async () => {
     const f = await fx(600);
     const v = await unscheduledEnded(f, 45, "review");
     await q(w.managerA, SQL.close, [v]);
@@ -260,8 +254,7 @@ describe("a writer that has already changed consumed minutes (not yet committed)
     expect(equation(s)).toBe(600);
   });
 
-  it("0083 (owner decision D1): a 600-minute shift is in flight (uncommitted) when a closed 45-minute review is reopened: the reopening WAITS for the lineage lock and is then REFUSED (645 of 600), nothing is written; committed total stays 600", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("0083 (owner decision D1): a 600-minute shift is in flight (uncommitted) when a closed 45-minute review is reopened: the reopening WAITS for the lineage lock and is then REFUSED (645 of 600), nothing is written; committed total stays 600", async () => {
     const f = await fx(600);
     const v = await unscheduledEnded(f, 45, "review");
     await q(w.managerA, SQL.close, [v]);
@@ -277,8 +270,7 @@ describe("a writer that has already changed consumed minutes (not yet committed)
     expect(await summary(f)).toMatchObject({ hours_pending_minutes: 0, hours_reserved_minutes: 600, hours_left_minutes: 0, hours_over_limit_minutes: 0 });
   });
 
-  it("work that was already under way is never refused: a 600-minute shift commits first, then the unscheduled visit ends: the visit is recorded and the agency reads Over limit 45 (not a guard failure)", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("work that was already under way is never refused: a 600-minute shift commits first, then the unscheduled visit ends: the visit is recorded and the agency reads Over limit 45 (not a guard failure)", async () => {
     const f = await fx(600);
     const v = await api.start(db, f.cg, w.orgA, f.client, f.service, null, "Client asked for extra help (synthetic)");
     await ageVisit(db, v, 45);
@@ -291,8 +283,7 @@ describe("a writer that has already changed consumed minutes (not yet committed)
     expect(await consumed(f)).toBe(645);
   });
 
-  it("confirm_service_visit (already locked) and create_shift in both orders: the 45 minutes move from Pending to Billable and are counted once (45 + 555 = 600)", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("confirm_service_visit (already locked) and create_shift in both orders: the 45 minutes move from Pending to Billable and are counted once (45 + 555 = 600)", async () => {
     for (const order of ["writerFirst", "schedulerFirst"] as const) {
       const f = await fx(600);
       const v = await unscheduledEnded(f, 45, "awaiting");
@@ -311,8 +302,7 @@ describe("a writer that has already changed consumed minutes (not yet committed)
 });
 
 describe("scheduling operations against each other and against the reconciliation of consumption", () => {
-  it("two schedulers racing for the last 300 minutes: exactly one wins in either order, the loser gets the existing 'available' error, committed total 600 of 600", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("two schedulers racing for the last 300 minutes: exactly one wins in either order, the loser gets the existing 'available' error, committed total 600 of 600", async () => {
     for (const pauseSide of ["first", "second"] as const) {
       const f = await fx(600);
       await q(w.managerA, SQL.createShift, shiftArgs(f, 300, tomorrow, 6 * 60));
@@ -332,8 +322,7 @@ describe("scheduling operations against each other and against the reconciliatio
     }
   });
 
-  it("reschedule_shift growing a shift races a new shift for the same minutes: committed total never exceeds 600", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("reschedule_shift growing a shift races a new shift for the same minutes: committed total never exceeds 600", async () => {
     const f = await fx(600);
     const first = (await q(w.managerA, SQL.createShift, shiftArgs(f, 200, tomorrow, 6 * 60)))[0];
     const [s, e] = hhmm(6 * 60, 400); // grow 200 -> 400 (needs 200 more)
@@ -371,8 +360,7 @@ describe("lock inventory: every function that writes minutes the guards read tak
 });
 
 describe("many interleavings: random writer, random scheduler, random pauses and start offsets", () => {
-  it("40 rounds: no deadlock, no unexpected error, the equation is exact, and any overage is explained by a write that cannot be refused (end or reopen) committed after the shift", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("40 rounds: no deadlock, no unexpected error, the equation is exact, and any overage is explained by a write that cannot be refused (end or reopen) committed after the shift", async () => {
     const kinds = ["end", "reopen", "close", "void", "closeMissed"] as const;
     let overBy = 0;
     const seen = new Set<string>();

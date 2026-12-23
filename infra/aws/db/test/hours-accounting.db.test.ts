@@ -5,13 +5,14 @@
 // beyond "now" for shifts that are ahead, under way or ended.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, api, asActor, createTestDb, freshClient, orgToday, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  await pinOrgLocalClock(db, w.orgA); // deterministic calendar (see harness)
 });
 afterAll(async () => db?.drop());
 

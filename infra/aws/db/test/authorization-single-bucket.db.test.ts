@@ -2,13 +2,14 @@
 // billable minutes (the schedule-variance rule of Wave 1, or over the authorization). Migration 0052 (D2, owner-approved
 // 2026-10-14). Written FIRST: the tests marked "double count" fail on 0051 and pass after 0052. SYNTHETIC data only.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, freshClient, midMonthAhead, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, api, asActor, createTestDb, freshClient, midMonthAhead, orgToday, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  await pinOrgLocalClock(db, w.orgA); // deterministic calendar (see harness)
 });
 afterAll(async () => db?.drop());
 

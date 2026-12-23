@@ -6,19 +6,19 @@
 // Each test names the exact numbers. Dates are agency-local "today"/"tomorrow" in the current month (a test is skipped on the last day of a month, when tomorrow is in the next one).
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
 let today: string;
 let tomorrow: string;
-let sameMonth: boolean;
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  await pinOrgLocalClock(db, w.orgA); // deterministic calendar: today is never a month end, and a visit aged back by a few hours stays in this month (see harness)
   today = await orgToday(db);
   tomorrow = (await db.admin.query<{ d: string }>("select to_char($1::date + 1, 'YYYY-MM-DD') d", [today])).rows[0]!.d;
-  sameMonth = tomorrow.slice(0, 7) === today.slice(0, 7);
+  if (tomorrow.slice(0, 7) !== today.slice(0, 7)) throw new Error("test setup: the pinned test calendar must keep tomorrow in the same month as today");
 });
 afterAll(async () => db?.drop());
 
@@ -62,11 +62,9 @@ const summary = async (f: Fx) => (await q(w.managerA, "select * from ogevia_api.
 const hb = async (f: Fx) => (await db.admin.query("select * from ogevia.hours_breakdown($1, $2::date) where lineage_id = $3", [w.orgA, monthStart(), f.lineage])).rows[0];
 const reserved = async (f: Fx) => Number((await db.admin.query("select ogevia.authorization_month_reserved($1, $2::date) n", [f.lineage, tomorrow])).rows[0].n);
 const equation = (s: any) => s.hours_billable_minutes + s.hours_rounding_minutes + s.hours_pending_minutes + s.hours_reserved_minutes + s.hours_left_minutes;
-const skipUnlessSameMonth = (ctx: { skip: () => void }) => { if (!sameMonth) ctx.skip(); };
 
 describe("item 1: unreserved Pending time counts as consumed when deciding whether more work fits", () => {
-  it("create_shift: authorized 600, an unscheduled visit awaiting confirmation worked 45 (Pending 45, Hours left 555): a 560-minute shift is refused, 555 fits, then 15 more does not", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("create_shift: authorized 600, an unscheduled visit awaiting confirmation worked 45 (Pending 45, Hours left 555): a 560-minute shift is refused, 555 fits, then 15 more does not", async () => {
     const f = await fx(600);
     await visit(f, 45, { confirm: null });
     const s = await summary(f);
@@ -79,8 +77,7 @@ describe("item 1: unreserved Pending time counts as consumed when deciding wheth
     await expectPgError(createShift(f, 15, tomorrow, 20 * 60), "OGC09", /available/i);
   });
 
-  it("create_shift: the same 45 minutes in administrator review with no signer (unscheduled) also count: 560 refused", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("create_shift: the same 45 minutes in administrator review with no signer (unscheduled) also count: 560 refused", async () => {
     const f = await fx(600);
     await visit(f, 45, { confirm: "unable_to_confirm" });
     expect(await summary(f)).toMatchObject({ hours_pending_unreserved_minutes: 45, hours_left_minutes: 555 });
@@ -88,8 +85,7 @@ describe("item 1: unreserved Pending time counts as consumed when deciding wheth
     expect(await createShift(f, 555)).toMatchObject({ reserved_minutes: 555 });
   });
 
-  it("no double count: a pending visit that HOLDS a reservation (130-minute shift, worked 60) is counted once (130): 470 fits, 480 does not", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("no double count: a pending visit that HOLDS a reservation (130-minute shift, worked 60) is counted once (130): 470 fits, 480 does not", async () => {
     const f = await fx(600);
     const shift = (await db.admin.query(
       `insert into ogevia.shifts (organization_id, client_id, service_id, caregiver_user_id, caregiver_record_id, starts_at, ends_at, status, authorization_lineage_id)
@@ -106,8 +102,7 @@ describe("item 1: unreserved Pending time counts as consumed when deciding wheth
     expect(await createShift(f, 470)).toMatchObject({ reserved_minutes: 470 });
   });
 
-  it("rounding counts once in the guard: signed 50 + rounding +10 leaves 540: a 545-minute shift is refused, 540 fits", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("rounding counts once in the guard: signed 50 + rounding +10 leaves 540: a 545-minute shift is refused, 540 fits", async () => {
     const f = await fx(600);
     const v = await visit(f, 50, { confirm: "draw", scheduled: true }); // on a 50-minute shift: signed, its reservation released
     expect(await summary(f)).toMatchObject({ hours_billable_minutes: 50, hours_left_minutes: 550 });
@@ -131,8 +126,7 @@ describe("item 1: unreserved Pending time counts as consumed when deciding wheth
     expect(equation(after)).toBe(600);
   });
 
-  it("reschedule_shift: a 60-minute shift moved to 560 is refused while 45 are Pending (45 + 560 > 600) and moved to 555 is accepted", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("reschedule_shift: a 60-minute shift moved to 560 is refused while 45 are Pending (45 + 560 > 600) and moved to 555 is accepted", async () => {
     const f = await fx(600);
     const made = await createShift(f, 60);
     await visit(f, 45, { confirm: null });
@@ -142,8 +136,7 @@ describe("item 1: unreserved Pending time counts as consumed when deciding wheth
     expect(equation(await summary(f))).toBe(600);
   });
 
-  it("create_shift_series: one occurrence of 560 minutes is refused (nothing saved) while 45 are Pending; 555 is saved", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("create_shift_series: one occurrence of 560 minutes is refused (nothing saved) while 45 are Pending; 555 is saved", async () => {
     const f = await fx(600);
     await visit(f, 45, { confirm: null });
     const dow = (await db.admin.query<{ d: number }>("select extract(dow from $1::date)::int d", [tomorrow])).rows[0]!.d;
@@ -156,8 +149,7 @@ describe("item 1: unreserved Pending time counts as consumed when deciding wheth
     expect(await series(555)).toMatchObject({ created: 1, reserved_minutes: 555 });
   });
 
-  it("assign_shift_caregiver and pickup share assert_shift_authorization_covered: an open 300-minute shift fits 600 alone, but once 400 minutes are Pending (700 > 600) assigning is refused and the check names the overage", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("assign_shift_caregiver and pickup share assert_shift_authorization_covered: an open 300-minute shift fits 600 alone, but once 400 minutes are Pending (700 > 600) assigning is refused and the check names the overage", async () => {
     const f = await fx(600);
     const open = await createShift(f, 300);
     const assignee = await person();
@@ -193,8 +185,7 @@ describe("item 1: unreserved Pending time counts as consumed when deciding wheth
 });
 
 describe("item 1: the lineage lock and idempotency still decide a race for the last minutes", () => {
-  it("two simultaneous 300-minute reservations race for the 555 left (600 - 45 Pending): exactly one succeeds, the other is refused, and the authorization is never over", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("two simultaneous 300-minute reservations race for the 555 left (600 - 45 Pending): exactly one succeeds, the other is refused, and the authorization is never over", async () => {
     const f = await fx(600);
     await visit(f, 45, { confirm: null });
     const res = await Promise.allSettled([createShift(f, 300, tomorrow, 6 * 60), createShift(f, 300, tomorrow, 12 * 60)]);
@@ -207,8 +198,7 @@ describe("item 1: the lineage lock and idempotency still decide a race for the l
     expect(equation(s)).toBe(600);
   });
 
-  it("six simultaneous 100-minute reservations race for 555: exactly five succeed (500), one is refused, Hours left 55, never over", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("six simultaneous 100-minute reservations race for 555: exactly five succeed (500), one is refused, Hours left 55, never over", async () => {
     const f = await fx(600);
     await visit(f, 45, { confirm: null });
     const res = await Promise.allSettled([0, 1, 2, 3, 4, 5].map((i) => createShift(f, 100, tomorrow, (1 + i * 3) * 60)));
@@ -217,8 +207,7 @@ describe("item 1: the lineage lock and idempotency still decide a race for the l
     expect(await summary(f)).toMatchObject({ hours_reserved_minutes: 500, hours_left_minutes: 55, hours_over_limit_minutes: 0 });
   });
 
-  it("the same idempotency key sent twice at once creates ONE shift and returns the same answer", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("the same idempotency key sent twice at once creates ONE shift and returns the same answer", async () => {
     const f = await fx(600);
     await visit(f, 45, { confirm: null });
     const key = randomUUID();
@@ -278,8 +267,7 @@ describe("item 2: a review closed as not billable is not Pending", () => {
     expect((await db.admin.query("select count(*)::int n from ogevia.audit_events where entity_id = $1", [v])).rows[0].n).toBeGreaterThan(0);
   });
 
-  it("unscheduled visit: closed leaves Pending (45 -> 0), shows Worked, not billable 45 and 'Closed, not billable' worked 45; it consumes nothing, so all 600 can be scheduled", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("unscheduled visit: closed leaves Pending (45 -> 0), shows Worked, not billable 45 and 'Closed, not billable' worked 45; it consumes nothing, so all 600 can be scheduled", async () => {
     const f = await fx(600);
     const v = await visit(f, 45, { confirm: "unable_to_confirm" });
     expect(await summary(f)).toMatchObject({ hours_pending_minutes: 45, hours_left_minutes: 555 });
@@ -298,8 +286,7 @@ describe("item 2: a review closed as not billable is not Pending", () => {
 });
 
 describe("item 4: worked, not billable cannot make later overbooking possible", () => {
-  it("worked 150 on an authorization of 100 (billable capped at 100, Worked not billable 50): the 100 stay consumed before and after the office accepts the capped minutes, so not even 15 more minutes can be scheduled", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("worked 150 on an authorization of 100 (billable capped at 100, Worked not billable 50): the 100 stay consumed before and after the office accepts the capped minutes, so not even 15 more minutes can be scheduled", async () => {
     const f = await fx(100);
     const v = await visit(f, 150, { confirm: "draw" });
     let s = await summary(f);
@@ -312,8 +299,7 @@ describe("item 4: worked, not billable cannot make later overbooking possible", 
     await expectPgError(createShift(f, 15), "OGC09", /available/i);
   });
 
-  it("rounding is not double counted across the new buckets: Billable 50 + Rounding 10 + Pending 45 + Reserved 100 + Hours left 395 = 600, rounding in exactly one line", async (ctx) => {
-    skipUnlessSameMonth(ctx);
+  it("rounding is not double counted across the new buckets: Billable 50 + Rounding 10 + Pending 45 + Reserved 100 + Hours left 395 = 600, rounding in exactly one line", async () => {
     const f = await fx(600);
     const signed = await visit(f, 50, { confirm: "draw", scheduled: true });
     const c = await db.admin.connect();

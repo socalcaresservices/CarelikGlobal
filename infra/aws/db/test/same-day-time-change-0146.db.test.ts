@@ -3,16 +3,20 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { asActor, createHelperShift, createTestDb, expectPgError, freshClient, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { asActor, createHelperShift, createTestDb, expectPgError, freshClient, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const DOWN = new URL("../pending/rollback/0146_same_day_time_change.down.sql", import.meta.url);
-let db: TestDb; let w: World; let localHour = 12;
+let db: TestDb; let w: World;
 const runSql = async (sql: string) => { const c = await db.admin.connect(); try { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(sql); await c.query("reset role"); await c.query("commit"); } catch (e) { await c.query("rollback"); throw e; } finally { c.release(); } };
 const call = <T = any>(a: Actor, sql: string, params: unknown[] = []) => asActor(db, a.sub, async (c) => (await c.query(sql, params)).rows as any[] as T[]);
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const newCode = () => "OGL-" + Array.from(randomBytes(8)).map((b) => ALPHABET[b % ALPHABET.length]).join("");
+
+// The org is pinned to a zone whose local date can be the next calendar day (or month) relative to the harness's America/Los_Angeles 'today', so the fixture
+// authorization must cover days either side of it (the default period ends with the Los Angeles month).
+const AUTH_PERIOD = { before: 5, after: 100 };
 
 // Home at (34.0522, -118.2437), 150 m. "Far" is about 1.1 km north.
 const HOME = { lat: 34.0522, lng: -118.2437 };
@@ -36,7 +40,7 @@ const preview = (a: Actor, hash: string) => call(a, "select ogevia_api.preview_h
 /** A client with an assignment and authorization, a home location, an ACTIVE label and a shift the caregiver can start now. */
 async function scenario(o: { lat?: number | null; lng?: number | null } = {}) {
   await db.admin.query("update ogevia.shifts set status = 'cancelled' where caregiver_user_id = $1 and status = 'scheduled'", [w.caregiverA1.userId]);
-  const f = await freshClient(db, w, w.caregiverA1, 600);
+  const f = await freshClient(db, w, w.caregiverA1, 600, w.orgA, AUTH_PERIOD);
   const loc = await saveLocation(f.client, o);
   const [label] = await register();
   const labelId = await assign(label!.code, loc);
@@ -61,7 +65,11 @@ beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 1460);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
-  localHour = Number((await db.admin.query("select extract(hour from now() at time zone coalesce((select timezone from ogevia.organizations where id = $1), 'America/Los_Angeles'))::int as h", [w.orgA])).rows[0].h);
+  // These scenarios place shifts a few hours either side of "now" and need them on the SAME agency-local day. That depends on the local time of day CI starts, so the
+  // test org's calendar is pinned (harness: a fixed-offset zone, local time of day 09:00-15:00, preferring noon): -3h .. +5h always stays on the same local day.
+  // The function under test still reads the real clock and the org's timezone; only where the scenario sits changes, not what is asserted.
+  const pin = await pinOrgLocalClock(db, w.orgA, { hourWindow: [9, 15], monthSafe: false });
+  if (pin.localHour < 9 || pin.localHour > 15) throw new Error(`test setup: pinned local hour ${pin.localHour} outside 09-15`);
 }, 300_000);
 afterAll(async () => db?.drop());
 // One open visit per caregiver is enforced, so every test starts from a caregiver with nothing open.
@@ -78,8 +86,7 @@ beforeEach(async () => {
 });
 
 describe("0146 same-day arrival", () => {
-  it("early by hours on the same local day: the label preview offers the shift and the punch opens THAT shift; schedule untouched, time in is the server clock", async (ctx) => {
-    if (localHour > 20) ctx.skip();
+  it("early by hours on the same local day: the label preview offers the shift and the punch opens THAT shift; schedule untouched, time in is the server clock", async () => {
     const s = await scenario(); await shiftTimes(s.shift, 120, 180);
     const before = (await db.admin.query("select starts_at, ends_at from ogevia.shifts where id = $1", [s.shift])).rows[0];
     expect(await preview(w.caregiverA1, sha(s.label.token))).toMatchObject({ state: "ready", action: "arrival" });
@@ -90,15 +97,13 @@ describe("0146 same-day arrival", () => {
     expect(Math.abs(Date.now() - new Date(v[0].time_in).getTime())).toBeLessThan(60_000);
     expect((await db.admin.query("select starts_at, ends_at from ogevia.shifts where id = $1", [s.shift])).rows[0]).toEqual(before);
   });
-  it("late, after the scheduled end, on the same local day: opens the shift instead of 'Nothing was clocked'", async (ctx) => {
-    if (localHour < 4) ctx.skip();
+  it("late, after the scheduled end, on the same local day: opens the shift instead of 'Nothing was clocked'", async () => {
     const s = await scenario(); await shiftTimes(s.shift, -180, -120);
     const r = await punch(w.caregiverA1, { hash: sha(s.label.token), intent: "arrival" });
     expect(r, JSON.stringify(r)).toMatchObject({ outcome: "saved" });
     expect(await visitFor(s.shift)).toHaveLength(1);
   });
-  it("two open shifts for the same client, service and caregiver that day: not guessed, nothing is clocked, the attempt is kept for the office", async (ctx) => {
-    if (localHour > 18 || localHour < 4) ctx.skip();
+  it("two open shifts for the same client, service and caregiver that day: not guessed, nothing is clocked, the attempt is kept for the office", async () => {
     const s = await scenario(); await shiftTimes(s.shift, 120, 180); const s2 = await secondShift(s, 240, 300);
     const r = await punch(w.caregiverA1, { hash: sha(s.label.token), intent: "arrival" });
     expect(r).toMatchObject({ outcome: "not_saved" });
@@ -110,8 +115,7 @@ describe("0146 same-day arrival", () => {
     expect(await punch(w.caregiverA1, { hash: sha(s.label.token), intent: "arrival" })).toMatchObject({ outcome: "not_saved" });
     expect(await visitFor(s.shift)).toHaveLength(0);
   });
-  it("a cancelled shift, or another caregiver's shift, is not matched", async (ctx) => {
-    if (localHour > 20) ctx.skip();
+  it("a cancelled shift, or another caregiver's shift, is not matched", async () => {
     const s = await scenario(); await shiftTimes(s.shift, 120, 180);
     await db.admin.query("update ogevia.shifts set status = 'cancelled' where id = $1", [s.shift]);
     expect(await punch(w.caregiverA1, { hash: sha(s.label.token), intent: "arrival" })).toMatchObject({ outcome: "not_saved" });
@@ -163,7 +167,7 @@ describe("0146 client-requested time change note", () => {
 
 describe("0146 double-count guard and rollback", () => {
   it("recording a manager visit for a shift is refused when an unlinked visit for the same client, service, caregiver and local day already exists", async () => {
-    const c = await freshClient(db, w, w.caregiverA1, 600);
+    const c = await freshClient(db, w, w.caregiverA1, 600, w.orgA, AUTH_PERIOD);
     const sh = (await db.admin.query("insert into ogevia.shifts (organization_id, client_id, service_id, caregiver_user_id, starts_at, ends_at, status) values ($1,$2,$3,$4, now() - interval '5 hours', now() - interval '3 hours', 'scheduled') returning id", [w.orgA, c.client, c.service, w.caregiverA1.userId])).rows[0].id as string;
     const rc = await db.admin.connect(); await rc.query("set session_replication_role = replica");
     await rc.query(`insert into ogevia.service_visits (organization_id, client_id, client_code_snapshot, caregiver_user_id, caregiver_name_snapshot, scheduled_shift_id, service_authorization_id, service_id, service_date,
@@ -174,8 +178,7 @@ describe("0146 double-count guard and rollback", () => {
     await expectPgError(call(w.managerA, "select ogevia_api.record_missing_scheduled_visit($1,$2,now() - interval '5 hours',now() - interval '3 hours',$3,$4)", [w.orgA, sh, "Checked the record and the client", randomUUID()]), "OGC09");
     expect(await visitFor(sh)).toHaveLength(0);
   });
-  it("rollback restores the earlier behaviour (early arrival refused again), refuses while notes exist, and re-applies cleanly", async (ctx) => {
-    if (localHour > 20) ctx.skip();
+  it("rollback restores the earlier behaviour (early arrival refused again), refuses while notes exist, and re-applies cleanly", async () => {
     // 0148 and 0147 sit on top of 0146: take them off first (newest first), then put them back at the end
     { const c = await db.admin.connect(); try { await c.query("set session_replication_role = replica"); await c.query("update ogevia.visit_punches set channel = null"); await c.query("reset session_replication_role"); } finally { c.release(); } }
     await runSql(readFileSync(new URL("../pending/rollback/0148_three_ways_in.down.sql", import.meta.url), "utf8"));

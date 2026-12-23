@@ -2,7 +2,7 @@
 // Every call runs as the application role through begin_request.
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { asActor, createTestDb, expectPgError, freshClient, orgToday, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
@@ -11,6 +11,7 @@ let freshB: { client: string; service: string; auth: string };
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  await pinOrgLocalClock(db, w.orgA); // deterministic calendar: tomorrow is in the same month as today (see harness)
   fresh = await freshClient(db, w, w.caregiverA1, 6000, w.orgA, { before: 40, after: 40 });
   freshB = await freshClient(db, w, w.caregiverB1, 6000, w.orgB, { before: 40, after: 40 });
   await db.admin.query("update ogevia.clients set client_code = 'CL-A-CONT', caregiver_display_code = 'Synthetic A' where id = $1", [fresh.client]);
@@ -42,10 +43,9 @@ describe("continuity pack", () => {
     expect(p.shifts.find((s: any) => s.client_code === "CL-A-CONT")).toMatchObject({ start: "09:00", end: "11:00", coverage: "needs_coverage" });
     expect(p.clients.find((c: any) => c.client_code === "CL-A-CONT").client_name).toBe("Synthetic Continuity");
     const a = p.authorizations.find((x: any) => x.client_code === "CL-A-CONT");
-    // The shift (tomorrow) reserves 120 minutes in this month's figures unless tomorrow is next month.
-    const sameMonth = (await orgToday(db)).slice(0, 7) === new Date(Date.now() + 864e5).toISOString().slice(0, 7);
+    // The shift (tomorrow) reserves 120 minutes in this month's figures: the pinned test calendar keeps tomorrow in the same month.
     expect(a).toMatchObject({ authorized_minutes: 6000, client_label: "Synthetic A" });
-    if (sameMonth) expect(a.reserved_minutes).toBe(120);
+    expect(a.reserved_minutes).toBe(120);
     expect(p.caregivers.length).toBeGreaterThan(0);
     const audit = await db.admin.query("select count(*)::int as n from ogevia.audit_events where entity_id = $1 and action = 'continuity.pack_downloaded'", [p.export_id]);
     expect(audit.rows[0].n).toBe(1);

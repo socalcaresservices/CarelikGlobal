@@ -3,7 +3,7 @@
 // SYNTHETIC data only.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, asReplica, createTestDb, expectPgError, freshClient, orgToday, seedWorld, signedVisit, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, api, asActor, asReplica, createTestDb, expectPgError, freshClient, orgToday, pinOrgLocalClock, seedWorld, signedVisit, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
@@ -38,6 +38,7 @@ async function reserved(f: Fx, startMin: number, minutes: number, caregiver: Act
 beforeAll(async () => {
   db = await createTestDb();
   w = await seedWorld(db, 600);
+  await pinOrgLocalClock(db, w.orgA); // deterministic calendar (see harness)
   today = await orgToday(db);
   monthStart = `${today.slice(0, 7)}-01`;
   recA1 = (await q("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA1.userId])).rows[0].id;
