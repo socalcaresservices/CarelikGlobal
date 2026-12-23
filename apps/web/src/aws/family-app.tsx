@@ -1,8 +1,8 @@
 // Parent & Family Portal (0140, switch familyAccess). A signed-in authorised representative sees ONLY this area: Home, Schedule, Request Care, Visit History, Notifications, My Access.
 // FamilyGate asks the server who the person is (GET /v1/family/me). Staff and caregivers are not representatives, so they get the normal app untouched; a representative never reaches
 // the staff screens (the server refuses them anyway: a family sign-in has no agency membership). The client in the address is only a request: the server decides every time.
-import { useEffect, useMemo, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
-import { NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
+import { MemoryRouter, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CalendarDays, ClipboardList, Home, KeyRound, LifeBuoy, LogOut, Menu, PlusCircle, ShieldCheck, UserRound } from "lucide-react";
 import { useAuth } from "@carelik/auth";
@@ -10,6 +10,7 @@ import { cn } from "@carelik/ui";
 import type { AwsApiClient } from "@/lib/aws-api";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { LABEL_STORAGE } from "./label-address";
+import { readOnlyPreviewApi } from "./family-preview-api";
 import { ReviewAndSign } from "./family-sign";
 import { LanguageSwitch } from "@/i18n";
 import { useI18n } from "@/i18n/core";
@@ -28,6 +29,36 @@ function useFmt() {
     when: (iso: string) => new Date(iso).toLocaleString(locale, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
     hm: (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" }),
   }), [locale]);
+}
+
+/**
+ * Owner/Management preview (0157). The SAME portal screens, shown to an authorised staff member for ONE parent. Read-only in three independent ways: the API handed to the screens refuses every call
+ * except a GET (and adds the preview parameter, which the server only honours for a staff member who may manage this agency's parents, audits, and runs read-only), the sign and request forms are not shown,
+ * and nothing here can sign out or change the staff member's own language. It never reads or changes the staff member's own sign-in.
+ */
+const PreviewContext = createContext(false);
+const usePreview = () => useContext(PreviewContext);
+function useSignOut() {
+  const { signOut } = useAuth();
+  return usePreview() ? null : signOut;
+}
+function PreviewOnly({ what }: { what: string }) {
+  const { t } = useI18n();
+  return <Card><p role="status" className="text-sm font-medium">{what}</p><p className="mt-1 text-sm text-slate-700">{t("preview.notAvailable")}</p></Card>;
+}
+/** The portal for one parent, inside its own in-memory address space so the staff member's own address and sign-in are untouched. `representativeId` must come from the staff list. */
+export function FamilyPortalPreview({ api, representativeId, clientId }: { api: AwsApiClient; representativeId: string; clientId?: string }) {
+  const preview = useMemo(() => readOnlyPreviewApi(api, representativeId), [api, representativeId]);
+  const me = useQuery({ queryKey: ["family-preview-me", representativeId], queryFn: () => preview.get<FamilyMe>("/v1/family/me"), retry: false, staleTime: 60_000, gcTime: 0 });
+  const { t } = useI18n();
+  if (me.isPending) return <p role="status" className="p-6 text-sm text-slate-600">{t("common.loading")}</p>;
+  if (me.isError || !me.data?.representative) return <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm">{t("preview.cannotOpen")}</p>;
+  const start = clientId && me.data.clients.some((c) => c.clientId === clientId) ? `/portal/${clientId}` : "/portal";
+  return (
+    <PreviewContext.Provider value>
+      <MemoryRouter key={representativeId} initialEntries={[start]}><FamilyPortal api={preview} me={me.data} /></MemoryRouter>
+    </PreviewContext.Provider>
+  );
 }
 
 const HINT = "ogevia.family.hint";
@@ -87,13 +118,13 @@ function StickerLanding({ api }: { api: AwsApiClient }) {
 }
 
 function Frame({ title, children }: { title: string; children: ReactNode }) {
-  const { signOut } = useAuth();
+  const signOut = useSignOut();
   const { t } = useI18n();
   return (
     <div className="min-h-screen bg-violet-50/60 text-slate-900">
       <header className="flex items-center justify-between bg-violet-800 px-4 py-3 text-white">
         <span className="text-base font-semibold">{title}</span>
-        <button type="button" onClick={() => void signOut()} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm underline-offset-2 hover:underline"><LogOut size={16} aria-hidden /> {t("common.signOut")}</button>
+        {signOut ? <button type="button" onClick={() => void signOut()} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm underline-offset-2 hover:underline"><LogOut size={16} aria-hidden /> {t("common.signOut")}</button> : null}
       </header>
       <main className="mx-auto max-w-3xl p-4">{children}</main>
     </div>
@@ -142,7 +173,7 @@ const NAV: Array<{ to: string; label: MessageKey; icon: typeof Home; end: boolea
 
 function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
   const { clientId = "" } = useParams();
-  const { signOut } = useAuth();
+  const signOut = useSignOut();
   const navigate = useNavigate();
   const { t } = useI18n();
   const mine = me.clients.find((c) => c.clientId === clientId);
@@ -164,7 +195,7 @@ function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
           <Menu size={20} aria-hidden /><span>{t("nav.more")}</span>
           {(unread.data?.unread ?? 0) > 0 ? <span aria-hidden className="absolute right-3 top-1 rounded-full bg-teal-600 px-1.5 text-[10px] font-bold text-white">{unread.data!.unread}</span> : null}
         </NavLink>
-        <button type="button" onClick={() => void signOut()} className="hidden min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-violet-100 md:mt-auto md:flex"><LogOut size={20} aria-hidden /> {t("common.signOut")}</button>
+        {signOut ? <button type="button" onClick={() => void signOut()} className="hidden min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-violet-100 md:mt-auto md:flex"><LogOut size={20} aria-hidden /> {t("common.signOut")}</button> : null}
       </nav>
       <main className="min-w-0 flex-1 p-4 pb-24 md:p-8">
         <div className="mx-auto max-w-3xl">
@@ -266,6 +297,7 @@ function ScheduleScreen({ api, clientId }: { api: AwsApiClient; clientId: string
 }
 
 function RequestScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) {
+  const preview = usePreview();
   const cache = useQueryClient();
   const { t, language } = useI18n();
   const list = useQuery({ queryKey: ["family-requests", clientId], retry: false, queryFn: () => api.get<{ requests: Req[]; services: Array<{ serviceId: string; serviceName: string }> }>(`/v1/family/clients/${clientId}/requests`) });
@@ -292,7 +324,7 @@ function RequestScreen({ api, clientId }: { api: AwsApiClient; clientId: string 
   });
   return (
     <div className="space-y-4"><h1 className="text-xl font-semibold">{t("request.title")}</h1>
-      <Card>
+      {preview ? <PreviewOnly what={t("preview.requestForm")} /> : <Card>
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setDone(false); if (ready) submit.mutate(); }}>
           <Status q={list}>{list.data ? <label className="block text-sm font-medium">{t("request.service")}
             <select required value={service} onChange={(e) => setService(e.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base"><option value="">{t("request.choose")}</option>{list.data.services.map((s) => <option key={s.serviceId} value={s.serviceId}>{s.serviceName}</option>)}</select></label> : null}</Status>
@@ -307,7 +339,7 @@ function RequestScreen({ api, clientId }: { api: AwsApiClient; clientId: string 
           {submit.isError ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm">{language === "en" ? (submit.error as { message?: string })?.message || t("request.failed") : t("request.failed")}</p> : null}
           {done ? <p role="status" data-testid="submitted" className="rounded-xl bg-teal-50 p-3 text-sm">{t("request.done")}</p> : null}
         </form>
-      </Card>
+      </Card>}
       <Status q={list}>{list.data ? <div className="space-y-2"><h2 className="text-base font-semibold">{t("request.yours")}</h2>{list.data.requests.length === 0 ? <p className="text-sm text-slate-700">{t("request.none")}</p> :
         list.data.requests.map((r) => <RequestCard key={r.requestId} r={r} clientId={clientId} api={api} />)}</div> : null}</Status>
     </div>
@@ -322,6 +354,7 @@ const PROGRESS_DETAIL: Record<string, MessageKey> = { "The agency could not acce
 const STEP_KEYS: MessageKey[] = ["request.step.submitted", "request.step.review", "request.step.finding", "request.step.confirmed"];
 
 function RequestCard({ r, clientId, api }: { r: Req; clientId: string; api: AwsApiClient }) {
+  const preview = usePreview();
   const cache = useQueryClient();
   const { t } = useI18n(); const { when, hm } = useFmt();
   const p = familyRequestProgress(r); const done = requestStepsDone(p.stage);
@@ -334,13 +367,15 @@ function RequestCard({ r, clientId, api }: { r: Req; clientId: string; api: AwsA
       {done ? <ol className="mt-3 flex gap-1" aria-label={t("request.progress")}>{REQUEST_STEPS.map((s, i) => <li key={s} aria-current={i === done - 1 ? "step" : undefined} className={cn("flex-1 rounded-lg px-1 py-1.5 text-center text-[11px] leading-tight", i < done ? "bg-violet-700 text-white" : "bg-slate-100 text-slate-600")}>{t(STEP_KEYS[i]!)}</li>)}</ol>
         : <span className="mt-2 inline-block rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{label}</span>}
       <p className="mt-2 text-sm"><strong>{label}.</strong> {detail}{p.stage === "confirmed" && r.caregiverName ? t("request.caregiverSuffix", { name: r.caregiverName }) : ""}</p>
-      {open ? <button type="button" disabled={cancel.isPending} onClick={() => { if (window.confirm(t("request.cancelConfirm"))) cancel.mutate(); }} className="mt-2 min-h-11 rounded-lg px-3 text-sm font-medium text-red-700 underline">{t("request.cancel")}</button> : null}
+      {open && !preview ? <button type="button" disabled={cancel.isPending} onClick={() => { if (window.confirm(t("request.cancelConfirm"))) cancel.mutate(); }} className="mt-2 min-h-11 rounded-lg px-3 text-sm font-medium text-red-700 underline">{t("request.cancel")}</button> : null}
       {cancel.isError ? <p role="alert" className="mt-2 text-sm text-red-700">{t("request.cancelFailed")}</p> : null}</Card>
   );
 }
 
 function SignRoute({ api, clientId }: { api: AwsApiClient; clientId: string }) {
   const { visitId } = useParams();
+  const preview = usePreview(); const { t } = useI18n();
+  if (preview) return <PreviewOnly what={t("preview.signForm")} />;
   return visitId ? <ReviewAndSign api={api} clientId={clientId} visitId={visitId} /> : <Navigate to={`/portal/${clientId}/visits`} replace />;
 }
 
@@ -371,11 +406,12 @@ function NotificationsScreen({ api, clientId }: { api: AwsApiClient; clientId: s
   const { t } = useI18n(); const { when } = useFmt();
   const sig = useSignatureSummary(api, clientId);
   const q = useQuery({ queryKey: ["family-notes", clientId], retry: false, queryFn: () => api.get<{ notifications: Array<{ requestId: string; stage: string; serviceName: string; startsAt: string; reason: string | null; changedAt: string; unread: boolean }> }>(`/v1/family/clients/${clientId}/notifications`) });
+  const preview = usePreview();
   const mark = useMutation({ mutationFn: () => api.post(`/v1/family/clients/${clientId}/notifications/read`, {}), onSuccess: () => void cache.invalidateQueries({ queryKey: ["family-notes", clientId] }) });
   const text: Record<string, string> = { reviewing: t("notifications.reviewing"), finding: t("notifications.finding"), confirmed: t("notifications.confirmed"), declined: t("notifications.declined"), cancelled: t("notifications.cancelled"), closed: t("notifications.closed") };
   return (
     <div className="space-y-3"><div className="flex items-center justify-between"><h1 className="text-xl font-semibold">{t("notifications.title")}</h1>
-      <button type="button" onClick={() => mark.mutate()} disabled={mark.isPending || !q.data?.notifications.some((n) => n.unread)} className="min-h-11 rounded-lg px-3 text-sm underline disabled:opacity-40">{t("notifications.markRead")}</button></div>
+      <button type="button" onClick={() => mark.mutate()} disabled={preview || mark.isPending || !q.data?.notifications.some((n) => n.unread)} className="min-h-11 rounded-lg px-3 text-sm underline disabled:opacity-40">{t("notifications.markRead")}</button></div>
       {sig.data?.canSign && sig.data.awaiting > 0 ? <Card className="border-amber-300 bg-amber-50"><p className="text-sm font-semibold">{t("alert.awaiting", { n: sig.data.awaiting })}</p>
         <NavLink to={`/portal/${clientId}/visits?show=needs`} className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-violet-800 px-4 font-semibold text-white">{t("visits.reviewSign")}</NavLink></Card> : null}
       <Status q={q}>{q.data && (q.data.notifications.length === 0 && !(sig.data?.canSign && sig.data.awaiting > 0) ? <Card><p className="text-sm text-slate-700">{t("notifications.none")}</p></Card> :
@@ -388,7 +424,7 @@ function NotificationsScreen({ api, clientId }: { api: AwsApiClient; clientId: s
 }
 
 function AccessScreen({ me, clientId }: { me: FamilyMe; clientId: string }) {
-  const { signOut } = useAuth();
+  const signOut = useSignOut();
   const { t } = useI18n();
   const rel = (relationship: string | null | undefined, other?: string | null) => !relationship ? t("rel.notSet") : relationship === "other" ? (other?.trim() ? t("rel.otherWith", { text: other.trim() }) : t("rel.otherKind")) : t(`rel.${relationship}` as MessageKey);
   return (
@@ -396,7 +432,7 @@ function AccessScreen({ me, clientId }: { me: FamilyMe; clientId: string }) {
       <Card title={t("access.signedInAs")}><p className="text-sm">{me.representative!.displayName}</p><p className="text-sm text-slate-700">{me.representative!.organizationName}</p></Card>
       <Card title={t("access.youCanSee")}><ul className="space-y-1 text-sm">{me.clients.map((c) => <li key={c.clientId} className="flex items-center gap-2"><ShieldCheck size={16} aria-hidden className="text-teal-700" /><span>{c.firstName}{c.clientId === clientId ? t("access.viewing") : ""}{c.relationship ? t("access.youAre", { relationship: rel(c.relationship, c.relationshipOther) }) : ""}{c.canViewHours ? t("access.hoursShown") : ""}{c.canSign ? t("access.maySign") : ""}</span></li>)}</ul>
         <p className="mt-3 text-xs text-slate-600">{t("access.note")}</p></Card>
-      <button type="button" onClick={() => void signOut()} className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 font-semibold">{t("common.signOut")}</button>
+      {signOut ? <button type="button" onClick={() => void signOut()} className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 font-semibold">{t("common.signOut")}</button> : null}
     </div>
   );
 }
@@ -404,12 +440,12 @@ function AccessScreen({ me, clientId }: { me: FamilyMe; clientId: string }) {
 /** On a phone: the secondary destinations (Notifications, My Access, Help / Contact, Profile). */
 function MoreScreen({ clientId, unread }: { clientId: string; unread: number }) {
   const { t } = useI18n();
-  const { signOut } = useAuth();
+  const signOut = useSignOut();
   return (
     <div className="space-y-3"><h1 className="text-xl font-semibold">{t("nav.more")}</h1>
       <ul className="space-y-2">{NAV.filter((n) => !PRIMARY.has(n.to)).map((n) => <li key={n.to}><NavLink to={`/portal/${clientId}/${n.to}`} className="flex min-h-14 items-center gap-3 rounded-xl border border-violet-200 bg-white px-4 font-medium"><n.icon size={20} aria-hidden />{t(n.label)}
         {n.to === "notifications" && unread > 0 ? <span aria-label={t("nav.unread", { n: unread })} className="ml-auto rounded-full bg-teal-600 px-2 text-xs font-bold text-white">{unread}</span> : null}</NavLink></li>)}</ul>
-      <button type="button" onClick={() => void signOut()} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 font-semibold"><LogOut size={20} aria-hidden /> {t("common.signOut")}</button>
+      {signOut ? <button type="button" onClick={() => void signOut()} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 font-semibold"><LogOut size={20} aria-hidden /> {t("common.signOut")}</button> : null}
     </div>
   );
 }
@@ -417,12 +453,12 @@ function MoreScreen({ clientId, unread }: { clientId: string; unread: number }) 
 /** Profile: who is signed in and the language. The language choice is the shared framework's (saved to the person, changes at once, no sign-out). */
 function ProfileScreen({ me }: { me: FamilyMe }) {
   const { t } = useI18n();
-  const { signOut } = useAuth();
+  const signOut = useSignOut();
   return (
     <div className="space-y-3"><h1 className="text-xl font-semibold">{t("profile.title")}</h1>
       <Card title={t("access.signedInAs")}><p className="text-sm">{me.representative!.displayName}</p><p className="text-sm text-slate-700">{me.representative!.organizationName}</p></Card>
-      <Card title={t("profile.language")}><LanguageSwitch /><p className="mt-2 text-xs text-slate-600">{t("profile.languageNote")}</p></Card>
-      <button type="button" onClick={() => void signOut()} className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 font-semibold">{t("common.signOut")}</button>
+      {usePreview() ? null : <Card title={t("profile.language")}><LanguageSwitch /><p className="mt-2 text-xs text-slate-600">{t("profile.languageNote")}</p></Card>}
+      {signOut ? <button type="button" onClick={() => void signOut()} className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 font-semibold">{t("common.signOut")}</button> : null}
     </div>
   );
 }

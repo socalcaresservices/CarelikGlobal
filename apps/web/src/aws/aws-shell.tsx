@@ -216,6 +216,7 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits & EVV", group: "Approvals", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
     { to: "/outage-visits", label: "Outage records", group: "Approvals", show: staff && canManageVisits },
     { to: "/verification", label: "Visit verification", group: "Approvals", tabOnly: true, under: "Visits & EVV", show: staff && canReadVisits && verificationOn },
+    { to: "/parent-portal", label: "Parent Portal", group: "Approvals", show: staff && hasPermission("care_requests.manage") },
     // Reports.
     { to: "/reports", label: "All reports", group: "Reports", show: staff && (canReadVisits || hasPermission("shifts.manage")) },
     { to: REPORTS_PATH, search: "?view=overview", label: "Overview", group: "Reports", show: canReadVisits, matchView: isReportView },

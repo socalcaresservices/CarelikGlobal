@@ -36,6 +36,7 @@ import { BillingRoundingSettingsPage } from "./billing-rounding";
 import { VisitRulesPage } from "./visit-rules-page";
 import { BusinessCompliancePage } from "./business-compliance-page";
 import { AccountsPage } from "./accounts-page";
+import { ParentPortalPage } from "./parent-portal-page";
 import { CareRequestsPage } from "./care-requests-page";
 import { CaregiverAvailabilityPage } from "./caregiver-availability-page";
 import { AwsHomePage } from "./home-page";
@@ -150,6 +151,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/visits/:visitId" element={<VisitReviewPage />} />
                     <Route path={SHIFT_REQUESTS_PATH} element={<CareRequestsPage api={api} />} />
                     <Route path="/care-requests" element={<MovedTo to={SHIFT_REQUESTS_PATH} />} />
+                    <Route path="/parent-portal" element={<ParentPortalPage />} />
                     <Route path="/accounts" element={<AccountsPage />} />
                     <Route path="/business-compliance" element={<BusinessCompliancePage />} />
                     <Route path="/staff" element={<StaffPage />} />
