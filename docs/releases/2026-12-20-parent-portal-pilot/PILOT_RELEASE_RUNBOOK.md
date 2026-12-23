@@ -26,7 +26,7 @@ If `head-object` says Not Found, the pilot asset was cleaned up: rebuild is then
 | G2 merge | OPEN, owner action: merge the P1 branch into `main` with "Create a merge commit". `REL` = the merge commit. |
 | G3 equality | OPEN, re-based: TEST no longer runs pilot code, so Part A (hash from TEST) is replaced by P2; Part B runs on `REL` against the P1 head. |
 | G4 TEST checks | Parent Portal accepted by the owner on TEST 2026-12-23 (superset build); the pilot-only build was exercised on TEST 2026-12-20/21. The owner decides whether that suffices; no new test is requested. |
-| G5 Spanish wording | OPEN: a qualified bilingual reviewer signs the Spanish wording of the Parent/Client Portal signing, consent, attestation and privacy screens (219 keys and the signing-reminder email, `G5_SPANISH_REVIEW_PACKET.md`), OR the owner records that pilot families receive English-only signing, consent and email until reviewed. Not needed for Owner/Admin/Staff screens. |
+| G5 Spanish wording | **DECIDED 2026-12-23 (owner, in chat): pilot families are ENGLISH-ONLY** (option b). The reviewer sign-off stays required before Spanish signing, consent or email wording is offered to any family. Enforcement is OPERATIONAL, not technical (see R9). |
 | G6 reminders | DECIDED: manual follow-up. |
 | G7 email sender | OPEN, owner read (`PRD_EMAIL_CONFIG_CHECK.md`). |
 | G8 families | OPEN, owner fills the sheet. |
@@ -34,6 +34,8 @@ If `head-object` says Not Found, the pilot asset was cleaned up: rebuild is then
 | G10 GO reference | OPEN, owner signs after the others. |
 | G11 (new) B1 | OPEN: P1 and P2 above. |
 | BAA (M26) | UNVERIFIED: pilot families are real clients (PHI). The master directive forbids production PHI until the owner confirms the AWS BAA gate. |
+
+**R9. English-only pilot: what keeps it English, and what does not (VERIFIED in code at `83b855d7`).** The `language` switch does not force English: the family Profile shows a language switch that works in the browser even when the API routes are off, and the first language comes from the invitation if the sender chose one, else from the browser (a Spanish browser starts in Spanish). A family member can therefore still reach Spanish, including the Spanish signing text, which the signing route accepts and stores with the signature. Controls for the pilot (no code change): (1) the office chooses **English** on every pilot invitation; (2) the G8 sheet records "English-only, no Spanish" per family and the office tells each family not to change the language; (3) first-family acceptance (section 4) includes checking the language is English before they sign; (4) the daily check in section 5 adds: any signature recorded with language `es` is raised to the owner (the signing record stores the language). Residual risk: a family that switches to Spanish can sign with wording no reviewer has signed. Optional hardening if the owner wants it: hide the family Profile language switch and fix family language to English for the pilot (a small web change that changes the pilot build, so it needs a new TEST run, a new pin and owner approval); not built.
 
 **R5. Production baseline is the 2026-12-20 read.** Release night 3.1 must reproduce it exactly: ledger 137 rows newest 0138, 358 routes, Handler code `yLdlADaA...`, web `3ee1b17d`. Anything else: STOP, the plan below was written against a different state.
 
@@ -127,7 +129,7 @@ Expect 383 routes, the three switches `ON`, web build = `REL`, NotifySweep ENABL
 2. Family: sees only that client, correct first name, schedule, Request Care, Visit History; language selector works and is remembered.
 3. Signing authority: a person without signing authority cannot sign; with authority signs one real completed visit chosen by the owner; the office sees "Confirmed by <name> (Parent): drawn signature" and Billing review marks it. Nothing is submitted or billed by this.
 4. Access control: revoke the pilot parent; their next request is refused; re-grant if wanted.
-5. One notification and (if G6 allows) one reminder arrive; no duplicate for the same visit and person.
+5. Language: the family is in English before signing (R9). One notification and (if G6 allows) one reminder arrive; no duplicate for the same visit and person.
 Record each result in the tracker as owner-reported, with the date and the family reference code (never names in the tracker).
 
 ## 5. Monitoring during the pilot (what exists; nothing new is built)
