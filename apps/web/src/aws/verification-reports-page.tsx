@@ -9,6 +9,7 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { LabelInventory } from "./home-labels-panel";
+import { FamilySigningPanel } from "./family-signing-panel";
 import { useHomeLabelsAvailable } from "./home-labels-data";
 import { exportRows } from "./report-export";
 import { useOffices } from "./offices-data";
@@ -63,6 +64,7 @@ export function VerificationReportsPage() {
       </div>
       <p className="text-sm text-slate-600">{def.hint}</p>
       {tab === "label_inventory" ? <LabelInventory /> : <ReportTable def={def} key={def.key} />}
+      {tab === "unsigned_checkouts" ? <FamilySigningPanel /> : null}
     </div>
   );
 }

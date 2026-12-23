@@ -11,7 +11,7 @@ import { ClientScheduleReportPage } from "./client-schedule-report";
 // AWS build root (VITE_AUTH_PROVIDER=cognito): Cognito managed login (code +
 // PKCE) -> Ogevia AWS API. Nothing in this tree creates a Supabase client.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { CognitoAuthProvider } from "@carelik/auth";
+import { CognitoAuthProvider, useAuth } from "@carelik/auth";
 import { useMemo, useState, type PropsWithChildren } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import type { AwsApiClient } from "@/lib/aws-api";
@@ -51,6 +51,8 @@ import { OfficesPage } from "./offices";
 import { NotificationCenterPage } from "./notification-center";
 import { OperationsReadinessPage } from "./operations-readiness";
 import { PublicCareOfferPage, PublicCareRequestPage } from "./care-public-pages";
+import { FamilyGate } from "./family-app";
+import { LanguageProvider } from "@/i18n";
 import { ConfirmVisitPage } from "./confirm-visit-page";
 import { EnvironmentProvider } from "./environment-marker";
 import { ActionNeededPage } from "./action-needed-page";
@@ -88,6 +90,12 @@ const queryClient = new QueryClient({
   },
 });
 
+/** The language belongs to the signed-in person: keyed by their identity so a second person on the same browser starts from their own saved choice (R66). */
+function SignedInLanguage({ api, children }: { api: AwsApiClient; children: React.ReactNode }) {
+  const { user } = useAuth();
+  return <LanguageProvider api={api} userId={user?.id ?? null}>{children}</LanguageProvider>;
+}
+
 export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: AwsApiClient }) {
   const location = useLocation();
   const ProtectedRoute = location.pathname === "/checkin" ? QrSignInGate : location.pathname === "/l" ? LabelPunchGate : location.pathname === "/verify-signin-email" ? VerifySigninEmailGate : AwsProtectedRoute;
@@ -104,6 +112,8 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
         path="*"
         element={
           <ProtectedRoute key={location.pathname === "/checkin" || location.pathname === "/l" || location.pathname === "/verify-signin-email" ? location.key : "protected"}>
+            <SignedInLanguage api={api}>
+            <FamilyGate api={api}>
             <AwsOrganizationProvider api={api}>
               <AwsBackendProvider api={api}>
                 <AwsShell>
@@ -164,6 +174,8 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                 </AwsShell>
               </AwsBackendProvider>
             </AwsOrganizationProvider>
+            </FamilyGate>
+            </SignedInLanguage>
           </ProtectedRoute>
         }
       />

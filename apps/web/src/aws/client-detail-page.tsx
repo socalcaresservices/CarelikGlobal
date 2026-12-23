@@ -31,6 +31,7 @@ import { actionBtn, actionBtnPrimary } from "./ui-classes";
 import { InfoTip } from "./ui/info-tip";
 import { ClientOfficeControl } from "./offices";
 import { ServiceLocationCard } from "./service-location";
+import { FamilyAccessCard } from "./family-access-card";
 import { useServiceLocation } from "./service-location-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -465,6 +466,7 @@ export function ClientDetailPage() {
       <div id="documents"><ClientDocumentsCard clientId={c.clientId} /></div>
       <DetailsCard c={c} canManage={canManage} />
       {canManage ? <ServiceLocationCard clientId={c.clientId} /> : null}
+      <FamilyAccessCard key={`family-${c.clientId}`} clientId={c.clientId} />
       {hasPermission("matching.read") ? <ClientExperience clientId={c.clientId} /> : null}
       {hasPermission("matching.manage") && !serviceLocationAvailable ? <MatchingLocation clientId={c.clientId} /> : null}
       {canManage ? <><StatusCard c={c} /><ClientQrCard key={c.clientId} clientId={c.clientId} /><HomeLabelsPanel key={`labels-${c.clientId}`} clientId={c.clientId} /></> : null}

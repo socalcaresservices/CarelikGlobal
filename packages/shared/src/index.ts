@@ -14,3 +14,4 @@ export * from "./services";
 export * from "./tenant";
 export * from "./invitation-email";
 export * from "./xlsx-template";
+export * from "./signing-attestation";
