@@ -44,3 +44,18 @@ describe("PRD_PENDING_LEDGER.sh covers 0135 to 0160", () => {
   });
   it("has post-apply checks in VERIFY_PENDING.sql for each migration", () => { for (const m of MIGRATIONS) expect(verify, m).toContain(`'${m}'`); });
 });
+
+describe("PRD_PENDING_LEDGER.sh owner alignment (only with OGEVIA_ALIGN_OWNER=functions)", () => {
+  const rows = [...prd.matchAll(/^\s*(0\d{3}(?:\|0\d{3})?)\) ALIGN_FN="([^"]*)";;/gm)];
+  it("lists only functions that the named migration really replaces or drops", () => {
+    expect(rows.length).toBeGreaterThan(5);
+    for (const r of rows) for (const mig of r[1]!.split("|")) {
+      const stem = entries(prd).get(mig)!.stem; const sql = readFileSync(join(root, "infra/aws/db/pending/migrations", `${stem}.sql`), "utf8").toLowerCase();
+      for (const fn of r[2]!.split(" ")) expect(new RegExp(`(create or replace function|drop function(?: if exists)?)\\s+${fn.replace(".", "\\.")}\\s*\\(`).test(sql), `${mig} ${fn}`).toBe(true);
+    }
+  });
+  it("is inside the transaction and off unless explicitly set", () => {
+    expect(prd).toContain('"${OGEVIA_ALIGN_OWNER:-}" == functions');
+    expect(prd.indexOf("ALIGN_FN=\"ogevia_api.list_missing_scheduled_visits\"")).toBeLessThan(prd.indexOf("pg_advisory_xact_lock($LOCK)\" \\\n      -c \"do"));
+  });
+});
