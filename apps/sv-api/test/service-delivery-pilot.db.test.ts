@@ -36,7 +36,7 @@ const requests = (org: string): Record<string, { path?: Record<string, string>; 
   "POST /v1/visit-punch/unscheduled": { body: { organizationId: org, clientId: w.clientA1, serviceId: w.serviceA, unscheduledReason: "synthetic" } },
   "GET /v1/my-pickup-decisions": { query: { organizationId: org } },
   "GET /v1/concurrent-care": { query: { organizationId: org } },
-  "GET /v1/concurrent-care/hours": { query: { organizationId: org, month: `${month}-01` } },
+  "GET /v1/concurrent-care/hours": { query: { organizationId: org, monthStart: `${month}-01` } },
   "POST /v1/concurrent-care/commands": { body: { organizationId: org, action: "set_review_hours", hours: 24, note: "synthetic" } },
 });
 const call = async (h: typeof owner, route: string, a: Actor, org: string) => {

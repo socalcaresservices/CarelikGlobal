@@ -66,7 +66,7 @@ export function useConcurrentCareHours(month: string, enabled: boolean) {
   const { activeOrganizationId } = useOrganization();
   return useQuery({
     queryKey: ["concurrent-care-hours", activeOrganizationId, month],
-    queryFn: async () => (await api.get<{ rows: Array<{ billing_class: CcApproval["billing_class"]; additional_shifts: number; scheduled_minutes: number; live_reserved_minutes: number; released_reservation_minutes: number; worked_minutes: number; held_from_authorization_minutes: number }> }>("/v1/concurrent-care/hours", { organizationId: activeOrganizationId, month })).rows,
+    queryFn: async () => (await api.get<{ rows: Array<{ billing_class: CcApproval["billing_class"]; additional_shifts: number; scheduled_minutes: number; live_reserved_minutes: number; released_reservation_minutes: number; worked_minutes: number; held_from_authorization_minutes: number }> }>("/v1/concurrent-care/hours", { organizationId: activeOrganizationId, monthStart: month })).rows,
     enabled: enabled && !!activeOrganizationId, retry: false,
   });
 }

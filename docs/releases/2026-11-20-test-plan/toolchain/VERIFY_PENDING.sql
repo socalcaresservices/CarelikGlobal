@@ -274,6 +274,13 @@ select 'close request refused when a shift exists ' || :'expect',
             else coalesce((select pg_get_functiondef(p.oid) like '%still has a shift%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.decide_care_request(uuid,uuid,text,text)')), false) end, ''
  where :'mig' = '0160'
 union all
+select 'concurrent care approvals ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.concurrent_care_approvals') is null and to_regprocedure('ogevia_api.get_concurrent_care_overview(uuid)') is null
+            else to_regclass('ogevia.concurrent_care_approvals') is not null and to_regclass('ogevia.concurrent_care_reasons') is not null
+              and to_regprocedure('ogevia_api.get_concurrent_care_overview(uuid)') is not null and to_regprocedure('ogevia_api.list_visit_time_change_history(uuid,uuid)') is not null
+              and exists (select 1 from pg_constraint c where c.conrelid = to_regclass('ogevia.user_notifications') and pg_get_constraintdef(c.oid) like '%concurrent_care%') end, ''
+ where :'mig' = '0161'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

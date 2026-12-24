@@ -5100,7 +5100,7 @@ export const ROUTES: Record<string, Route> = {
   },
   "GET /v1/concurrent-care/hours": {
     mutating: false,
-    handle: async ({ event, tx }) => ({ rows: await tx((db) => rows(db, "select * from ogevia_api.get_concurrent_care_hours($1, $2::date)", [orgParam(event), date(event.queryStringParameters?.month, "month")])) }),
+    handle: async ({ event, tx }) => ({ rows: await tx((db) => rows(db, "select * from ogevia_api.get_concurrent_care_hours($1, $2::date)", [orgParam(event), date(event.queryStringParameters?.monthStart, "monthStart")])) }),
   },
   "POST /v1/concurrent-care/commands": {
     mutating: true,
