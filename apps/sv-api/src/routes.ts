@@ -2728,7 +2728,7 @@ export const ROUTES: Record<string, Route> = {
 
   "GET /v1/visits/{visitId}/time-changes": {
     mutating: false,
-    handle: async ({ event, tx }) => ({ notes: await tx((db) => rows(db, "select * from ogevia_api.list_visit_time_change_notes($1, $2)", [orgParam(event), uuid(p(event).visitId, "visitId")])) }),
+    handle: async ({ event, tx }) => ({ notes: await tx((db) => rows(db, "select * from ogevia_api.list_visit_time_change_history($1, $2)", [orgParam(event), uuid(p(event).visitId, "visitId")])) }),
   },
 
   "GET /v1/visits/active": {
@@ -5091,6 +5091,167 @@ export const ROUTES: Record<string, Route> = {
   "GET /v1/service-concurrent-care": {
     mutating: false,
     handle: async ({ event, tx }) => ({ services: await tx((db) => rows(db, "select * from ogevia_api.list_service_concurrent_care($1)", [orgParam(event)])) }),
+  },
+
+  // 0161: Concurrent Care approvals. One read (what the caller may see) and one command route; every rule, permission and audit row lives in the database functions.
+  "GET /v1/concurrent-care": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ overview: (await tx(async (db) => first(db, "select ogevia_api.get_concurrent_care_overview($1) as o", [orgParam(event)]))).o }),
+  },
+  "GET /v1/concurrent-care/hours": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ rows: await tx((db) => rows(db, "select * from ogevia_api.get_concurrent_care_hours($1, $2::date)", [orgParam(event), date(event.queryStringParameters?.monthStart, "monthStart")])) }),
+  },
+  "POST /v1/concurrent-care/commands": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const billing = ["pending_review", "nonbillable", "payer_authorized"] as const;
+      const evidenceTypes = ["authorization_number", "payer_letter", "portal_confirmation", "other_documented"] as const;
+      const action = oneOf(body.action, "action", ["set_review_hours", "save_reason", "deactivate_reason", "create_approval", "deactivate_approval", "request_urgent", "decide_urgent", "set_billing_class"] as const);
+      return tx(async (db) => {
+        switch (action) {
+          case "set_review_hours":
+            await db.query("select ogevia_api.set_concurrent_care_review_hours($1,$2,$3)", [org, wholeNumber(body.hours, "hours", 1, 168), text(body.note, "note", 300, { required: true })]);
+            return { saved: true };
+          case "save_reason": {
+            const id = (await first(db, "select ogevia_api.save_concurrent_care_reason($1,$2,$3,$4,$5) as id", [org, optionalUuid(body.reasonId, "reasonId"), text(body.label, "label", 80, { required: true }),
+              body.requiresDetail === undefined || body.requiresDetail === null ? null : booleanValue(body.requiresDetail, "requiresDetail"), text(body.note, "note", 300, { required: true })])).id;
+            return { reasonId: id };
+          }
+          case "deactivate_reason":
+            await db.query("select ogevia_api.deactivate_concurrent_care_reason($1,$2,$3)", [org, uuid(body.reasonId, "reasonId"), text(body.note, "note", 300, { required: true })]);
+            return { saved: true };
+          case "create_approval": {
+            const id = (await first(db, "select ogevia_api.create_concurrent_care_approval($1,$2,$3,$4,$5,$6,$7::date,$8::date,$9,$10,$11,$12,$13,$14) as id", [org, uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"),
+              oneOf(body.kind, "kind", ["standing", "single"] as const), uuid(body.reasonId, "reasonId"), text(body.reasonDetail, "reasonDetail", 500), date(body.effectiveFrom, "effectiveFrom"), date(body.reviewBy, "reviewBy"),
+              wholeNumber(body.maxOverlapMinutes, "maxOverlapMinutes", 1, 1440), oneOf(body.billingClass ?? "pending_review", "billingClass", billing), text(body.payerEvidence, "payerEvidence", 1000), text(body.note, "note", 300),
+              body.payerEvidenceType === undefined || body.payerEvidenceType === null ? null : oneOf(body.payerEvidenceType, "payerEvidenceType", evidenceTypes), text(body.payerReference, "payerReference", 120)])).id;
+            return { approvalId: id };
+          }
+          case "deactivate_approval":
+            await db.query("select ogevia_api.deactivate_concurrent_care_approval($1,$2,$3)", [org, uuid(body.approvalId, "approvalId"), text(body.note, "note", 300, { required: true })]);
+            return { saved: true };
+          case "request_urgent": {
+            const id = (await first(db, "select ogevia_api.request_urgent_concurrent_care($1,$2,$3,$4,$5,$6,$7) as id", [org, uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"), uuid(body.reasonId, "reasonId"),
+              text(body.reasonDetail, "reasonDetail", 500), text(body.what, "what", 500, { required: true }), text(body.whyNoAdvance, "whyNoAdvance", 500, { required: true })])).id;
+            return { approvalId: id };
+          }
+          case "decide_urgent":
+            await db.query("select ogevia_api.decide_urgent_concurrent_care($1,$2,$3,$4)", [org, uuid(body.approvalId, "approvalId"), booleanValue(body.approve, "approve"), text(body.note, "note", 300, { required: true })]);
+            return { saved: true };
+          case "set_billing_class":
+            await db.query("select ogevia_api.set_concurrent_care_billing_class($1,$2,$3,$4,$5,$6,$7)", [org, uuid(body.approvalId, "approvalId"), oneOf(body.billingClass, "billingClass", billing), text(body.payerEvidence, "payerEvidence", 1000),
+              text(body.note, "note", 300, { required: true }), body.payerEvidenceType === undefined || body.payerEvidenceType === null ? null : oneOf(body.payerEvidenceType, "payerEvidenceType", evidenceTypes), text(body.payerReference, "payerReference", 120)]);
+            return { saved: true };
+        }
+      });
+    },
+  },
+
+  // 0162-0164: operational overrides and care continuity. One read and one command route for the office, one read and one command route for the caregiver. Every rule, permission, retry key and audit row lives in the
+  // database functions; an override never creates an authorization, a reservation or billing eligibility.
+  "GET /v1/operational-overrides": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      return tx(async (db) => {
+        const families = (await first(db, "select ogevia_api.my_override_families($1) as f", [org])).f as string[];
+        // A permission refusal inside one transaction would abort it, so each optional read runs under its own savepoint and a refusal (OGA03) means "not for this caller".
+        const optional = async <T>(sql: string, many: boolean): Promise<T | null> => {
+          await db.query("savepoint optional_read");
+          try { const r = many ? await rows(db, sql, [org]) : await first(db, sql, [org]); await db.query("release savepoint optional_read"); return r as T; }
+          catch (e) { await db.query("rollback to savepoint optional_read"); if ((e as { code?: string }).code === "OGA03") return null; throw e; }
+        };
+        const sched = await optional<{ j: unknown }>("select ogevia_api.list_scheduling_exceptions($1) as j", false);
+        const cont = await optional<{ j: unknown }>("select ogevia_api.list_continuity_exceptions($1) as j", false);
+        const policy = await first(db, "select * from ogevia_api.get_work_hour_policy($1)", [org]);
+        const delegations = (await optional<unknown[]>("select * from ogevia_api.list_override_delegations($1)", true)) ?? [];
+        const rules = (await optional<unknown[]>("select * from ogevia_api.list_worker_requirement_rules($1)", true)) ?? [];
+        const gaps = (await optional<unknown[]>("select * from ogevia_api.list_worker_requirement_gaps($1)", true)) ?? [];
+        return { families, scheduling: sched?.j ?? null, continuity: cont?.j ?? null, workHourPolicy: policy ?? null, delegations, requirementRules: rules, requirementGaps: gaps };
+      });
+    },
+  },
+  "POST /v1/operational-overrides/commands": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const families = ["schedule", "hours", "authorization_shortfall", "client_requirement", "concurrent_care", "worker_documentation"] as const;
+      const requirements = ["background", "cpr", "tb", "qualification"] as const;
+      const action = oneOf(body.action, "action", ["record_override", "revoke_override", "set_delegation", "set_work_hour_policy", "set_requirement_rule", "flag_documentation", "resolve_flag", "review_care_report"] as const);
+      return tx(async (db) => {
+        switch (action) {
+          case "record_override": {
+            const warning = body.originalWarning;
+            if (typeof warning !== "object" || warning === null || Array.isArray(warning)) throw new ApiError(400, "bad_request", "originalWarning must be an object");
+            const id = (await first(db, "select ogevia_api.record_operational_override($1,$2,$3,$4,$5,$6::jsonb,$7,$8::timestamptz,$9) as id", [org, oneOf(body.family, "family", families), text(body.issueKey, "issueKey", 80, { required: true }),
+              oneOf(body.subjectType, "subjectType", ["shift", "client_service", "caregiver", "visit", "care_request", "series"] as const), uuid(body.subjectId, "subjectId"), JSON.stringify(warning),
+              text(body.reason, "reason", 1000, { required: true }), body.effectiveUntil === undefined || body.effectiveUntil === null ? null : text(body.effectiveUntil, "effectiveUntil", 40), uuid(body.idempotencyKey, "idempotencyKey")])).id;
+            return { decisionId: id };
+          }
+          case "revoke_override":
+            await db.query("select ogevia_api.revoke_operational_override($1,$2)", [uuid(body.decisionId, "decisionId"), text(body.reason, "reason", 1000, { required: true })]);
+            return { saved: true };
+          case "set_delegation":
+            await db.query("select ogevia_api.set_override_delegation($1,$2,$3,$4,$5)", [org, oneOf(body.family, "family", families), oneOf(body.role, "role", ["organization_admin", "manager", "scheduler", "coordinator"] as const), booleanValue(body.enabled, "enabled"), text(body.reason, "reason", 1000, { required: true })]);
+            return { saved: true };
+          case "set_work_hour_policy": {
+            const v = (await first(db, "select ogevia_api.set_work_hour_policy($1,$2,$3,$4,$5) as v", [org, oneOf(body.mode, "mode", ["off", "warn", "block"] as const), wholeNumber(body.maxDailyMinutes, "maxDailyMinutes", 60, 1440), wholeNumber(body.maxWeeklyMinutes, "maxWeeklyMinutes", 60, 10080), text(body.basis, "basis", 1000, { required: true })])).v;
+            return { version: v };
+          }
+          case "set_requirement_rule": {
+            const id = (await first(db, "select ogevia_api.set_worker_requirement_rule($1,$2,$3,$4,$5,$6,$7) as id", [org, oneOf(body.requirement, "requirement", requirements), text(body.qualificationLabel, "qualificationLabel", 120), text(body.jurisdiction, "jurisdiction", 120),
+              optionalUuid(body.serviceId, "serviceId"), oneOf(body.enforcement, "enforcement", ["required_by_law", "agency_policy", "not_required"] as const), text(body.basis, "basis", 1000, { required: true })])).id;
+            return { ruleId: id };
+          }
+          case "flag_documentation": {
+            const id = (await first(db, "select ogevia_api.flag_clearance_documentation_pending($1,$2,$3,$4) as id", [org, uuid(body.caregiverRecordId, "caregiverRecordId"), oneOf(body.requirement, "requirement", requirements), text(body.statement, "statement", 500, { required: true })])).id;
+            return { flagId: id };
+          }
+          case "resolve_flag":
+            await db.query("select ogevia_api.resolve_continuity_flag($1,$2,$3)", [uuid(body.flagId, "flagId"), text(body.note, "note", 1000, { required: true }), optionalUuid(body.idempotencyKey, "idempotencyKey")]);
+            return { saved: true };
+          case "review_care_report":
+            await db.query("select ogevia_api.review_care_report($1,$2,$3,$4)", [uuid(body.reportId, "reportId"), oneOf(body.decision, "decision", ["recorded_non_billable", "needs_authorization", "not_care_delivered"] as const), text(body.note, "note", 1000, { required: true }), optionalUuid(body.idempotencyKey, "idempotencyKey")]);
+            return { saved: true };
+        }
+      });
+    },
+  },
+
+  // 0162: the caregiver's own record of care actually delivered when the normal visit cannot be used. Never billable; reviewed by the office.
+  "GET /v1/care-reports": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ reports: await tx((db) => rows(db, "select * from ogevia_api.list_my_care_reports($1)", [orgParam(event)])) }),
+  },
+  "POST /v1/care-reports/commands": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const reasons = ["authorization_missing", "workflow_unavailable", "punch_failed", "other"] as const;
+      const action = oneOf(body.action, "action", ["start", "end", "record"] as const);
+      return tx(async (db) => {
+        switch (action) {
+          case "start": {
+            const id = (await first(db, "select ogevia_api.start_care_report($1,$2,$3,$4,$5,$6) as id", [org, uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"), oneOf(body.reasonCode, "reasonCode", reasons), text(body.reason, "reason", 1000, { required: true }), uuid(body.idempotencyKey, "idempotencyKey")])).id;
+            return { reportId: id };
+          }
+          case "end": {
+            const t = (await first(db, "select ogevia_api.end_care_report($1,$2,$3) as t", [uuid(body.reportId, "reportId"), text(body.notes, "notes", 2000), optionalUuid(body.idempotencyKey, "idempotencyKey")])).t;
+            return { endedAt: t };
+          }
+          case "record": {
+            const id = (await first(db, "select ogevia_api.record_care_report($1,$2,$3,$4::timestamptz,$5::timestamptz,$6,$7,$8,$9) as id", [org, uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"), text(body.startedAt, "startedAt", 40, { required: true }), text(body.endedAt, "endedAt", 40, { required: true }),
+              oneOf(body.reasonCode, "reasonCode", reasons), text(body.reason, "reason", 1000, { required: true }), text(body.notes, "notes", 2000), uuid(body.idempotencyKey, "idempotencyKey")])).id;
+            return { reportId: id };
+          }
+        }
+      });
+    },
   },
 
   "POST /v1/services/{serviceId}/location-rule": {

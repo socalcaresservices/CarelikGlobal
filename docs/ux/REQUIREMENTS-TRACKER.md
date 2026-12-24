@@ -604,3 +604,17 @@ Local harness (`infra/aws/local-harness`): the real web build, the real API hand
 | X2 | 2026-12-22 owner decisions: Visits & EVV workspace, status words, Spanish invitation/reset emails, export standardisation | IMPLEMENTED, TESTED locally; NOT deployed; TEST acceptance pending | `docs/releases/2026-12-21-service-delivery-utilisation/TEST_READINESS_fd0ddaa8.md` |
 | X3 | 2026-12-22 owner direction: Monthly Chain categories (Billable / Accepted late / Pending review / Rounding / Unbillable), duration-based rounding with mandatory reason, one Billable definition in Hours, Chain, Calendar and exports | IMPLEMENTED, TESTED locally; migration 0155 APPLIED to TEST 2026-12-23 (ledger 154/0155, VERIFIED; web/API DEPLOYED to TEST 2026-12-23 from 848c4798 (post-deploy check OK; TEST_DEPLOY_RESULT_0155_BUILD.md); owner has not yet confirmed it works on screen; payer rule UNKNOWN so rounding NOT activated) | `docs/releases/2026-12-21-service-delivery-utilisation/BILLING_CATEGORIES_AND_ROUNDING_0155.md`, `TEST_APPLY_RESULT_0155.md` |
 
+
+## Consolidated Service Delivery build (branch `claude/service-delivery-consolidated`, 2026-12-24)
+Nothing here is "verified on TEST" until the Owner confirms. Evidence = local automated tests; nothing is deployed.
+| ID | Requirement | State | Evidence |
+|---|---|---|---|
+| SD-1 | Concurrent Care approvals (standing / single / urgent), seven approved reasons, configurable reasons, 24 h review threshold, Pending / Nonbillable / Payer-authorized classes, payer evidence, transition window | IMPLEMENTED, AUTOMATED-TESTED locally (migration 0161 + rollback); NOT applied anywhere | `concurrent-care-approvals-0161.db.test.ts` (19), `concurrent-care-panel.test.tsx` |
+| SD-2 | Authorization consumption: Pending Review / Nonbillable additional time never consumes payer authorization; payroll and punches untouched; Billing Ready guard | IMPLEMENTED, AUTOMATED-TESTED locally | same DB test (consumption and payroll-invariant cases) |
+| SD-3 | Notifications, reminders, escalation, Action Needed section | IMPLEMENTED, AUTOMATED-TESTED locally (reminders run when management opens the list; no scheduled job) | same DB test; `action-needed-page.test.tsx` |
+| SD-4 | Management / caregiver access separation (`SERVICE_DELIVERY_ACCESS` owner / management / all) | IMPLEMENTED, AUTOMATED-TESTED locally | `service-delivery-pilot.db.test.ts` (13) |
+| SD-5 | Planned Usage and Service Delivery redesign (KPIs, chart, compact rows, grouped statuses, filters, single Edit plan, collapsible monitoring settings, links to Schedule / Visit) | IMPLEMENTED, AUTOMATED-TESTED locally; Owner layout acceptance pending | `planned-usage.test.tsx`, `service-delivery.test.tsx` |
+| SD-6 | Same-day time-change reachable on any visit that ran at a different time; history shows who recorded | IMPLEMENTED, AUTOMATED-TESTED locally; TEST scenario in the seed | `service-delivery.test.tsx`; function `list_visit_time_change_history` |
+| SD-7 | Synthetic TEST seed and removal scripts (`08_`, `09_`) | WRITTEN; syntax-checked only; NOT run against a TEST schema | `infra/aws/db/deploy/08_*.sql`, `09_*.sql` |
+| SD-8 | Audit visibility (`concurrent_care.*`, `service_visit.time_change_noted` via the existing audit report prefix filter) | UNCHANGED existing report; entries written and counted by the DB test | `concurrent-care-approvals-0161.db.test.ts` |
+| SD-9 | Planned Usage target persistence after refresh | RE-READ from the server after every save (list invalidated); Owner confirmation pending | `planned-usage.test.tsx` |

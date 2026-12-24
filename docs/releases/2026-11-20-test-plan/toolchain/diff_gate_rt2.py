@@ -60,9 +60,17 @@ STAGES = {
         "routes": {"POST /v1/family-access/entitlements/{entitlementId}/details", "GET /v1/family/clients/{clientId}/visits/{visitId}/signing", "POST /v1/family/clients/{clientId}/visits/{visitId}/sign", "GET /v1/family/clients/{clientId}/signature-summary", "GET /v1/family-signing/settings", "POST /v1/family-signing/settings", "GET /v1/family-signing/unsigned"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {},
     },
-    "stage8u": {   # Release 2, serviceDelivery (migrations 0145-0154): 10 signed-in routes and new Handler code; the Handler variable SERVICE_DELIVERY_ACCESS=owner (the owner pilot: any other value is refused); no schedule, permission or resource. Also used with --expect off/post for the code-only deploy with the switch OFF.
-        "routes": {"POST /v1/visit-punch/unscheduled", "GET /v1/utilisation", "GET /v1/service-delivery", "GET /v1/service-concurrent-care", "POST /v1/services/{serviceId}/concurrent-care", "GET /v1/my-pickup-decisions", "POST /v1/visits/{visitId}/time-change", "GET /v1/visits/{visitId}/time-changes", "POST /v1/utilisation/settings", "POST /v1/utilisation/plans"},
+    "stage8u": {   # Release 2, serviceDelivery (migrations 0145-0164): 17 signed-in routes (10, the three Concurrent Care routes and the four operational-override and care-report routes) and new Handler code; the Handler variable SERVICE_DELIVERY_ACCESS=owner (the owner pilot: any other value is refused); no schedule, permission or resource. Also used with --expect off/post for the code-only deploy with the switch OFF.
+        "routes": {"POST /v1/visit-punch/unscheduled", "GET /v1/utilisation", "GET /v1/service-delivery", "GET /v1/service-concurrent-care", "POST /v1/services/{serviceId}/concurrent-care", "GET /v1/my-pickup-decisions", "POST /v1/visits/{visitId}/time-change", "GET /v1/visits/{visitId}/time-changes", "POST /v1/utilisation/settings", "POST /v1/utilisation/plans", "GET /v1/concurrent-care", "GET /v1/concurrent-care/hours", "POST /v1/concurrent-care/commands", "GET /v1/operational-overrides", "POST /v1/operational-overrides/commands", "GET /v1/care-reports", "POST /v1/care-reports/commands"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {"SERVICE_DELIVERY_ACCESS": "owner"},
+    },
+    "stage8y": {   # Release 2, operational overrides and care continuity increment on a TEST/production where serviceDelivery is ALREADY ON (migrations 0162-0164): exactly the 4 new routes (2 office, 2 caregiver), new Handler code; SERVICE_DELIVERY_ACCESS may keep or change its value as for stage8x; no schedule, permission or resource.
+        "routes": {"GET /v1/operational-overrides", "POST /v1/operational-overrides/commands", "GET /v1/care-reports", "POST /v1/care-reports/commands"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
+    },
+    "stage8x": {   # Release 2, Concurrent Care increment on a TEST/production where serviceDelivery is ALREADY ON (migration 0161): exactly the 3 Concurrent Care routes, new Handler code, and the Handler variable SERVICE_DELIVERY_ACCESS may change to the value given with --sd-access (owner by default); no schedule, permission or resource. Use --expect on, then post.
+        "routes": {"GET /v1/concurrent-care", "GET /v1/concurrent-care/hours", "POST /v1/concurrent-care/commands"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
     },
     "stage8v": {   # Release 2, parentPortalOffice (migration 0157): 3 signed-in read-only routes and new Handler code; no schedule, permission, variable or resource
         "routes": {"GET /v1/family-office/parents", "GET /v1/family-office/responses", "GET /v1/family-office/activity"},
@@ -280,6 +288,9 @@ def bounce_policy_ok(live, new):
     return grew == 1 and norm(same) == norm(live)
 
 
+SD_ACCESS = "owner"   # the value stage8x expects for SERVICE_DELIVERY_ACCESS in the new Handler (set by --sd-access)
+
+
 def compare(live, new, expect, stage):
     st = STAGES[stage]
     bad = []
@@ -347,6 +358,12 @@ def compare(live, new, expect, stage):
                         added = {"EMAIL_EVENTS_TOPIC_ARN": "(topic)"}
                         n2["Properties"]["Environment"]["Variables"] = {a: nv[a] for a in nv if a != "EMAIL_EVENTS_TOPIC_ARN"}
                         env_added[k] = added
+                elif st.get("env_set_var"):   # stage8x: the variable may keep or change its value to exactly SD_ACCESS; no other variable may differ
+                    var = st["env_set_var"]
+                    same = {a: v for a, v in lv.items() if a != var} == {a: v for a, v in nv.items() if a != var}
+                    if same and nv.get(var) == SD_ACCESS and var in lv:
+                        env_added[k] = {var: SD_ACCESS}
+                        n2["Properties"]["Environment"]["Variables"] = lv
                 elif added == st["handler_env"] and all(nv.get(a) == lv.get(a) for a in lv) and len(nv) == len(lv) + len(added):
                     env_added[k] = added
                     n2["Properties"]["Environment"]["Variables"] = lv
@@ -375,7 +392,10 @@ def main():
     ap.add_argument("--live", required=True)
     ap.add_argument("--new", required=True)
     ap.add_argument("--expect", choices=["off", "on", "post"], required=True)
+    ap.add_argument("--sd-access", choices=["owner", "management", "all"], default="owner")
     a = ap.parse_args()
+    global SD_ACCESS
+    SD_ACCESS = a.sd_access
     bad, routes, changed, env = compare(load(a.live), load(a.new), a.expect, a.stage)
     print("routes added: %d %s" % (len(routes), sorted(routes) if routes else ""))
     print("function code assets changed: %s" % (", ".join(changed) or "no"))

@@ -12,6 +12,11 @@ const runSql = async (sql: string) => { const c = await db.admin.connect(); try 
 const day = (n: number) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const mk = (fx: { client: string; service: string }, date: string, s: string, e: string, cg: string | null) =>
   q(w.managerA, "select * from ogevia_api.create_shift($1,$2,$3,$4::date,$5::time,$6::time,$7,$8)", [w.orgA, fx.client, fx.service, date, s, e, cg, randomUUID()]).then((r) => r[0]);
+// 0161: after the setting is On, an overlap also needs a management approval (standing, 90 days, up to 4 hours). Synthetic.
+const approveOverlap = async (fx: { client: string; service: string }) => {
+  const rid = (await q(w.managerA, "select * from ogevia_api.list_concurrent_care_reasons($1)", [w.orgA])).find((r) => r.label === "Caregiver shift handover").id;
+  await q(w.managerA, "select ogevia_api.create_concurrent_care_approval($1,$2,$3,'standing',$4,null,$5::date,$6::date,240,'pending_review',null,'Synthetic approval')", [w.orgA, fx.client, fx.service, rid, day(0), day(90)]);
+};
 const outcome = (p: Promise<unknown>) => p.then(() => "allowed", (e: any) => `refused:${e.code ?? e.message}`);
 
 beforeAll(async () => {
@@ -40,6 +45,7 @@ describe("0154 concurrent care is a per-service setting", () => {
     await expectPgError(q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,true,' ')", [w.orgA, fx.service]), "OGV22");
     await expectPgError(q(w.managerB, "select ogevia_api.set_service_concurrent_care($1,$2,true,'Synthetic: cross agency')", [w.orgA, fx.service]), "OGN04");
     await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,true,'Synthetic: two-person service')", [w.orgA, fx.service]);
+    await approveOverlap(fx);
     expect((await q(w.managerA, "select * from ogevia_api.list_service_concurrent_care($1)", [w.orgA])).find((r) => r.service_id === fx.service).allows_concurrent_care).toBe(true);
     expect((await db.admin.query("select count(*)::int n from ogevia.audit_events where entity_id = $1 and action = 'service.concurrent_care_changed'", [fx.service])).rows[0].n).toBe(1);
     const a = await mk(fx, day(31), "09:00", "11:00", recA1);
@@ -48,19 +54,22 @@ describe("0154 concurrent care is a per-service setting", () => {
     expect(await outcome(mk(fx, day(31), "09:00", "11:00", recA2))).toBe("refused:OGC09");   // identical to the second one
     const reserved = (await db.admin.query("select coalesce(sum(reserved_minutes),0)::int n from ogevia.authorization_reservations where shift_id = any($1)", [[a.shift_id, b.shift_id]])).rows[0].n;
     expect(reserved).toBe(240);   // both shifts consume the authorisation: no unauthorised double billing
-    await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,true,'Synthetic: repeat')", [w.orgA, fx.service]);   // no-op, no second audit row
+    await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,true,'Synthetic: repeat')", [w.orgA, fx.service]);
+    await approveOverlap(fx);   // no-op, no second audit row
     expect((await db.admin.query("select count(*)::int n from ogevia.audit_events where entity_id = $1 and action = 'service.concurrent_care_changed'", [fx.service])).rows[0].n).toBe(1);
   });
   it("the authorisation limit is the second rule: concurrent shifts cannot exceed the authorised minutes", async () => {
     const fx = await freshClient(db, w, w.caregiverA1, 300, w.orgA, { before: 40, after: 60 });
     await db.admin.query("insert into ogevia.caregiver_assignments (organization_id, caregiver_user_id, client_id, service_id, effective_start) values ($1,$2,$3,$4,$5::date)", [w.orgA, w.caregiverA2.userId, fx.client, fx.service, today]);
     await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,true,'Synthetic: two-person service')", [w.orgA, fx.service]);
+    await approveOverlap(fx);
     await mk(fx, day(32), "09:00", "11:00", recA1);                       // 120 of 300
     expect(await outcome(mk(fx, day(32), "09:00", "13:00", recA2))).toMatch(/^refused/);   // 120 + 240 = 360 > 300
   });
   it("assigning a caregiver to an open shift cannot create an identical pair", async () => {
     const fx = await freshClient(db, w, w.caregiverA1, 100000, w.orgA, { before: 40, after: 60 });
     await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,true,'Synthetic: two-person service')", [w.orgA, fx.service]);
+    await approveOverlap(fx);
     await mk(fx, day(33), "09:00", "11:00", recA1);
     const open = await mk(fx, day(33), "09:00", "11:00", null);
     expect(await outcome(q(w.managerA, "select * from ogevia_api.assign_shift_caregiver($1,$2,$3,null)", [w.orgA, open.shift_id, recA1]))).toMatch(/^refused/);
@@ -71,6 +80,7 @@ describe("0154 does not disrupt existing schedules", () => {
   it("replacing the caregiver on one of two overlapping shifts is not re-judged; and a migration run grandfathers a service that already overlaps", async () => {
     const fx = await freshClient(db, w, w.caregiverA1, 100000, w.orgA, { before: 40, after: 60 });
     await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,true,'Synthetic: two-person service')", [w.orgA, fx.service]);
+    await approveOverlap(fx);
     const a = await mk(fx, day(45), "09:00", "11:00", recA1);
     const b = await mk(fx, day(45), "09:00", "11:00", recA2);
     await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,false,'Synthetic: turn off')", [w.orgA, fx.service]);

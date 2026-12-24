@@ -30,7 +30,7 @@ COMMIT="$OGEVIA_RELEASE_COMMIT"
 # the release commit may add only tooling, tests and documents on top of the audited commit: the application and infrastructure code must be byte-identical to it
 APP_BASE="${OGEVIA_APP_BASE:-d9cc1aff882569bbd7b084a1c2c2763c98b36c26}"
 git -C "$REPO" cat-file -e "$APP_BASE^{commit}" 2>/dev/null || stop "the audited commit $APP_BASE is not in this checkout (git fetch --depth 1 origin $APP_BASE)"
-git -C "$REPO" diff --quiet "$APP_BASE" "$COMMIT" -- apps packages infra/aws/lib infra/aws/bin infra/aws/package.json pnpm-lock.yaml infra/aws/db/pending/migrations || stop "application, infrastructure or migration files differ from the audited commit $APP_BASE"
+git -C "$REPO" diff --quiet "$APP_BASE" "$COMMIT" -- apps packages infra/aws/lib infra/aws/bin infra/aws/package.json pnpm-lock.yaml infra/aws/db/pending/migrations ':(exclude,glob)**/*.test.ts' ':(exclude,glob)**/*.test.tsx' || stop "application, infrastructure or migration files differ from the audited commit $APP_BASE"
 A() { timeout --foreground -k 5 "${OGEVIA_AWS_TIMEOUT:-300}" aws --cli-connect-timeout 5 --cli-read-timeout 120 "$@"; }
 [[ "$(A sts get-caller-identity --query Account --output text)" == 300094796789 ]] || stop "wrong AWS account (expected 300094796789 in us-west-2)"
 export XDG_CACHE_HOME="$WORK/cache" XDG_DATA_HOME="$WORK/data" XDG_STATE_HOME="$WORK/state" COREPACK_HOME="$WORK/corepack"
@@ -68,11 +68,15 @@ case "$SW" in
     OFFICE_ROUTES_GET="/v1/family-signing/settings /v1/family-signing/unsigned"; OFFICE_ROUTES_POST="/v1/family-access/entitlements/$ZERO/details";;
   language)              STAGE=stage8t; NEW_ROUTES=2;  MIGS="0144"  # per-user English/Spanish preference (0144): GET and POST /v1/me/language, new Handler code, the web language framework; no schedule, variable or resource
     OFFICE_ROUTES_GET="/v1/me/language"; OFFICE_ROUTES_POST="/v1/me/language";;
+  concurrentCare)        STAGE=stage8x; NEW_ROUTES=3;  MIGS="0161"   # INCREMENT on a TEST where serviceDelivery is ALREADY ON (10 routes live): the three Concurrent Care routes, new Handler code, the web, and SERVICE_DELIVERY_ACCESS set to OGEVIA_SD_ACCESS (owner, management or all). Needs serviceDelivery in OGEVIA_SWITCHES_ON. No switch-OFF assembly: the routes share serviceDelivery's switch, so the stage-8x gate checks the exact delta against the live template instead.
+    OFFICE_ROUTES_GET="/v1/concurrent-care /v1/concurrent-care/hours"; OFFICE_ROUTES_POST="/v1/concurrent-care/commands";;
+  operationalOverrides)  STAGE=stage8y; NEW_ROUTES=4;  MIGS="0162 0163 0164"   # INCREMENT on a TEST where serviceDelivery is ALREADY ON: operational overrides and care continuity, 4 signed-in routes, new Handler code and the web; SERVICE_DELIVERY_ACCESS follows OGEVIA_SD_ACCESS. Needs serviceDelivery in OGEVIA_SWITCHES_ON.
+    OFFICE_ROUTES_GET="/v1/operational-overrides /v1/care-reports"; OFFICE_ROUTES_POST="/v1/operational-overrides/commands /v1/care-reports/commands";;
   parentPortalOffice)    STAGE=stage8v; NEW_ROUTES=3;  MIGS="0157"  # Owner/Management Parent Portal section (0157): 3 signed-in read-only routes (/v1/family-office/*), new Handler code, the web section and the read-only preview; no schedule, variable or resource
     OFFICE_ROUTES_GET="/v1/family-office/parents /v1/family-office/responses /v1/family-office/activity"; OFFICE_ROUTES_POST="";;
-  serviceDelivery)       STAGE=stage8u; NEW_ROUTES=10; MIGS="0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155"   # utilisation / Planned usage, Service delivery, concurrent care, same-day time change, my pickup decisions, unscheduled punch: 10 signed-in routes, new Handler code, the web screens; no schedule, variable or resource
-    OFFICE_ROUTES_GET="/v1/utilisation /v1/service-delivery /v1/service-concurrent-care /v1/my-pickup-decisions /v1/visits/$ZERO/time-changes"
-    OFFICE_ROUTES_POST="/v1/visit-punch/unscheduled /v1/services/$ZERO/concurrent-care /v1/visits/$ZERO/time-change /v1/utilisation/settings /v1/utilisation/plans";;
+  serviceDelivery)       STAGE=stage8u; NEW_ROUTES=17; MIGS="0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155 0161 0162 0163 0164"   # utilisation / Planned usage, Service delivery, concurrent care, same-day time change, my pickup decisions, unscheduled punch: 10 signed-in routes, new Handler code, the web screens; no schedule, variable or resource
+    OFFICE_ROUTES_GET="/v1/utilisation /v1/service-delivery /v1/service-concurrent-care /v1/my-pickup-decisions /v1/operational-overrides /v1/care-reports /v1/visits/$ZERO/time-changes"
+    OFFICE_ROUTES_POST="/v1/operational-overrides/commands /v1/care-reports/commands /v1/visit-punch/unscheduled /v1/services/$ZERO/concurrent-care /v1/visits/$ZERO/time-change /v1/utilisation/settings /v1/utilisation/plans";;
   availabilityAttention) STAGE=stage8h; NEW_ROUTES=0;  MIGS="0130"
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
   closeRequest)          STAGE=stage8w; NEW_ROUTES=0;  MIGS="0138 0159"   # code only (0159): the existing route POST /v1/care-requests/{requestId}/decision accepts decision "close"; the web shows Close request. The careDecisions switch is ALREADY ON and stays on; list it in OGEVIA_SWITCHES_ON
@@ -98,7 +102,11 @@ case "$SW" in
 esac
 SWITCHES_ON="${OGEVIA_SWITCHES_ON:-}"
 for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|seriesDecisions|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|staffDuplicates|importRollback|operationsReadiness|emailBounce)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
-# OGEVIA_TARGET=off (serviceDelivery only): deploy the release's new Handler code and web with the switch staying OFF. No route is added; the ten routes must still answer 404 afterwards.
+SD_ACCESS="${OGEVIA_SD_ACCESS:-owner}"
+[[ "$SD_ACCESS" =~ ^(owner|management|all)$ ]] || stop "OGEVIA_SD_ACCESS must be owner, management or all"
+[[ "$SW" == concurrentCare || "$SW" == operationalOverrides || -z "${OGEVIA_SD_ACCESS:-}" ]] || stop "OGEVIA_SD_ACCESS is only for OGEVIA_SWITCH=concurrentCare or operationalOverrides"
+if [[ "$SW" == concurrentCare || "$SW" == operationalOverrides ]]; then [[ ",$SWITCHES_ON," == *",serviceDelivery,"* ]] || stop "$SW is an increment: OGEVIA_SWITCHES_ON must include serviceDelivery (it is already ON in TEST)"; fi
+# OGEVIA_TARGET=off (serviceDelivery only): deploy the release's new Handler code and web with the switch staying OFF. No route is added; the thirteen routes must still answer 404 afterwards.
 TARGET="${OGEVIA_TARGET:-on}"
 [[ "$TARGET" == on || "$TARGET" == off ]] || stop "OGEVIA_TARGET must be on or off"
 [[ "$TARGET" == on || "$SW" == serviceDelivery ]] || stop "OGEVIA_TARGET=off is only for OGEVIA_SWITCH=serviceDelivery"
@@ -132,18 +140,19 @@ CONFIG="$REPO/infra/aws/lib/config.ts"
 F_OLD='features: { staffManagement: true, signInOverride: true, bulkImport: true, staffDuplicates: false },'
 # edit_config <true|false>: the isolated-TEST features line only (exactly one match), synthesis only; the file is restored right after; the extra address is injected here and never committed.
 # Every switch that is ON on TEST today stays ON (stages 1 and 2), the email configuration is the stage 6 state (two approved recipients), and ONLY the chosen Release 2 switch changes.
-edit_config() { python3 - "$CONFIG" "$1" "$F_OLD" "$IDENTITY_ARN" "$RECIPIENT" "$RECIPIENT_ARN" "$EXTRA" "$NEWR" "$SW" "$SWITCHES_ON" <<'PY'
+edit_config() { python3 - "$CONFIG" "$1" "$F_OLD" "$IDENTITY_ARN" "$RECIPIENT" "$RECIPIENT_ARN" "$EXTRA" "$NEWR" "$SW" "$SWITCHES_ON" "$SD_ACCESS" <<'PY'
 import sys
-p, on, old, arn, rcpt, rarn, extras, newr, sw, earlier = sys.argv[1:]
+p, on, old, arn, rcpt, rarn, extras, newr, sw, earlier, sd_access = sys.argv[1:]
 addrs = [rcpt] + [x for x in extras.split(",") if x] + ([newr] if (newr and sw == "emailRecipient" and on == "true") else [])
 arns = [rarn] + ["arn:aws:ses:us-west-2:300094796789:identity/" + x for x in addrs[1:]]
 s = open(p).read()
 assert s.count(old) == 1, "the TEST features line was not found exactly once"
-names = earlier.replace(",", " ").split() + ([sw] if (on == "true" and sw not in ("emailRecipient", "emailBounce", "availabilityAttention", "dashboardOffice", "shiftLength", "familyPortal", "closeRequest")) else [])
+names = earlier.replace(",", " ").split() + ([sw] if (on == "true" and sw not in ("emailRecipient", "emailBounce", "availabilityAttention", "dashboardOffice", "shiftLength", "familyPortal", "closeRequest", "concurrentCare", "operationalOverrides")) else [])
 bounce = (sw == "emailBounce" and on == "true") or "emailBounce" in names   # bounce handling stays ON once deployed; it is a notificationEmail setting, not a release switch
 names = [x for x in names if x != "emailBounce"]
 flip = "staffDuplicates" in names                      # an EXISTING key on TEST (false): flip it, never add a duplicate key
 add = ", requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true" + "".join(", %s: true" % x for x in names if x != "staffDuplicates")
+if sw in ("concurrentCare", "operationalOverrides") and on == "true": add += ', serviceDeliveryAccess: "%s"' % sd_access   # the increment: serviceDelivery is already in names (earlier switches)
 new = old[:-3] + add + " },"
 if flip:
     assert new.count("staffDuplicates: false") == 1, "expected the TEST staffDuplicates flag exactly once"
@@ -181,6 +190,7 @@ if [[ "$MODE" != deploy ]]; then
     A cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/index.html" "/" >/dev/null
     echo "ROLLBACK-WEB done: the captured index.html is back (allow a minute for CloudFront)";;
   rollback-routes)
+    if [[ "$SW" == concurrentCare || "$SW" == operationalOverrides ]]; then echo "ROLLBACK-ROUTES: not applicable to the $SW increment (it has no switch-OFF assembly). Run rollback-web, then rollback-api: the old Handler code answers the three Concurrent Care routes with 404 and nothing else changes. The three route resources stay until a later release removes them."; exit 0; fi
     if [[ "$(cat "$CAP/target.txt" 2>/dev/null || echo on)" == off ]]; then echo "ROLLBACK-ROUTES: nothing to do. The $SW run in this capture added no routes (target off); the route count is unchanged ($(cat "$CAP/routes-before.txt")). Continue with rollback-api."; exit 0; fi
     confirm "ROLLBACK-TEST-ROUTES" "Redeploys the saved switch-OFF assembly to TEST: removes this switch's routes (everything else, including every earlier stage and the email function, stays as it was). The new Handler code stays until rollback-api."
     [[ -f "$CAP/deploy-off/$STACK.template.json" ]] || stop "the saved switch-OFF assembly is missing"
@@ -279,13 +289,17 @@ if [[ "$SW" == emailBounce ]]; then
   echo "PASS the configuration set is absent and the email function exists"
 fi
 echo; echo "=== 2. two assemblies, checked before anything is changed ==="
-synth "$B/deploy-off" false
-python3 "$TC/diff_gate_rt2.py" --stage "$STAGE" --live "$B/live-api.template.json" --new "$B/deploy-off/$STACK.template.json" --expect off | tee "$B/gate-off.txt" || stop "the switch-OFF assembly differs from the live TEST API in more than the Handler code. Nothing was changed."
+if [[ "$SW" == concurrentCare || "$SW" == operationalOverrides ]]; then
+  echo "increment stage: no switch-OFF assembly (the routes share serviceDelivery's switch, already ON); the exact delta is gated below" | tee "$B/gate-off.txt"
+else
+  synth "$B/deploy-off" false
+  python3 "$TC/diff_gate_rt2.py" --stage "$STAGE" --live "$B/live-api.template.json" --new "$B/deploy-off/$STACK.template.json" --expect off | tee "$B/gate-off.txt" || stop "the switch-OFF assembly differs from the live TEST API in more than the Handler code. Nothing was changed."
+fi
 if [[ "$TARGET" == off ]]; then
   DEPLOY_DIR="$B/deploy-off"; : > "$B/gate-on.txt"; echo "target OFF: the switch-ON assembly is not built and not deployed" | tee "$B/gate-on.txt"
 else
   synth "$B/deploy-on" true
-  python3 "$TC/diff_gate_rt2.py" --stage "$STAGE" --live "$B/live-api.template.json" --new "$B/deploy-on/$STACK.template.json" --expect on | tee "$B/gate-on.txt" || stop "the switch-ON assembly is not exactly this stage's additions plus the new function code. Nothing was changed."
+  python3 "$TC/diff_gate_rt2.py" --stage "$STAGE" --live "$B/live-api.template.json" --new "$B/deploy-on/$STACK.template.json" --expect on --sd-access "$SD_ACCESS" | tee "$B/gate-on.txt" || stop "the switch-ON assembly is not exactly this stage's additions plus the new function code. Nothing was changed."
   DEPLOY_DIR="$B/deploy-on"
 fi
 CAND="$DEPLOY_DIR/$STACK.template.json"

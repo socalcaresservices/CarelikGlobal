@@ -16,7 +16,7 @@ function setup(opts: { newRoutesLive?: boolean; bundleCommit?: string; db?: stri
   for (const d of [sh, tc, bin]) mkdirSync(d, { recursive: true });
   writeFileSync(log, "");
   copyFileSync(join(root, REL, "TEST_POST_DEPLOY_CHECK.sh"), join(sh, "TEST_POST_DEPLOY_CHECK.sh"));
-  writeFileSync(join(tc, "TEST_DB_SESSION.sh"), `#!/usr/bin/env bash\necho "db $*" >> ${JSON.stringify(log)}\necho ${JSON.stringify(opts.db ?? "ogevia_sv_test|159|0160|16")}\n`);
+  writeFileSync(join(tc, "TEST_DB_SESSION.sh"), `#!/usr/bin/env bash\necho "db $*" >> ${JSON.stringify(log)}\necho ${JSON.stringify(opts.db ?? "ogevia_sv_test|163|0164|20")}\n`);
   writeFileSync(join(bin, "aws"), `#!/usr/bin/env bash
 echo "aws $*" >> ${JSON.stringify(log)}
 line="$*"
@@ -33,7 +33,7 @@ esac
   writeFileSync(join(bin, "curl"), `#!/usr/bin/env bash
 url=""; for x in "$@"; do [[ "$x" == http* ]] && url="$x"; done
 case "$url" in
-  https://api.example.test/v1/utilisation|https://api.example.test/v1/service-delivery|https://api.example.test/v1/service-concurrent-care|https://api.example.test/v1/my-pickup-decisions|*/time-changes|*/visit-punch/unscheduled|*/concurrent-care|*/time-change|*/utilisation/settings|*/utilisation/plans) echo -n ${live};;
+  https://api.example.test/v1/utilisation|https://api.example.test/v1/service-delivery|https://api.example.test/v1/service-concurrent-care|https://api.example.test/v1/my-pickup-decisions|*/time-changes|*/visit-punch/unscheduled|*/concurrent-care|*/concurrent-care/hours|*/concurrent-care/commands|*/operational-overrides|*/operational-overrides/commands|*/care-reports|*/care-reports/commands|*/time-change|*/utilisation/settings|*/utilisation/plans) echo -n ${live};;
   https://api.example.test/*) echo -n 401;;
   https://web.example.test/index.html) echo '<script src="/assets/index-abc.js"></script>';;
   https://web.example.test/assets/index-abc.js) echo 'x={VITE_APP_VERSION:"${opts.bundleCommit ?? COMMIT}",VITE_APP_ENV:"test"}';;
@@ -47,7 +47,7 @@ esac
 }
 
 describe("TEST_POST_DEPLOY_CHECK.sh", () => {
-  it("OFF state: passes when the routes before still require a sign-in, the ten new routes answer 404, the build is this commit and the ledger ends at 0160", () => {
+  it("OFF state: passes when the routes before still require a sign-in, the new routes answer 404, the build is this commit and the ledger ends at 0164", () => {
     const s = setup();
     try {
       const r = s.run(COMMIT, "off"); expect(r.status, r.stdout + r.stderr).toBe(0);

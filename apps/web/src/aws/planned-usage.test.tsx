@@ -26,10 +26,12 @@ describe("Planned usage", () => {
     const table = await screen.findByTestId("planned-usage-table");
     const r = within(table).getByTestId("planned-usage-row");
     expect(r).toHaveTextContent("Sam Synthetic");
-    for (const t of ["100 hr", "50 hr", "10 hr", "25 hr", "20 hr", "80 hr", "At risk"]) expect(r).toHaveTextContent(t);
+    for (const t of ["100 hr", "50 hr", "20 hr", "80 hr", "40 hr", "At risk"]) expect(r).toHaveTextContent(t);
     expect(r).toHaveTextContent("Projected delivery is below the planned target");
+    expect(screen.getAllByTestId("kpi").length).toBe(5);
+    fireEvent.click(screen.getByRole("button", { name: "Monitoring settings" }));
     expect(screen.getByTestId("thresholds")).toHaveTextContent(/day 10, 15, 20, 25.*85%.*15%/);
-    expect(screen.getByText(/does not schedule anyone, change an authorisation, contact a family or change billing/)).toBeInTheDocument();
+    expect(screen.getByText(/nothing here schedules anyone, changes an authorisation, contacts a family or changes billing/)).toBeInTheDocument();
     expect(calls.find((c) => c.path === "/v1/utilisation")!.query.get("monthStart")).toBe(`${month}-01`);
   });
 
@@ -39,11 +41,11 @@ describe("Planned usage", () => {
     expect(r).toHaveTextContent("No planned target");
     expect(r).not.toHaveTextContent(/behind pace/i);
     expect(r).toHaveTextContent("80 hr");   // authorised remaining
-    expect(r).toHaveTextContent("60 hr");   // potential unused
   });
 
   it("saves a planned target with the client, service and spread, and refuses a bad amount without calling the server", async () => {
     const { calls } = renderAws("/planned-usage", PERMS, base([row()], { "POST /v1/utilisation/plans": () => json(200, { saved: true }) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit plan" }));
     const input = await screen.findByLabelText(/Planned hours for Sam Synthetic, Respite/);
     fireEvent.change(input, { target: { value: "abc" } });
     fireEvent.click(screen.getByRole("button", { name: "Save target" }));
@@ -60,6 +62,7 @@ describe("Planned usage", () => {
 
   it("saves thresholds only when valid", async () => {
     const { calls } = renderAws("/planned-usage", PERMS, base([row()], { "POST /v1/utilisation/settings": () => json(200, { saved: true }) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Monitoring settings" }));
     const form = await screen.findByRole("form", { name: "Utilisation thresholds" });
     fireEvent.change(within(form).getByLabelText("Checkpoint days"), { target: { value: "5, 40" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save thresholds" }));
@@ -74,7 +77,7 @@ describe("Planned usage", () => {
   it("a read-only user sees the figures but no editors; a failed load says so instead of showing zeros", async () => {
     renderAws("/planned-usage", ["visits.read", "clients.names.read"], base([row()]));
     await screen.findByTestId("planned-usage-row");
-    expect(screen.queryByRole("button", { name: "Save target" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit plan" })).toBeNull();
     expect(screen.queryByRole("form", { name: "Utilisation thresholds" })).toBeNull();
     cleanup();
     renderAws("/planned-usage", PERMS, base([], { "GET /v1/utilisation": () => json(500, { error: { code: "boom", message: "x" } }) }));

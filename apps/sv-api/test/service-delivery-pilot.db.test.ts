@@ -8,15 +8,15 @@ import { MemoryIdentityAdmin } from "../src/identity";
 import { SERVICE_DELIVERY_ROUTES } from "../src/service-delivery-pilot";
 import { CONFIG, event } from "./fixtures";
 
-let db: TestDb, w: World, owner: ReturnType<typeof createHandler>, full: ReturnType<typeof createHandler>;
+let db: TestDb, w: World, owner: ReturnType<typeof createHandler>, full: ReturnType<typeof createHandler>, mgmt: ReturnType<typeof createHandler>;
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 1800);
   const dir = "../../../infra/aws/db/pending/migrations/";
   const c = await db.admin.connect();
   try { for (const f of readdirSync(new URL(dir, import.meta.url)).filter((x) => x.endsWith(".sql")).sort()) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(`${dir}${f}`, import.meta.url), "utf8")); await c.query("reset role"); await c.query("commit"); } } finally { c.release(); }
-  const mk = (serviceDeliveryAccess?: "owner" | "all") => createHandler({ config: { ...CONFIG, ...(serviceDeliveryAccess ? { serviceDeliveryAccess } : { serviceDeliveryAccess: undefined as never }) }, db: { connect: () => db.admin.connect() }, evidence: new MemoryEvidenceStore(), identity: new MemoryIdentityAdmin(), log: () => undefined });
-  owner = mk("owner"); full = mk("all");
+  const mk = (serviceDeliveryAccess?: "owner" | "management" | "all") => createHandler({ config: { ...CONFIG, ...(serviceDeliveryAccess ? { serviceDeliveryAccess } : { serviceDeliveryAccess: undefined as never }) }, db: { connect: () => db.admin.connect() }, evidence: new MemoryEvidenceStore(), identity: new MemoryIdentityAdmin(), log: () => undefined });
+  owner = mk("owner"); full = mk("all"); mgmt = mk("management");
   void freshClient;
 }, 240_000);
 afterAll(async () => { await db?.drop(); });
@@ -35,6 +35,13 @@ const requests = (org: string): Record<string, { path?: Record<string, string>; 
   "POST /v1/visits/{visitId}/time-change": { path: { visitId: ZERO }, body: { organizationId: org, reason: "synthetic" } },
   "POST /v1/visit-punch/unscheduled": { body: { organizationId: org, clientId: w.clientA1, serviceId: w.serviceA, unscheduledReason: "synthetic" } },
   "GET /v1/my-pickup-decisions": { query: { organizationId: org } },
+  "GET /v1/concurrent-care": { query: { organizationId: org } },
+  "GET /v1/concurrent-care/hours": { query: { organizationId: org, monthStart: `${month}-01` } },
+  "POST /v1/concurrent-care/commands": { body: { organizationId: org, action: "set_review_hours", hours: 24, note: "synthetic" } },
+  "GET /v1/operational-overrides": { query: { organizationId: org } },
+  "POST /v1/operational-overrides/commands": { body: { organizationId: org, action: "set_delegation", family: "schedule", role: "manager", enabled: true, reason: "synthetic" } },
+  "GET /v1/care-reports": { query: { organizationId: org } },
+  "POST /v1/care-reports/commands": { body: { organizationId: org, action: "start", clientId: w.clientA1, serviceId: w.serviceA, reasonCode: "other", reason: "synthetic", idempotencyKey: "00000000-0000-4000-8000-000000000001" } },
 });
 const call = async (h: typeof owner, route: string, a: Actor, org: string) => {
   const r = requests(org)[route]!; const res = await h(event(route, { sub: a.sub, ...r, key: route.startsWith("POST") ? `k-${Math.random().toString(16).slice(2)}` : null }));
@@ -45,9 +52,26 @@ const ADMIN = ROUTES.filter((r) => SERVICE_DELIVERY_ROUTES[r] === "admin");
 const CAREGIVER = ROUTES.filter((r) => SERVICE_DELIVERY_ROUTES[r] === "caregiver");
 const pilotRefusal = (r: { status: number; body: any }) => r.status === 403 && r.body.error?.code === "forbidden" && /not turned on/.test(r.body.error.message);
 
+describe("serviceDelivery management mode (office routes follow their own permissions; caregiver routes stay closed)", () => {
+  it("the Owner, a Manager and a Scheduler pass the gate on the office routes (the database still decides what each may do); a caregiver and an outsider do not use the office routes", async () => {
+    for (const a of [w.ownerA, w.managerA, w.schedulerA]) for (const r of ADMIN) expect(pilotRefusal(await call(mgmt, r, a, w.orgA)), `${r}`).toBe(false);
+    expect((await call(mgmt, "GET /v1/concurrent-care", w.managerA, w.orgA)).status).toBe(200);
+    expect((await call(mgmt, "GET /v1/concurrent-care", w.caregiverA1, w.orgA)).status).toBe(403);    // the database refuses a caregiver: no permission
+    expect((await call(mgmt, "GET /v1/concurrent-care", w.outsider, w.orgA)).status).toBe(404);          // not a member: the agency is not found
+    expect((await call(mgmt, "GET /v1/concurrent-care", w.managerB, w.orgA)).status).toBe(404);       // another agency's manager sees nothing of agency A
+  });
+  it("the caregiver-operational routes remain closed to everyone in management mode", async () => {
+    for (const r of CAREGIVER) for (const a of [w.ownerA, w.managerA, w.caregiverA1]) expect(pilotRefusal(await call(mgmt, r, a, w.orgA)), r).toBe(true);
+  });
+  it("a Manager cannot change the agency review threshold (services.manage), but can read Concurrent Care; the Owner can", async () => {
+    expect((await call(mgmt, "POST /v1/concurrent-care/commands", w.managerA, w.orgA)).status).toBe(403);
+    expect((await call(mgmt, "POST /v1/concurrent-care/commands", w.ownerA, w.orgA)).status).toBe(200);
+  });
+});
+
 describe("serviceDelivery owner pilot", () => {
-  it("classifies exactly the ten routes: eight administrative, two caregiver-operational", () => {
-    expect(ROUTES).toHaveLength(10); expect(ADMIN).toHaveLength(8); expect(CAREGIVER.sort()).toEqual(["GET /v1/my-pickup-decisions", "POST /v1/visit-punch/unscheduled"]);
+  it("classifies exactly the seventeen routes: thirteen administrative, four caregiver-operational", () => {
+    expect(ROUTES).toHaveLength(17); expect(ADMIN).toHaveLength(13); expect(CAREGIVER.sort()).toEqual(["GET /v1/care-reports", "GET /v1/my-pickup-decisions", "POST /v1/care-reports/commands", "POST /v1/visit-punch/unscheduled"]);
   });
   it("the Owner is allowed on every administrative route (the pilot gate passes; the database still applies its own checks)", async () => {
     for (const r of ADMIN) { const x = await call(owner, r, w.ownerA, w.orgA); expect(pilotRefusal(x), `${r} ${JSON.stringify(x.body)}`).toBe(false); }

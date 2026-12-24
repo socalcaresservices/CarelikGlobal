@@ -7,6 +7,7 @@ import { useAwsApi } from "./aws-workspace";
 import { useServices, type AgencyService } from "./client-admin";
 import { InfoTip } from "./ui/info-tip";
 import { useServiceDeliveryAvailable } from "./home-labels-data";
+import { ConcurrentCarePanel } from "./concurrent-care-panel";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
@@ -155,7 +156,7 @@ export function ServicesPage() {
   const services = useServices();
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
-  const { available } = useServiceDeliveryAvailable(canManage && !!activeOrganizationId);
+  const { available } = useServiceDeliveryAvailable(!!activeOrganizationId);   // management mode: any permitted office role may see Concurrent Care; the server decides what each sees
   const cc = useQuery({
     queryKey: ["service-concurrent-care", activeOrganizationId],
     queryFn: async () => (await api.get<{ services: Array<{ serviceId: string; allowsConcurrentCare: boolean }> }>("/v1/service-concurrent-care", { organizationId: activeOrganizationId })).services,
@@ -175,6 +176,7 @@ export function ServicesPage() {
       <ul className="space-y-1">
         {(services.data ?? []).map((s) => <ServiceRow key={s.serviceId} s={s} canManage={canManage} concurrent={concurrentOf(s.serviceId)} />)}
       </ul>
+      {available ? <ConcurrentCarePanel /> : null}
     </div>
   );
 }

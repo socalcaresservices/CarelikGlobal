@@ -17,7 +17,8 @@ let monthStart = "";
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 2200);
-  for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) { if (f.startsWith("0132")) continue; await run(readFileSync(new URL(f, PENDING), "utf8")); }
+  const pendingFiles = readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort();
+  for (const f of pendingFiles) { if (f >= "0132") continue; await run(readFileSync(new URL(f, PENDING), "utf8")); }   // everything BEFORE 0132 first; later migrations (which may redefine 0132 objects) are applied after it
   monthStart = (await admin("select to_char((now() at time zone 'America/Los_Angeles')::date, 'YYYY-MM-01') d"))[0].d;
   // the same month and service for three clients with different hours, so a filter is visible in the totals
   const a = await freshClient(db, w, w.caregiverA1, 600); const b = await freshClient(db, w, w.caregiverA1, 300); const c = await freshClient(db, w, w.caregiverA1, 120);
@@ -29,6 +30,7 @@ beforeAll(async () => {
   const assign = (client: string, office: string, primary: boolean) => admin("insert into ogevia.office_assignments (organization_id, client_id, office_id, is_primary, assigned_by) values ($1,$2,$3,$4,$5)", [w.orgA, client, office, primary, w.ownerA.userId]);
   await assign(cA, n1, true); await assign(cA, south, false); await assign(cB, south, true);
   await run(readFileSync(new URL("0132_dashboard_hours_by_office.sql", PENDING), "utf8"));
+  for (const f of pendingFiles) { if (f <= "0132_zzz") continue; await run(readFileSync(new URL(f, PENDING), "utf8")); }
 }, 240_000);
 afterAll(async () => db?.drop());
 

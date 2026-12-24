@@ -30,6 +30,7 @@ export const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
   approved_for_billing: "Approved for Billing",
   voided: "Voided",
   reviewed_not_billable: "Reviewed — not billable",
+  concurrent_billing_review: "Concurrent care — billing review",
 };
 /** One plain line under the state, so nobody reads approval as submission or payment. */
 export const APPROVAL_STATUS_NOTE: Partial<Record<ApprovalStatus, string>> = {
@@ -38,12 +39,14 @@ export const APPROVAL_STATUS_NOTE: Partial<Record<ApprovalStatus, string>> = {
   voided: "Approval voided; it can be approved again",
   needs_correction: "Resolve before it can be approved",
   reviewed_not_billable: "Closed; nothing to bill",
+  concurrent_billing_review: "Management decides the billing class under Services before this can be approved",
 };
 export const APPROVAL_STATUS_CLASS: Record<ApprovalStatus, string> = {
   approved_for_billing: "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200",
   ready_for_review: "bg-sky-50 text-sky-900 ring-1 ring-sky-200",
   needs_correction: "bg-amber-50 text-amber-900 ring-1 ring-amber-200",
   reviewed_not_billable: "bg-slate-100 text-slate-700 ring-1 ring-slate-200",
+  concurrent_billing_review: "bg-orange-50 text-orange-900 ring-1 ring-orange-200",
   waiting_for_signature: "bg-violet-50 text-violet-900 ring-1 ring-violet-200",
   late_response_to_review: "bg-amber-50 text-amber-900 ring-1 ring-amber-200",
   voided: "bg-rose-50 text-rose-900 ring-1 ring-rose-200",

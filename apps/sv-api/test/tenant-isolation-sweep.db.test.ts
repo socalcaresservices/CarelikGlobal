@@ -295,7 +295,7 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "county") return "Riverside";
   if (name === "counties") return ["Riverside"];
   if (name === "color") return "blue";
-  if (name === "subjectType") return "client";
+  if (name === "subjectType" && !/operational-overrides/.test(route)) return "client";
   if (name === "subjectId") return ids.clientId;
   if (name === "status" && route === "GET /v1/availability/requests") return "pending";
   // 0124: well-formed values so every probe reaches the database check
@@ -318,6 +318,11 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "accuracyM") return 20;
   if (name === "radiusM") return 150;
   if (name === "allowed" && /concurrent-care/.test(route)) return true;
+  if (name === "idempotencyKey") return "99999999-9999-4999-8999-999999999999";   // 0162-0164: the override and care-report commands carry their own retry key
+  if (name === "originalWarning") return { message: "Synthetic warning" };
+  if (name === "subjectType") return "client_service";
+  if (name === "family") return "schedule";
+  if (name === "effectiveUntil") return undefined;   // optional: no expiry
   if (name === "checkpointDays") return [10, 15, 20, 25];   // 0147: utilisation settings
   if (name === "atRiskPercent") return 85;
   if (name === "behindPacePercent") return 15;
@@ -524,7 +529,7 @@ describe("role sweep inside org A: a caregiver, a scheduler and a manager are re
 
   it("caregiver A2: every GET answer is the stranger's answer (nothing) except her own scoped data, and none shows another caregiver's visit, shift, record, approval, authorization, document, hold or name", async () => {
     const OWN_SCOPE = ["GET /v1/appearance", "GET /v1/attention", "GET /v1/branding", "GET /v1/clients/assigned", "GET /v1/document-types", "GET /v1/experience-tags", "GET /v1/experience/me",
-      "GET /v1/my-pickup-decisions", "GET /v1/my-sms", "GET /v1/notification-center", "GET /v1/notification-preferences", "GET /v1/notification-settings", "GET /v1/notifications", "GET /v1/work-hour-policy"];
+      "GET /v1/my-pickup-decisions", "GET /v1/care-reports", "GET /v1/operational-overrides", "GET /v1/my-sms", "GET /v1/notification-center", "GET /v1/notification-preferences", "GET /v1/notification-settings", "GET /v1/notifications", "GET /v1/work-hour-policy"];
     const o = ids;
     const forbidden: Record<string, string> = { [o.visitId!]: "A1's signed visit", [o.lateVisitId!]: "A1's second visit", [o.caregiverRecordId!]: "A1's Care Team record", [o.userId!]: "A1's user id",
       [o.assignmentId!]: "A1's assignment", [o.confirmationRequestId!]: "A3's confirmation request", [o.billingApprovalId!]: "billing approval", [o.adjustmentId!]: "rounding adjustment",

@@ -34,6 +34,6 @@ export function json(statusCode: number, body: unknown, requestId?: string): Htt
   };
 }
 
-export function errorBody(code: string, message: string) {
-  return { error: { code, message } };
+export function errorBody(code: string, message: string, reason?: string) {
+  return { error: { code, message, ...(reason ? { reason } : {}) } };
 }

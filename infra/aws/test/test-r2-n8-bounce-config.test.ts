@@ -15,7 +15,7 @@ const F_OLD = "features: { staffManagement: true, signInOverride: true, bulkImpo
 
 function edit(on: "true" | "false", sw: string, earlier: string): string {
   const dir = mkdtempSync(join(tmpdir(), "n8-bounce-")); const cfg = join(dir, "config.ts"); copyFileSync(CONFIG, cfg);
-  const r = spawnSync("python3", ["-", cfg, on, F_OLD, "arn:aws:ses:us-west-2:300094796789:identity/ogevia.com", "admin.example@example.test", "arn:aws:ses:us-west-2:300094796789:identity/admin.example@example.test", "cg.example@example.test", "", sw, earlier], { input: py, encoding: "utf8" });
+  const r = spawnSync("python3", ["-", cfg, on, F_OLD, "arn:aws:ses:us-west-2:300094796789:identity/ogevia.com", "admin.example@example.test", "arn:aws:ses:us-west-2:300094796789:identity/admin.example@example.test", "cg.example@example.test", "", sw, earlier, "owner"], { input: py, encoding: "utf8" });
   expect(r.status, r.stderr).toBe(0);
   return readFileSync(cfg, "utf8");
 }

@@ -9,6 +9,7 @@ import { HomeStickersPage, VerificationReportsPage } from "./verification-report
 import { PlannedUsagePage } from "./planned-usage-page";
 import { ServiceDeliveryPage } from "./service-delivery-page";
 import { ServiceDeliveryGate } from "./service-delivery-gate";
+import { CareReportPage } from "./care-report-page";
 import { AuthorizationWorklistPage } from "./authorization-worklist-page";
 import { ClientScheduleReportPage } from "./client-schedule-report";
 // AWS build root (VITE_AUTH_PROVIDER=cognito): Cognito managed login (code +
@@ -81,7 +82,7 @@ function OwnAvailabilityOnly({ children }: PropsWithChildren) {
 }
 
 /** The pages a caregiver can use. Anything else is an office page: a caregiver who opens one (an old bookmark, a shared link) goes to Verify Visit instead of a page that cannot load. The data is protected by the server regardless. */
-const CAREGIVER_PATHS = ["/", "/checkin", "/l", "/verify-signin-email", "/service-verification", "/my-shifts", "/availability", "/documents", "/profile", "/notifications", "/schedule"] as const;
+const CAREGIVER_PATHS = ["/", "/checkin", "/l", "/verify-signin-email", "/service-verification", "/my-shifts", "/availability", "/documents", "/profile", "/notifications", "/schedule", "/record-care"] as const;
 const isCaregiverPath = (pathname: string) => CAREGIVER_PATHS.some((p) => pathname === p || (p !== "/" && pathname === `${p}/`));
 function CaregiverPathGuard({ children }: PropsWithChildren) {
   const caregiver = useCaregiverView();
@@ -172,6 +173,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/services" element={<MovedTo to={SERVICES_PATH} />} />
                     <Route path="/schedule" element={<SchedulePage />} />
                     <Route path="/my-shifts" element={<MyShiftsPage />} />
+                    <Route path="/record-care" element={<ServiceDeliveryGate><CareReportPage /></ServiceDeliveryGate>} />
                     <Route path="/continuity" element={<ContinuityPage />} />
                     <Route path="/outage-visits" element={<OutageVisitsPage />} />
                     <Route path="/attention" element={<NeedsAttentionPage />} />

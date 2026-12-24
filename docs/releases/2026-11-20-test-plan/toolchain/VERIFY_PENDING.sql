@@ -274,6 +274,37 @@ select 'close request refused when a shift exists ' || :'expect',
             else coalesce((select pg_get_functiondef(p.oid) like '%still has a shift%' from pg_proc p where p.oid = to_regprocedure('ogevia_api.decide_care_request(uuid,uuid,text,text)')), false) end, ''
  where :'mig' = '0160'
 union all
+select 'concurrent care approvals ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.concurrent_care_approvals') is null and to_regprocedure('ogevia_api.get_concurrent_care_overview(uuid)') is null
+            else to_regclass('ogevia.concurrent_care_approvals') is not null and to_regclass('ogevia.concurrent_care_reasons') is not null
+              and to_regprocedure('ogevia_api.get_concurrent_care_overview(uuid)') is not null and to_regprocedure('ogevia_api.list_visit_time_change_history(uuid,uuid)') is not null
+              and exists (select 1 from pg_constraint c where c.conrelid = to_regclass('ogevia.user_notifications') and pg_get_constraintdef(c.oid) like '%concurrent_care%') end, ''
+ where :'mig' = '0161'
+union all
+select 'care continuity ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.care_delivery_reports') is null and to_regclass('ogevia.visit_continuity_flags') is null and to_regprocedure('ogevia_api.start_care_report(uuid,uuid,uuid,text,text,uuid)') is null
+            else to_regclass('ogevia.care_delivery_reports') is not null and to_regclass('ogevia.visit_continuity_flags') is not null
+              and to_regprocedure('ogevia_api.start_care_report(uuid,uuid,uuid,text,text,uuid)') is not null and to_regprocedure('ogevia_api.list_continuity_exceptions(uuid)') is not null
+              and to_regprocedure('ogevia.assert_legal_ready_for_visit(uuid,uuid,uuid,timestamptz,timestamptz,uuid)') is not null
+              and coalesce((select pg_get_functiondef(p.oid) like '%assert_legal_ready_for_visit%' from pg_proc p where p.oid = to_regprocedure('ogevia.new_live_visit_readiness_guard()')), false)
+              and coalesce((select pg_get_functiondef(p.oid) like '%no date limit%' from pg_proc p where p.oid = to_regprocedure('ogevia.shifts_no_exact_duplicate()')), false) end, ''
+ where :'mig' = '0162'
+union all
+select 'override framework ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.operational_override_decisions') is null and to_regclass('ogevia.organization_work_hour_policies') is null
+            else to_regclass('ogevia.operational_override_decisions') is not null and to_regclass('ogevia.override_delegations') is not null and to_regclass('ogevia.organization_work_hour_policies') is not null
+              and to_regclass('ogevia.worker_requirement_rules') is not null and to_regprocedure('ogevia.override_active(uuid,text,text,text,uuid)') is not null
+              and exists (select 1 from ogevia.permissions where key = 'overrides.manage')
+              and exists (select 1 from ogevia.role_permissions where role = 'organization_owner' and permission_key = 'overrides.manage') end, ''
+ where :'mig' = '0163'
+union all
+select 'scheduling overrides ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure('ogevia_api.list_scheduling_exceptions(uuid)') is null
+            else to_regprocedure('ogevia_api.list_scheduling_exceptions(uuid)') is not null
+              and coalesce((select pg_get_functiondef(p.oid) like '%override_active%' from pg_proc p where p.oid = to_regprocedure('ogevia.shifts_work_hours_guard()')), false)
+              and coalesce((select pg_get_functiondef(p.oid) like '%override_active%' from pg_proc p where p.oid = to_regprocedure('ogevia.client_gate_reservation()')), false) end, ''
+ where :'mig' = '0164'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';
