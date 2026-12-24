@@ -1,15 +1,17 @@
 # serviceDelivery: Owner-only controlled release (production activation record)
 
+> Revision 2026-12-24 (consolidated build, branch `claude/service-delivery-consolidated`): the route set is now 13 (three Concurrent Care routes added, production 386 -> 399) and `SERVICE_DELIVERY_ACCESS` accepts `owner` (default), `management` (office routes follow their own permissions; caregiver routes stay closed) or `all`. The consolidated production release also needs migration 0161, so it is a full release (see the consolidated acceptance checklist), not only this step.
+
 Status: PREPARED, NOT RUN in production. Owner approval of TEST acceptance is required first.
 TEST: activated 2026-12-24 (release `20ddd5a2`, `POST-DEPLOY CHECK OK`); Owner acceptance tests pending.
 Owner decision 2026-12-24: Owner-only mode is an initial controlled release, **not** completion of the Service Delivery requirement.
 
 ## What the production step changes (and nothing else)
 `production-r2-release.sh servicedelivery` (typed `ENABLE-PRODUCTION-SERVICE-DELIVERY-OWNER-ONLY`):
-- adds exactly the 10 routes below (production 386 -> 396), each requiring a sign-in;
+- adds exactly the 13 routes below (production 386 -> 399), each requiring a sign-in;
 - adds one Handler setting `SERVICE_DELIVERY_ACCESS=owner`.
 It refuses anything else: another resource type, a changed Handler property, a changed IAM statement, a changed schedule, an existing route, a wrong live route count, a ledger not attested at 0160. The change set is checked again before it executes (10 route adds plus one Handler environment modification, no replacement, no removal). No database change, no migration, no email setting, no IAM change, no feature-switch change, no web build change.
-Rollback `rollback-servicedelivery` (typed `ROLLBACK-PRODUCTION-SERVICE-DELIVERY`) restores the template captured just before the step: the 10 routes and the setting go away at once. Plans, concurrent-care settings and time-change notes already saved stay in the database (not deleted).
+Rollback `rollback-servicedelivery` (typed `ROLLBACK-PRODUCTION-SERVICE-DELIVERY`) restores the template captured just before the step: the 13 routes and the setting go away at once. Plans, concurrent-care settings and time-change notes already saved stay in the database (not deleted).
 
 ## Function register (state after the Owner-only release)
 | Function | Route(s) | Class | State in Owner-only mode |
@@ -22,6 +24,7 @@ Rollback `rollback-servicedelivery` (typed `ROLLBACK-PRODUCTION-SERVICE-DELIVERY
 | Concurrent-care rule (set) | POST /v1/services/{serviceId}/concurrent-care | admin | ENABLED for the agency Owner only |
 | Same-day time-change note (list) | GET /v1/visits/{visitId}/time-changes | admin | ENABLED for the agency Owner only |
 | Same-day time-change note (add) | POST /v1/visits/{visitId}/time-change | admin | ENABLED for the agency Owner only |
+| Concurrent Care overview / hours / commands | GET /v1/concurrent-care, GET /v1/concurrent-care/hours, POST /v1/concurrent-care/commands | admin | ENABLED for the agency Owner only (management mode: each action follows its own database permission) |
 | My pickup decisions (caregiver) | GET /v1/my-pickup-decisions | caregiver | RESTRICTED: answers 403 to everyone |
 | Unscheduled manual punch (caregiver) | POST /v1/visit-punch/unscheduled | caregiver | RESTRICTED: answers 403 to everyone |
 | Authorized Managers and office staff using the 8 admin functions | the 8 admin routes | admin | RESTRICTED: 403 (Owner role only) |
@@ -39,7 +42,7 @@ Setup block: the same as the code/family steps, at the commit that contains this
 ```
 cd /tmp/cg && export OGEVIA_EXPECT_ROUTES=386 OGEVIA_LEDGER_ATTESTED=0160 && bash $REPO/infra/aws/scripts/production-r2-release.sh servicedelivery
 ```
-Expected: `PRODUCTION SERVICE DELIVERY ON (Owner-only): 396 routes`. Verify read-only with `PRD_PARENT_PORTAL_READ.sh` (396 routes).
+Expected: `PRODUCTION SERVICE DELIVERY ON (Owner-only): 399 routes`. Verify read-only with `PRD_PARENT_PORTAL_READ.sh` (399 routes).
 Rollback: `bash $REPO/infra/aws/scripts/production-r2-release.sh rollback-servicedelivery`.
 
 ## Noted, not a task today

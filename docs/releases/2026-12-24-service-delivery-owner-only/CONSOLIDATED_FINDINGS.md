@@ -42,7 +42,7 @@ Planned Usage: KPI row (Authorized, Planned, Verified, Projected utilization, Cl
 Service Delivery: KPI row with stated denominators, charts (scheduled vs delivered, status breakdown, client and caregiver trends), compact table with grouped statuses (Needs Attention, Needs Review, Pending Verification, Completed, Upcoming, Closed), action menu linking to Schedule, Visit review, Approvals; filters for range (day, week, month, custom), client, caregiver, service, office, scheduling type, status. Flexible EOR without fixed schedule and legitimate same-day changes are never "missed" (server classification kept).
 
 ## 8. Outstanding and blockers
-- Server-side: per-role access for the 10 routes using existing permissions (`visits.read`, `visits.manage`, `services.manage`); keep Owner-only as the fail-closed default; independent switches for management and caregiver classes (needs code, decision D2).
+- Server-side: per-role access for the 13 routes (DONE in the consolidated build: `management` mode; caregiver routes follow `all`) using existing permissions (`visits.read`, `visits.manage`, `services.manage`); keep Owner-only as the fail-closed default; independent switches for management and caregiver classes (needs code, decision D2).
 - Caregiver pickup decisions and unscheduled visits: TEST validation not started; need synthetic scenarios (section 9).
 - Remaining CI for PR #163: `harness` passed; `validate` and `postgres` running at the time of writing.
 - Genuine blocker: none for design. Synthetic TEST data needs an owner-authorized write to the TEST database (decision D4).

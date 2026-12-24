@@ -311,3 +311,21 @@ describe("payroll and EVV separation", () => {
     expect(t.rows).toEqual([]);
   });
 });
+
+describe("overview and time-change history: permission-shaped, tenant-isolated", () => {
+  it("the overview returns only the parts the caller may see and nothing to other agencies", async () => {
+    const own = (await q(w.ownerA, "select ogevia_api.get_concurrent_care_overview($1) as o", [w.orgA]))[0].o;
+    const mgr = (await q(w.managerA, "select ogevia_api.get_concurrent_care_overview($1) as o", [w.orgA]))[0].o;
+    for (const k of ["permissions", "review_hours", "reasons", "approvals", "clients"]) expect(Object.keys(own)).toContain(k);
+    expect(own.reasons).not.toBeNull();
+    expect(Array.isArray(mgr.approvals)).toBe(true);
+    await expectPgError(q(w.managerB, "select ogevia_api.get_concurrent_care_overview($1) as o", [w.orgA]), "OGN04");
+    const sched = await outcome(q(w.schedulerA, "select ogevia_api.get_concurrent_care_overview($1) as o", [w.orgA]));
+    expect(sched === "allowed" || sched.startsWith("refused:")).toBe(true);
+    if (sched === "allowed") { const o = (await q(w.schedulerA, "select ogevia_api.get_concurrent_care_overview($1) as o", [w.orgA]))[0].o; expect(o.approvals ?? null).toBeNull(); }
+  });
+  it("the time-change history needs visits.read in the same agency and is empty for an unknown visit", async () => {
+    expect(await q(w.managerA, "select * from ogevia_api.list_visit_time_change_history($1,$2)", [w.orgA, randomUUID()])).toEqual([]);
+    await expectPgError(q(w.managerB, "select * from ogevia_api.list_visit_time_change_history($1,$2)", [w.orgA, randomUUID()]), "OGN04");
+  });
+});
