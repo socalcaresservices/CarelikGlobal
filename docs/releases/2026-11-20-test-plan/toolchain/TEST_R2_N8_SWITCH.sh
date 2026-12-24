@@ -70,7 +70,7 @@ case "$SW" in
     OFFICE_ROUTES_GET="/v1/me/language"; OFFICE_ROUTES_POST="/v1/me/language";;
   parentPortalOffice)    STAGE=stage8v; NEW_ROUTES=3;  MIGS="0157"  # Owner/Management Parent Portal section (0157): 3 signed-in read-only routes (/v1/family-office/*), new Handler code, the web section and the read-only preview; no schedule, variable or resource
     OFFICE_ROUTES_GET="/v1/family-office/parents /v1/family-office/responses /v1/family-office/activity"; OFFICE_ROUTES_POST="";;
-  serviceDelivery)       STAGE=stage8u; NEW_ROUTES=10; MIGS="0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155"   # utilisation / Planned usage, Service delivery, concurrent care, same-day time change, my pickup decisions, unscheduled punch: 10 signed-in routes, new Handler code, the web screens; no schedule, variable or resource
+  serviceDelivery)       STAGE=stage8u; NEW_ROUTES=13; MIGS="0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155 0161"   # utilisation / Planned usage, Service delivery, concurrent care, same-day time change, my pickup decisions, unscheduled punch: 10 signed-in routes, new Handler code, the web screens; no schedule, variable or resource
     OFFICE_ROUTES_GET="/v1/utilisation /v1/service-delivery /v1/service-concurrent-care /v1/my-pickup-decisions /v1/visits/$ZERO/time-changes"
     OFFICE_ROUTES_POST="/v1/visit-punch/unscheduled /v1/services/$ZERO/concurrent-care /v1/visits/$ZERO/time-change /v1/utilisation/settings /v1/utilisation/plans";;
   availabilityAttention) STAGE=stage8h; NEW_ROUTES=0;  MIGS="0130"
@@ -98,7 +98,7 @@ case "$SW" in
 esac
 SWITCHES_ON="${OGEVIA_SWITCHES_ON:-}"
 for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|seriesDecisions|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|staffDuplicates|importRollback|operationsReadiness|emailBounce)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
-# OGEVIA_TARGET=off (serviceDelivery only): deploy the release's new Handler code and web with the switch staying OFF. No route is added; the ten routes must still answer 404 afterwards.
+# OGEVIA_TARGET=off (serviceDelivery only): deploy the release's new Handler code and web with the switch staying OFF. No route is added; the thirteen routes must still answer 404 afterwards.
 TARGET="${OGEVIA_TARGET:-on}"
 [[ "$TARGET" == on || "$TARGET" == off ]] || stop "OGEVIA_TARGET must be on or off"
 [[ "$TARGET" == on || "$SW" == serviceDelivery ]] || stop "OGEVIA_TARGET=off is only for OGEVIA_SWITCH=serviceDelivery"
