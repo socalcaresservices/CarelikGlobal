@@ -93,7 +93,7 @@ export function ServiceDeliveryPage() {
     queryFn: () => api.get<{ rows: DeliveryRow[] }>("/v1/service-delivery", { organizationId: org, from, to, ...(status ? { status } : {}), ...(attentionOnly ? { attentionOnly: "true" } : {}) }),
     enabled: !!org && canRead && !!from,
   });
-  const all = q.data?.rows ?? [];
+  const all = useMemo(() => q.data?.rows ?? [], [q.data]);
   const options = useMemo(() => ({
     caregivers: [...new Set(all.map((r) => r.caregiverName).filter((x): x is string => !!x))].sort(),
     services: [...new Set(all.map((r) => r.serviceName))].sort(),

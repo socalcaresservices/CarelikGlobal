@@ -10,7 +10,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { clientLabel } from "./name-label";
 import { KpiCard, KpiRow, CompareBars } from "./utilisation-ui";
-import { defaultMonth, hoursText, minutesFromHours, percentText, reasonWord, signedDuration, statusWord, type UtilRow, type UtilSettings } from "./planned-usage-model";
+import { defaultMonth, hoursText, minutesFromHours, percentText, reasonWord, statusWord, type UtilRow, type UtilSettings } from "./planned-usage-model";
 
 const field = "block min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
 const dur = (m: number | null | undefined) => (m === null || m === undefined ? "—" : formatDuration(m));
@@ -100,7 +100,7 @@ export function PlannedUsagePage() {
     enabled: !!org && canRead && /^\d{4}-\d{2}$/.test(month),
   });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["planned-usage", org] }); };
-  const all = q.data?.rows ?? [];
+  const all = useMemo(() => q.data?.rows ?? [], [q.data]);
   const settings = q.data?.settings ?? null;
   const services = useMemo(() => [...new Set(all.map((r) => r.serviceName))].sort(), [all]);
   const rows = useMemo(() => all.filter((r) => (!group || groupOfStatus(r.status) === group) && (!service || r.serviceName === service)
@@ -124,7 +124,8 @@ export function PlannedUsagePage() {
     <div className="space-y-3">
       <div>
         <h1 className="text-xl font-semibold text-og-ink">Planned usage</h1>
-        <p className="mt-1 text-sm text-og-sub">An authorisation is the most hours a client may receive, not a requirement to use them all. At risk and behind pace are judged against a planned target only. Advisory only: nothing here schedules anyone, changes an authorisation, contacts a family or changes billing.</p>
+        <p className="mt-1 text-sm text-og-sub">An authorisation is the most hours a client may receive, not a requirement to use them all. At risk and behind pace are judged against a planned target only.</p>
+        <p className="mt-1 text-sm text-og-sub">Advisory only: nothing here schedules anyone, changes an authorisation, contacts a family or changes billing.</p>
       </div>
       <KpiRow>
         <KpiCard label="Authorised (maximum)" value={dur(authorized)} note={`${all.length} client-service lines`} />
