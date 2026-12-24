@@ -316,6 +316,39 @@ def check_sd_changes(d):
     assert len(mods) == 1, 'expected exactly one modified Handler'
 
 
+SD_ACCESS_MODES = ('management', 'all')
+
+
+def sd_access_delta(live, mode, expected_routes=None):
+    """After the Owner-only serviceDelivery step: change ONLY the Handler variable SERVICE_DELIVERY_ACCESS from 'owner' to 'management' or 'all' (the value accepted on TEST was 'all').
+    No route, code, IAM or other setting changes. Fail-closed: anything else in LIVE that is not as expected refuses."""
+    assert mode in SD_ACCESS_MODES, 'the mode must be one of %s' % ', '.join(SD_ACCESS_MODES)
+    hid = handler_id(live)
+    env = live['Resources'][hid]['Properties']['Environment']['Variables']
+    assert env['DB_NAME'] == 'ogevia_prd' and env['OGEVIA_ENV'] == 'prd', 'not the production Handler'
+    assert env.get('SERVICE_DELIVERY_ACCESS') == 'owner', 'the production Handler is not in the Owner-only mode (run the servicedelivery step first)'
+    keys = set(route_keys(live))
+    assert set(SD_ROUTES) <= keys, 'the serviceDelivery routes are not all live'
+    if expected_routes is not None:
+        assert len(keys) == expected_routes, 'the live production route count is not the expected %s' % expected_routes
+    new = copy.deepcopy(live)
+    new['Resources'][hid]['Properties']['Environment']['Variables']['SERVICE_DELIVERY_ACCESS'] = mode
+    return new
+
+
+def check_sd_access_changes(d):
+    assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
+    mods = []
+    for ch in d['Changes']:
+        r = ch['ResourceChange']; rid, typ, act = r['LogicalResourceId'], r['ResourceType'], r['Action']
+        assert act == 'Modify', 'a resource would be %s: %s' % (act, rid)
+        assert typ == 'AWS::Lambda::Function' and rid.startswith('Handler'), 'unreviewed modified resource: %s %s' % (typ, rid)
+        assert r.get('Replacement') in ('False', 'Conditional'), 'replacement of %s' % rid
+        assert r['Scope'] == ['Properties'] and all(x['Target']['Attribute'] == 'Properties' and x['Target']['Name'] == 'Environment' for x in r['Details']), 'only the Handler environment may change'
+        mods.append(rid)
+    assert len(mods) == 1, 'expected exactly one modified Handler'
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
     rd = lambda p: json.loads(pathlib.Path(p).read_text())
@@ -357,6 +390,12 @@ if __name__ == '__main__':
         new = sd_delta(rd(sys.argv[2]), rd(sys.argv[3]), rd(sys.argv[4]), int(sys.argv[6]) if len(sys.argv) > 6 else None)
         pathlib.Path(sys.argv[5]).write_text(json.dumps(new, indent=2) + '\n')
         print('PASS: serviceDelivery (Owner-only mode) adds exactly the %d reviewed API routes and the one Handler variable SERVICE_DELIVERY_ACCESS=owner; nothing else changes' % len(SD_ROUTES))
+    elif cmd == 'sd-access':
+        new = sd_access_delta(rd(sys.argv[2]), sys.argv[3], int(sys.argv[5]) if len(sys.argv) > 5 else None)
+        pathlib.Path(sys.argv[4]).write_text(json.dumps(new, indent=2) + '\n')
+        print('PASS: only the Handler variable SERVICE_DELIVERY_ACCESS changes (owner -> %s); no route, code, IAM or other setting changes' % sys.argv[3])
+    elif cmd == 'sd-access-changes':
+        check_sd_access_changes(rd(sys.argv[2])); print('PASS: the change set modifies only the Handler environment')
     elif cmd == 'sd-switch-changes':
         check_sd_changes(rd(sys.argv[2])); print('PASS: the change set adds exactly the %d reviewed API routes and modifies only the Handler environment' % len(SD_ROUTES))
     elif cmd == 'family-switch-changes':
