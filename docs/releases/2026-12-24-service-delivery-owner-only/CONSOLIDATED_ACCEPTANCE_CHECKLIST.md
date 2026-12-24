@@ -19,6 +19,14 @@ Setup (TEST only): `SERVICE_DELIVERY_ACCESS=all` on TEST so the manager and care
 | 10 | Unscheduled visit | Caregiver starts an unscheduled visit | Labeled provisional, reason required, authorization effect shown | Pending Owner acceptance |
 | 11 | Access separation | `management` mode: manager sees office routes; caregiver routes closed | As described | PASS automated |
 | 12 | Audit | Reporting > Audit, prefix `concurrent_care.` and `service_visit.` | Entries for steps 1-8 | PASS automated (entries counted); screen Pending Owner acceptance |
+| 13 | Care not stopped (0162) | As a scheduler/manager, schedule a caregiver for a client with another caregiver already booked at that time (service without an approval) | Shift is saved; Action Needed shows "Approval needed"; nothing blocks the visit | Pending Owner acceptance (automated tests pass on scratch Postgres) |
+| 14 | Caregiver reports care | Caregiver phone: My Schedule > "Record care I delivered"; pick SD Synthetic client, reason, Start report, then Finish report | Report is saved with the server time; "Waiting for the office"; no billing or authorization appears | Pending Owner acceptance |
+| 15 | Review a care report | Owner/manager: Action Needed > Care exceptions to review > choose an outcome, add a note, Save review | Report shows as reviewed with your outcome; it is never billable; no authorization is created | Pending Owner acceptance |
+| 16 | Authorization shortfall decision | Schedule a shift longer than the remaining authorized time; use the "Record decision" panel with a reason; save the shift | Shift is saved with no reservation; reserved hours do not exceed what is authorized; the decision shows who, when and why | Pending Owner acceptance |
+| 17 | Caregiver overlap decision | Schedule a caregiver who has an overlapping shift; record a decision; save | Shift saved; decision recorded; revoking it is possible via the API | Pending Owner acceptance |
+| 18 | Who can decide | Owner settings in Action Needed: tick a family for a role; sign in as that role | That role sees the panel for that family only; others do not | Pending Owner acceptance |
+| 19 | Work-hour limits | Owner: set mode Block, 8 h/day, 40 h/week, with a reason; try to over-book a caregiver; then record a decision | Blocked without a decision; allowed with one; Warn mode only warns | Pending Owner acceptance |
+| 20 | Worker requirements | Check "Worker requirements" list for a caregiver whose clearance is missing vs. one whose paperwork is missing | The two are labeled separately; legally required clearance is never overridable | Pending Owner acceptance (needs real rules entered by the Owner) |
 
 ## 80-hour example: reconciliation (VERIFIED identities, one UNKNOWN)
 - Projected 6:08 = 8 min used + 6 h scheduled ahead. Projected 8% = 368 / 4,800 min of the 80 h planned target. Potential unused 73:52 = 80:00 - 6:08. All consistent.
