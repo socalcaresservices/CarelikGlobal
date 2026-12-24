@@ -133,14 +133,14 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     const r = runInt("check", "--pins", join(relDir, INTEGRATED));
     expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("PINS OK");
     const p = good();
-    expect(p.applicationCommit.startsWith("c3fbe901")).toBe(true);
-    expect(p.pendingMigrations).toMatchObject({ count: 58, first: "0103", last: "0161", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
+    expect(p.applicationCommit.startsWith("fac4654b")).toBe(true);
+    expect(p.pendingMigrations).toMatchObject({ count: 61, first: "0103", last: "0164", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
     for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155", "0156", "0157", "0158", "0159", "0160"]) {
       expect(p.pendingMigrations.files[v].upSha256).toMatch(/^[0-9a-f]{64}$/); expect(p.pendingMigrations.files[v].downSha256).toMatch(/^[0-9a-f]{64}$/);
     }
-    expect(p.apiRoutes.total).toBe(401); expect(p.apiRoutes.setSha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(p.apiRoutes.perFeature).toMatchObject({ homeLabels: 29, serviceDelivery: 13 });   // the thirteen routes are NOT under homeLabels (ON in TEST)
-    expect(p.releaseSwitches.serviceDelivery).toMatchObject({ routes: 13, enabledInAnEnvironmentConfig: false, alsoMarkedHomeLabels: 0 });
+    expect(p.apiRoutes.total).toBe(405); expect(p.apiRoutes.setSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(p.apiRoutes.perFeature).toMatchObject({ homeLabels: 29, serviceDelivery: 17 });   // the seventeen routes are NOT under homeLabels (ON in TEST)
+    expect(p.releaseSwitches.serviceDelivery).toMatchObject({ routes: 17, enabledInAnEnvironmentConfig: false, alsoMarkedHomeLabels: 0 });
     expect(p.expectedLedger.before).toMatch(/^0144/); expect(p.expectedLedger.after).toMatch(/^015[456]/);
     expect(Object.keys(p.toolSha256)).toEqual(expect.arrayContaining([expect.stringMatching(/TEST_PENDING_LEDGER\.sh$/), expect.stringMatching(/VERIFY_PENDING\.sql$/), expect.stringMatching(/TEST_SNAPSHOT\.sh$/), expect.stringMatching(/PRECHECK_SCHEDULING_0152_0154\.sql$/)]));
   });

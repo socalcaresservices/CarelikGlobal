@@ -35,7 +35,7 @@
   "setSha256": "1acd50f02dc7a68bd83f2617e36ca06a0af006cdf80d5e41bcaa4746deb9e5e6",
   "total": 405
  },
- "applicationCommit": "c3fbe9013841b2638b2377925b2ba1e5600324bf",
+ "applicationCommit": "fac4654badbca66f2c13f8e7c14d1edf9ab55a83",
  "expectedLedger": {
   "after": "0154 (0145-0154 recorded; 0145-0149 NEED 0139-0144)",
   "before": "0144 (0139-0144 recorded, nothing at 0145 or above)"
