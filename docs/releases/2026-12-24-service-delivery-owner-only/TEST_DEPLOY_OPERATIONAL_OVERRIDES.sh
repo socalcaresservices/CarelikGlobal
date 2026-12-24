@@ -21,6 +21,11 @@ PINFILE=docs/releases/2026-12-21-service-delivery-utilisation/PROPOSED_INTEGRATE
 PINOUT="$(python3 docs/releases/2026-12-21-service-delivery-utilisation/integrated_pins.py check --pins "$PINFILE" 2>&1)" || { echo "$PINOUT" >&2; stop "pin check failed"; }
 echo "$PINOUT"
 say "release commit: $COMMIT"
+if [[ -n "${RESUME_AFTER_DB:-}" ]]; then
+  echo "RESUME_AFTER_DB set: migrations are not applied again; each is only verified"
+  for m in 0162 0163 0164; do bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" verify "$m" || stop "verify $m failed"; done
+  say "migrations 0162-0164: already applied, verified"
+else
 # probe 0162 checks that 0161 is recorded and 0162 is absent; 0163 and 0164 are probed by their own apply (each needs the one before)
 bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" probe 0162 || stop "probe 0162 failed (0161 must be recorded and 0162 absent)"
 say "preflight: ok (0161 present, 0162 absent)"
@@ -33,8 +38,9 @@ for m in 0162 0163 0164; do
   bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" verify "$m" || { echo "VERIFY FAILED at $m. Do not continue; roll back $m then earlier ones." >&2; exit 3; }
   DONE="$DONE $m"; say "migration $m: applied and verified"
 done
+fi
 echo "== 3. Code and web (switch operationalOverrides: exactly 4 routes, new Handler code, SERVICE_DELIVERY_ACCESS=$OGEVIA_SD_ACCESS)"
-export OGEVIA_APP_BASE=c3fbe9013841b2638b2377925b2ba1e5600324bf WORK="${WORK:-/tmp/r2work}"; mkdir -p "$WORK"
+export OGEVIA_APP_BASE="$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['applicationCommit'])" "$PINFILE")" WORK="${WORK:-/tmp/r2work}"; mkdir -p "$WORK"
 export OGEVIA_EXTRA_RECIPIENT="$(grep -o 'OGEVIA_EXTRA_RECIPIENT=[^ ]*' docs/releases/2026-12-21-service-delivery-utilisation/TEST_APPLY_DEPLOY_0156.md | head -1 | cut -d= -f2)"
 export OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,careDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,familyAccess,familySigning,language,parentPortalOffice,serviceDelivery
 export RT2N8_DIR="$HOME/ogevia-rollback-refs/rt2n8-operationalOverrides-$(date +%Y%m%d%H%M)"
