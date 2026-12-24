@@ -15,6 +15,8 @@ CDK assets bucket (same account); the release is accepted only if its index.js h
   route-switch-changes FILE                               the one-route change set adds exactly one API route and changes nothing else
   family-switch LIVE BASE ON OUT [ROUTES]                 Parent Portal (familyAccess, familySigning, language, parentPortalOffice): the delta must be exactly the 28 reviewed API routes; apply it onto LIVE
   family-switch-changes FILE                              the change set adds exactly those 28 API routes and changes nothing else
+  sd-switch LIVE BASE ON OUT [ROUTES]                     serviceDelivery (Owner-only pilot mode): the delta must be exactly the 10 reviewed API routes plus the one Handler variable SERVICE_DELIVERY_ACCESS=owner; apply it onto LIVE
+  sd-switch-changes FILE                                  the change set adds exactly those 10 API routes and modifies only the Handler environment
   switch-changes FILE                                     the switches change set adds only routes, the 5-minute rule and its permission, and modifies only the identity policy and the Handler
 Requires OGEVIA_UX_SOURCE_ROOT=<checkout at the release commit> (reuses the reviewed helpers of production-ux-release.py).
 """
@@ -237,6 +239,76 @@ def check_family_changes(d):
         assert r['Action'] == 'Add' and r['ResourceType'] == 'AWS::ApiGatewayV2::Route', 'every change must be one added API route'
 
 
+SD_ROUTES = [
+    'POST /v1/visit-punch/unscheduled',
+    'GET /v1/utilisation',
+    'GET /v1/service-delivery',
+    'GET /v1/service-concurrent-care',
+    'POST /v1/services/{serviceId}/concurrent-care',
+    'GET /v1/my-pickup-decisions',
+    'POST /v1/visits/{visitId}/time-change',
+    'GET /v1/visits/{visitId}/time-changes',
+    'POST /v1/utilisation/settings',
+    'POST /v1/utilisation/plans',
+]
+SD_ENV = {'SERVICE_DELIVERY_ACCESS': 'owner'}
+
+
+def sd_delta(live, base, on, expected_routes=None):
+    """serviceDelivery in the Owner-only pilot mode: the switches-ON synthesis of the release commit differs from the switches-OFF synthesis by EXACTLY the 10 reviewed API routes
+    (SD_ROUTES) and ONE new Handler environment variable (SERVICE_DELIVERY_ACCESS=owner, the fail-closed mode); nothing else. Apply that delta onto LIVE."""
+    B, A = base['Resources'], on['Resources']
+    assert not (set(B) - set(A)), 'the switch-ON synthesis removes resources'
+    assert base.get('Parameters') == on.get('Parameters') and base.get('Outputs') == on.get('Outputs'), 'parameters or outputs differ'
+    added = {k: A[k] for k in A if k not in B}
+    assert all(v['Type'] == 'AWS::ApiGatewayV2::Route' for v in added.values()), 'the delta adds something other than API routes'
+    got = sorted(v['Properties']['RouteKey'] for v in added.values())
+    assert len(got) == len(set(got)), 'duplicate route keys in the delta'
+    assert got == sorted(SD_ROUTES), 'the added routes are not exactly the %d reviewed serviceDelivery routes' % len(SD_ROUTES)
+    hid = handler_id(base)
+    assert [k for k in B if B[k] != A[k]] == [hid], 'the switch must change only the Handler'
+    bh, ah = copy.deepcopy(B[hid]), copy.deepcopy(A[hid])
+    be, ae = bh['Properties']['Environment']['Variables'], ah['Properties']['Environment']['Variables']
+    assert {k: v for k, v in ae.items() if k not in be} == SD_ENV and all(ae[k] == be[k] for k in be), 'the Handler environment delta is not exactly %s' % SD_ENV
+    for k in SD_ENV: del ae[k]
+    assert ah == bh, 'the Handler differs in more than the one environment variable'
+    lk = set(route_keys(live))
+    assert not (set(got) & lk), 'a serviceDelivery route already exists in production; inspect before retrying'
+    assert not (set(added) & set(live['Resources'])), 'a route resource id already exists in production; inspect before retrying'
+    lp = live['Resources'][handler_id(live)]['Properties']['Environment']['Variables']
+    assert lp['DB_NAME'] == 'ogevia_prd' and lp['OGEVIA_ENV'] == 'prd', 'not the production Handler'
+    assert 'SERVICE_DELIVERY_ACCESS' not in lp, 'the production Handler already has SERVICE_DELIVERY_ACCESS'
+    if expected_routes is not None:
+        assert len(lk) == expected_routes, 'the live production route count is not the expected %s' % expected_routes
+    new = copy.deepcopy(live)
+    for k, v in added.items():
+        new['Resources'][k] = copy.deepcopy(v)
+    new['Resources'][handler_id(live)]['Properties']['Environment']['Variables'].update(SD_ENV)
+    assert len(route_keys(new)) == len(lk) + len(SD_ROUTES), 'live routes were lost or duplicated'
+    return new
+
+
+def check_sd_changes(d):
+    assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
+    adds, mods = 0, []
+    for ch in d['Changes']:
+        r = ch['ResourceChange']; rid, typ, act = r['LogicalResourceId'], r['ResourceType'], r['Action']
+        assert act in ('Add', 'Modify'), 'a resource would be %s: %s' % (act, rid)
+        if act == 'Add':
+            assert typ == 'AWS::ApiGatewayV2::Route', 'unreviewed added resource: %s %s' % (typ, rid)
+            adds += 1
+        else:
+            assert r.get('Replacement') in ('False', 'Conditional'), 'replacement of %s' % rid
+            if typ == 'AWS::Lambda::Function':
+                assert rid.startswith('Handler'), 'unreviewed modified function %s' % rid
+                assert r['Scope'] == ['Properties'] and all(x['Target']['Attribute'] == 'Properties' and x['Target']['Name'] == 'Environment' for x in r['Details']), 'only the Handler environment may change'
+                mods.append(rid)
+            else:
+                assert typ in ('AWS::Lambda::Permission', 'AWS::ApiGatewayV2::Integration', 'AWS::Events::Rule'), 'unreviewed modified resource: %s %s' % (typ, rid)
+    assert adds == len(SD_ROUTES), 'the change set must add exactly %d routes' % len(SD_ROUTES)
+    assert len(mods) == 1, 'expected exactly one modified Handler'
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
     rd = lambda p: json.loads(pathlib.Path(p).read_text())
@@ -274,6 +346,12 @@ if __name__ == '__main__':
         new = family_delta(rd(sys.argv[2]), rd(sys.argv[3]), rd(sys.argv[4]), int(sys.argv[6]) if len(sys.argv) > 6 else None)
         pathlib.Path(sys.argv[5]).write_text(json.dumps(new, indent=2) + '\n')
         print('PASS: the Parent Portal switches add exactly the %d reviewed API routes; nothing else changes' % len(FAMILY_ROUTES))
+    elif cmd == 'sd-switch':
+        new = sd_delta(rd(sys.argv[2]), rd(sys.argv[3]), rd(sys.argv[4]), int(sys.argv[6]) if len(sys.argv) > 6 else None)
+        pathlib.Path(sys.argv[5]).write_text(json.dumps(new, indent=2) + '\n')
+        print('PASS: serviceDelivery (Owner-only mode) adds exactly the %d reviewed API routes and the one Handler variable SERVICE_DELIVERY_ACCESS=owner; nothing else changes' % len(SD_ROUTES))
+    elif cmd == 'sd-switch-changes':
+        check_sd_changes(rd(sys.argv[2])); print('PASS: the change set adds exactly the %d reviewed API routes and modifies only the Handler environment' % len(SD_ROUTES))
     elif cmd == 'family-switch-changes':
         check_family_changes(rd(sys.argv[2])); print('PASS: the change set adds exactly the %d reviewed API routes and nothing else' % len(FAMILY_ROUTES))
     elif cmd == 'equal':

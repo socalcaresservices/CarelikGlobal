@@ -229,3 +229,67 @@ it("the family step's config edit matches the real production features line exac
   expect(m).toHaveLength(1);
   for (const sw of ["familyAccess", "familySigning", "language", "parentPortalOffice"]) expect(m![0], sw).not.toContain(sw);
 });
+
+// ---- the serviceDelivery step (Owner-only pilot mode): EXACTLY the 10 reviewed API routes + the one Handler variable SERVICE_DELIVERY_ACCESS=owner ----
+const cdkSdRoutes = [...FAMILY.matchAll(/method: apigw\.HttpMethod\.([A-Z]+), path: "([^"]+)", feature: "serviceDelivery"/g)].map((m) => `${m[1]} ${m[2]}`);
+function sd(mutate?: (on: any, live: any) => void, expected = "1", routes: string[] = cdkSdRoutes, env: Record<string, string> = { SERVICE_DELIVERY_ACCESS: "owner" }) {
+  const base: any = tpl("old.zip"); const on: any = JSON.parse(JSON.stringify(base)); const live: any = JSON.parse(JSON.stringify(base));
+  routes.forEach((k, i) => { on.Resources[`SdRoute${i}`] = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: k } }; });
+  Object.assign(on.Resources.Handler886CB40B.Properties.Environment.Variables, env);
+  mutate?.(on, live);
+  const d = mkdtempSync(join(tmpdir(), "r2sd-"));
+  for (const [n, x] of Object.entries({ live, base, on })) writeFileSync(join(d, `${n}.json`), JSON.stringify(x));
+  const r = py(["sd-switch", join(d, "live.json"), join(d, "base.json"), join(d, "on.json"), join(d, "out.json"), expected]);
+  const out = r.status === 0 ? JSON.parse(readFileSync(join(d, "out.json"), "utf8")) : null; rmSync(d, { recursive: true, force: true }); return { r, out };
+}
+it("the plan's 10 serviceDelivery routes are exactly the CDK routes gated by serviceDelivery (drift guard)", () => {
+  expect(cdkSdRoutes).toHaveLength(10);
+  const src = readFileSync(plan, "utf8");
+  const listed = [...src.slice(src.indexOf("SD_ROUTES = [")).split("]\n")[0]!.matchAll(/'((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)].map((m) => m[1]);
+  expect([...listed].sort()).toEqual([...cdkSdRoutes].sort());
+  expect(readFileSync(join(root, "infra/aws/lib/service-verification-api-stack.ts"), "utf8")).toContain('SERVICE_DELIVERY_ACCESS: config.features.serviceDeliveryAccess ?? "owner"');
+});
+it("sd-switch adds exactly the 10 routes and the one Handler variable to the live production template", () => {
+  const { r, out } = sd(undefined, "1"); expect(r.status, r.stderr).toBe(0);
+  expect(Object.keys(out.Resources)).toHaveLength(Object.keys(tpl("x").Resources).length + 10);
+  expect(out.Resources.Handler886CB40B.Properties.Environment.Variables.SERVICE_DELIVERY_ACCESS).toBe("owner");
+});
+it("sd-switch refuses: a missing or extra route, another resource, the wrong mode, a second variable, a wrong live count, a route already live", () => {
+  expect(sd(undefined, "1", cdkSdRoutes.slice(1)).r.stderr).toContain("not exactly the 10 reviewed");
+  expect(sd((on) => { on.Resources.Extra = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: "GET /v1/other" } }; }).r.stderr).toContain("not exactly the 10 reviewed");
+  expect(sd((on) => { on.Resources.Bucket1 = { Type: "AWS::S3::Bucket", Properties: {} }; }).r.stderr).toContain("other than API routes");
+  expect(sd(undefined, "1", cdkSdRoutes, { SERVICE_DELIVERY_ACCESS: "all" }).r.stderr).toContain("environment delta is not exactly");
+  expect(sd(undefined, "1", cdkSdRoutes, { SERVICE_DELIVERY_ACCESS: "owner", EXTRA: "x" }).r.stderr).toContain("environment delta is not exactly");
+  expect(sd((on) => { on.Resources.Handler886CB40B.Properties.MemorySize = 999; }).r.stderr).toContain("more than the one environment variable");
+  expect(sd(undefined, "5").r.stderr).toContain("route count");
+  expect(sd((_o, live) => { live.Resources.Old = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: cdkSdRoutes[0] } }; }, "2").r.stderr).toContain("already exists");
+  expect(sd((_o, live) => { live.Resources.Handler886CB40B.Properties.Environment.Variables.SERVICE_DELIVERY_ACCESS = "owner"; }).r.stderr).toContain("already has SERVICE_DELIVERY_ACCESS");
+});
+it("sd-switch-changes accepts exactly 10 added routes and a Handler environment-only modification, and nothing else", () => {
+  const d = mkdtempSync(join(tmpdir(), "r2sdcs-"));
+  try {
+    const add = (i: number) => ({ ResourceChange: { LogicalResourceId: `SdRoute${i}`, ResourceType: "AWS::ApiGatewayV2::Route", Action: "Add" } });
+    const handler = { ResourceChange: { LogicalResourceId: "Handler886CB40B", ResourceType: "AWS::Lambda::Function", Action: "Modify", Replacement: "False", Scope: ["Properties"], Details: [{ Target: { Attribute: "Properties", Name: "Environment" } }] } };
+    const adds = Array.from({ length: 10 }, (_, i) => add(i));
+    const run = (changes: unknown[]) => { writeFileSync(join(d, "cs.json"), JSON.stringify({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: changes })); return py(["sd-switch-changes", join(d, "cs.json")]); };
+    expect(run([...adds, handler]).status).toBe(0);
+    expect(run(adds).status).not.toBe(0);                                   // the Handler modification must be present
+    expect(run([...adds.slice(1), handler]).status).not.toBe(0);            // 9 routes
+    expect(run([...adds, { ResourceChange: { ...handler.ResourceChange, Details: [{ Target: { Attribute: "Properties", Name: "Code" } }] } }]).status).not.toBe(0);
+    expect(run([...adds, { ResourceChange: { ...handler.ResourceChange, Replacement: "True" } }]).status).not.toBe(0);
+    expect(run([...adds, handler, { ResourceChange: { LogicalResourceId: "IdentityPolicyX", ResourceType: "AWS::IAM::ManagedPolicy", Action: "Modify", Replacement: "False" } }]).status).not.toBe(0);
+    expect(run([...adds, handler, { ResourceChange: { ...add(0).ResourceChange, LogicalResourceId: "Gone", Action: "Remove" } }]).status).not.toBe(0);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+it("the shell script's servicedelivery step: owner-only, attests 0160, one typed word each way, restores the config, outside-shape change set is deleted", () => {
+  const s = readFileSync(sh, "utf8");
+  for (const needle of ["ENABLE-PRODUCTION-SERVICE-DELIVERY-OWNER-ONLY", "ROLLBACK-PRODUCTION-SERVICE-DELIVERY", "OGEVIA_LEDGER_ATTESTED:-}\" == 0160", "sd-switch-changes", "servicedelivery-rollback.template.json", "the checkout was not restored to the release commit", "OGEVIA_EXPECT_ROUTES + 10", "serviceDelivery: true", "rollback-servicedelivery)"]) expect(s, needle).toContain(needle);
+  expect(s).not.toContain('serviceDeliveryAccess: "all"');
+  const r = spawnSync("bash", [sh, "servicedelivery"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
+  expect(r.status).not.toBe(0);
+});
+it("the servicedelivery step's config edit matches the real production features line exactly once and serviceDelivery is not already on", () => {
+  const cfg = readFileSync(join(root, "infra/aws/lib/config.ts"), "utf8");
+  const m = cfg.match(/(envName: "prd",\n {2}features: \{[^}]*)\}/g);
+  expect(m).toHaveLength(1); expect(m![0]).not.toContain("serviceDelivery");
+});
