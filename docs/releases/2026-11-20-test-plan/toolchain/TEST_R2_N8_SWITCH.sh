@@ -30,7 +30,7 @@ COMMIT="$OGEVIA_RELEASE_COMMIT"
 # the release commit may add only tooling, tests and documents on top of the audited commit: the application and infrastructure code must be byte-identical to it
 APP_BASE="${OGEVIA_APP_BASE:-d9cc1aff882569bbd7b084a1c2c2763c98b36c26}"
 git -C "$REPO" cat-file -e "$APP_BASE^{commit}" 2>/dev/null || stop "the audited commit $APP_BASE is not in this checkout (git fetch --depth 1 origin $APP_BASE)"
-git -C "$REPO" diff --quiet "$APP_BASE" "$COMMIT" -- apps packages infra/aws/lib infra/aws/bin infra/aws/package.json pnpm-lock.yaml infra/aws/db/pending/migrations || stop "application, infrastructure or migration files differ from the audited commit $APP_BASE"
+git -C "$REPO" diff --quiet "$APP_BASE" "$COMMIT" -- apps packages infra/aws/lib infra/aws/bin infra/aws/package.json pnpm-lock.yaml infra/aws/db/pending/migrations ':(exclude,glob)**/*.test.ts' ':(exclude,glob)**/*.test.tsx' || stop "application, infrastructure or migration files differ from the audited commit $APP_BASE"
 A() { timeout --foreground -k 5 "${OGEVIA_AWS_TIMEOUT:-300}" aws --cli-connect-timeout 5 --cli-read-timeout 120 "$@"; }
 [[ "$(A sts get-caller-identity --query Account --output text)" == 300094796789 ]] || stop "wrong AWS account (expected 300094796789 in us-west-2)"
 export XDG_CACHE_HOME="$WORK/cache" XDG_DATA_HOME="$WORK/data" XDG_STATE_HOME="$WORK/state" COREPACK_HOME="$WORK/corepack"

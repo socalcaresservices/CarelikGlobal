@@ -370,7 +370,7 @@
  "toolSha256": {
   "docs/releases/2026-11-20-test-plan/toolchain/TEST_DB_SESSION.sh": "7bc6c91e5f54cca3d559b5c8d716c16b40ffed95d44bc2f233a2bb69aa4ad585",
   "docs/releases/2026-11-20-test-plan/toolchain/TEST_PENDING_LEDGER.sh": "b2b7269569fa1e0127b7778d9eefafc665409ae6709bfb33b7bc635738bf3623",
-  "docs/releases/2026-11-20-test-plan/toolchain/TEST_R2_N8_SWITCH.sh": "17c46e52d286c7f3673dc5b5e895dea347728d2fc6bad0b3b56a149c3eeaf2df",
+  "docs/releases/2026-11-20-test-plan/toolchain/TEST_R2_N8_SWITCH.sh": "23281a296465e961ab685a48d07160d747817e64ac3a5f43fafedda631b61cf0",
   "docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql": "a7accd6a737355265bf7eda97493534f68a8fa70cc0d5cd3bc8b61035ebd4683",
   "docs/releases/2026-11-20-test-plan/toolchain/diff_gate_rt2.py": "a875e423130448f2173ac4efdfb1249c1ae29b5ccccbeaa01d9fd5c56374ef90",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sh": "d7bcc3501441edaf2bae31b8645190710b341fe05aeda28234185ee6bedfcfe1",
