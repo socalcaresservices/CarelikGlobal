@@ -2,17 +2,21 @@
  * serviceDelivery access mode. The routes exist only where the CDK switch `serviceDelivery` is ON; this decides WHO may use them.
  *   owner (the default, fail-closed): only an active organization_owner of the agency named in the request may use the administrative routes; the caregiver-operational routes answer
  *          403 to everyone, so no caregiver punch behaviour changes. A refused caller sees the same answer whether the agency is unknown, they are not a member, or their role is lower.
- *   all:     the routes follow their own database permission checks, exactly as built (the full release).
+ *   management: the office routes follow their own database permission checks (Owner, Manager, Administrator, Scheduler as each permission is granted); the caregiver-operational routes stay closed.
+ *   all:     every route follows its own database permission checks, exactly as built (the full release).
  * The role comes from the database (get_my_context(), bound to the verified Cognito subject); nothing the browser sends decides it.
  */
-export type ServiceDeliveryAccess = "owner" | "all";
+export type ServiceDeliveryAccess = "owner" | "management" | "all";
 export type PilotClass = "admin" | "caregiver";
 
-/** The ten serviceDelivery routes. admin = office/management; caregiver = used from the caregiver's own phone. */
+/** The thirteen serviceDelivery routes. admin = office/management; caregiver = used from the caregiver's own phone. */
 export const SERVICE_DELIVERY_ROUTES: Readonly<Record<string, PilotClass>> = {
   "GET /v1/utilisation": "admin",
   "GET /v1/service-delivery": "admin",
   "GET /v1/service-concurrent-care": "admin",
+  "GET /v1/concurrent-care": "admin",
+  "POST /v1/concurrent-care/commands": "admin",
+  "GET /v1/concurrent-care/hours": "admin",
   "POST /v1/services/{serviceId}/concurrent-care": "admin",
   "POST /v1/utilisation/settings": "admin",
   "POST /v1/utilisation/plans": "admin",
@@ -26,7 +30,8 @@ export function parseServiceDeliveryAccess(value: string | undefined): ServiceDe
   const v = value?.trim();
   if (v === undefined || v === "" || v === "owner") return "owner";
   if (v === "all") return "all";
-  throw new Error("SERVICE_DELIVERY_ACCESS must be owner or all");
+  if (v === "management") return "management";
+  throw new Error("SERVICE_DELIVERY_ACCESS must be owner, management or all");
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

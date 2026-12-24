@@ -1,4 +1,4 @@
-// The ten routes added by migrations 0145-0154 (utilisation, service delivery, concurrent care, same-day time change, my pickup decisions, unscheduled punch) are added to an
+// The thirteen routes added by migrations 0145-0154 (utilisation, service delivery, concurrent care, same-day time change, my pickup decisions, unscheduled punch) are added to an
 // environment's API only when `features.serviceDelivery` is on. It is OFF everywhere and independent of `homeLabels`, which is ON in TEST and must not switch them on.
 import { Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ const routes = (cfg: OgeviaEnvironmentConfig) => {
   return Object.values(Template.fromStack(api.stack).findResources("AWS::ApiGatewayV2::Route")).map((r) => ({ key: (r.Properties as { RouteKey: string }).RouteKey, auth: (r.Properties as { AuthorizationType?: string }).AuthorizationType ?? "NONE" }));
 };
 const NEW = [
-  "POST /v1/visit-punch/unscheduled", "GET /v1/utilisation", "GET /v1/service-delivery", "GET /v1/service-concurrent-care", "POST /v1/services/{serviceId}/concurrent-care",
+  "POST /v1/visit-punch/unscheduled", "GET /v1/utilisation", "GET /v1/service-delivery", "GET /v1/service-concurrent-care", "POST /v1/services/{serviceId}/concurrent-care", "GET /v1/concurrent-care", "GET /v1/concurrent-care/hours", "POST /v1/concurrent-care/commands",
   "GET /v1/my-pickup-decisions", "POST /v1/visits/{visitId}/time-change", "GET /v1/visits/{visitId}/time-changes", "POST /v1/utilisation/settings", "POST /v1/utilisation/plans",
 ].sort();
 const marked = SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "serviceDelivery").map((r) => `${r.method} ${r.path}`).sort();
@@ -21,7 +21,7 @@ const marked = SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "serviceD
 const testLike = (extra: Partial<OgeviaEnvironmentConfig["features"]>): OgeviaEnvironmentConfig => ({ ...ENVIRONMENTS.prod, features: { ...ENVIRONMENTS.prod.features, homeLabels: true, authorizationWorklist: true, signatureEmail: true, serviceAddresses: true, caregiverSignIn: true, coverageReadiness: true, seriesDecisions: true, familyAccess: true, familySigning: true, language: true, ...extra } } as OgeviaEnvironmentConfig);
 
 describe("serviceDelivery (0145-0154) route switch", () => {
-  it("marks exactly the ten new routes, each a handler in the API route table, none public", () => {
+  it("marks exactly the thirteen new routes, each a handler in the API route table, none public", () => {
     expect(marked).toEqual(NEW);
     for (const k of marked) { expect(ROUTES[k], k).toBeTruthy(); expect(ROUTES[k]!.public ?? false, k).toBe(false); }
   });
@@ -41,7 +41,7 @@ describe("serviceDelivery (0145-0154) route switch", () => {
     expect(keys).toContain("POST /v1/visit-punch");        // the earlier homeLabels routes are still there
     expect(keys).toContain("GET /v1/verification-settings");
   });
-  it("with the switch ON exactly the ten routes are added, all require a JWT, nothing else differs", () => {
+  it("with the switch ON exactly the thirteen routes are added, all require a JWT, nothing else differs", () => {
     const off = routes(testLike({}));
     const on = routes(testLike({ serviceDelivery: true }));
     expect(on.length).toBe(off.length + NEW.length);

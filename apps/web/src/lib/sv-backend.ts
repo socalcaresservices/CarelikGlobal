@@ -308,7 +308,7 @@ export interface BillingReviewRow {
 
 /** 0062. Approval is not submission or payment. There is deliberately no "billed" state. */
 export type BillingState =
-  | "needs_correction" | "waiting_for_signature" | "late_response_to_review" | "ready_for_review" | "approved_for_billing" | "voided" | "reviewed_not_billable";
+  | "needs_correction" | "waiting_for_signature" | "late_response_to_review" | "ready_for_review" | "approved_for_billing" | "voided" | "reviewed_not_billable" | "concurrent_billing_review";
 
 /** A human billing approval. rateCents/amountCents are null unless the caller holds billing.read (owner). */
 export interface BillingApprovalRow {

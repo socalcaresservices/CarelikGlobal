@@ -30,7 +30,7 @@ export interface ApiConfig {
   /** Texting for open shifts: only the mock sender exists. Set by the stack only when features.openShiftSms is on. */
   readonly smsMode: "mock" | undefined;
   /** SERVICE_DELIVERY_ACCESS: who may use the serviceDelivery routes where they exist. Unset = owner (fail-closed). */
-  readonly serviceDeliveryAccess: "owner" | "all";
+  readonly serviceDeliveryAccess: "owner" | "management" | "all";
   /** The web address used in notification links (https origin); required only when emailFunctionName is set. */
   readonly appOrigin: string | undefined;
   /** SNS topic that SES publishes bounce, complaint and reject events to (0134); only notifications from exactly this topic are accepted. Unset = bounce handling is not set up. */
@@ -108,7 +108,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     identityFunctionName,
     emailFunctionName,
     smsMode: smsRaw,
-    serviceDeliveryAccess: (() => { try { return parseServiceDeliveryAccess(env.SERVICE_DELIVERY_ACCESS); } catch { throw new ConfigError("SERVICE_DELIVERY_ACCESS must be owner or all"); } })(),
+    serviceDeliveryAccess: (() => { try { return parseServiceDeliveryAccess(env.SERVICE_DELIVERY_ACCESS); } catch { throw new ConfigError("SERVICE_DELIVERY_ACCESS must be owner, management or all"); } })(),
     appOrigin,
     emailEventsTopicArn,
     userPoolId,

@@ -5093,6 +5093,63 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => ({ services: await tx((db) => rows(db, "select * from ogevia_api.list_service_concurrent_care($1)", [orgParam(event)])) }),
   },
 
+  // 0161: Concurrent Care approvals. One read (what the caller may see) and one command route; every rule, permission and audit row lives in the database functions.
+  "GET /v1/concurrent-care": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ overview: (await tx(async (db) => first(db, "select ogevia_api.get_concurrent_care_overview($1) as o", [orgParam(event)]))).o }),
+  },
+  "GET /v1/concurrent-care/hours": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({ rows: await tx((db) => rows(db, "select * from ogevia_api.get_concurrent_care_hours($1, $2::date)", [orgParam(event), date(event.queryStringParameters?.month, "month")])) }),
+  },
+  "POST /v1/concurrent-care/commands": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const billing = ["pending_review", "nonbillable", "payer_authorized"] as const;
+      const evidenceTypes = ["authorization_number", "payer_letter", "portal_confirmation", "other_documented"] as const;
+      const action = oneOf(body.action, "action", ["set_review_hours", "save_reason", "deactivate_reason", "create_approval", "deactivate_approval", "request_urgent", "decide_urgent", "set_billing_class"] as const);
+      return tx(async (db) => {
+        switch (action) {
+          case "set_review_hours":
+            await db.query("select ogevia_api.set_concurrent_care_review_hours($1,$2,$3)", [org, wholeNumber(body.hours, "hours", 1, 168), text(body.note, "note", 300, { required: true })]);
+            return { saved: true };
+          case "save_reason": {
+            const id = (await first(db, "select ogevia_api.save_concurrent_care_reason($1,$2,$3,$4,$5) as id", [org, optionalUuid(body.reasonId, "reasonId"), text(body.label, "label", 80, { required: true }),
+              body.requiresDetail === undefined || body.requiresDetail === null ? null : booleanValue(body.requiresDetail, "requiresDetail"), text(body.note, "note", 300, { required: true })])).id;
+            return { reasonId: id };
+          }
+          case "deactivate_reason":
+            await db.query("select ogevia_api.deactivate_concurrent_care_reason($1,$2,$3)", [org, uuid(body.reasonId, "reasonId"), text(body.note, "note", 300, { required: true })]);
+            return { saved: true };
+          case "create_approval": {
+            const id = (await first(db, "select ogevia_api.create_concurrent_care_approval($1,$2,$3,$4,$5,$6,$7::date,$8::date,$9,$10,$11,$12,$13,$14) as id", [org, uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"),
+              oneOf(body.kind, "kind", ["standing", "single"] as const), uuid(body.reasonId, "reasonId"), text(body.reasonDetail, "reasonDetail", 500), date(body.effectiveFrom, "effectiveFrom"), date(body.reviewBy, "reviewBy"),
+              wholeNumber(body.maxOverlapMinutes, "maxOverlapMinutes", 1, 1440), oneOf(body.billingClass ?? "pending_review", "billingClass", billing), text(body.payerEvidence, "payerEvidence", 1000), text(body.note, "note", 300),
+              body.payerEvidenceType === undefined || body.payerEvidenceType === null ? null : oneOf(body.payerEvidenceType, "payerEvidenceType", evidenceTypes), text(body.payerReference, "payerReference", 120)])).id;
+            return { approvalId: id };
+          }
+          case "deactivate_approval":
+            await db.query("select ogevia_api.deactivate_concurrent_care_approval($1,$2,$3)", [org, uuid(body.approvalId, "approvalId"), text(body.note, "note", 300, { required: true })]);
+            return { saved: true };
+          case "request_urgent": {
+            const id = (await first(db, "select ogevia_api.request_urgent_concurrent_care($1,$2,$3,$4,$5,$6,$7) as id", [org, uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"), uuid(body.reasonId, "reasonId"),
+              text(body.reasonDetail, "reasonDetail", 500), text(body.what, "what", 500, { required: true }), text(body.whyNoAdvance, "whyNoAdvance", 500, { required: true })])).id;
+            return { approvalId: id };
+          }
+          case "decide_urgent":
+            await db.query("select ogevia_api.decide_urgent_concurrent_care($1,$2,$3,$4)", [org, uuid(body.approvalId, "approvalId"), booleanValue(body.approve, "approve"), text(body.note, "note", 300, { required: true })]);
+            return { saved: true };
+          case "set_billing_class":
+            await db.query("select ogevia_api.set_concurrent_care_billing_class($1,$2,$3,$4,$5,$6,$7)", [org, uuid(body.approvalId, "approvalId"), oneOf(body.billingClass, "billingClass", billing), text(body.payerEvidence, "payerEvidence", 1000),
+              text(body.note, "note", 300, { required: true }), body.payerEvidenceType === undefined || body.payerEvidenceType === null ? null : oneOf(body.payerEvidenceType, "payerEvidenceType", evidenceTypes), text(body.payerReference, "payerReference", 120)]);
+            return { saved: true };
+        }
+      });
+    },
+  },
+
   "POST /v1/services/{serviceId}/location-rule": {
     mutating: true,
     handle: async ({ event, tx }) => {

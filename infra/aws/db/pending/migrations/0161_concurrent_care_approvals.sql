@@ -939,3 +939,38 @@ end;
 $$;
 revoke all on function ogevia_api.get_concurrent_care_hours(uuid, date) from public;
 grant execute on function ogevia_api.get_concurrent_care_hours(uuid, date) to ogevia_app;
+
+-- one read for the management screen: what the caller may see, nothing else (a part the caller has no permission for is null, never an error). Clients appear by their random code only.
+create function ogevia_api.get_concurrent_care_overview(p_organization_id uuid) returns jsonb
+language plpgsql security definer set search_path = ogevia, pg_temp as $$
+declare v_appr boolean; v_rsn boolean; v_cfg boolean; v_bill boolean; v_sched boolean; v_out jsonb;
+begin
+  perform ogevia.require_actor();
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  v_appr := ogevia.has_permission(p_organization_id, 'concurrent_care.approve'); v_rsn := ogevia.has_permission(p_organization_id, 'concurrent_care.reasons');
+  v_cfg := ogevia.has_permission(p_organization_id, 'services.manage'); v_bill := ogevia.has_permission(p_organization_id, 'billing.approve'); v_sched := ogevia.has_permission(p_organization_id, 'shifts.manage');
+  if not (v_appr or v_rsn or v_cfg or v_bill or v_sched) then raise exception 'You do not have permission to see Concurrent Care' using errcode = 'OGA03'; end if;
+  if v_appr or v_rsn then perform ogevia.ensure_concurrent_care_reasons(p_organization_id); end if;
+  v_out := jsonb_build_object(
+    'permissions', jsonb_build_object('approve', v_appr, 'reasons', v_rsn, 'configure', v_cfg, 'billing', v_bill, 'record_urgent', v_appr or v_sched),
+    'review_hours', case when v_cfg or v_appr then coalesce((select c.review_hours from ogevia.concurrent_care_settings c where c.organization_id = p_organization_id), 24) end,
+    'reasons', case when v_appr or v_rsn then (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'label', r.label, 'requires_detail', r.requires_detail, 'is_standard', r.is_standard, 'active', r.active, 'supersedes_id', r.supersedes_id) order by r.active desc, r.sort_order, r.label), '[]'::jsonb)
+                                                from ogevia.concurrent_care_reasons r where r.organization_id = p_organization_id) end,
+    'services', case when v_cfg or v_sched or v_appr then (select coalesce(jsonb_agg(jsonb_build_object('id', sv.id, 'name', sv.name, 'allows_concurrent_care', sv.allows_concurrent_care, 'legacy_until', sv.concurrent_legacy_until) order by sv.name), '[]'::jsonb)
+                                                from ogevia.services sv where sv.organization_id = p_organization_id and sv.deleted_at is null) end,
+    'approvals', case when v_appr or v_bill then (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'client_id', a.client_id, 'client_code', c.client_code, 'service_id', a.service_id, 'service_name', sv.name, 'kind', a.kind, 'status', a.status,
+                                                  'reason_label', a.reason_label, 'reason_detail', a.reason_detail, 'effective_from', a.effective_from, 'review_by', a.review_by, 'max_overlap_minutes', a.max_overlap_minutes, 'billing_class', a.billing_class,
+                                                  'payer_evidence_type', a.payer_evidence_type, 'payer_reference', a.payer_reference, 'payer_verified_at', a.payer_verified_at, 'urgent_what', a.urgent_what, 'urgent_why_no_advance', a.urgent_why_no_advance,
+                                                  'requested_at', a.requested_at, 'review_due_at', a.review_due_at, 'decided_at', a.decided_at, 'decision_note', a.decision_note,
+                                                  'overdue', (a.status = 'pending_retro' and a.review_due_at < now()), 'expired', (a.status = 'active' and a.review_by < ogevia.cc_local_date(p_organization_id, now()))) order by a.requested_at desc), '[]'::jsonb)
+                                                from ogevia.concurrent_care_approvals a join ogevia.clients c on c.id = a.client_id join ogevia.services sv on sv.id = a.service_id where a.organization_id = p_organization_id) end,
+    'clients', case when v_appr or v_sched then (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'code', coalesce(nullif(btrim(c.caregiver_display_code), ''), c.client_code)) order by c.client_code), '[]'::jsonb)
+                                                from ogevia.clients c where c.organization_id = p_organization_id and c.deleted_at is null and c.status = 'active') end);
+  if v_appr then
+    v_out := v_out || jsonb_build_object('attention', (select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) from ogevia_api.list_concurrent_care_attention(p_organization_id) x));
+  end if;
+  return v_out;
+end;
+$$;
+revoke all on function ogevia_api.get_concurrent_care_overview(uuid) from public;
+grant execute on function ogevia_api.get_concurrent_care_overview(uuid) to ogevia_app;

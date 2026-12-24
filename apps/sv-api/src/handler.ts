@@ -102,9 +102,11 @@ export function createHandler(deps: HandlerDeps) {
 
     // serviceDelivery routes: in the owner pilot only an active owner of the named agency may use the office routes, and the caregiver-operational routes are closed to everyone.
     const pilotClass = SERVICE_DELIVERY_ROUTES[routeKey];
-    if (pilotClass && (deps.config.serviceDeliveryAccess ?? "owner") === "owner") {
-      let allowed = false;
-      if (principal && pilotClass === "admin") {
+    const sdAccess = deps.config.serviceDeliveryAccess ?? "owner";
+    if (pilotClass && sdAccess !== "all") {
+      // management: the office routes follow their own database permission checks (owner, manager, administrator ... as granted); the caregiver routes stay closed. owner: only the agency's Owner.
+      let allowed = sdAccess === "management" && pilotClass === "admin" && principal !== undefined && principal !== null;
+      if (sdAccess === "owner" && principal && pilotClass === "admin") {
         const memberships = await deps.db.connect().then(async (c) => {
           let broken = false;
           try { return await withPrincipal(c, principal!, async (db) => (await db.query("select organization_id as \"organizationId\", role::text as role from ogevia_api.get_my_context()")).rows as { organizationId?: string; role?: string }[], { requestId, ...(deps.config.dbSetRole ? { setRole: deps.config.dbSetRole } : {}) }); }
