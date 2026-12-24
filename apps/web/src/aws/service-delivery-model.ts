@@ -17,3 +17,15 @@ export function monthRange(month: string): { from: string; to: string } {
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
 }
+
+/** Status groups for the Service delivery screen (the server's classification is only grouped here, never changed). */
+export type DeliveryGroup = "attention" | "review" | "verification" | "completed" | "upcoming" | "closed";
+export const GROUP_LABEL: Record<DeliveryGroup, string> = { attention: "Needs attention", review: "Needs review", verification: "Pending verification", completed: "Completed", upcoming: "Upcoming", closed: "Closed" };
+const GROUP_OF: Record<string, DeliveryGroup> = {
+  confirmed_missed: "attention", possible_missed: "attention", overdue_start: "attention", start_not_verified: "attention", partial_service: "attention", called_out: "attention",
+  needs_review_multiple_matches: "review", held_review: "review", delivered_unverified: "review",
+  unverified: "verification", in_progress: "verification",
+  completed: "completed", completed_time_changed: "completed",
+  upcoming: "upcoming", cancelled: "closed", reviewed_not_delivered: "closed",
+};
+export const groupOf = (status: string): DeliveryGroup => GROUP_OF[status] ?? "review";

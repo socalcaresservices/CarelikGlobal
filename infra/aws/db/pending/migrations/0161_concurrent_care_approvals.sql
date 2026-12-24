@@ -974,3 +974,19 @@ end;
 $$;
 revoke all on function ogevia_api.get_concurrent_care_overview(uuid) from public;
 grant execute on function ogevia_api.get_concurrent_care_overview(uuid) to ogevia_app;
+
+-- same-day time changes: the notes of a visit with WHO recorded each one (the caregiver, or office staff by name). Read-only, visits.read. The 0146 function stays for older callers.
+create function ogevia_api.list_visit_time_change_history(p_organization_id uuid, p_visit_id uuid)
+returns table (id uuid, recorded_at timestamptz, recorded_by uuid, recorded_by_name text, recorded_by_caregiver boolean, client_requested boolean, verbal boolean, reason text, scheduled_starts_at timestamptz, scheduled_ends_at timestamptz, actual_time_in timestamptz)
+language plpgsql stable security definer set search_path = ogevia, pg_temp as $$
+begin
+  perform ogevia.require_actor();
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  if not ogevia.has_permission(p_organization_id, 'visits.read') then raise exception 'Visit report access required' using errcode = 'OGA03'; end if;
+  return query select n.id, n.recorded_at, n.recorded_by, coalesce(nullif(btrim(u.display_name), ''), 'Staff member'), (v.caregiver_user_id = n.recorded_by), n.client_requested, n.verbal, n.reason, n.scheduled_starts_at, n.scheduled_ends_at, n.actual_time_in
+    from ogevia.visit_time_change_notes n join ogevia.service_visits v on v.id = n.visit_id left join ogevia.app_users u on u.id = n.recorded_by
+   where n.organization_id = p_organization_id and n.visit_id = p_visit_id order by n.recorded_at, n.id;
+end;
+$$;
+revoke all on function ogevia_api.list_visit_time_change_history(uuid, uuid) from public;
+grant execute on function ogevia_api.list_visit_time_change_history(uuid, uuid) to ogevia_app;

@@ -273,3 +273,27 @@ export function ConcurrentCarePanel() {
     </Card>
   );
 }
+
+/** Action needed: the Concurrent Care items waiting for authorized management (urgent overlaps to decide, approvals ending, overlaps without an approval). Shown only to people who may decide them. */
+export function ConcurrentCareActionSection({ enabled }: { enabled: boolean }) {
+  const q = useConcurrentCare(enabled);
+  const items = q.data?.attention ?? [];
+  if (items.length === 0) return null;
+  const ov = q.data!;
+  const nameOf = (id: string, kind: "client" | "service") => (kind === "client" ? ov.clients?.find((c) => c.id === id)?.code : ov.services?.find((s) => s.id === id)?.name) ?? "";
+  const overdue = items.filter((i) => i.overdue).length;
+  return (
+    <section aria-label="Concurrent care approvals" className="space-y-0.5" data-testid="cc-action-section">
+      <h2 className="text-sm font-semibold text-og-ink">Concurrent care approvals <span className="font-og-mono tabular-nums">{items.length}</span>{overdue ? <span className="ml-2 text-red-700">{overdue} overdue</span> : null}</h2>
+      <ul className="divide-y divide-og-line rounded-og border border-og-line bg-og-card">
+        {items.map((a, i) => (
+          <li key={`${a.approval_id ?? a.shift_id}-${i}`} className="flex flex-wrap items-center gap-x-3 px-2 py-1 text-sm">
+            <span className="font-semibold">{ATTENTION_LABEL[a.item]}</span><span>{nameOf(a.client_id, "client")} · {nameOf(a.service_id, "service")}</span>
+            {a.due_at ? <span className="text-xs text-og-sub">due {when(a.due_at)}</span> : null}
+            <a className="ml-auto font-semibold text-og-link underline" href="/services">Open approvals</a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

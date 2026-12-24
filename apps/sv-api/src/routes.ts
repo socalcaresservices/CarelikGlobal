@@ -2728,7 +2728,7 @@ export const ROUTES: Record<string, Route> = {
 
   "GET /v1/visits/{visitId}/time-changes": {
     mutating: false,
-    handle: async ({ event, tx }) => ({ notes: await tx((db) => rows(db, "select * from ogevia_api.list_visit_time_change_notes($1, $2)", [orgParam(event), uuid(p(event).visitId, "visitId")])) }),
+    handle: async ({ event, tx }) => ({ notes: await tx((db) => rows(db, "select * from ogevia_api.list_visit_time_change_history($1, $2)", [orgParam(event), uuid(p(event).visitId, "visitId")])) }),
   },
 
   "GET /v1/visits/active": {

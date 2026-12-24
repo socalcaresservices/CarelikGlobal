@@ -17,6 +17,8 @@ import { PageHeader } from "./ui/page-header";
 import type { NotificationSettings } from "./notifications";
 import { StatusChip } from "./ui/status-chip";
 import { InfoTip } from "./ui/info-tip";
+import { ConcurrentCareActionSection } from "./concurrent-care-panel";
+import { useServiceDeliveryAvailable } from "./home-labels-data";
 
 const PAGE = 25;
 interface Filters { queue: string; category: string; severity: string; client: string; caregiver: string; service: string }
@@ -184,7 +186,8 @@ function NotificationSettingsCard() {
  */
 export function ActionNeededPage() {
   const api = useAwsApi();
-  const { activeOrganizationId } = useOrganization();
+  const { activeOrganizationId, hasPermission } = useOrganization();
+  const { available: ccAvailable } = useServiceDeliveryAvailable(hasPermission("concurrent_care.approve") && !!activeOrganizationId);
   const [f, setF] = useState<Filters>(NONE);
   const [pages, setPages] = useState(1);
   // `?group=` is the Dashboard chip (Unfilled, Visits, Documents, Authorization). A group is one or two server categories, so it is read from one request and cut here;
@@ -282,6 +285,7 @@ export function ActionNeededPage() {
           {data.matching > data.issues.length ? <Button type="button" variant="secondary" className="min-h-11" onClick={() => setPages(pages + 1)}>Show more ({data.matching - data.issues.length} left)</Button> : null}
         </>
       ) : null}
+      <ConcurrentCareActionSection enabled={ccAvailable && hasPermission("concurrent_care.approve")} />
       <DeadlineSettings />
       <NotificationSettingsCard />
       <Disclosure summary="How this list is built">

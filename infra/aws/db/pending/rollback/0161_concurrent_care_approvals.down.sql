@@ -30,6 +30,7 @@ drop trigger cc_billing_approval_guard on ogevia.billing_approvals;
 drop trigger cc_reservation_guard on ogevia.authorization_reservations;
 drop function ogevia.cc_billing_approval_guard();
 drop function ogevia.cc_reservation_guard();
+drop function ogevia_api.list_visit_time_change_history(uuid, uuid);
 drop function ogevia_api.get_concurrent_care_overview(uuid);
 drop function ogevia_api.get_concurrent_care_hours(uuid, date);
 CREATE OR REPLACE FUNCTION ogevia.authorization_month_usage(p_lineage_id uuid, p_service_date date, p_exclude_visit_id uuid DEFAULT NULL::uuid)

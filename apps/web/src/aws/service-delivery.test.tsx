@@ -33,8 +33,11 @@ describe("Service delivery", () => {
     await waitFor(() => expect(calls.some((x) => x.path === "/v1/service-delivery" && x.query.get("status") === "partial_service" && x.query.get("attentionOnly") === "true")).toBe(true));
   });
 
-  it("records why the times changed (visit managers only, reason required) without changing anything else", async () => {
-    const { calls } = renderAws("/service-delivery", PERMS, base([row({ status: "completed_time_changed", timeChanged: true })], { "POST /v1/visits/v1/time-change": () => json(200, { noteId: "n1" }) }));
+  it("records why the times changed (visit managers only, reason required) without changing anything else, and shows who recorded earlier notes", async () => {
+    const hist = { notes: [{ id: "n0", recorded_at: "2026-12-10T21:00:00Z", recorded_by_name: "Cara Giver", recorded_by_caregiver: true, client_requested: true, reason: "Client had an appointment" }] };
+    const { calls } = renderAws("/service-delivery", PERMS, base([row({ status: "completed_time_changed", timeChanged: true })], { "POST /v1/visits/v1/time-change": () => json(200, { noteId: "n1" }), "GET /v1/visits/v1/time-changes": () => json(200, hist) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Time change" }));
+    expect(await screen.findByTestId("time-change-history")).toHaveTextContent(/Client had an appointment.*Cara Giver \(caregiver\)/);
     const form = await screen.findByRole("form", { name: /Why the times changed for Sam Synthetic/ });
     fireEvent.click(within(form).getByRole("button", { name: "Save reason" }));
     expect(await within(form).findByText(/Say why the times changed/)).toBeInTheDocument();
@@ -46,9 +49,32 @@ describe("Service delivery", () => {
     expect(calls.find((x) => x.path === "/v1/visits/v1/time-change")!.key).toBeTruthy();
   });
 
-  it("a read-only user sees no note form; a failed load says so", async () => {
-    renderAws("/service-delivery", ["visits.read", "clients.names.read"], base([row({ status: "completed_time_changed" })]));
+  it("the time-change entry is reachable on ANY visit that ran at a different time, not only one already marked as changed", async () => {
+    renderAws("/service-delivery", PERMS, base([row({ status: "completed", timeChanged: false, actualStart: "2026-12-10T17:45:00Z" })], { "GET /v1/visits/v1/time-changes": () => json(200, { notes: [] }) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Time change" }));
+    expect(await screen.findByRole("form", { name: /Why the times changed/ })).toBeInTheDocument();
+    cleanup();
+    renderAws("/service-delivery", PERMS, base([row({ status: "completed", timeChanged: false, actualStart: "2026-12-10T17:00:00Z" })]));      // same start as scheduled: nothing to explain
     await screen.findByTestId("service-delivery-row");
+    expect(screen.queryByRole("button", { name: "Time change" })).toBeNull();
+  });
+
+  it("KPIs state their denominators; rows link to the existing visit and schedule screens; the group filter narrows the list", async () => {
+    renderAws("/service-delivery", PERMS, base([row(), row({ shiftId: "s2", clientName: "Ona Other", status: "possible_missed", needsAttention: true, visitId: null, actualStart: null, actualEnd: null, deliveredMinutes: null })]));
+    await screen.findAllByTestId("service-delivery-row");
+    expect(screen.getByText(/of 2 shifts \(completed, time changed, partial\)/)).toBeInTheDocument();
+    expect(screen.getByText(/2 hr of 4 hr scheduled/)).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Open visit" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Schedule" })[0]).toHaveAttribute("href", "/schedule");
+    fireEvent.change(screen.getByLabelText("Group"), { target: { value: "attention" } });
+    await waitFor(() => expect(screen.getAllByTestId("service-delivery-row")).toHaveLength(1));
+    expect(screen.getByTestId("service-delivery-row")).toHaveTextContent("Ona Other");
+  });
+
+  it("a read-only user sees no note form; a failed load says so", async () => {
+    renderAws("/service-delivery", ["visits.read", "clients.names.read"], base([row({ status: "completed_time_changed", timeChanged: true })], { "GET /v1/visits/v1/time-changes": () => json(200, { notes: [] }) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Time change" }));
+    await screen.findByTestId("time-change-panel");
     expect(screen.queryByRole("form")).toBeNull();
     cleanup();
     renderAws("/service-delivery", PERMS, base([], { "GET /v1/service-delivery": () => json(500, { error: { code: "boom", message: "x" } }) }));
