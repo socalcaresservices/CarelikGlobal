@@ -85,7 +85,10 @@ export const permissionSchema = z.enum([
   "caregivers.signin_override",
   // Concurrent Care approvals (infra/aws/db pending migration 0161). Known to the web build BEFORE the migration is applied anywhere.
   "concurrent_care.approve",
-  "concurrent_care.reasons"
+  "concurrent_care.reasons",
+  // Operational overrides (infra/aws/db pending migration 0163): delegate override decisions, set the agency work-hour policy and worker requirement rules. Organization owner only.
+  // Known to the web build BEFORE the migration is applied anywhere.
+  "overrides.manage"
 ]);
 
 export type Permission = z.infer<typeof permissionSchema>;
