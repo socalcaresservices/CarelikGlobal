@@ -21,7 +21,7 @@ do $$
 declare
   v_org uuid; v_tz text; v_actor_sub text; v_service uuid; v_local timestamp; v_day date;
   v_cg uuid; v_cg_user uuid; v_cg2 uuid; v_cg2_user uuid;
-  v_letters text[] := array['A', 'B', 'C', 'D']; v_l text; v_client uuid; v_start time; v_made int := 0;
+  v_letters text[] := array['A', 'B', 'C', 'D']; v_l text; v_client uuid; v_start time; v_made int := 0; v_has_day boolean; v_has_any boolean;
 begin
   if current_database() <> 'ogevia_sv_test' then raise exception 'REFUSED: this seed runs only in ogevia_sv_test (this database is %)', current_database(); end if;
   select id, coalesce(timezone, 'America/Los_Angeles') into v_org, v_tz from ogevia.organizations where slug = current_setting('sd.org_slug');
@@ -61,15 +61,17 @@ begin
       raise notice 'created synthetic client SD Synthetic %', v_l;
     end if;
     if v_l = 'D' then select c.id into v_client from ogevia.clients c join ogevia.client_private_names n on n.client_id = c.id where c.organization_id = v_org and n.legal_first_name = 'SD Synthetic' and n.legal_last_name = 'A'; end if;
+    -- existence checks run as the migration role BEFORE switching to ogevia_app (which has no table access of its own)
+    select exists (select 1 from ogevia.shifts s where s.client_id = v_client and s.status <> 'cancelled' and (s.starts_at at time zone v_tz)::date = v_day), exists (select 1 from ogevia.shifts s where s.client_id = v_client and s.status <> 'cancelled') into v_has_day, v_has_any;
     begin
       set local role ogevia_app;
       perform ogevia_api.begin_request(v_actor_sub, gen_random_uuid());
-      if v_l = 'A' and v_local::time <= time '18:00' and not exists (select 1 from ogevia.shifts s where s.client_id = v_client and s.status <> 'cancelled' and (s.starts_at at time zone v_tz)::date = v_day) then
+      if v_l = 'A' and v_local::time <= time '18:00' and not v_has_day then
         v_start := (date_trunc('minute', v_local) + interval '90 minutes')::time;
         perform 1 from ogevia_api.create_shift(v_org, v_client, v_service, v_day, v_start, v_start + interval '2 hours', v_cg, null); v_made := v_made + 1;
-      elsif v_l = 'B' and not exists (select 1 from ogevia.shifts s where s.client_id = v_client and s.status <> 'cancelled') then
+      elsif v_l = 'B' and not v_has_any then
         perform 1 from ogevia_api.create_shift(v_org, v_client, v_service, v_day + 1, time '09:00', time '13:00', v_cg, null); v_made := v_made + 1;
-      elsif v_l = 'C' and not exists (select 1 from ogevia.shifts s where s.client_id = v_client and s.status <> 'cancelled') then
+      elsif v_l = 'C' and not v_has_any then
         perform 1 from ogevia_api.create_shift(v_org, v_client, v_service, v_day + 1, time '10:00', time '12:00', null, null); v_made := v_made + 1;
       elsif v_l = 'D' and v_cg2 is not null then
         v_start := (date_trunc('minute', v_local) + interval '90 minutes')::time;
