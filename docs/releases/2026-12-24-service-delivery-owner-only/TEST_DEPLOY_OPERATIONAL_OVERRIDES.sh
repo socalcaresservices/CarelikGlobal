@@ -17,7 +17,7 @@ echo "== 1. Preflight"
 [[ -z "$(git status --porcelain)" ]] || stop "the checkout is not clean"
 git fetch -q origin claude/service-delivery-consolidated && git checkout -q --detach origin/claude/service-delivery-consolidated
 COMMIT="$(git rev-parse HEAD)"; export OGEVIA_RELEASE_COMMIT="$COMMIT"
-PINFILE="$(ls docs/releases/2026-12-21-service-delivery-utilisation/PROPOSED_INTEGRATED_PINS_*.json | tail -1)"
+PINFILE=docs/releases/2026-12-21-service-delivery-utilisation/PROPOSED_INTEGRATED_PINS_c3fbe901.json   # the pin for this release candidate (re-pinned at the application commit it names); other pin files in that folder are older candidates
 PINOUT="$(python3 docs/releases/2026-12-21-service-delivery-utilisation/integrated_pins.py check --pins "$PINFILE" 2>&1)" || { echo "$PINOUT" >&2; stop "pin check failed"; }
 echo "$PINOUT"
 say "release commit: $COMMIT"
