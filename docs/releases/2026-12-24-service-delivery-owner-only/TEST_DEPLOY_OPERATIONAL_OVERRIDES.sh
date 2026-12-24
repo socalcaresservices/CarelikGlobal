@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# ONE consolidated TEST procedure: migrations 0162, 0163, 0164, then the code and web (switch operationalOverrides), then the post-deploy check and a final status report.
+# TEST ONLY (ogevia_sv_test, stacks Ogevia-prod-*). Owner-run in CloudShell. Production is never touched. Every database command goes through TEST_DB_SESSION.sh.
+# Needs: OGEVIA_TEST_SNAPSHOT (id of a fresh RDS snapshot of ogevia-postgres), OGEVIA_DEPLOY_APPROVAL (any value you choose, e.g. owner-2026-12-24-overrides), repo checkout at REPO.
+# Optional: OGEVIA_SD_ACCESS (owner|management|all; default all for this acceptance pass).
+set -euo pipefail
+set +x +H
+umask 077
+stop() { echo "STOP: $*" >&2; exit 2; }
+REPO="${REPO:-/tmp/ogevia}"; cd "$REPO"
+: "${OGEVIA_TEST_SNAPSHOT:?set OGEVIA_TEST_SNAPSHOT to a fresh RDS snapshot id}"; : "${OGEVIA_DEPLOY_APPROVAL:?set OGEVIA_DEPLOY_APPROVAL}"
+export OGEVIA_SD_ACCESS="${OGEVIA_SD_ACCESS:-all}"
+TC=docs/releases/2026-11-20-test-plan/toolchain; export TC
+STATUS=docs/releases/2026-12-24-service-delivery-owner-only; REPORT=""
+say() { echo "$*"; REPORT="$REPORT$*"$'\n'; }
+echo "== 1. Preflight"
+[[ -z "$(git status --porcelain)" ]] || stop "the checkout is not clean"
+git fetch -q origin claude/service-delivery-consolidated && git checkout -q --detach origin/claude/service-delivery-consolidated
+COMMIT="$(git rev-parse HEAD)"; export OGEVIA_RELEASE_COMMIT="$COMMIT"
+PINFILE="$(ls docs/releases/2026-12-21-service-delivery-utilisation/PROPOSED_INTEGRATED_PINS_*.json | tail -1)"
+PINOUT="$(python3 docs/releases/2026-12-21-service-delivery-utilisation/integrated_pins.py check --pins "$PINFILE" 2>&1)" || { echo "$PINOUT" >&2; stop "pin check failed"; }
+echo "$PINOUT"
+say "release commit: $COMMIT"
+# probe 0162 checks that 0161 is recorded and 0162 is absent; 0163 and 0164 are probed by their own apply (each needs the one before)
+bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" probe 0162 || stop "probe 0162 failed (0161 must be recorded and 0162 absent)"
+say "preflight: ok (0161 present, 0162 absent)"
+echo "== 2. Migrations 0162, 0163, 0164 in order (each verified before the next; a failure stops here and leaves the earlier ones recorded)"
+DONE=""
+for m in 0162 0163 0164; do
+  if ! bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" apply "$m"; then
+    echo "FAILED at $m. Applied so far: ${DONE:-none}. The ledger script applies each file in one transaction, so $m itself left nothing behind." >&2
+    echo "To undo what was applied, newest first: bash \$TC/TEST_DB_SESSION.sh bash \$TC/TEST_PENDING_LEDGER.sh rollback <migration>" >&2; exit 3; fi
+  bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" verify "$m" || { echo "VERIFY FAILED at $m. Do not continue; roll back $m then earlier ones." >&2; exit 3; }
+  DONE="$DONE $m"; say "migration $m: applied and verified"
+done
+echo "== 3. Code and web (switch operationalOverrides: exactly 4 routes, new Handler code, SERVICE_DELIVERY_ACCESS=$OGEVIA_SD_ACCESS)"
+export OGEVIA_APP_BASE=c3fbe9013841b2638b2377925b2ba1e5600324bf WORK="${WORK:-/tmp/r2work}"; mkdir -p "$WORK"
+export OGEVIA_EXTRA_RECIPIENT="$(grep -o 'OGEVIA_EXTRA_RECIPIENT=[^ ]*' docs/releases/2026-12-21-service-delivery-utilisation/TEST_APPLY_DEPLOY_0156.md | head -1 | cut -d= -f2)"
+export OGEVIA_SWITCHES_ON=homeLabels,authorizationWorklist,signatureEmail,serviceAddresses,caregiverSignIn,coverageReadiness,seriesDecisions,careDecisions,staffDuplicates,importRollback,operationsReadiness,emailBounce,familyAccess,familySigning,language,parentPortalOffice,serviceDelivery
+export RT2N8_DIR="$HOME/ogevia-rollback-refs/rt2n8-operationalOverrides-$(date +%Y%m%d%H%M)"
+if ! OGEVIA_SWITCH=operationalOverrides bash "$TC/TEST_R2_N8_SWITCH.sh"; then
+  echo "CODE/WEB STEP FAILED OR STOPPED. The database already has 0162-0164 (additive; the old code keeps working). Nothing is half-deployed if the gate stopped before changing anything." >&2
+  echo "Rollback of the code: OGEVIA_SWITCH=operationalOverrides bash \$TC/TEST_R2_N8_SWITCH.sh rollback-web, then rollback-api." >&2; exit 4; fi
+say "code and web: deployed (operationalOverrides)"
+echo "== 4. Post-deploy check"
+bash docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh "$COMMIT" on | tee /tmp/postdeploy.out
+grep -q "POST-DEPLOY CHECK OK" /tmp/postdeploy.out && say "post-deploy check: OK" || { echo "POST-DEPLOY CHECK FAILED" >&2; exit 5; }
+echo "== 5. Final status report (paste this back)"
+echo "$REPORT"; echo "ledger: $(bash "$TC/TEST_DB_SESSION.sh" psql -X -At -c "select count(*), max(version) from ogevia_meta.schema_migrations")"
+echo "TEST ONLY. Production unchanged. Nothing counts as verified on TEST until you confirm the acceptance checklist."

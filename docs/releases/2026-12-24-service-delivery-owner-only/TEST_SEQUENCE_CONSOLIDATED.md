@@ -3,6 +3,16 @@
 Nothing here has been run. This session has no AWS access. TEST only (`ogevia_sv_test`, stacks `Ogevia-prod-*`); never `Ogevia-prd-*` or `ogevia_prd`.
 Source: branch `claude/service-delivery-consolidated` (PR #164). Application commit `c3fbe9013841b2638b2377925b2ba1e5600324bf`; pin `PROPOSED_INTEGRATED_PINS_c3fbe901.json` (58 migrations 0103-0161, 401 routes). Start only when GitHub CI is green on the head you check out.
 
+## UPDATE 2026-12-24: ONE procedure for migrations 0162-0164 and the operational override code (supersedes Part B's three-route increment for what is still to be deployed)
+Run `TEST_DEPLOY_OPERATIONAL_OVERRIDES.sh` (this folder) in CloudShell. It does, in order, stopping at the first failure: (1) preflight: clean checkout of the branch, pin check, `probe 0162`; (2) `apply` then `verify` for 0162, 0163, 0164, each through `TEST_DB_SESSION.sh` and `TEST_PENDING_LEDGER.sh` (snapshot gate, one transaction per file); (3) `TEST_R2_N8_SWITCH.sh` with `OGEVIA_SWITCH=operationalOverrides` (gate `stage8y`: exactly 4 new routes, new Handler code, `SERVICE_DELIVERY_ACCESS`); (4) `TEST_POST_DEPLOY_CHECK.sh` (17 serviceDelivery routes, ledger last 0164); (5) a final status report. TEST only. Needs `OGEVIA_TEST_SNAPSHOT` (fresh snapshot id) and `OGEVIA_DEPLOY_APPROVAL`. The switch list includes `careDecisions`.
+```bash
+[ -d /tmp/ogevia/.git ] || git clone https://github.com/socalcaresservices/CarelikGlobal.git /tmp/ogevia
+cd /tmp/ogevia && git fetch origin claude/service-delivery-consolidated && git checkout --detach origin/claude/service-delivery-consolidated
+export OGEVIA_TEST_SNAPSHOT=your-fresh-rds-snapshot-id OGEVIA_DEPLOY_APPROVAL=owner-2026-12-24-overrides
+bash docs/releases/2026-12-24-service-delivery-owner-only/TEST_DEPLOY_OPERATIONAL_OVERRIDES.sh
+```
+Failure handling: a failed migration leaves nothing from itself behind (one transaction) and earlier ones recorded; roll back newest first with `TEST_PENDING_LEDGER.sh rollback <migration>`. A stopped code step leaves the database additive (old code keeps working); undo with `OGEVIA_SWITCH=operationalOverrides ... rollback-web`, then `rollback-api`. NOT RUN: the script is syntax-checked only; its parts are tested against stand-ins, never AWS.
+
 ## Part A. Database 0161 (READY: `TEST_PENDING_LEDGER.sh` and `VERIFY_PENDING.sql` now know 0161; needs 0160 recorded)
 Old code keeps working after 0161 (additive; the patched usage functions only differ for visits that carry a Concurrent Care approval, and none exist yet).
 ```bash

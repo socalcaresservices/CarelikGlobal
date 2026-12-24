@@ -67,7 +67,7 @@ def check(path):
         if d: bad.append(f"application files changed since {c[:12]}: {', '.join(d[:5])}")
     now = compute(c)
     if now["releaseSwitches"]["serviceDelivery"]["enabledInAnEnvironmentConfig"]: bad.append("serviceDelivery is switched ON in an environment config: this release must deploy with it OFF")
-    if now["releaseSwitches"]["serviceDelivery"]["routes"] != 13: bad.append("serviceDelivery must mark exactly thirteen routes")
+    if now["releaseSwitches"]["serviceDelivery"]["routes"] != 17: bad.append("serviceDelivery must mark exactly seventeen routes")
     for k in pins:
         if k != "applicationCommit" and now.get(k) != pins[k]: bad.append(f"{k} differs from the pins")
     return bad

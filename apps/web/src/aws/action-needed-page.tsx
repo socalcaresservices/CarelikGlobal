@@ -18,6 +18,7 @@ import type { NotificationSettings } from "./notifications";
 import { StatusChip } from "./ui/status-chip";
 import { InfoTip } from "./ui/info-tip";
 import { ConcurrentCareActionSection } from "./concurrent-care-panel";
+import { OperationalExceptionsSection, OverrideSettingsSection } from "./operational-overrides-panel";
 import { useServiceDeliveryAvailable } from "./home-labels-data";
 
 const PAGE = 25;
@@ -285,6 +286,8 @@ export function ActionNeededPage() {
           {data.matching > data.issues.length ? <Button type="button" variant="secondary" className="min-h-11" onClick={() => setPages(pages + 1)}>Show more ({data.matching - data.issues.length} left)</Button> : null}
         </>
       ) : null}
+      <OperationalExceptionsSection enabled={ccAvailable && hasPermission("visits.manage")} />
+      <OverrideSettingsSection enabled={ccAvailable && hasPermission("overrides.manage")} />
       <ConcurrentCareActionSection enabled={ccAvailable && hasPermission("concurrent_care.approve")} />
       <DeadlineSettings />
       <NotificationSettingsCard />
