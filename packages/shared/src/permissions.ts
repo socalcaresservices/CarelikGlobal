@@ -82,7 +82,10 @@ export const permissionSchema = z.enum([
   "staff.manage",
   // Sign-in override (infra/aws/db pending migration 0090): approve a caregiver for work before their first app sign-in, with a reason. Never for the background check. Owner and administrator.
   // This key must be known to the web build BEFORE migration 0090 is applied anywhere (an unknown permission from the server would not parse).
-  "caregivers.signin_override"
+  "caregivers.signin_override",
+  // Concurrent Care approvals (infra/aws/db pending migration 0161). Known to the web build BEFORE the migration is applied anywhere.
+  "concurrent_care.approve",
+  "concurrent_care.reasons"
 ]);
 
 export type Permission = z.infer<typeof permissionSchema>;
