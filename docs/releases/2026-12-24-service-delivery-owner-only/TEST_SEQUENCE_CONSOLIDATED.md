@@ -12,11 +12,11 @@ git status --porcelain
 python3 docs/releases/2026-12-21-service-delivery-utilisation/integrated_pins.py check --pins docs/releases/2026-12-21-service-delivery-utilisation/PROPOSED_INTEGRATED_PINS_c3fbe901.json
 export TC=docs/releases/2026-11-20-test-plan/toolchain OGEVIA_DEPLOY_APPROVAL=owner-2026-12-24-0161
 export OGEVIA_TEST_SNAPSHOT=your-fresh-rds-snapshot-id
-bash $TC/TEST_PENDING_LEDGER.sh probe 0161
-bash $TC/TEST_PENDING_LEDGER.sh apply 0161
-bash $TC/TEST_PENDING_LEDGER.sh verify 0161
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh probe 0161
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh apply 0161
+bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh verify 0161
 ```
-(`OGEVIA_TEST_SNAPSHOT`: the id of a fresh RDS snapshot of `ogevia-postgres`. `git status` must print nothing; the pin check must say `PINS OK`.) Rollback: `bash $TC/TEST_PENDING_LEDGER.sh rollback 0161`.
+(`OGEVIA_TEST_SNAPSHOT`: the id of a fresh RDS snapshot of `ogevia-postgres`. `git status` must print nothing; the pin check must say `PINS OK`.) Rollback: `bash $TC/TEST_DB_SESSION.sh bash $TC/TEST_PENDING_LEDGER.sh rollback 0161`.
 
 ## Part B. Code and web: the incremental stage `concurrentCare` (READY, tested against stand-ins only, never against AWS)
 `TEST_R2_N8_SWITCH.sh` now accepts `OGEVIA_SWITCH=concurrentCare` (gate `stage8x`). It is built for TEST as it is today (serviceDelivery already ON, ten routes live):
