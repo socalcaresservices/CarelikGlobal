@@ -147,6 +147,27 @@ case "$MODE" in
       echo "OWNER ALIGNMENT (explicit owner decision): ogevia.action_issue_rows(...) -> owner ogevia_owner, in the same transaction as 0123"
       PRE=(-c "do \$\$ begin if (select p.proowner::regrole::text from pg_proc p where p.oid = 'ogevia.action_issue_rows(uuid,boolean,boolean,boolean,boolean,boolean,integer)'::regprocedure) <> 'ogevia_owner' then alter function ogevia.action_issue_rows(uuid,boolean,boolean,boolean,boolean,boolean,integer) owner to ogevia_owner; raise notice 'ownership of ogevia.action_issue_rows aligned to ogevia_owner'; end if; end \$\$")
     fi
+    # Production-only difference (found 2026-12-24, migration 0145): functions that existed before the release were created under a login other than ogevia_owner, so ogevia_owner cannot replace
+    # or drop them ("must be owner of function"). With OGEVIA_ALIGN_OWNER=functions (an explicit owner decision, same pattern as 0123 above) the migration first hands ONLY the functions
+    # it replaces or drops (the list below, from the migration files) to ogevia_owner, INSIDE the same transaction: if the migration fails, the ownership change rolls back with it.
+    # Each function handed over is printed as a NOTICE (name, previous owner). Without the variable nothing changes.
+    case "$MIG" in
+      0145) ALIGN_FN="ogevia_api.list_missing_scheduled_visits";;
+      0146) ALIGN_FN="ogevia.start_service_visit ogevia_api.preview_home_label ogevia_api.record_missing_scheduled_visit ogevia_api.record_punch";;
+      0148) ALIGN_FN="ogevia_api.preview_home_label ogevia_api.record_punch ogevia_api.client_qr_checkin";;
+      0149) ALIGN_FN="ogevia_api.list_assigned_visit_clients";;
+      0153) ALIGN_FN="ogevia_api.set_service_checks";;
+      0155) ALIGN_FN="ogevia_api.approve_billing_rounding_adjustment ogevia_api.get_monthly_chain_report";;
+      0156) ALIGN_FN="ogevia_api.set_my_appearance";;
+      0157) ALIGN_FN="ogevia_api.family_me";;
+      0158) ALIGN_FN="ogevia_api.list_user_notifications ogevia_api.send_care_offer";;
+      0159|0160) ALIGN_FN="ogevia_api.decide_care_request";;
+      *) ALIGN_FN="";;
+    esac
+    if [[ -n "$ALIGN_FN" && "${OGEVIA_ALIGN_OWNER:-}" == functions ]]; then
+      echo "OWNER ALIGNMENT (explicit owner decision): any of $ALIGN_FN not owned by ogevia_owner -> owner ogevia_owner, in the same transaction as $MIG"
+      PRE+=(-c "do \$\$ declare r record; begin for r in select p.oid::regprocedure as sig, p.proowner::regrole::text as prev from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname || '.' || p.proname = any (string_to_array('$ALIGN_FN', ' ')) and p.proowner::regrole::text <> 'ogevia_owner' loop raise notice 'ownership of % aligned to ogevia_owner (was %)', r.sig, r.prev; execute format('alter function %s owner to ogevia_owner', r.sig); end loop; end \$\$")
+    fi
     set +e
     psql -X --no-password -v ON_ERROR_STOP=1 -1 \
       -c "select pg_advisory_xact_lock($LOCK)" \
