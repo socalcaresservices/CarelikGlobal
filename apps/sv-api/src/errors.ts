@@ -10,6 +10,8 @@ export class ApiError extends Error {
     message: string,
     /** Logged, never returned: the AWS error NAME behind a storage failure (for example AccessDenied). No message text, so no input values. */
     readonly storageError?: string,
+    /** A short stable token the screen can act on (for example authorization_missing); never free text, never an identifier. */
+    readonly reason?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -57,7 +59,9 @@ export function toApiError(error: unknown): ApiError {
     const ogevia = OGEVIA_SQLSTATES[code];
     if (ogevia) {
       const message = (error as Error).message;
-      return new ApiError(ogevia.status, ogevia.code, typeof message === "string" && message ? message : ogevia.code);
+      const detail = (error as { detail?: unknown }).detail;
+      const reason = typeof detail === "string" && /^[a-z_]{3,40}$/.test(detail) ? detail : undefined;
+      return new ApiError(ogevia.status, ogevia.code, typeof message === "string" && message ? message : ogevia.code, undefined, reason);
     }
     const client = PG_CLIENT_ERRORS[code];
     if (client) return new ApiError(client.status, client.code, client.message);

@@ -9,7 +9,7 @@
 export type ServiceDeliveryAccess = "owner" | "management" | "all";
 export type PilotClass = "admin" | "caregiver";
 
-/** The thirteen serviceDelivery routes. admin = office/management; caregiver = used from the caregiver's own phone. */
+/** The seventeen serviceDelivery routes (0162-0164 add four: operational overrides and care reports). admin = office/management; caregiver = used from the caregiver's own phone. */
 export const SERVICE_DELIVERY_ROUTES: Readonly<Record<string, PilotClass>> = {
   "GET /v1/utilisation": "admin",
   "GET /v1/service-delivery": "admin",
@@ -24,6 +24,10 @@ export const SERVICE_DELIVERY_ROUTES: Readonly<Record<string, PilotClass>> = {
   "POST /v1/visits/{visitId}/time-change": "admin",
   "POST /v1/visit-punch/unscheduled": "caregiver",
   "GET /v1/my-pickup-decisions": "caregiver",
+  "GET /v1/operational-overrides": "admin",
+  "POST /v1/operational-overrides/commands": "admin",
+  "GET /v1/care-reports": "caregiver",
+  "POST /v1/care-reports/commands": "caregiver",
 };
 
 export function parseServiceDeliveryAccess(value: string | undefined): ServiceDeliveryAccess {

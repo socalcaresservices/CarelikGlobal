@@ -38,6 +38,10 @@ const requests = (org: string): Record<string, { path?: Record<string, string>; 
   "GET /v1/concurrent-care": { query: { organizationId: org } },
   "GET /v1/concurrent-care/hours": { query: { organizationId: org, monthStart: `${month}-01` } },
   "POST /v1/concurrent-care/commands": { body: { organizationId: org, action: "set_review_hours", hours: 24, note: "synthetic" } },
+  "GET /v1/operational-overrides": { query: { organizationId: org } },
+  "POST /v1/operational-overrides/commands": { body: { organizationId: org, action: "set_delegation", family: "schedule", role: "manager", enabled: true, reason: "synthetic" } },
+  "GET /v1/care-reports": { query: { organizationId: org } },
+  "POST /v1/care-reports/commands": { body: { organizationId: org, action: "start", clientId: w.clientA1, serviceId: w.serviceA, reasonCode: "other", reason: "synthetic", idempotencyKey: "00000000-0000-4000-8000-000000000001" } },
 });
 const call = async (h: typeof owner, route: string, a: Actor, org: string) => {
   const r = requests(org)[route]!; const res = await h(event(route, { sub: a.sub, ...r, key: route.startsWith("POST") ? `k-${Math.random().toString(16).slice(2)}` : null }));
@@ -66,8 +70,8 @@ describe("serviceDelivery management mode (office routes follow their own permis
 });
 
 describe("serviceDelivery owner pilot", () => {
-  it("classifies exactly the thirteen routes: eleven administrative, two caregiver-operational", () => {
-    expect(ROUTES).toHaveLength(13); expect(ADMIN).toHaveLength(11); expect(CAREGIVER.sort()).toEqual(["GET /v1/my-pickup-decisions", "POST /v1/visit-punch/unscheduled"]);
+  it("classifies exactly the seventeen routes: thirteen administrative, four caregiver-operational", () => {
+    expect(ROUTES).toHaveLength(17); expect(ADMIN).toHaveLength(13); expect(CAREGIVER.sort()).toEqual(["GET /v1/care-reports", "GET /v1/my-pickup-decisions", "POST /v1/care-reports/commands", "POST /v1/visit-punch/unscheduled"]);
   });
   it("the Owner is allowed on every administrative route (the pilot gate passes; the database still applies its own checks)", async () => {
     for (const r of ADMIN) { const x = await call(owner, r, w.ownerA, w.orgA); expect(pilotRefusal(x), `${r} ${JSON.stringify(x.body)}`).toBe(false); }

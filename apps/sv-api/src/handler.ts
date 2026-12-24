@@ -161,7 +161,7 @@ export function createHandler(deps: HandlerDeps) {
     } catch (error) {
       const apiError = toApiError(error);
       const sqlState = (error as { code?: unknown })?.code;
-      return finish(json(apiError.status, errorBody(apiError.code, apiError.message), requestId), {
+      return finish(json(apiError.status, errorBody(apiError.code, apiError.message, apiError.reason), requestId), {
         errorCode: apiError.code,
         ...(apiError.storageError ? { storageError: apiError.storageError } : {}),
         ...(typeof sqlState === "string" && /^[0-9A-Z]{5}$/.test(sqlState) ? { sqlState } : {}),
