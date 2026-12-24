@@ -355,14 +355,14 @@
  "toolSha256": {
   "docs/releases/2026-11-20-test-plan/toolchain/TEST_DB_SESSION.sh": "7bc6c91e5f54cca3d559b5c8d716c16b40ffed95d44bc2f233a2bb69aa4ad585",
   "docs/releases/2026-11-20-test-plan/toolchain/TEST_PENDING_LEDGER.sh": "ba35a378ce9778be9d3042c2b70a4f0cf70a16b00767fbcf8a6a51e4d735a38c",
-  "docs/releases/2026-11-20-test-plan/toolchain/TEST_R2_N8_SWITCH.sh": "e1051467dcbdbc52531df0ea5082268d9b7dd58fc0e580141db00738c505a53d",
+  "docs/releases/2026-11-20-test-plan/toolchain/TEST_R2_N8_SWITCH.sh": "2a88cc6a25294491a9f4add89e82acf675f80ef6e28079df556f3ae97b155e63",
   "docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql": "6b2f39a08c267902d27ca37d14ea8d7e64ec1a14414c03c56ac8954f24bee28e",
-  "docs/releases/2026-11-20-test-plan/toolchain/diff_gate_rt2.py": "b994d94369d444d424f58cfafce22aa64f83100dec4c907b01154ebbc93cb48c",
+  "docs/releases/2026-11-20-test-plan/toolchain/diff_gate_rt2.py": "7de960f7b470207dbef50ab7c5ee5521ce99f2879494e2a7f309366fcde2f429",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sh": "d7bcc3501441edaf2bae31b8645190710b341fe05aeda28234185ee6bedfcfe1",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sql": "d67eb6d5fe535775fa03c958fb876846d2bec4bcdb0ce3e4c2e9600c5f4529f6",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sh": "c5ec8c44aa72f6335ff27eacc03ea6fec2d9a5ce2073adae5021cb321e51dc2e",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sql": "77a18336db087ce92ffe264ef3963afa4c1755610a9d50e60226dcca875aef8e",
-  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh": "588215ae37289181c3a2d440c863be0901656118b86dca995930158965a52bfc",
+  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh": "9ff77fc702f542563ed828f1684b6ff2f1a5fdf7fbd77b64b8e41d6c1c06a9c7",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_SNAPSHOT.sh": "d605a1a22b9f531f428aa63b0238d418cb4d3a03c93fdf6dfd4f0741c3579a40"
  }
 }
