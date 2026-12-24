@@ -44,6 +44,9 @@ describe("duplicate and overlap rules as they are today", () => {
     // 0154 (owner decision 2026-12-22): a second caregiver at an overlapping time is refused unless the service allows concurrent care
     expect(await outcome(mk(fx, day(22), "09:00", "11:00", recA2))).toBe("refused:OGC09");
     await q(w.ownerA, "select ogevia_api.set_service_concurrent_care($1,$2,true,'Synthetic: two-person service')", [w.orgA, fx.service]);
+    expect(await outcome(mk(fx, day(22), "09:00", "11:00", recA2))).toBe("refused:OGC09");   // 0161: the setting alone is not enough, a management approval is also needed
+    const rid = (await q(w.managerA, "select * from ogevia_api.list_concurrent_care_reasons($1)", [w.orgA])).find((r) => r.label === "Caregiver shift handover").id;
+    await q(w.managerA, "select ogevia_api.create_concurrent_care_approval($1,$2,$3,'standing',$4,null,$5::date,$6::date,240,'pending_review',null,'Synthetic approval')", [w.orgA, fx.client, fx.service, rid, day(0), day(90)]);
     expect(await outcome(mk(fx, day(22), "09:00", "11:00", recA2))).toBe("allowed");
     expect(await outcome(mk(fx, day(22), "10:00", "12:00", recA2))).toMatch(/^refused/);   // but that caregiver cannot overlap herself
   });
