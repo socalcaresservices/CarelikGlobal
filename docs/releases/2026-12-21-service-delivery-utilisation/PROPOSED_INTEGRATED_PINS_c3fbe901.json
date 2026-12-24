@@ -25,15 +25,15 @@
    "requestCleanup": 3,
    "seriesDecisions": 2,
    "serviceAddresses": 4,
-   "serviceDelivery": 13,
+   "serviceDelivery": 17,
    "serviceLocation": 2,
    "signInOverride": 2,
    "signatureEmail": 1,
    "staffDuplicates": 5,
    "staffManagement": 14
   },
-  "setSha256": "9dfa762e456f163b91d5845fbe2e919ad205bce0939f6c62552988904d99fc17",
-  "total": 401
+  "setSha256": "1acd50f02dc7a68bd83f2617e36ca06a0af006cdf80d5e41bcaa4746deb9e5e6",
+  "total": 405
  },
  "applicationCommit": "c3fbe9013841b2638b2377925b2ba1e5600324bf",
  "expectedLedger": {
@@ -41,7 +41,7 @@
   "before": "0144 (0139-0144 recorded, nothing at 0145 or above)"
  },
  "pendingMigrations": {
-  "count": 58,
+  "count": 61,
   "files": {
    "0103": {
     "downSha256": "75cc1db8b9af4f4d61e909f8eb5e8245b88c5c71032ad35bcf41f49b9779a56e",
@@ -332,10 +332,25 @@
     "downSha256": "9d1e3deb921f5726367e190c18f11251d1f9aed5bf3a92711f5d16e5b1e67218",
     "file": "0161_concurrent_care_approvals.sql",
     "upSha256": "8e24bf48306331bcf077da7f747d93505a19f9047aab9508b4f51d7ee1534992"
+   },
+   "0162": {
+    "downSha256": "987aabcc69785233ea0d4db311a3c98a742d4aa47afc17e832ab0a9596368eea",
+    "file": "0162_care_continuity.sql",
+    "upSha256": "9525762c5704b2e9d707ebab907b489368793fc1ec4aad824327c8bf6a501d88"
+   },
+   "0163": {
+    "downSha256": "98d5279fabe51ad27a33fd0c82a1cb90da4dbc2258aa8ffbf6fda21270160407",
+    "file": "0163_override_framework.sql",
+    "upSha256": "86cc166f585dc75edff2eafe2412fe1320cc7240f75fcbbd1b8faf10978ffbab"
+   },
+   "0164": {
+    "downSha256": "604068ca82c97852d8d12a2f81d40d6074b1191af6ec148cebb7334e960d120a",
+    "file": "0164_scheduling_overrides.sql",
+    "upSha256": "fca4eadac346031e89e25ae9de7bb5c5ac7cd7a681d1492ca1eff2629f884fb7"
    }
   },
   "first": "0103",
-  "last": "0161",
+  "last": "0164",
   "withoutRollback": []
  },
  "pnpmLockSha256": "d4eb56abfbb25b1b4b4b8a1b0d3e74fb4f10dd2760eb9cee751e411f5bd55213",
@@ -345,7 +360,7 @@
    "alsoMarkedHomeLabels": 0,
    "deployTarget": "off (OGEVIA_TARGET=off with TEST_R2_N8_SWITCH.sh; gate stage8u)",
    "enabledInAnEnvironmentConfig": false,
-   "routes": 13
+   "routes": 17
   }
  },
  "releasedMigrations": {
@@ -354,15 +369,15 @@
  },
  "toolSha256": {
   "docs/releases/2026-11-20-test-plan/toolchain/TEST_DB_SESSION.sh": "7bc6c91e5f54cca3d559b5c8d716c16b40ffed95d44bc2f233a2bb69aa4ad585",
-  "docs/releases/2026-11-20-test-plan/toolchain/TEST_PENDING_LEDGER.sh": "ba35a378ce9778be9d3042c2b70a4f0cf70a16b00767fbcf8a6a51e4d735a38c",
-  "docs/releases/2026-11-20-test-plan/toolchain/TEST_R2_N8_SWITCH.sh": "2a88cc6a25294491a9f4add89e82acf675f80ef6e28079df556f3ae97b155e63",
-  "docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql": "6b2f39a08c267902d27ca37d14ea8d7e64ec1a14414c03c56ac8954f24bee28e",
-  "docs/releases/2026-11-20-test-plan/toolchain/diff_gate_rt2.py": "7de960f7b470207dbef50ab7c5ee5521ce99f2879494e2a7f309366fcde2f429",
+  "docs/releases/2026-11-20-test-plan/toolchain/TEST_PENDING_LEDGER.sh": "b2b7269569fa1e0127b7778d9eefafc665409ae6709bfb33b7bc635738bf3623",
+  "docs/releases/2026-11-20-test-plan/toolchain/TEST_R2_N8_SWITCH.sh": "17c46e52d286c7f3673dc5b5e895dea347728d2fc6bad0b3b56a149c3eeaf2df",
+  "docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql": "a7accd6a737355265bf7eda97493534f68a8fa70cc0d5cd3bc8b61035ebd4683",
+  "docs/releases/2026-11-20-test-plan/toolchain/diff_gate_rt2.py": "a875e423130448f2173ac4efdfb1249c1ae29b5ccccbeaa01d9fd5c56374ef90",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sh": "d7bcc3501441edaf2bae31b8645190710b341fe05aeda28234185ee6bedfcfe1",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sql": "d67eb6d5fe535775fa03c958fb876846d2bec4bcdb0ce3e4c2e9600c5f4529f6",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sh": "c5ec8c44aa72f6335ff27eacc03ea6fec2d9a5ce2073adae5021cb321e51dc2e",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sql": "77a18336db087ce92ffe264ef3963afa4c1755610a9d50e60226dcca875aef8e",
-  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh": "9ff77fc702f542563ed828f1684b6ff2f1a5fdf7fbd77b64b8e41d6c1c06a9c7",
+  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh": "2417187c63108993998c01cb4d37881fadb038587e73144a6980c3de0de2f419",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_SNAPSHOT.sh": "d605a1a22b9f531f428aa63b0238d418cb4d3a03c93fdf6dfd4f0741c3579a40"
  }
 }

@@ -35,6 +35,9 @@ for r in GET:/v1/utilisation GET:/v1/service-delivery GET:/v1/service-concurrent
 echo "--- 3a. the three Concurrent Care routes (they follow the serviceDelivery switch: $STATE)"
 for r in GET:/v1/concurrent-care GET:/v1/concurrent-care/hours POST:/v1/concurrent-care/commands; do
   m="${r%%:*}"; p="${r#*:}"; c="$(code "$m" "$p")"; [[ "$c" == "$WANT" ]] && ok "$m $p: $c" || no "$m $p: $c (expected $WANT)"; done
+echo "--- 3a2. the four operational-override and care-report routes (they follow the serviceDelivery switch: $STATE)"
+for r in GET:/v1/operational-overrides POST:/v1/operational-overrides/commands GET:/v1/care-reports POST:/v1/care-reports/commands; do
+  m="${r%%:*}"; p="${r#*:}"; c="$(code "$m" "$p")"; [[ "$c" == "$WANT" ]] && ok "$m $p: $c" || no "$m $p: $c (expected $WANT)"; done
 echo "--- 3b. the three Parent Portal office routes (switch parentPortalOffice ON in TEST for this release: a sign-in is required, so 401)"
 for r in GET:/v1/family-office/parents GET:/v1/family-office/responses GET:/v1/family-office/activity; do
   m="${r%%:*}"; p="${r#*:}"; c="$(code "$m" "$p")"; [[ "$c" == 401 ]] && ok "$m $p: 401" || no "$m $p: $c (expected 401)"; done
@@ -48,7 +51,7 @@ if [[ -n "$ASSET" ]]; then JS="$(curl -fsS --max-time 60 "$SITE/$ASSET")" || JS=
 else no "the served index.html has no main script"; fi
 curl -fsS --max-time 30 -o /dev/null "$SITE/config.json" && ok "config.json is served" || no "config.json is not served"
 echo "--- 5. database (read-only): ledger and target"
-L="$(bash "$TC/TEST_DB_SESSION.sh" psql -X -At -c "select current_database(), count(*), max(version), count(*) filter (where version between '0145' and '0161') from ogevia_meta.schema_migrations" 2>&1)" || L=""
-[[ "$L" == ogevia_sv_test\|*\|0161\|17 ]] && ok "ogevia_sv_test, ledger last 0161, seventeen rows for 0145-0161 ($L)" || no "unexpected ledger result: $L"
+L="$(bash "$TC/TEST_DB_SESSION.sh" psql -X -At -c "select current_database(), count(*), max(version), count(*) filter (where version between '0145' and '0164') from ogevia_meta.schema_migrations" 2>&1)" || L=""
+[[ "$L" == ogevia_sv_test\|*\|0164\|20 ]] && ok "ogevia_sv_test, ledger last 0164, twenty rows for 0145-0164 ($L)" || no "unexpected ledger result: $L"
 echo
 if [[ "$bad" == 0 ]]; then echo "POST-DEPLOY CHECK OK (release $COMMIT, serviceDelivery $STATE)"; else echo "POST-DEPLOY CHECK FAILED ($bad)"; exit 1; fi

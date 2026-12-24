@@ -253,6 +253,10 @@ SD_ROUTES = [
     'GET /v1/visits/{visitId}/time-changes',
     'POST /v1/utilisation/settings',
     'POST /v1/utilisation/plans',
+    'GET /v1/operational-overrides',
+    'POST /v1/operational-overrides/commands',
+    'GET /v1/care-reports',
+    'POST /v1/care-reports/commands',
 ]
 SD_ENV = {'SERVICE_DELIVERY_ACCESS': 'owner'}
 

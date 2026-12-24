@@ -242,21 +242,21 @@ function sd(mutate?: (on: any, live: any) => void, expected = "1", routes: strin
   const r = py(["sd-switch", join(d, "live.json"), join(d, "base.json"), join(d, "on.json"), join(d, "out.json"), expected]);
   const out = r.status === 0 ? JSON.parse(readFileSync(join(d, "out.json"), "utf8")) : null; rmSync(d, { recursive: true, force: true }); return { r, out };
 }
-it("the plan's 13 serviceDelivery routes are exactly the CDK routes gated by serviceDelivery (drift guard)", () => {
-  expect(cdkSdRoutes).toHaveLength(13);
+it("the plan's 17 serviceDelivery routes are exactly the CDK routes gated by serviceDelivery (drift guard)", () => {
+  expect(cdkSdRoutes).toHaveLength(17);
   const src = readFileSync(plan, "utf8");
   const listed = [...src.slice(src.indexOf("SD_ROUTES = [")).split("]\n")[0]!.matchAll(/'((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)].map((m) => m[1]);
   expect([...listed].sort()).toEqual([...cdkSdRoutes].sort());
   expect(readFileSync(join(root, "infra/aws/lib/service-verification-api-stack.ts"), "utf8")).toContain('SERVICE_DELIVERY_ACCESS: config.features.serviceDeliveryAccess ?? "owner"');
 });
-it("sd-switch adds exactly the 13 routes and the one Handler variable to the live production template", () => {
+it("sd-switch adds exactly the 17 routes and the one Handler variable to the live production template", () => {
   const { r, out } = sd(undefined, "1"); expect(r.status, r.stderr).toBe(0);
-  expect(Object.keys(out.Resources)).toHaveLength(Object.keys(tpl("x").Resources).length + 13);
+  expect(Object.keys(out.Resources)).toHaveLength(Object.keys(tpl("x").Resources).length + 17);
   expect(out.Resources.Handler886CB40B.Properties.Environment.Variables.SERVICE_DELIVERY_ACCESS).toBe("owner");
 });
 it("sd-switch refuses: a missing or extra route, another resource, the wrong mode, a second variable, a wrong live count, a route already live", () => {
-  expect(sd(undefined, "1", cdkSdRoutes.slice(1)).r.stderr).toContain("not exactly the 13 reviewed");
-  expect(sd((on) => { on.Resources.Extra = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: "GET /v1/other" } }; }).r.stderr).toContain("not exactly the 13 reviewed");
+  expect(sd(undefined, "1", cdkSdRoutes.slice(1)).r.stderr).toContain("not exactly the 17 reviewed");
+  expect(sd((on) => { on.Resources.Extra = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: "GET /v1/other" } }; }).r.stderr).toContain("not exactly the 17 reviewed");
   expect(sd((on) => { on.Resources.Bucket1 = { Type: "AWS::S3::Bucket", Properties: {} }; }).r.stderr).toContain("other than API routes");
   expect(sd(undefined, "1", cdkSdRoutes, { SERVICE_DELIVERY_ACCESS: "all" }).r.stderr).toContain("environment delta is not exactly");
   expect(sd(undefined, "1", cdkSdRoutes, { SERVICE_DELIVERY_ACCESS: "owner", EXTRA: "x" }).r.stderr).toContain("environment delta is not exactly");
@@ -265,12 +265,12 @@ it("sd-switch refuses: a missing or extra route, another resource, the wrong mod
   expect(sd((_o, live) => { live.Resources.Old = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: cdkSdRoutes[0] } }; }, "2").r.stderr).toContain("already exists");
   expect(sd((_o, live) => { live.Resources.Handler886CB40B.Properties.Environment.Variables.SERVICE_DELIVERY_ACCESS = "owner"; }).r.stderr).toContain("already has SERVICE_DELIVERY_ACCESS");
 });
-it("sd-switch-changes accepts exactly 13 added routes and a Handler environment-only modification, and nothing else", () => {
+it("sd-switch-changes accepts exactly 17 added routes and a Handler environment-only modification, and nothing else", () => {
   const d = mkdtempSync(join(tmpdir(), "r2sdcs-"));
   try {
     const add = (i: number) => ({ ResourceChange: { LogicalResourceId: `SdRoute${i}`, ResourceType: "AWS::ApiGatewayV2::Route", Action: "Add" } });
     const handler = { ResourceChange: { LogicalResourceId: "Handler886CB40B", ResourceType: "AWS::Lambda::Function", Action: "Modify", Replacement: "False", Scope: ["Properties"], Details: [{ Target: { Attribute: "Properties", Name: "Environment" } }] } };
-    const adds = Array.from({ length: 13 }, (_, i) => add(i));
+    const adds = Array.from({ length: 17 }, (_, i) => add(i));
     const run = (changes: unknown[]) => { writeFileSync(join(d, "cs.json"), JSON.stringify({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: changes })); return py(["sd-switch-changes", join(d, "cs.json")]); };
     expect(run([...adds, handler]).status).toBe(0);
     expect(run(adds).status).not.toBe(0);                                   // the Handler modification must be present
