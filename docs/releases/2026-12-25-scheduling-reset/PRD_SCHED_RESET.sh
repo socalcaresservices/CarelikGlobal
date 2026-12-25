@@ -3,6 +3,7 @@
 # Deletes obsolete shifts, recurring series and their scheduling-only dependents in ONE database transaction; KEEPS and reports any shift with a genuine dependency (a service visit, care report, reconciliation); ENDS a series that owns a kept shift.
 # Clients, caregivers, parent accounts, authorizations, documents, settings and audit rows are never touched. It never disables a trigger, RLS, an append-only guard or audit logging.
 #   bash PRD_SCHED_RESET.sh dry-run   everything inside a transaction, then ROLLS BACK. Changes nothing. You type PRODUCTION-DRYRUN-SCHED-RESET.
+#   bash PRD_SCHED_RESET.sh list      READ ONLY: shows what is left on the calendar and why (dates, statuses, counts; no names). You type PRODUCTION-LIST-SCHEDULE.
 #   bash PRD_SCHED_RESET.sh run       needs OGEVIA_PRD_SNAPSHOT=<manual snapshot of ogevia-prod-postgres, available, under 2 hours old>. Always dry-runs first, then you type PRODUCTION-RESET-SCHEDULE.
 # Optional: OGEVIA_RESET_ORG (default "SoCal Care Services"; the database refuses unless exactly one organization has that exact name).
 set -euo pipefail
@@ -11,7 +12,7 @@ umask 077
 export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AUTO_PROMPT=off
 A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
 stop() { echo "STOP: $*" >&2; exit 2; }
-MODE="${1:-}"; case "$MODE" in dry-run|run) ;; *) stop "usage: dry-run | run";; esac
+MODE="${1:-}"; case "$MODE" in dry-run|run|list) ;; *) stop "usage: dry-run | run | list";; esac
 [[ "${OGEVIA_DEPLOY_APPROVAL:-}" == OWNER-GO-PRD-SCHED-RESET-2026-12-25 ]] || stop "set OGEVIA_DEPLOY_APPROVAL=OWNER-GO-PRD-SCHED-RESET-2026-12-25 exactly"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; SQL="$HERE/SCHED_RESET.sql"; [[ -f "$SQL" ]] || stop "missing SCHED_RESET.sql beside this script"
 ORG="${OGEVIA_RESET_ORG:-SoCal Care Services}"
@@ -50,6 +51,7 @@ typed() { local got; echo; echo "$2"; printf 'Type exactly  %s  to continue: ' "
 A rds describe-db-instances --db-instance-identifier ogevia-prod-postgres --query 'DBInstances[0].{host:Endpoint.Address,public:PubliclyAccessible,status:DBInstanceStatus,master:MasterUserSecret.SecretArn}' --output json > "$WORK/rds.json"
 jq -e --arg host "$HOST" '.host==$host and .public==false and .status=="available"' "$WORK/rds.json" >/dev/null || stop "production RDS differs from the reviewed one"
 [[ "$(A ec2 describe-instances --instance-ids "$IID" --query 'Reservations[0].Instances[0].SecurityGroups[].GroupId' --output text)" == "$ADMIN" ]] || stop "admin host groups differ from the expected single group"
+if [[ "$MODE" == list ]]; then typed "PRODUCTION-LIST-SCHEDULE" "PRODUCTION ACCESS WINDOW (read only): lists what is left on the scheduling calendar of \"$ORG\". Nothing is changed."; fi
 if [[ "$MODE" == dry-run ]]; then typed "PRODUCTION-DRYRUN-SCHED-RESET" "PRODUCTION ACCESS WINDOW (dry run): runs the whole scheduling reset for \"$ORG\" inside a transaction and ROLLS IT BACK. Nothing is changed."; fi
 curl -fsS --connect-timeout 10 --max-time 60 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o "$WORK/ca.pem"
 PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
@@ -66,6 +68,11 @@ export PGHOST="$HOST" PGHOSTADDR=127.0.0.1 PGPORT="$PORT" PGSSLMODE=verify-full 
 
 
 PS=(psql -X -A --no-password -F ' | ' -v ON_ERROR_STOP=1 -v org_name="$ORG" -v allow_local=0)
+if [[ "$MODE" == list ]]; then
+  [[ -f "$HERE/SCHED_LIST.sql" ]] || stop "missing SCHED_LIST.sql beside this script"
+  "${PS[@]}" -f "$HERE/SCHED_LIST.sql" 2>&1 | tee "$WORK/list.txt"; [[ "${PIPESTATUS[0]}" == 0 ]] && grep -q "LIST COMPLETE" "$WORK/list.txt" || stop "the listing did not complete"
+  exit 0
+fi
 echo; echo "######## DRY RUN OF THE RESET (always first; rolled back) ########"
 set +e
 "${PS[@]}" -v mode=dryrun -f "$SQL" 2>&1 | tee "$WORK/reset.dryrun.txt"

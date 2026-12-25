@@ -10,6 +10,7 @@ import { ageVisit, api, asActor, createTestDb, freshClient, orgToday, seedWorld,
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const SQL = fileURLToPath(new URL("../../../../docs/releases/2026-12-25-scheduling-reset/SCHED_RESET.sql", import.meta.url));
+const LIST_SQL = fileURLToPath(new URL("../../../../docs/releases/2026-12-25-scheduling-reset/SCHED_LIST.sql", import.meta.url));
 let db: TestDb; let w: World; let today: string; let recA: string; let keptVisit: string; let keptShift: string; let histShift: string; let histSeries: string; let fxA: { client: string; service: string }; let fxB: { client: string; service: string };
 const q = async <T = any>(sql: string, params: unknown[] = []) => (await db.admin.query(sql, params)).rows as T[];
 const call = (a: Actor, sql: string, params: unknown[] = []) => asActor(db, a.sub, async (c) => (await c.query(sql, params)).rows as any[]);
@@ -92,5 +93,12 @@ describe("production scheduling reset (one organization)", () => {
     const r = reset("run"); expect(r.code, r.out).toBe(0); expect(r.out).toContain("COMMITTED");
     expect(await counts(w.orgA)).toEqual(before);                                              // a repeat changes nothing
     expect((await counts(w.orgA)).active_series).toBe(0);
+  });
+  it("the read-only listing shows what is left and why, and changes nothing", async () => {
+    const before = await counts(w.orgA);
+    const r = spawnSync("psql", [testDbUrl(db.name), "-X", "-A", "-F", " | ", "-v", "ON_ERROR_STOP=1", "-v", "org_name=org-a", "-f", LIST_SQL], { encoding: "utf8" });
+    const out = `${r.stdout}\n${r.stderr}`; expect(r.status, out).toBe(0);
+    expect(out).toContain("LIST COMPLETE"); expect(out).toContain("service visit"); expect(out).toContain("notification history"); expect(out).toMatch(/future_active_shifts/);
+    expect(await counts(w.orgA)).toEqual(before);
   });
 });
