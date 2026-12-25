@@ -165,14 +165,14 @@ describe("enforcement: dates, maximum overlap, identical and same-caregiver rule
   });
   it("transition: a service turned On before 0161 is marked Approval Needed and listed for management; after the old window nothing changes (no date limit); nothing existing is cancelled", async () => {
     const fx = await fresh();
-    await db.admin.query("update ogevia.services set concurrent_legacy_until = current_date + 5 where id = $1", [fx.service]);
+    await db.admin.query("update ogevia.services set concurrent_legacy_until = $2::date + 5 where id = $1", [fx.service, today]);
     await mk(fx, day(43), "09:00", "11:00", recA1);
     const b = await mk(fx, day(43), "09:30", "11:30", recA2);
     expect((await db.admin.query("select concurrent_approval_needed n, concurrent_approval_id i from ogevia.shifts where id = $1", [b.shift_id])).rows[0]).toEqual({ n: true, i: null });
     const queue = await q(w.managerA, "select * from ogevia_api.list_concurrent_care_attention($1)", [w.orgA]);
     expect(queue.some((r) => r.item === "approval_needed" && r.shift_id === b.shift_id)).toBe(true);
     await expectPgError(q(w.schedulerA, "select * from ogevia_api.list_concurrent_care_attention($1)", [w.orgA]), "OGA03");
-    await db.admin.query("update ogevia.services set concurrent_legacy_until = current_date - 1 where id = $1", [fx.service]);
+    await db.admin.query("update ogevia.services set concurrent_legacy_until = $2::date - 1 where id = $1", [fx.service, today]);
     expect(await outcome(mk(fx, day(44), "09:00", "11:00", recA1).then(() => mk(fx, day(44), "09:30", "11:30", recA2)))).toBe("allowed"); expect(await needed(fx.client)).toBe(true);   // 0162: still saved, still listed
     expect((await db.admin.query("select status from ogevia.shifts where id = $1", [b.shift_id])).rows[0].status).toBe("scheduled");
   });
@@ -188,7 +188,7 @@ describe("urgent safety overlaps: documented now, approved afterwards, overdue f
     await expectPgError(urgent({ why: "" }), "OGV22");
     expect(await outcome(q(w.caregiverA1, "select ogevia_api.request_urgent_concurrent_care($1,$2,$3,$4,'Synthetic detail','Synthetic','Synthetic')", [w.orgA, fx.client, fx.service, ok]))).toBe("refused:OGA03");
     const id = await urgent();
-    await mk(fx, day(0), "20:00", "22:00", recA1); expect(await outcome(mk(fx, day(0), "20:00", "22:00", recA2))).toBe("allowed");   // care is not held up by the approval
+    await mk(fx, day(1), "20:00", "22:00", recA1); expect(await outcome(mk(fx, day(1), "20:00", "22:00", recA2))).toBe("allowed");   // care is not held up by the approval
     const queue = await q(w.managerA, "select * from ogevia_api.list_concurrent_care_attention($1)", [w.orgA]);
     expect(queue.find((r) => r.approval_id === id)).toMatchObject({ item: "urgent_waiting", overdue: false });
     await db.admin.query("update ogevia.concurrent_care_approvals set review_due_at = now() - interval '1 hour' where id = $1", [id]);
@@ -210,7 +210,7 @@ describe("urgent safety overlaps: documented now, approved afterwards, overdue f
   it("a requester cannot approve their own urgent overlap while another authorized manager exists; rejection leaves the shifts in place", async () => {
     const fx = await fresh(); const ok = await reasonId(APPROVED[5]!);
     const id = (await q(w.managerA, "select ogevia_api.request_urgent_concurrent_care($1,$2,$3,$4,'Synthetic: detail','Synthetic: emergency','Synthetic: after hours') as id", [w.orgA, fx.client, fx.service, ok]))[0].id as string;
-    await mk(fx, day(0), "22:00", "23:30", recA1); const b = await mk(fx, day(0), "22:00", "23:30", recA2);
+    await mk(fx, day(1), "22:00", "23:30", recA1); const b = await mk(fx, day(1), "22:00", "23:30", recA2);
     await expectPgError(q(w.managerA, "select ogevia_api.decide_urgent_concurrent_care($1,$2,true,'Synthetic self approval')", [w.orgA, id]), "OGA03");
     await q(w.ownerA, "select ogevia_api.decide_urgent_concurrent_care($1,$2,false,'Synthetic: not justified')", [w.orgA, id]);
     expect((await db.admin.query("select status from ogevia.shifts where id = $1", [b.shift_id])).rows[0].status).toBe("scheduled");
@@ -292,11 +292,11 @@ describe("notifications, reminders and escalation", () => {
     expect(esc.map((r) => r.u)).toEqual([w.ownerA.userId]);
     expect(await audit("concurrent_care.urgent_escalated", id)).toBe(1);
     // the caregiver can still record actual time while overdue: a shift for the overlap is still allowed
-    expect(await outcome(mk(fx, day(0), "18:00", "19:00", recA1).then(() => mk(fx, day(0), "18:00", "19:00", recA2)))).toBe("allowed");
+    expect(await outcome(mk(fx, day(1), "18:00", "19:00", recA1).then(() => mk(fx, day(1), "18:00", "19:00", recA2)))).toBe("allowed");
   });
   it("the transition window ending soon reminds management once; existing notification categories keep working", async () => {
     const fx = await fresh();
-    await db.admin.query("update ogevia.services set concurrent_legacy_until = current_date + 2 where id = $1", [fx.service]);
+    await db.admin.query("update ogevia.services set concurrent_legacy_until = $2::date + 2 where id = $1", [fx.service, today]);
     await mk(fx, day(6), "09:00", "11:00", recA1); await mk(fx, day(6), "09:30", "11:30", recA2);
     await q(w.managerA, "select * from ogevia_api.list_concurrent_care_attention($1)", [w.orgA]); await q(w.managerA, "select * from ogevia_api.list_concurrent_care_attention($1)", [w.orgA]);
     expect((await db.admin.query("select count(*)::int n from ogevia.user_notifications where dedupe_key like $1 and recipient_user_id = $2", ["cc-window-" + fx.service + "-%", w.managerA.userId])).rows[0].n).toBe(1);
