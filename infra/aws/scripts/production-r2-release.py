@@ -295,6 +295,10 @@ def sd_delta(live, base, on, expected_routes=None):
     return new
 
 
+# The Release 2 bounce/complaint SNS subscription names the Handler ARN as its endpoint; CloudFormation lists it as a (Conditional, no replacement) change whenever the Handler changes. Reviewed in the production code step.
+SNS_DEPENDENT = ('AWS::SNS::Subscription', 'HandlerEmailEventsTopic66876120')
+
+
 def check_sd_changes(d):
     assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
     adds, mods = 0, []
@@ -311,7 +315,7 @@ def check_sd_changes(d):
                 assert r['Scope'] == ['Properties'] and all(x['Target']['Attribute'] == 'Properties' and x['Target']['Name'] == 'Environment' for x in r['Details']), 'only the Handler environment may change'
                 mods.append(rid)
             else:
-                assert typ in ('AWS::Lambda::Permission', 'AWS::ApiGatewayV2::Integration', 'AWS::Events::Rule'), 'unreviewed modified resource: %s %s' % (typ, rid)
+                assert typ in ('AWS::Lambda::Permission', 'AWS::ApiGatewayV2::Integration', 'AWS::Events::Rule') or (typ, rid) == SNS_DEPENDENT, 'unreviewed modified resource: %s %s' % (typ, rid)
     assert adds == len(SD_ROUTES), 'the change set must add exactly %d routes' % len(SD_ROUTES)
     assert len(mods) == 1, 'expected exactly one modified Handler'
 
@@ -342,10 +346,13 @@ def check_sd_access_changes(d):
     for ch in d['Changes']:
         r = ch['ResourceChange']; rid, typ, act = r['LogicalResourceId'], r['ResourceType'], r['Action']
         assert act == 'Modify', 'a resource would be %s: %s' % (act, rid)
-        assert typ == 'AWS::Lambda::Function' and rid.startswith('Handler'), 'unreviewed modified resource: %s %s' % (typ, rid)
         assert r.get('Replacement') in ('False', 'Conditional'), 'replacement of %s' % rid
-        assert r['Scope'] == ['Properties'] and all(x['Target']['Attribute'] == 'Properties' and x['Target']['Name'] == 'Environment' for x in r['Details']), 'only the Handler environment may change'
-        mods.append(rid)
+        if typ == 'AWS::Lambda::Function':
+            assert rid.startswith('Handler'), 'unreviewed modified resource: %s %s' % (typ, rid)
+            assert r['Scope'] == ['Properties'] and all(x['Target']['Attribute'] == 'Properties' and x['Target']['Name'] == 'Environment' for x in r['Details']), 'only the Handler environment may change'
+            mods.append(rid)
+        else:
+            assert typ in ('AWS::Lambda::Permission', 'AWS::ApiGatewayV2::Integration', 'AWS::Events::Rule') or (typ, rid) == SNS_DEPENDENT, 'unreviewed modified resource: %s %s' % (typ, rid)
     assert len(mods) == 1, 'expected exactly one modified Handler'
 
 
