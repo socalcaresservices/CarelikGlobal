@@ -335,6 +335,7 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "kind") return route === "GET /v1/readiness/flags" ? "service" : "weekly";
   if (name === "pairs") return [{ caregiverRecordId: ids.caregiverRecordId, serviceId: ids.serviceId }];
   if (name === "userIds") return [ids.userId];
+  if (name === "exceptionIds") return [randomUUID()];   // 0165: bulk close takes a list; an id of another agency (or none) is skipped, never closed
   if (name === "intervals") return [{ startsAt: new Date(Date.now() + 86_400_000).toISOString(), endsAt: new Date(Date.now() + 90_000_000).toISOString() }];
   if (name === "from" || name === "dateFrom") return dayPlus(-1);
   if (name === "to" || name === "dateTo") return dayPlus(7);

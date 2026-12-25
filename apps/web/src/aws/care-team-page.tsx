@@ -32,6 +32,8 @@ import { useSigninSummary } from "./caregiver-signin-data";
 import { EditableRow, ProfileBlock, ProfileRow, ProfileTabs, StatusChip, rowButton, type Tone } from "./profile-ui";
 import { documentStatusLabel } from "./readiness/format";
 import { ExportMenu } from "./export-menu";
+import { EmploymentStatusRow } from "./caregiver-employment";
+import { EMPLOYMENT_BADGE, EMPLOYMENT_LABEL, useEmploymentSummaries, type EmploymentStatus } from "./caregiver-employment-data";
 import { assignOfficeAfterCreate, countyMatches, officeMatches, useOffices, usePeopleFacets } from "./offices-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -129,7 +131,9 @@ export function CareTeamPage() {
   const overrides = useSigninOverrides();
   const overridden = new Set((overrides.data ?? []).map((o) => o.caregiverRecordId));
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<WorkStatus | "current" | "all">("current");
+  const [status, setStatus] = useState<WorkStatus | "current" | "all" | "former" | "on_leave" | "resigned" | "terminated">("current");
+  const employment = useEmploymentSummaries();
+  const employmentOf = (c: Caregiver): EmploymentStatus => employment.data?.get(c.caregiverRecordId)?.employmentStatus ?? (c.workStatus === "inactive" ? "inactive" : "active");
   const [params] = useSearchParams();
   const [adding, setAdding] = useState(() => params.get("add") === "1");
   const [added, setAdded] = useState<string | null>(null);
@@ -143,11 +147,14 @@ export function CareTeamPage() {
   const shown = useMemo(() => {
     const s = search.trim().toLowerCase();
     // A caregiver appears once however many offices or counties match: the filters test "any of" their lists, never join rows.
-    return (caregivers.data ?? []).filter((c) => (status === "all" || (status === "current" ? c.workStatus !== "inactive" : c.workStatus === status))
+    return (caregivers.data ?? []).filter((c) => (status === "all" || (status === "current" ? c.workStatus !== "inactive"
+        : status === "former" ? ["inactive", "resigned", "terminated"].includes(employmentOf(c))
+        : status === "on_leave" || status === "resigned" || status === "terminated" ? employmentOf(c) === status : c.workStatus === status))
       && (!s || [caregiverName(c), c.caregiverCode].some((x) => x.toLowerCase().includes(s)))
       && officeMatches(officeFilter, facets.caregiverOffices.get(c.caregiverRecordId))
       && countyMatches(countyFilter, facets.caregiverCounties.get(c.caregiverRecordId)));
-  }, [caregivers.data, search, status, officeFilter, countyFilter, facets.caregiverOffices, facets.caregiverCounties]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [caregivers.data, employment.data, search, status, officeFilter, countyFilter, facets.caregiverOffices, facets.caregiverCounties]);
   const { rows: sortedCaregivers, sort: cgSort } = useSortedRows(shown, {
     caregiver: { get: (c) => caregiverName(c) },
     status: { get: (c) => WORK_STATUS_LABEL[c.workStatus] },
@@ -172,6 +179,12 @@ export function CareTeamPage() {
           <select id="cg-status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="rounded-lg border border-slate-200 px-2 py-1 text-sm md:min-h-8">
             <option value="current">Current ({(caregivers.data ?? []).filter((c) => c.workStatus !== "inactive").length})</option>
             {WORK_STATUSES.map((s) => <option key={s} value={s}>{WORK_STATUS_LABEL[s]} ({counts[s] ?? 0})</option>)}
+            {canManage ? <>
+              <option value="former">Former: inactive, resigned or terminated ({(caregivers.data ?? []).filter((c) => ["inactive", "resigned", "terminated"].includes(employmentOf(c))).length})</option>
+              <option value="on_leave">On leave ({(caregivers.data ?? []).filter((c) => employmentOf(c) === "on_leave").length})</option>
+              <option value="resigned">Resigned ({(caregivers.data ?? []).filter((c) => employmentOf(c) === "resigned").length})</option>
+              <option value="terminated">Terminated ({(caregivers.data ?? []).filter((c) => employmentOf(c) === "terminated").length})</option>
+            </> : null}
             <option value="all">All ({caregivers.data?.length ?? 0})</option>
           </select>
         </div>
@@ -208,7 +221,9 @@ export function CareTeamPage() {
                     </Link>
                   </th>
                   <td className="px-3 py-1 align-middle">
-                    <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${WORK_STATUS_BADGE[c.workStatus]}`}>{WORK_STATUS_LABEL[c.workStatus]}</span>
+                    {c.workStatus === "inactive" ? <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${EMPLOYMENT_BADGE[employmentOf(c)]}`}>{EMPLOYMENT_LABEL[employmentOf(c)]}</span>
+                      : <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${WORK_STATUS_BADGE[c.workStatus]}`}>{WORK_STATUS_LABEL[c.workStatus]}</span>}
+                    {employment.data?.get(c.caregiverRecordId)?.pendingStatus ? <span className="ml-2 text-xs text-amber-900">{EMPLOYMENT_LABEL[employment.data.get(c.caregiverRecordId)!.pendingStatus!]} scheduled</span> : null}
                     {c.workStatus === "not_ready" && c.readinessTotal ? <span className="ml-2 text-xs text-slate-700">{c.readinessMet ?? 0} of {c.readinessTotal} done</span> : null}
                     {!c.signedIn && c.workStatus !== "inactive" ? <SendSignInLink caregiverRecordId={c.caregiverRecordId} hasContact={!!c.hasContact} canManage={canManage} lastSentAt={c.invitationLastSentAt ?? null} /> : null}
                   </td>
@@ -387,42 +402,6 @@ function HireDateForm({ c }: { c: Caregiver }) {
 }
 
 /** Deactivate is the one manual status. Re-approval (Approve for work) reactivates. Ends assignments and suspends sign-in; refused during a visit. */
-function DeactivateForm({ c }: { c: Caregiver }) {
-  const api = useAwsApi();
-  const refresh = useRefreshCareTeam();
-  const qc = useQueryClient();
-  const { activeOrganizationId } = useOrganization();
-  const [reason, setReason] = useState("");
-  const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
-  const key = useRef(newIdempotencyKey());
-  async function save() {
-    if (reason.trim().length < 3) return setState({ busy: false, error: "Give a reason.", done: null });
-    setState({ busy: true, error: null, done: null });
-    try {
-      const r = await api.post<{ result: { endedAssignments: number } }>(`/v1/caregivers/${encodeURIComponent(c.caregiverRecordId)}/status`,
-        { organizationId: activeOrganizationId, status: "inactive", reason: reason.trim() }, { idempotencyKey: key.current });
-      key.current = newIdempotencyKey();
-      setReason("");
-      await refresh();
-      await qc.invalidateQueries({ queryKey: ["caregiver-readiness"] });
-      setState({ busy: false, error: null, done: `Deactivated.${r.result.endedAssignments > 0 ? ` ${r.result.endedAssignments} assignment${r.result.endedAssignments === 1 ? "" : "s"} ended.` : ""} Their sign-in is suspended for this agency.` });
-    } catch (cause) {
-      setState({ busy: false, error: message(cause, "Not deactivated."), done: null });
-    }
-  }
-  // Stays mounted after a successful deactivation so the result (assignments ended, sign-in suspended) is still shown.
-  if (c.workStatus === "inactive" && !state.done) return null;
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end" aria-label="Deactivate caregiver">
-      <div><label htmlFor="deactivate-reason" className="block text-xs font-medium text-slate-700">Deactivate: ends assignments and suspends sign-in. Reason</label>
-        <input id="deactivate-reason" value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
-      <Button type="submit" variant="secondary" disabled={state.busy}>{state.busy ? "Saving…" : "Deactivate"}</Button>
-      {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">{state.done}</p> : null}
-    </form>
-  );
-}
-
 /** Documents are uploaded and reviewed on the Documents page. This is a plain file list: no review or status labels. */
 function CaregiverFiles({ caregiverRecordId }: { caregiverRecordId: string }) {
   const api = useAwsApi();
@@ -465,6 +444,7 @@ const isProfileTab = (v: string | null): v is ProfileTabId => PROFILE_TABS.some(
 
 function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage: boolean; onManageSignIn: () => void }) {
   const { hasPermission } = useOrganization();
+  const refreshCareTeam = useRefreshCareTeam();
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
   const readiness = useCaregiverReadiness(c.caregiverRecordId, canManage || hasPermission("readiness.read"));
@@ -516,6 +496,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
       ) : null}
       {canManage ? (
         <ProfileBlock title="Employment">
+          <EmploymentStatusRow caregiverRecordId={c.caregiverRecordId} onChanged={refreshCareTeam} />
           <EditableRow testId="row-hire-date" label="Hire date" canEdit value={hire ? formatDateOnlyLabel(hire) : <span className="text-slate-600">Not recorded</span>}
             status={hire ? <StatusChip tone="saved">Saved</StatusChip> : <StatusChip tone="neutral">Not recorded</StatusChip>}><HireDateForm c={c} /></EditableRow>
           <EditableRow testId="row-hire-type" label="Hire type" canEdit value={c.hireType ? HIRE_LABEL[c.hireType] : <span className="text-slate-600">Not recorded</span>}
@@ -538,7 +519,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
       </ProfileBlock>
       {canManage ? (
         <SummarySection title="Name and record" summary={`${caregiverName(c)} · ${c.hireType ? HIRE_LABEL[c.hireType] : "Hire type not recorded"}`}>
-          <div className="space-y-3"><CaregiverDetails c={c} /><DeactivateForm c={c} /></div>
+          <div className="space-y-3"><CaregiverDetails c={c} /></div>
         </SummarySection>
       ) : null}
     </div>

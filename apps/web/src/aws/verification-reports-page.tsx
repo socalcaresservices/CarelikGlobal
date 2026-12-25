@@ -77,7 +77,7 @@ const VIEWS: Record<string, { cols: ViewCol[]; keys: string[] }> = {
     { h: "Client", render: client }, { h: "Caregiver", render: caregiver }, { h: "Service", render: (r) => <span>{String(r.serviceName ?? "")}</span> },
     { h: "Date", nowrap: true, render: (r) => { const to = recordLink(r); return to ? <Link to={to} data-testid="open-record" className="font-medium text-violet-800 underline">{reportDate(r.scheduledStart ?? r.openedAt)}</Link> : <span>{reportDate(r.scheduledStart ?? r.openedAt)}</span>; } },
     { h: "Scheduled time", nowrap: true, render: (r) => <span>{reportTimeRange(r.scheduledStart, r.scheduledEnd) || <span className="text-slate-500">Not scheduled</span>}</span> },
-    { h: "Exception", render: (r) => <span><span className="font-medium">{cap(word(r.kind))}</span><span className="block text-xs text-slate-600">{EXCEPTION_STATE[String(r.status)] ?? cap(word(r.status))}</span></span> },
+    { h: "Exception", render: (r) => <span><span className="font-medium">{cap(word(r.kind))}</span><span className="block text-xs text-slate-600">{r.resolutionCode === "not_applicable" ? "Closed: not applicable" : EXCEPTION_STATE[String(r.status)] ?? cap(word(r.status))}</span></span> },
   ] },
   unsigned_checkouts: { keys: ["clientName", "clientCode", "caregiverName", "serviceDate", "checkoutAt", "pendingHours", "reason", "state"], cols: [
     { h: "Client", render: client }, { h: "Caregiver", render: caregiver }, { h: "Service date", nowrap: true, render: (r) => <span>{reportDate(r.serviceDate)}</span> },
@@ -140,12 +140,15 @@ function ReportTable({ def }: { def: ReportDef }) {
   const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [status, setStatus] = useState(def.key === "visit_exceptions" ? "open" : "");
   const [includeResolved, setIncludeResolved] = useState(false);
   const [office, setOffice] = useState("");
+  const [kind, setKind] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const { offices, available: officesOn } = useOffices();
   const [note, setNote] = useState<string | null>(null);
-  const query = { organizationId: activeOrganizationId, from: from || null, to: to || null, status: status || null, officeId: office || null, ...(def.key === "unsigned_checkouts" && includeResolved ? { includeResolved: "true" } : {}) };
+  const query = { organizationId: activeOrganizationId, from: from || null, to: to || null, status: status || null, officeId: office || null, ...(def.key === "visit_exceptions" && kind ? { kind } : {}), ...(def.key === "unsigned_checkouts" && includeResolved ? { includeResolved: "true" } : {}) };
   const data = useQuery({ queryKey: ["verification-report", def.key, query], retry: false, enabled: !!activeOrganizationId,
     queryFn: async () => (await api.get<{ rows: Row[] }>(`/v1/verification-reports/${def.key}`, query)).rows });
-  const refresh = () => { void cache.invalidateQueries({ queryKey: ["verification-report", def.key] }); };
+  const refresh = () => { setSelected(new Set()); void cache.invalidateQueries({ queryKey: ["verification-report", def.key] }); void cache.invalidateQueries({ queryKey: ["aws-attention"] }); };
+  const bulk: Bulk | undefined = def.key === "visit_exceptions" && hasPermission("visits.manage") ? { selected, toggle: (id) => setSelected((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; }) } : undefined;
   async function csv() {
     setNote(null);
     try {
@@ -161,6 +164,7 @@ function ReportTable({ def }: { def: ReportDef }) {
         <label className="text-sm font-medium">To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={input} /></label>
         {officesOn ? <label className="text-sm font-medium">Office<select value={office} onChange={(e) => setOffice(e.target.value)} className={input}><option value="">All offices</option>{offices.filter((o) => o.isActive).map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}</select></label> : null}
         {def.statuses ? <label className="text-sm font-medium">Status<select value={status} onChange={(e) => setStatus(e.target.value)} className={input}><option value="">All</option>{def.statuses.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label> : null}
+        {def.key === "visit_exceptions" ? <label className="text-sm font-medium">Kind<select value={kind} onChange={(e) => { setKind(e.target.value); setSelected(new Set()); }} className={input}><option value="">All kinds</option>{["missing_punch", "failed_punch", "overdue_clock_out", "location_issue", "overlap", "disputed_signature", "correction_request"].map((k) => <option key={k} value={k}>{cap(word(k))}</option>)}</select></label> : null}
         {def.key === "unsigned_checkouts" ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeResolved} onChange={(e) => setIncludeResolved(e.target.checked)} className="h-5 w-5" />Show cleared</label> : null}
         {hasPermission("reports.export") ? <>
           <Button type="button" onClick={() => void csv()}>Download CSV</Button>
@@ -171,13 +175,58 @@ function ReportTable({ def }: { def: ReportDef }) {
       {data.isPending ? <p>Loading…</p> : null}
       {data.isError ? <p role="alert">This report could not be loaded.</p> : null}
       {data.isSuccess && rows.length === 0 ? <p>Nothing to show for these filters.</p> : null}
-      {rows.length > 0 ? <ReportRows def={def} rows={rows} refresh={refresh} /> : null}
+      {bulk && rows.some(bulkEligible) ? <BulkBar rows={rows} bulk={bulk} setSelected={setSelected} refresh={refresh} /> : null}
+      {rows.length > 0 ? <ReportRows def={def} rows={rows} refresh={refresh} bulk={bulk} /> : null}
     </section>
   );
 }
 
+/** Close many exceptions at once (0165). Only the kinds that need no separate decision can be selected; one reason is recorded on each; the impact is shown before anything is saved. */
+function BulkBar({ rows, bulk, setSelected, refresh }: { rows: Row[]; bulk: Bulk; setSelected: (s: Set<string>) => void; refresh: () => void }) {
+  const api = useAwsApi();
+  const { activeOrganizationId } = useOrganization();
+  const eligible = rows.filter(bulkEligible).map((r) => String(r.exceptionId));
+  const n = bulk.selected.size;
+  const [outcome, setOutcome] = useState<ExceptionOutcome>("resolved");
+  const [reason, setReason] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function go() {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.post<{ result: { closed: number; skipped: number } }>("/v1/visit-exceptions/bulk-resolve", { organizationId: activeOrganizationId, exceptionIds: [...bulk.selected], action: outcome, note: reason.trim() });
+      setMsg({ ok: true, text: `${r.result.closed} closed${r.result.skipped ? `, ${r.result.skipped} skipped (already closed or a kind that needs its own decision)` : ""}.` });
+      setConfirming(false); setReason(""); refresh();
+    } catch (cause) { setMsg({ ok: false, text: fail(cause) }); setConfirming(false); } finally { setBusy(false); }
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-slate-300 bg-slate-50 p-3" role="region" aria-label="Close several exceptions" data-testid="bulk-bar">
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" className="h-5 w-5" checked={n > 0 && n === eligible.length} onChange={(e) => setSelected(e.target.checked ? new Set(eligible) : new Set())} />Select all {eligible.length} that can be closed here</label>
+        <span className="text-sm text-slate-700" aria-live="polite">{n} selected</span>
+      </div>
+      {n > 0 ? (
+        <div className="space-y-2">
+          <Outcome value={outcome} onChange={(v) => { setOutcome(v); setConfirming(false); }} />
+          <label className="block text-sm font-medium">Reason (kept on each one)<input value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setConfirming(false); }} className={input} /></label>
+          <Button type="button" variant="secondary" disabled={reason.trim().length < 3} onClick={() => setConfirming(true)}>Review {n} selected</Button>
+          {confirming ? (
+            <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="region" aria-label="Impact" data-testid="bulk-impact">
+              <p className="font-semibold">This closes {n} exception{n === 1 ? "" : "s"} as “{OUTCOMES.find(([v]) => v === outcome)![1].split(":")[0]}”.</p>
+              <p>It does not cancel any shift, void any visit or change worked time, payroll, EVV or billing. Each keeps its reason and an audit entry, and is not raised again for the same shift or visit.</p>
+              <div className="flex gap-2"><Button type="button" disabled={busy} onClick={() => void go()}>{busy ? "Saving…" : `Close ${n}`}</Button><Button type="button" variant="secondary" onClick={() => setConfirming(false)}>Back</Button></div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {msg ? <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-sm text-emerald-800" : "text-sm text-red-700"}>{msg.text}</p> : null}
+    </div>
+  );
+}
+
 /** Essential columns first; everything else on the row (punch methods, location evidence, secondary identifiers, audit values) is one tap away under Details. A table on a desktop, cards on a phone. */
-function ReportRows({ def, rows, refresh }: { def: ReportDef; rows: Row[]; refresh: () => void }) {
+function ReportRows({ def, rows, refresh, bulk }: { def: ReportDef; rows: Row[]; refresh: () => void; bulk?: Bulk | undefined }) {
   const desktop = useIsDesktop();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const view = VIEWS[def.key];
@@ -200,6 +249,7 @@ function ReportRows({ def, rows, refresh }: { def: ReportDef; rows: Row[]; refre
   if (!desktop) {
     return <ul className="space-y-2" aria-label={def.title}>{rows.map((r, i) => { const k = rowKey(r, i); return (
       <li key={k} className="rounded-xl border border-slate-200 bg-white p-3" data-testid="report-card">
+        {bulk && bulkEligible(r) ? <label className="mb-1 flex items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={bulk.selected.has(String(r.exceptionId))} onChange={() => bulk.toggle(String(r.exceptionId))} />Select</label> : null}
         <p className="text-base">{view.cols[0]!.render(r)}</p>
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">{view.cols.slice(1).map((c) => <div key={c.h} className="contents"><dt className="text-slate-600">{c.h}</dt><dd className="min-w-0 text-slate-900">{c.render(r)}</dd></div>)}</dl>
         <div className="mt-2 flex flex-wrap items-start gap-2">{toggleBtn(k)}<RowActions report={def.key} row={r} onChanged={refresh} /></div>
@@ -207,16 +257,27 @@ function ReportRows({ def, rows, refresh }: { def: ReportDef; rows: Row[]; refre
       </li>); })}</ul>;
   }
   return <div className="w-full"><table className="w-full text-left text-sm" aria-label={def.title}>
-    <thead><tr>{view.cols.map((c) => <th key={c.h} scope="col" className="whitespace-nowrap border-b border-slate-300 px-3 py-2 font-semibold">{c.h}</th>)}<th scope="col" className="border-b border-slate-300 px-3 py-2 font-semibold">Action</th></tr></thead>
+    <thead><tr>{bulk ? <th scope="col" className="w-8 border-b border-slate-300 px-3 py-2"><span className="sr-only">Select</span></th> : null}{view.cols.map((c) => <th key={c.h} scope="col" className="whitespace-nowrap border-b border-slate-300 px-3 py-2 font-semibold">{c.h}</th>)}<th scope="col" className="border-b border-slate-300 px-3 py-2 font-semibold">Action</th></tr></thead>
     <tbody>{rows.map((r, i) => { const k = rowKey(r, i); return (<Fragment key={k}>
       <tr className="align-top odd:bg-slate-50" data-testid="report-row">
+        {bulk ? <td className="px-3 py-2">{bulkEligible(r) ? <input type="checkbox" className="h-5 w-5" aria-label="Select this exception" checked={bulk.selected.has(String(r.exceptionId))} onChange={() => bulk.toggle(String(r.exceptionId))} /> : null}</td> : null}
         {view.cols.map((c) => <td key={c.h} className={`px-3 py-2 ${c.nowrap ? "whitespace-nowrap" : ""}`}>{c.render(r)}</td>)}
         <td className="px-3 py-2"><div className="flex flex-wrap items-start gap-2 [&_button]:whitespace-nowrap">{toggleBtn(k)}<RowActions report={def.key} row={r} onChanged={refresh} /></div></td>
       </tr>
-      {open.has(k) ? <tr className="bg-slate-50"><td colSpan={view.cols.length + 1} className="border-b border-slate-200 px-3 pb-3">{details(r)}</td></tr> : null}
+      {open.has(k) ? <tr className="bg-slate-50"><td colSpan={view.cols.length + 1 + (bulk ? 1 : 0)} className="border-b border-slate-200 px-3 pb-3">{details(r)}</td></tr> : null}
     </Fragment>); })}</tbody>
   </table></div>;
 }
+
+type ExceptionOutcome = "resolved" | "dismissed" | "not_applicable";
+const OUTCOMES: Array<[ExceptionOutcome, string]> = [["resolved", "Resolved: it was dealt with"], ["dismissed", "Dismissed: no action needed"], ["not_applicable", "Not applicable: it should never have been raised"]];
+function Outcome({ value, onChange }: { value: ExceptionOutcome; onChange: (v: ExceptionOutcome) => void }) {
+  return <label className="block">Outcome<select value={value} onChange={(e) => onChange(e.target.value as ExceptionOutcome)} className={input}>{OUTCOMES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
+}
+/** The kinds that can be closed in bulk: no separate decision workflow behind them (a correction request and a disputed signature each have their own). */
+const BULK_KINDS = new Set(["missing_punch", "failed_punch", "overdue_clock_out", "location_issue"]);
+const bulkEligible = (r: Row) => BULK_KINDS.has(String(r.kind)) && (r.status === "open" || r.status === "in_review");
+interface Bulk { selected: Set<string>; toggle: (id: string) => void }
 
 function RowActions({ report, row, onChanged }: { report: string; row: Row; onChanged: () => void }) {
   const api = useAwsApi();
@@ -224,6 +285,7 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
   const manage = hasPermission("visits.manage");
   const [open, setOpen] = useState<null | "resolve" | "link">(null);
   const [text, setText] = useState(""); const [name, setName] = useState(""); const [role, setRole] = useState("client"); const [check, setCheck] = useState(""); const [reason, setReason] = useState("poor_connectivity");
+  const [outcome, setOutcome] = useState<ExceptionOutcome>("resolved");
   const [link, setLink] = useState<string | null>(null);
   const [mail, setMail] = useState(""); const [emailed, setEmailed] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -239,7 +301,8 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
       </div>
       <p className="text-xs text-slate-600">Start review only marks that someone is looking. It does not correct anything. Resolve closes it and records what was done.</p>
       {open === "resolve" ? <div className="space-y-1"><label className="block">Resolve: what was done to correct or close it?<input value={text} onChange={(e) => setText(e.target.value)} className={input} /></label>
-        <Button type="button" disabled={text.trim().length < 3 || run.isPending} onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: "resolved", note: text.trim() }); setOpen(null); setText(""); })}>Save decision</Button></div> : null}
+        <Outcome value={outcome} onChange={setOutcome} />
+        <Button type="button" disabled={text.trim().length < 3 || run.isPending} onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: outcome, note: text.trim() }); setOpen(null); setText(""); })}>Save decision</Button></div> : null}
       {note ? <p role="alert" className="text-red-700">{note}</p> : null}
     </div>;
   }
@@ -255,15 +318,17 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
       {note ? <p role="alert" className="text-red-700">{note}</p> : null}
     </div>;
   }
-  if (report === "visit_exceptions" && (row.kind === "overdue_clock_out" || row.kind === "location_issue") && row.visitId && (row.status === "open" || row.status === "in_review")) {
-    const visit = String(row.visitId);
+  if (report === "visit_exceptions" && (row.kind === "overdue_clock_out" || row.kind === "location_issue") && (row.status === "open" || row.status === "in_review")) {
+    const visit = String(row.visitId ?? "");
     return <div className="space-y-1">
       <div className="flex flex-wrap gap-1">
         <Button type="button" onClick={() => setOpen(open ? null : "resolve")}>Resolve</Button>
-        {row.kind === "overdue_clock_out" ? <Button type="button" onClick={() => setOpen(open === "link" ? null : "link")}>Request time correction</Button> : null}
+        {row.kind === "overdue_clock_out" && visit ? <Button type="button" onClick={() => setOpen(open === "link" ? null : "link")}>Request time correction</Button> : null}
       </div>
+      <p className="text-xs text-slate-600">Resolving closes this flag only. It does not close the visit, cancel a shift or change worked time, payroll or billing.</p>
       {open === "resolve" ? <div className="space-y-1"><label className="block">What was decided?<input value={text} onChange={(e) => setText(e.target.value)} className={input} /></label>
-        <Button type="button" disabled={text.trim().length < 3 || run.isPending} onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: "resolved", note: text.trim() }); setOpen(null); setText(""); })}>Save decision</Button></div> : null}
+        <Outcome value={outcome} onChange={setOutcome} />
+        <Button type="button" disabled={text.trim().length < 3 || run.isPending} onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: outcome, note: text.trim() }); setOpen(null); setText(""); })}>Save decision</Button></div> : null}
       {open === "link" ? <div className="space-y-1">
         <label className="block">Actual clock-out time<input type="datetime-local" value={name} onChange={(e) => setName(e.target.value)} className={input} /></label>
         <label className="block">Why was it missed?<select value={reason} onChange={(e) => setReason(e.target.value)} className={input}><option value="poor_connectivity">Poor connectivity</option><option value="dead_phone">Dead phone</option><option value="lost_tag">Lost or missing tag</option><option value="delayed_login">Delayed login</option><option value="other">Other</option></select></label>

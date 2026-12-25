@@ -409,7 +409,7 @@ const VERIFICATION_REPORTS = {
     sql: "select * from ogevia_api.list_visit_exceptions($1,$2,$3,$4,$5,$6,$7,$8,$9)",
     params: (org: string, c: unknown[], status: string | null, query: Record<string, string | undefined>) => [org, status, query.kind ?? null, c[0], c[1], c[2], c[3], c[4], c[5]],
     columns: [["Opened", "openedAt"], ["Age (hours)", "ageHours"], ["Kind", "kind"], ["Status", "status"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Service", "serviceName"],
-      ["Scheduled start", "scheduledStart"], ["Scheduled end", "scheduledEnd"], ["Actual in", "actualTimeIn"], ["Actual out", "actualTimeOut"], ["Reviewer", "reviewerName"], ["Resolved", "resolvedAt"], ["Resolution", "resolution"]],
+      ["Scheduled start", "scheduledStart"], ["Scheduled end", "scheduledEnd"], ["Actual in", "actualTimeIn"], ["Actual out", "actualTimeOut"], ["Reviewer", "reviewerName"], ["Resolved", "resolvedAt"], ["Outcome", "resolutionCode"], ["Resolution", "resolution"]],
   },
   unsigned_checkouts: {
     sql: "select * from ogevia_api.list_unsigned_checkouts($1,$2,$3,$4,$5,$6,$7,$8)",
@@ -1179,6 +1179,29 @@ export const ROUTES: Record<string, Route> = {
       const n = caregiverNames(body);
       await tx((db) => db.query("select ogevia_api.update_caregiver($1, $2, $3, $4, $5, $6)", [org, record, n.first, n.last, n.preferred, key]));
       return { ok: true };
+    },
+  },
+
+  // 0166: employment status (Active, Inactive, On leave, Resigned, Terminated) with last day worked and effective date. The older /status call stays for the onboarding stages.
+  "GET /v1/caregiver-employment": {
+    mutating: false,   // lists; the database also applies any change whose effective date has arrived
+    handle: async ({ event, tx }) => ({ employment: await tx((db) => rows(db, "select * from ogevia_api.list_caregiver_employment($1)", [orgParam(event)])) }),
+  },
+  "GET /v1/caregivers/{caregiverRecordId}/employment-status": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const [r] = await tx((db) => rows(db, "select ogevia_api.get_caregiver_employment($1,$2) as j", [orgParam(event), uuid(p(event).caregiverRecordId, "caregiverRecordId")]));
+      return { employment: (r as { j: unknown }).j };
+    },
+  },
+  "POST /v1/caregivers/{caregiverRecordId}/employment-status": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const [result] = await tx((db) => rows(db, "select * from ogevia_api.set_caregiver_employment_status($1,$2,$3,$4,$5,$6,$7)", [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),
+        oneOf(body.employmentStatus, "employmentStatus", ["active", "inactive", "on_leave", "resigned", "terminated"] as const), text(body.reason, "reason", 500, { required: true }),
+        optionalDate(body.lastDayWorked, "lastDayWorked"), optionalDate(body.effectiveDate, "effectiveDate"), idempotencyKey(event.headers)]));
+      return { result };
     },
   },
 
@@ -5541,8 +5564,21 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       await tx((db) => db.query("select ogevia_api.resolve_visit_exception($1,$2,$3,$4)", [uuid(body.organizationId, "organizationId"), uuid(p(event).exceptionId, "exceptionId"),
-        oneOf(body.action, "action", ["reviewing", "resolved", "dismissed"] as const), text(body.note, "note", 500, { required: true })]));
+        oneOf(body.action, "action", ["reviewing", "resolved", "dismissed", "not_applicable"] as const), text(body.note, "note", 500, { required: true })]));
       return { saved: true };
+    },
+  },
+
+  // 0165: close many eligible exceptions at once (one reason, at most 200). Ineligible or already closed ones are skipped and counted, never changed.
+  "POST /v1/visit-exceptions/bulk-resolve": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const ids = Array.isArray(body.exceptionIds) ? body.exceptionIds.map((x) => uuid(x, "exceptionIds")) : [];
+      if (ids.length === 0 || ids.length > 200) throw new ApiError(400, "bad_request", "Choose between 1 and 200 exceptions.");
+      const [result] = await tx((db) => rows(db, "select * from ogevia_api.bulk_resolve_visit_exceptions($1,$2::uuid[],$3,$4)", [uuid(body.organizationId, "organizationId"), ids,
+        oneOf(body.action, "action", ["resolved", "dismissed", "not_applicable"] as const), text(body.note, "note", 500, { required: true })]));
+      return { result };
     },
   },
 
