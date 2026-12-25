@@ -39,35 +39,33 @@ select o.slug, o.display_name, o.status from ogevia.organizations o where o.id =
 \echo == BEFORE (inside the transaction; this organization only)
 :counts;
 
--- Step 1: the shifts that have a genuine dependency are KEPT; every other shift of the organization is obsolete scheduling.
--- Step 2: each root (obsolete shifts, then obsolete series) is deleted together with its dependents, found from the database's own foreign keys (children first). A dependent table that is not scheduling-only and has rows is a BLOCKER.
+-- Step 1: the shifts that have a genuine dependency (a worked visit, a care report, a reconciliation) are KEPT untouched; every other shift of the organization is obsolete scheduling.
+-- Step 2: each obsolete shift is deleted ON ITS OWN, together with its dependents found from the database's own foreign keys (children first). If an append-only history guard refuses (for example a notification kept as history),
+--         that shift is NOT deleted and no guard is touched: it is CANCELLED instead, its authorization reservation is released, and it is counted by reason in the report.
+-- Step 3: each obsolete recurring series with no remaining shift is deleted; any other (or one a guard refuses to delete) is ENDED, so it can never generate again.
 do $reset$
 declare
-  v_org uuid := current_setting('reset.org')::uuid; v_mode text := current_setting('reset.mode');
-  v_keep uuid[]; v_del uuid[]; v_series_del uuid[]; v_series_end uuid[];
-  r record; fk record; tbls regclass[]; preds text[]; paths text[]; pidx int[]; cnts bigint[]; i int; j int; ccols text; pcols text; n bigint; failures text[];
-  v_msg text; v_con text; v_state text; blockers text[] := '{}';
+  v_org uuid := current_setting('reset.org')::uuid;
+  v_keep uuid[]; v_del uuid[]; v_one uuid; v_series uuid;
+  fk record; tbls regclass[]; preds text[]; paths text[]; pidx int[]; cnts bigint[]; i int; j int; ccols text; pcols text; n bigint; tot bigint;
+  v_msg text; v_con text; v_reason text; agg jsonb := '{}'::jsonb;
+  d_shift int := 0; c_shift int := 0; x_shift int := 0; d_series int := 0; e_series int := 0;
   protected_tables text[] := array['ogevia.service_visits','ogevia.care_delivery_reports','ogevia.shift_reconciliations'];
+  v_owner uuid; v_root text; v_plan_tbls regclass[]; v_plan_preds text[]; v_plan_pidx int[];
 begin
   select coalesce(array_agg(s.id), '{}') into v_keep from ogevia.shifts s where s.organization_id = v_org and (
     exists (select 1 from ogevia.service_visits v where v.scheduled_shift_id = s.id) or exists (select 1 from ogevia.care_delivery_reports cdr where cdr.shift_id = s.id) or exists (select 1 from ogevia.shift_reconciliations rec where rec.shift_id = s.id));
   select coalesce(array_agg(s.id), '{}') into v_del from ogevia.shifts s where s.organization_id = v_org and not (s.id = any(v_keep));
-  select coalesce(array_agg(se.id), '{}') into v_series_del from ogevia.shift_series se where se.organization_id = v_org and not exists (select 1 from ogevia.shifts s where s.series_id = se.id and s.id = any(v_keep));
-  select coalesce(array_agg(se.id), '{}') into v_series_end from ogevia.shift_series se where se.organization_id = v_org and not (se.id = any(v_series_del));
-  raise notice 'obsolete shifts to delete: %, shifts kept (genuine dependency): %, series to delete: %, series with a kept shift (will be ENDED, never deleted): %', cardinality(v_del), cardinality(v_keep), cardinality(v_series_del), cardinality(v_series_end);
-  perform set_config('reset.del', array_to_string(v_del, ','), true); perform set_config('reset.series_del', array_to_string(v_series_del, ','), true);
+  select coalesce((select m.user_id from ogevia.organization_memberships m where m.organization_id = v_org and m.role = 'organization_owner' order by m.user_id limit 1), null) into v_owner;
+  raise notice 'obsolete shifts to delete: %, shifts kept (genuine dependency): %', cardinality(v_del), cardinality(v_keep);
 
-  -- the issue-list state rows about the deleted shifts (derived list state, no FK): remove so no stale alert remains
   delete from ogevia.action_issue_state where organization_id = v_org and entity_id = any(v_del);
   get diagnostics n = row_count; raise notice 'deleted % row(s) from ogevia.action_issue_state (alerts about deleted shifts)', n;
 
-  for r in
-    select 1 as ord, 'obsolete shifts' as label, 'ogevia.shifts'::regclass as root, 'organization_id = ' || quote_literal(v_org::text) || ' and id = any(string_to_array(current_setting(''reset.del''), '','')::uuid[])' as pred where cardinality(v_del) > 0
-    union all select 2, 'obsolete recurring series', 'ogevia.shift_series'::regclass, 'organization_id = ' || quote_literal(v_org::text) || ' and id = any(string_to_array(current_setting(''reset.series_del''), '','')::uuid[])' where cardinality(v_series_del) > 0
-    order by 1
-  loop
-    raise notice '--- %', r.label;
-    tbls := array[r.root]; preds := array[r.pred]; paths := array['|' || r.root::oid::text || '|']; pidx := array[0]; failures := '{}'; i := 1;
+  -- the dependency plan for one shift (root predicate: the shift named by reset.cur) and for one series (reset.cur_series), built once from the foreign keys
+  for v_root in select unnest(array['ogevia.shifts', 'ogevia.shift_series']) loop
+    tbls := array[v_root::regclass]; preds := array[case when v_root = 'ogevia.shifts' then 'id = current_setting(''reset.cur'')::uuid' else 'id = current_setting(''reset.cur_series'')::uuid' end];
+    paths := array['|' || v_root::regclass::oid::text || '|']; pidx := array[0]; i := 1;
     while i <= coalesce(array_length(tbls, 1), 0) loop
       for fk in select c.conrelid, c.confrelid, c.conkey, c.confkey from pg_constraint c where c.contype = 'f' and c.confrelid = tbls[i] and c.connamespace = 'ogevia'::regnamespace order by c.conrelid::regclass::text, c.conname loop
         continue when fk.conrelid = fk.confrelid;
@@ -80,37 +78,57 @@ begin
       end loop;
       i := i + 1;
     end loop;
-    cnts := array_fill(0::bigint, array[coalesce(array_length(tbls, 1), 1)]);
-    for j in 1..coalesce(array_length(tbls, 1), 0) loop
-      if has_table_privilege(current_user, tbls[j], 'SELECT') then execute format('select count(*) from %s where %s', tbls[j], preds[j]) into n; cnts[j] := n;
-      elsif j > 1 and cnts[pidx[j]] = 0 then cnts[j] := 0;
-      else cnts[j] := -1; end if;
-    end loop;
-    -- a genuine operational table with rows under an obsolete root would mean the keep rule missed something: refuse
-    for j in 1..coalesce(array_length(tbls, 1), 0) loop
-      if tbls[j]::text = any(protected_tables) and cnts[j] <> 0 then failures := failures || format('%s: %s genuine operational row(s) depend on an obsolete root (the keep rule should have preserved them)', tbls[j], cnts[j]); end if;
-    end loop;
-    if array_length(failures, 1) is not null then raise exception 'delete blocked' using detail = array_to_string(failures, E'\n'); end if;
-    for j in reverse coalesce(array_length(tbls, 1), 0)..1 loop
-      begin
-        if cnts[j] = 0 then continue; end if;
-        if cnts[j] < 0 then raise exception 'the reset role has NO read permission on % (owner %) and the table it depends on has rows', tbls[j]::text, (select relowner::regrole::text from pg_class where oid = tbls[j]) using errcode = '42501'; end if;
-        if not has_table_privilege(current_user, tbls[j], 'DELETE') then raise exception 'the reset role has NO delete permission on % (owner %) and % row(s) need deleting', tbls[j]::text, (select relowner::regrole::text from pg_class where oid = tbls[j]), cnts[j] using errcode = '42501'; end if;
-        execute format('delete from %s where %s', tbls[j], preds[j]);
-        get diagnostics n = row_count;
-        raise notice '[%] deleted % row(s) from %', r.label, n, tbls[j];
-      exception when others then
-        get stacked diagnostics v_msg = message_text, v_con = constraint_name; v_state := sqlstate;
-        failures := failures || format('%s: [%s] %s%s', tbls[j], v_state, v_msg, case when v_con is not null then ' (constraint ' || v_con || ')' else '' end);
-      end;
-    end loop;
-    if array_length(failures, 1) is not null then blockers := blockers || (r.label || ' BLOCKED:' || E'\n    ' || array_to_string(failures, E'\n    ')); end if;
+    if v_root = 'ogevia.shifts' then
+      v_plan_tbls := tbls; v_plan_preds := preds; v_plan_pidx := pidx;
+      for v_one in select unnest(v_del) loop
+        perform set_config('reset.cur', v_one::text, true);
+        begin
+          cnts := array_fill(0::bigint, array[coalesce(array_length(tbls, 1), 1)]);
+          for j in 1..coalesce(array_length(tbls, 1), 0) loop
+            if has_table_privilege(current_user, tbls[j], 'SELECT') then execute format('select count(*) from %s where %s', tbls[j], preds[j]) into n; cnts[j] := n;
+            elsif j > 1 and cnts[pidx[j]] = 0 then cnts[j] := 0; else cnts[j] := -1; end if;
+            if tbls[j]::text = any(protected_tables) and cnts[j] <> 0 then raise exception 'a genuine operational row depends on an obsolete shift (keep rule missed it): %', tbls[j]::text using errcode = 'P0001'; end if;
+          end loop;
+          for j in reverse coalesce(array_length(tbls, 1), 0)..1 loop
+            continue when cnts[j] = 0;
+            if cnts[j] < 0 then raise exception 'no read permission on % and its parent has rows', tbls[j]::text using errcode = '42501'; end if;
+            execute format('delete from %s where %s', tbls[j], preds[j]);
+          end loop;
+          d_shift := d_shift + 1;
+        exception when others then
+          get stacked diagnostics v_msg = message_text, v_con = constraint_name;
+          v_reason := left(regexp_replace(v_msg, '[0-9a-f]{8}-[0-9a-f-]{27}', '<id>', 'g') || coalesce(' (' || v_con || ')', ''), 300);
+          begin
+            -- history guard refused: keep the record, take it off the calendar and give the hours back to the authorization (no guard is touched)
+            update ogevia.authorization_reservations set released_at = coalesce(released_at, now()), release_reason = coalesce(release_reason, 'Scheduling reset 2026-12-25') where shift_id = v_one and released_at is null;
+            update ogevia.shifts set status = 'cancelled' where id = v_one and status <> 'cancelled';
+            c_shift := c_shift + 1; agg := jsonb_set(agg, array[v_reason], to_jsonb(coalesce((agg ->> v_reason)::int, 0) + 1), true);
+          exception when others then
+            get stacked diagnostics v_msg = message_text;
+            x_shift := x_shift + 1; agg := jsonb_set(agg, array['NOT REMOVABLE: ' || left(v_msg, 250)], to_jsonb(coalesce((agg ->> ('NOT REMOVABLE: ' || left(v_msg, 250)))::int, 0) + 1), true);
+          end;
+        end;
+      end loop;
+      raise notice 'shifts: % deleted, % cancelled and kept (a history guard refused the delete), % could not be removed or cancelled', d_shift, c_shift, x_shift;
+      if c_shift + x_shift > 0 then raise notice E'KEPT BY HISTORY GUARDS (reason: how many shifts):\n%', jsonb_pretty(agg); end if;
+    else
+      for v_series in select se.id from ogevia.shift_series se where se.organization_id = v_org loop
+        perform set_config('reset.cur_series', v_series::text, true);
+        begin
+          if exists (select 1 from ogevia.shifts s where s.series_id = v_series) then raise exception 'the series still owns a kept shift' using errcode = 'P0001'; end if;
+          for j in reverse coalesce(array_length(tbls, 1), 0)..1 loop
+            execute format('delete from %s where %s', tbls[j], preds[j]);
+          end loop;
+          d_series := d_series + 1;
+        exception when others then
+          get stacked diagnostics v_msg = message_text;
+          update ogevia.shift_series se set status = 'ended', ended_at = now(), ended_by = coalesce(v_owner, se.created_by), end_reason = 'Scheduling reset 2026-12-25: obsolete recurring schedule' where se.id = v_series and se.status = 'active';
+          e_series := e_series + 1; raise notice 'series ended instead of deleted (%)', left(regexp_replace(v_msg, '[0-9a-f]{8}-[0-9a-f-]{27}', '<id>', 'g'), 200);
+        end;
+      end loop;
+      raise notice 'recurring series: % deleted, % ended and kept (they own a kept shift or history)', d_series, e_series;
+    end if;
   end loop;
-  if array_length(blockers, 1) is not null then raise exception E'BLOCKED, nothing was changed:\n%', array_to_string(blockers, E'\n') using errcode = 'P0001'; end if;
-
-  -- a series that still owns a kept shift can never generate again: END it
-  update ogevia.shift_series se set status = 'ended', ended_at = now(), ended_by = coalesce((select m.user_id from ogevia.organization_memberships m where m.organization_id = v_org and m.role = 'organization_owner' order by m.user_id limit 1), se.created_by), end_reason = 'Scheduling reset 2026-12-25: obsolete recurring schedule' where se.id = any(v_series_end) and se.status = 'active';
-  get diagnostics n = row_count; raise notice 'ended % recurring series that still own a kept shift', n;
 end
 $reset$;
 
