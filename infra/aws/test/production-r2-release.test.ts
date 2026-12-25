@@ -273,6 +273,8 @@ it("sd-switch-changes accepts exactly 17 added routes and a Handler environment-
     const adds = Array.from({ length: 17 }, (_, i) => add(i));
     const run = (changes: unknown[]) => { writeFileSync(join(d, "cs.json"), JSON.stringify({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: changes })); return py(["sd-switch-changes", join(d, "cs.json")]); };
     expect(run([...adds, handler]).status).toBe(0);
+    expect(run([...adds, handler, { ResourceChange: { LogicalResourceId: "HandlerEmailEventsTopic66876120", ResourceType: "AWS::SNS::Subscription", Action: "Modify", Replacement: "Conditional" } }]).status).toBe(0);   // reviewed dynamic dependent (found live on production)
+    expect(run([...adds, handler, { ResourceChange: { LogicalResourceId: "OtherSubscription", ResourceType: "AWS::SNS::Subscription", Action: "Modify", Replacement: "Conditional" } }]).status).not.toBe(0);
     expect(run(adds).status).not.toBe(0);                                   // the Handler modification must be present
     expect(run([...adds.slice(1), handler]).status).not.toBe(0);            // 9 routes
     expect(run([...adds, { ResourceChange: { ...handler.ResourceChange, Details: [{ Target: { Attribute: "Properties", Name: "Code" } }] } }]).status).not.toBe(0);
@@ -330,6 +332,9 @@ it("sd-access-changes accepts exactly one Handler environment modification and n
     expect(run([handler]).status).toBe(0);
     expect(run([]).status).not.toBe(0);
     expect(run([handler, { ResourceChange: { LogicalResourceId: "SdRouteX", ResourceType: "AWS::ApiGatewayV2::Route", Action: "Add" } }]).status).not.toBe(0);
+    const sns = { ResourceChange: { LogicalResourceId: "HandlerEmailEventsTopic66876120", ResourceType: "AWS::SNS::Subscription", Action: "Modify", Replacement: "Conditional" } };
+    expect(run([handler, sns]).status).toBe(0);                                // the reviewed dynamic dependent of the Handler ARN
+    expect(run([handler, { ResourceChange: { ...sns.ResourceChange, LogicalResourceId: "OtherSubscription" } }]).status).not.toBe(0);
     expect(run([{ ResourceChange: { ...handler.ResourceChange, Details: [{ Target: { Attribute: "Properties", Name: "Code" } }] } }]).status).not.toBe(0);
     expect(run([{ ResourceChange: { ...handler.ResourceChange, Replacement: "True" } }]).status).not.toBe(0);
     expect(run([handler, { ResourceChange: { LogicalResourceId: "IdentityPolicyX", ResourceType: "AWS::IAM::ManagedPolicy", Action: "Modify", Replacement: "False" } }]).status).not.toBe(0);
