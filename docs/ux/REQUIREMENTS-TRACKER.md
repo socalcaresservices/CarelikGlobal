@@ -618,3 +618,23 @@ Nothing here is "verified on TEST" until the Owner confirms. Evidence = local au
 | SD-7 | Synthetic TEST seed and removal scripts (`08_`, `09_`) | WRITTEN; syntax-checked only; NOT run against a TEST schema | `infra/aws/db/deploy/08_*.sql`, `09_*.sql` |
 | SD-8 | Audit visibility (`concurrent_care.*`, `service_visit.time_change_noted` via the existing audit report prefix filter) | UNCHANGED existing report; entries written and counted by the DB test | `concurrent-care-approvals-0161.db.test.ts` |
 | SD-9 | Planned Usage target persistence after refresh | RE-READ from the server after every save (list invalidated); Owner confirmation pending | `planned-usage.test.tsx` |
+
+## 2026-12-25 — PRODUCTION GO-LIVE: status updates to rows SD-1 … SD-9 and the operational-override rows (rows are never deleted; this block supersedes the status columns it names)
+Full record: `docs/releases/2026-12-25-production-go-live/PRODUCTION_RELEASE_RECORD.md`. Migrations 0161–0164 applied to PRODUCTION, 403 routes, `SERVICE_DELIVERY_ACCESS` = `all`, web published at the production CloudFront origin (custom domain UNKNOWN). The earlier "nothing is deployed" notes above are superseded for these rows.
+| ID | State now | Evidence |
+|---|---|---|
+| SD-1 Concurrent Care approvals | DEPLOYED TO PRODUCTION; OWNER-REPORTED smoke pass | ledger 0161–0164 verified (CloudShell output); DB test 19/19, clock-independent since #170 |
+| SD-2 Authorization consumption | DEPLOYED TO PRODUCTION (same migration); no production consumption check was run beyond the Owner smoke list | automated tests only |
+| SD-3 Notifications / Action Needed | DEPLOYED; Care exceptions section seen by the Owner at `/action-needed` (OWNER-REPORTED) | smoke list |
+| SD-4 Access separation | DEPLOYED; production setting changed from `owner` to `all` by the access step | CloudShell output; routes 403 unchanged |
+| SD-5 / SD-9 Planned Usage and Service Delivery redesign | DEPLOYED; utilization view loaded (OWNER-REPORTED); target-persistence confirmation not separately recorded | smoke list |
+| SD-6 Same-day time change history | DEPLOYED; not separately smoke-tested | automated tests |
+| SD-7 Synthetic TEST seed scripts | NOT applicable to production; never run there | — |
+| SD-8 Audit visibility | DEPLOYED; audit rows preserved by the scheduling reset (666 before and after) | reset output |
+| Operational overrides / care reports (0162–0164) | DEPLOYED; override and work-hour settings and caregiver "Record care I delivered" seen working (OWNER-REPORTED) | smoke list; 17 routes added |
+Not changed by this release: the Sandata workflow (OWNER-REPORTED unchanged). Service Verification is not California EVV/Sandata.
+
+### 2026-12-25 (later) — one-time scheduling reset for SoCal Care Services (production)
+Calendar reset: 84 → 14 shifts (70 deleted, 4 cancelled and kept by history guards, 10 kept for genuine visit/reconciliation records); 4 recurring series ended; reservations 75 → 3; clients, caregivers, authorizations, visits (7, 2,110 min), billing approval (1) and audit rows (666) unchanged. 0 future active shifts; Owner confirmed the January calendar is empty (OWNER-REPORTED). Snapshot `ogevia-prd-schedreset-202612252109`. Details in the release record.
+Open: 55:57 reconciliation (source UNKNOWN); custom-domain confirmation; ten other DB test files use `current_date` (unexamined).
+
