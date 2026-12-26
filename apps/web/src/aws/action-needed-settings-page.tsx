@@ -4,7 +4,7 @@ import { DeadlineSettings, NotificationSettingsCard } from "./action-needed-page
 
 export function ActionNeededSettingsPage() {
   const { hasPermission } = useOrganization();
-  if (!hasPermission("attention.read") && !hasPermission("organization.update") && !hasPermission("shifts.manage")) return <p className="text-sm text-slate-600">You do not have access to this page.</p>;
+  if (!hasPermission("organization.update") && !hasPermission("shifts.manage")) return <p className="text-sm text-slate-600">You do not have access to this page.</p>;
   return (
     <div className="max-w-3xl space-y-3">
       <h1 className="text-xl font-bold tracking-tight text-og-ink">Action Needed settings</h1>
