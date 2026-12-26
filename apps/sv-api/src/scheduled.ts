@@ -21,6 +21,8 @@ export interface SweepResult {
   readonly holdsOpened: number;
   readonly holdsReleased: number;
   readonly failedOrganizations: number;
+  /** 0166: caregiver employment changes whose effective date arrived and were applied by this run. */
+  readonly employmentChangesApplied: number;
 }
 
 export interface SweepDeps {
@@ -74,9 +76,21 @@ export async function runComplianceSweep(deps: SweepDeps): Promise<SweepResult> 
       log({ level: "error", task: COMPLIANCE_SWEEP_TASK, status: "organization_failed", ...(typeof sqlState === "string" && /^[0-9A-Z]{5}$/.test(sqlState) ? { sqlState } : {}) });
     }
   }
-  const result: SweepResult = { organizations: orgs.length, evaluated, holdsOpened: opened, holdsReleased: released, failedOrganizations: failed };
+  // 0166: apply caregiver employment changes (resignation, termination, leave) whose effective date has arrived. Independent of the compliance settings; a failure here is
+  // reported but never hides the compliance result above. The database applies each change in its own sub-transaction.
+  let employmentApplied = 0;
+  let employmentFailed = false;
+  try {
+    employmentApplied = Number((await inTx(async (query) => (await query("select ogevia_api.system_apply_due_employment() as n")).rows[0]?.n)) ?? 0);
+  } catch (error) {
+    employmentFailed = true;
+    const sqlState = (error as { code?: unknown })?.code;
+    log({ level: "error", task: COMPLIANCE_SWEEP_TASK, status: "employment_failed", ...(typeof sqlState === "string" && /^[0-9A-Z]{5}$/.test(sqlState) ? { sqlState } : {}) });
+  }
+  const result: SweepResult = { organizations: orgs.length, evaluated, holdsOpened: opened, holdsReleased: released, failedOrganizations: failed, employmentChangesApplied: employmentApplied };
   log({ level: failed > 0 ? "error" : "info", task: COMPLIANCE_SWEEP_TASK, ...result });
   // A failed agency must not look like success: the run is reported as failed after every other agency was still processed.
   if (failed > 0) throw new Error(`The compliance run failed for ${failed} of ${orgs.length} agencies.`);
+  if (employmentFailed) throw new Error("The employment-change run failed.");
   return result;
 }

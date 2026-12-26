@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { COMPLIANCE_SWEEP_TASK, isComplianceSweepEvent, runComplianceSweep } from "../src/scheduled";
 import { event } from "./fixtures";
 
-function fakeDb(plan: { orgs: string[]; results?: Record<string, unknown>; failOrg?: string }) {
+function fakeDb(plan: { orgs: string[]; results?: Record<string, unknown>; failOrg?: string; employment?: number; failEmployment?: boolean }) {
   const statements: string[] = [];
   let released: Array<true | undefined> = [];
   const db = {
@@ -16,6 +16,10 @@ function fakeDb(plan: { orgs: string[]; results?: Record<string, unknown>; failO
           const org = String(params?.[0]);
           if (org === plan.failOrg) throw Object.assign(new Error("boom with a private detail: Jane Doe 555-0100"), { code: "XX000" });
           return { rows: [{ r: plan.results?.[org] ?? { evaluated: 3, holdsOpened: 1, holdsReleased: 0 } }] };
+        }
+        if (/system_apply_due_employment/.test(sql)) {
+          if (plan.failEmployment) throw Object.assign(new Error("boom with a private detail: Jane Doe"), { code: "XX000" });
+          return { rows: [{ n: plan.employment ?? 0 }] };
         }
         return { rows: [] };
       },
@@ -39,10 +43,11 @@ describe("scheduled compliance run", () => {
     const f = fakeDb({ orgs: ["org-1", "org-2"] });
     const logs: Record<string, unknown>[] = [];
     const result = await runComplianceSweep({ db: f.db, dbSetRole: "ogevia_app", log: (r) => logs.push(r) });
-    expect(result).toEqual({ organizations: 2, evaluated: 6, holdsOpened: 2, holdsReleased: 0, failedOrganizations: 0 });
-    expect(f.statements.filter((s) => s === "begin")).toHaveLength(3);
-    expect(f.statements.filter((s) => s === "commit")).toHaveLength(3);
-    expect(f.statements.filter((s) => s === "set local role ogevia_app")).toHaveLength(3);
+    expect(result).toEqual({ organizations: 2, evaluated: 6, holdsOpened: 2, holdsReleased: 0, failedOrganizations: 0, employmentChangesApplied: 0 });
+    // the agency list, one sweep per agency, then the caregiver employment changes that are due (0166)
+    expect(f.statements.filter((s) => s === "begin")).toHaveLength(4);
+    expect(f.statements.filter((s) => s === "commit")).toHaveLength(4);
+    expect(f.statements.filter((s) => s === "set local role ogevia_app")).toHaveLength(4);
     expect(f.statements.some((s) => s === "rollback")).toBe(false);
     expect(logs).toEqual([{ level: "info", task: "compliance-sweep", ...result }]);
   });
@@ -56,6 +61,20 @@ describe("scheduled compliance run", () => {
     const text = JSON.stringify(logs);
     expect(text).not.toMatch(/Jane|555|org-/);
     expect(logs.at(-1)).toMatchObject({ level: "error", failedOrganizations: 1, holdsOpened: 2 });
+  });
+
+  it("applies the caregiver employment changes that are due even when no agency enforces compliance, and reports how many", async () => {
+    const f = fakeDb({ orgs: [], employment: 2 });
+    expect(await runComplianceSweep({ db: f.db, dbSetRole: "ogevia_app", log: () => {} })).toMatchObject({ organizations: 0, employmentChangesApplied: 2 });
+    expect(f.statements.filter((s) => /system_apply_due_employment/.test(s))).toHaveLength(1);
+  });
+
+  it("a failed employment run is reported as a failed run and logs no message from the database", async () => {
+    const f = fakeDb({ orgs: ["org-1"], failEmployment: true });
+    const logs: Record<string, unknown>[] = [];
+    await expect(runComplianceSweep({ db: f.db, dbSetRole: "ogevia_app", log: (r) => logs.push(r) })).rejects.toThrow(/employment-change run failed/);
+    expect(JSON.stringify(logs)).not.toMatch(/Jane/);
+    expect(f.statements.filter((s) => /system_compliance_sweep_org/.test(s))).toHaveLength(1);   // the compliance result was not lost
   });
 
   it("refuses a malformed database role instead of interpolating it", async () => {

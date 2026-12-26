@@ -138,12 +138,21 @@ function StatusCard({ c }: { c: AdminClient }) {
   const [reason, setReason] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   const key = useRef(newIdempotencyKey());
+  const [endWork, setEndWork] = useState(true);
+  const closing = c.status === "active" && status !== "active";
+  // 0167: what ending this client's service touches, shown before anything is saved.
+  const impact = useQuery({
+    queryKey: ["client-closure-impact", activeOrganizationId, c.clientId],
+    enabled: closing,
+    queryFn: async () => (await api.get<{ impact: { futureShifts: number; heldMinutes: number; openSeries: number; activeAssignments: number; draftVisits: number } }>(`/v1/clients/${encodeURIComponent(c.clientId)}/closure-impact`, { organizationId: activeOrganizationId })).impact,
+  });
   useEffect(() => setStatus(c.status === "active" ? "inactive" : "active"), [c.status]);
   async function save() {
     if (reason.trim().length < 3) return setState({ busy: false, error: "Give a reason for the change.", done: false });
     setState({ busy: true, error: null, done: false });
     try {
-      await api.post(`/v1/clients/${encodeURIComponent(c.clientId)}/status`, { organizationId: activeOrganizationId, status, reason: reason.trim() }, { idempotencyKey: key.current });
+      if (closing) await api.post(`/v1/clients/${encodeURIComponent(c.clientId)}/close-service`, { organizationId: activeOrganizationId, status, reason: reason.trim(), endFutureWork: endWork }, { idempotencyKey: key.current });
+      else await api.post(`/v1/clients/${encodeURIComponent(c.clientId)}/status`, { organizationId: activeOrganizationId, status, reason: reason.trim() }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
       setReason("");
       await refresh();
@@ -165,6 +174,19 @@ function StatusCard({ c }: { c: AdminClient }) {
             ))}
           </div>
         </fieldset>
+        {closing && impact.data ? (
+          <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" data-testid="closure-impact">
+            <p className="font-semibold">What this touches</p>
+            <ul className="list-disc pl-5">
+              <li>{impact.data.futureShifts} future {impact.data.futureShifts === 1 ? "shift" : "shifts"} ({formatDuration(impact.data.heldMinutes)} held on the authorization)</li>
+              <li>{impact.data.openSeries} recurring {impact.data.openSeries === 1 ? "schedule" : "schedules"}</li>
+              <li>{impact.data.activeAssignments} caregiver {impact.data.activeAssignments === 1 ? "assignment" : "assignments"}</li>
+            </ul>
+            {impact.data.draftVisits > 0 ? <p role="alert" className="font-medium text-red-800">A visit is in progress. End or close it first; the status cannot change until then.</p> : null}
+            <label className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={endWork} onChange={(e) => { setEndWork(e.target.checked); key.current = newIdempotencyKey(); }} />End the future work now (cancel those shifts and release the hours, end the recurring schedules and assignments)</label>
+            <p>The profile, completed visits, signatures, billing and documents are kept. You can reactivate the client later.</p>
+          </div>
+        ) : null}
         <div>
           <label htmlFor="status-reason" className="block text-sm font-medium text-slate-700">Reason</label>
           <input id="status-reason" value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} />
@@ -313,9 +335,37 @@ const IMPACT_LABEL: Record<string, string> = {
   decrease_now_exceeds: "may now exceed the new limit (review it)",
 };
 
+/** 0167: an authorization entered in error is voided (every version kept, restorable from Records history) only when nothing was used against it; otherwise amend it. */
+function VoidAuthorization({ authorizationId, onClose }: { authorizationId: string; onClose: () => void }) {
+  const api = useAwsApi();
+  const refresh = useRefreshClient();
+  const { activeOrganizationId } = useOrganization();
+  const [reason, setReason] = useState("");
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  async function save() {
+    setState({ busy: true, error: null });
+    try {
+      await api.post(`/v1/authorizations/${encodeURIComponent(authorizationId)}/void`, { organizationId: activeOrganizationId, reason: reason.trim() });
+      await refresh();
+      onClose();
+    } catch (cause) { setState({ busy: false, error: message(cause, "The authorization was not voided.") }); }
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-2 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" aria-label="Void authorization">
+      <p>Void an authorization entered in error. All versions are kept and Records history can restore it.</p>
+      <p>Refused if visits were recorded under it or shifts still hold its hours: amend it instead.</p>
+      <label htmlFor="void-reason" className="block font-medium">Reason</label>
+      <input id="void-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className={inputClass} />
+      <div className="flex gap-2"><Button type="submit" variant="secondary" disabled={state.busy || reason.trim().length < 3}>{state.busy ? "Saving…" : "Void authorization"}</Button><Button type="button" variant="secondary" onClick={onClose}>Back</Button></div>
+      {state.error ? <p role="alert" className="text-red-700">{state.error}</p> : null}
+    </form>
+  );
+}
+
 function LineageCard({ versions, canUpdate, showRate }: { versions: AuthorizationVersion[]; canUpdate: boolean; showRate: boolean }) {
   const head = versions[0]!;
   const [amending, setAmending] = useState<false | "amend" | "renew">(false);
+  const [voiding, setVoiding] = useState(false);
   const [result, setResult] = useState<AmendResult | null>(null);
   const todayIso = new Date().toISOString().slice(0, 10);
   const expired = head.periodEnd < todayIso;
@@ -327,10 +377,12 @@ function LineageCard({ versions, canUpdate, showRate }: { versions: Authorizatio
         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${expired ? "bg-slate-200 text-slate-800" : "bg-emerald-100 text-emerald-900"}`}>{expired ? "Ended" : "Current"} · version {head.versionNumber}</span>
         <span className="flex-1" />
         {canUpdate && head.isCurrent && !amending ? <button type="button" className={`${actionBtn} md:min-h-7 md:py-0`} onClick={() => { setAmending("amend"); setResult(null); }}>Amend</button> : null}
+        {canUpdate && head.isCurrent && !amending && !voiding ? <button type="button" className={`${actionBtn} md:min-h-7 md:py-0`} onClick={() => setVoiding(true)}>Void</button> : null}
         {canUpdate && head.isCurrent && !amending && (expired || endingSoon) ? <button type="button" data-testid="renew-authorization" className={`${actionBtnPrimary} md:min-h-7 md:py-0`} onClick={() => { setAmending("renew"); setResult(null); }}>Renew</button> : null}
       </div>
       <p className="text-sm text-slate-800">{formatDuration(head.monthlyAuthorizedMinutes)} per month · {fmtDate(head.periodStart)} to {fmtDate(head.periodEnd)} <span className="text-slate-600">· {head.payer}{head.authorizationNumber ? ` · No. ${head.authorizationNumber}` : ""}{showRate && head.hourlyRateCents !== null ? ` · ${formatRate(head.hourlyRateCents)}` : ""}</span></p>
       {head.versionNumber > 1 && head.changeReason ? <p className="text-xs text-slate-500">Latest change: {head.changeReason}{head.createdByName ? ` (${head.createdByName})` : ""}</p> : null}
+      {voiding ? <VoidAuthorization authorizationId={head.authorizationId} onClose={() => setVoiding(false)} /> : null}
       {amending ? <AmendForm current={head} renewal={amending === "renew"} onDone={(r) => { setAmending(false); setResult(r); }} /> : null}
       {result ? (
         <div role="status" className="mt-2 rounded-lg bg-emerald-50 p-2 text-sm text-emerald-900">

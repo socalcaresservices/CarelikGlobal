@@ -305,6 +305,24 @@ select 'scheduling overrides ' || :'expect',
               and coalesce((select pg_get_functiondef(p.oid) like '%override_active%' from pg_proc p where p.oid = to_regprocedure('ogevia.client_gate_reservation()')), false) end, ''
  where :'mig' = '0164'
 union all
+select 'exception management ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure('ogevia_api.bulk_resolve_visit_exceptions(uuid,uuid[],text,text)') is null
+            else to_regprocedure('ogevia_api.bulk_resolve_visit_exceptions(uuid,uuid[],text,text)') is not null and to_regprocedure('ogevia.vv_close_exception(uuid,uuid,uuid,text,text)') is not null
+              and exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'visit_exceptions' and column_name = 'resolution_code') end, ''
+ where :'mig' = '0165'
+union all
+select 'caregiver employment status ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.caregiver_employment_history') is null and to_regprocedure('ogevia_api.system_apply_due_employment()') is null
+            else to_regclass('ogevia.caregiver_employment_history') is not null and to_regprocedure('ogevia_api.system_apply_due_employment()') is not null
+              and exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'caregiver_records' and column_name = 'employment_status') end, ''
+ where :'mig' = '0166'
+union all
+select 'data management ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure('ogevia_api.list_records_history(uuid,text,date,date,uuid,uuid)') is null
+            else to_regprocedure('ogevia_api.list_records_history(uuid,text,date,date,uuid,uuid)') is not null and to_regprocedure('ogevia_api.bulk_cancel_shifts(uuid,uuid[],text,boolean)') is not null
+              and exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'shifts' and column_name = 'archived_at') end, ''
+ where :'mig' = '0167'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

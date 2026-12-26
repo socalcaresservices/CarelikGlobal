@@ -86,6 +86,13 @@ function fakeApi(role: Role) {
         return json(200, { compliance: {} });
       case "POST /v1/caregivers":
         return json(201, { caregiver: { caregiverRecordId: "abababab-0000-4000-8000-000000000002", caregiverCode: "CG-99999999" } });
+      case "GET /v1/caregiver-employment":
+        return json(200, { employment: [] });
+      case `GET /v1/caregivers/${CG}/employment-status`:
+        return json(200, { employment: { employmentStatus: "active", lastDayWorked: null, effectiveDate: null, reason: null, separated: false, hasSignIn: true, activeAssignments: 2, pending: null, history: [],
+          shifts: [], upcoming: [{ shiftId: "s1", startsAt: "2027-01-12T17:00:00Z", localDate: "2027-01-12", clientCode: "C-1", serviceName: "Personal care", needsCoverage: false }, { shiftId: "s2", startsAt: "2027-01-02T17:00:00Z", localDate: "2027-01-02", clientCode: "C-2", serviceName: "Personal care", needsCoverage: false }] } });
+      case `POST /v1/caregivers/${CG}/employment-status`:
+        return json(200, { result: { applied: true, employmentStatus: body?.employmentStatus, endedAssignments: 2, signInStatus: "suspended", coverageNeeded: 1, coverageSkipped: 0, effectiveDate: "2026-12-25" } });
       case `POST /v1/caregivers/${CG}/status`:
         status = String(body?.status);
         return json(200, { result: { endedAssignments: 2, signInStatus: "suspended" } });
@@ -206,15 +213,28 @@ describe("Care Team", () => {
     expect(screen.queryByText("CG-1A2B3C4D")).not.toBeInTheDocument();
   });
 
-  it("deactivating a caregiver (the one manual status) needs a reason and reports ended assignments and the suspended sign-in", async () => {
-    renderAt(`/care-team/${CG}`, "manager");
+  it("Manage employment status is on the Employment section of the Overview tab: it needs a reason and the dates, shows the impact first, then records a resignation", async () => {
+    const api = renderAt(`/care-team/${CG}`, "organization_owner");
     expect(await screen.findByRole("heading", { name: "Synthetic Caregiver One" })).toBeInTheDocument();
-    const form = await screen.findByRole("form", { name: "Deactivate caregiver" });
-    fireEvent.click(within(form).getByRole("button", { name: "Deactivate" }));
-    expect(await within(form).findByRole("alert")).toHaveTextContent("reason");
-    fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: "Left the agency (synthetic)" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Deactivate" }));
-    expect(await screen.findByText(/2 assignments ended\. Their sign-in is suspended for this agency\./)).toBeInTheDocument();
+    const row = await screen.findByTestId("row-employment-status");
+    fireEvent.click(await within(row).findByRole("button", { name: "Manage employment status" }));
+    const form = await screen.findByRole("form", { name: "Change employment status" });
+    fireEvent.change(within(form).getByLabelText(/New status/), { target: { value: "resigned" } });
+    fireEvent.change(within(form).getByLabelText(/Last day worked/), { target: { value: "2027-01-05" } });
+    fireEvent.change(within(form).getByLabelText(/Effective separation date/), { target: { value: "2027-01-06" } });
+    expect(within(form).getByRole("button", { name: "Review impact" })).toBeDisabled();           // a reason is required
+    fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: "Gave notice (synthetic)" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Review impact" }));
+    const impact = await screen.findByTestId("employment-impact");
+    expect(impact).toHaveTextContent("2 active client assignments will end");
+    expect(impact).toHaveTextContent("1 future shift after the last day worked");                 // only the 12 January shift, not the 2 January one
+    expect(impact).toHaveTextContent("Kept: worked hours, visits and EVV records, payroll");
+    expect(api.calls.some((c) => c.method === "POST" && c.path === `/v1/caregivers/${CG}/employment-status`)).toBe(false);   // nothing is saved until Confirm
+    fireEvent.click(within(impact).getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByTestId("employment-result")).toHaveTextContent("Recorded: Resigned");
+    expect(screen.getByTestId("employment-result")).toHaveTextContent("2 client assignments ended. Sign-in suspended.");
+    expect(screen.getByTestId("employment-result")).toHaveTextContent("1 future shift now needs coverage");
+    expect(api.calls.find((c) => c.method === "POST" && c.path === `/v1/caregivers/${CG}/employment-status`)!.body).toMatchObject({ employmentStatus: "resigned", lastDayWorked: "2027-01-05", effectiveDate: "2027-01-06", reason: "Gave notice (synthetic)" });
   });
 
   it("caregivers have no Care Team or Services menu and the page sends them to Verify Visit", async () => {

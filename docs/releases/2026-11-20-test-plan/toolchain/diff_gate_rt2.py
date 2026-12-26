@@ -64,6 +64,12 @@ STAGES = {
         "routes": {"POST /v1/visit-punch/unscheduled", "GET /v1/utilisation", "GET /v1/service-delivery", "GET /v1/service-concurrent-care", "POST /v1/services/{serviceId}/concurrent-care", "GET /v1/my-pickup-decisions", "POST /v1/visits/{visitId}/time-change", "GET /v1/visits/{visitId}/time-changes", "POST /v1/utilisation/settings", "POST /v1/utilisation/plans", "GET /v1/concurrent-care", "GET /v1/concurrent-care/hours", "POST /v1/concurrent-care/commands", "GET /v1/operational-overrides", "POST /v1/operational-overrides/commands", "GET /v1/care-reports", "POST /v1/care-reports/commands"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {"SERVICE_DELIVERY_ACCESS": "owner"},
     },
+    "stage8z": {   # Release 2, exception management (0165), caregiver employment status (0166) and permanent data management (0167) on a TEST/production where serviceDelivery is ALREADY ON: exactly the 12 new routes, new Handler code; SERVICE_DELIVERY_ACCESS keeps its value as for stage8y; no schedule, permission or resource.
+        "routes": {"POST /v1/visit-exceptions/bulk-resolve", "GET /v1/caregiver-employment", "GET /v1/caregivers/{caregiverRecordId}/employment-status", "POST /v1/caregivers/{caregiverRecordId}/employment-status",
+                   "POST /v1/shift-actions/bulk-cancel", "POST /v1/shift-actions/archive", "POST /v1/shift-actions/restore", "POST /v1/authorizations/{authorizationId}/void", "POST /v1/authorizations/{authorizationId}/restore",
+                   "GET /v1/clients/{clientId}/closure-impact", "POST /v1/clients/{clientId}/close-service", "GET /v1/records-history"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
+    },
     "stage8y": {   # Release 2, operational overrides and care continuity increment on a TEST/production where serviceDelivery is ALREADY ON (migrations 0162-0164): exactly the 4 new routes (2 office, 2 caregiver), new Handler code; SERVICE_DELIVERY_ACCESS may keep or change its value as for stage8x; no schedule, permission or resource.
         "routes": {"GET /v1/operational-overrides", "POST /v1/operational-overrides/commands", "GET /v1/care-reports", "POST /v1/care-reports/commands"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",

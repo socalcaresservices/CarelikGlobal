@@ -59,6 +59,10 @@ describe("TEST_POST_DEPLOY_CHECK.sh", () => {
       expect(calls).not.toMatch(/ledger (apply|rollback)/);
     } finally { rmSync(s.dir, { recursive: true, force: true }); }
   });
+  it("accepts a ledger that ends at 0167 once 0165-0167 are applied", () => {
+    const s = setup({ db: "ogevia_sv_test|166|0167|20" });
+    try { const r = s.run(COMMIT, "off"); expect(r.stdout).toContain("ledger last 0164 or 0167"); expect(r.stdout).not.toContain("unexpected ledger result"); } finally { rmSync(s.dir, { recursive: true, force: true }); }
+  });
   it("fails when a new route is live while the switch must be OFF, when the bundle is another commit, when the Handler or ledger database is not TEST, or when the ledger is wrong", () => {
     for (const [o, text] of [
       [{ newRoutesLive: true }, "GET /v1/utilisation: 401 (expected 404)"], [{ bundleCommit: "b".repeat(40) }, "the served bundle is not commit"],

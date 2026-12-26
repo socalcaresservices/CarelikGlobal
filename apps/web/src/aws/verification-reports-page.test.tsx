@@ -85,6 +85,29 @@ describe("Visit verification page", () => {
     await waitFor(() => expect(requests.some((r) => r.method === "POST" && r.path === "/v1/visit-exceptions/e1/resolve")).toBe(true));
     expect(requests.find((r) => r.path === "/v1/visit-exceptions/e1/resolve")!.body).toEqual({ organizationId: ORG, action: "resolved", note: "Client confirmed by phone" });
   });
+  it("bulk close: only eligible kinds can be selected, the impact is shown first, one reason is sent, and a correction request is never selectable", async () => {
+    const base = { status: "open", openedAt: "2026-12-04T17:00:00Z", ageHours: 300, caregiverName: "Synthetic CG", clientCode: "CL-1", scheduledStart: "2026-12-04T16:00:00Z" };
+    const rows = [{ ...base, exceptionId: "b1", kind: "missing_punch" }, { ...base, exceptionId: "b2", kind: "failed_punch" }, { ...base, exceptionId: "b3", kind: "correction_request", detail: { request_id: "r1" } }];
+    const { requests } = renderPage({ reports: { visit_exceptions: rows },
+      post: (r) => (r.path === "/v1/visit-exceptions/bulk-resolve" ? json(200, { result: { closed: 2, skipped: 0 } }) : json(200, { saved: true })) });
+    await screen.findByRole("heading", { name: "Open exceptions" }, T);
+    const bar = await screen.findByTestId("bulk-bar");
+    expect(bar).toHaveTextContent("Select all 2 that can be closed here");                       // the correction request is not counted
+    fireEvent.click(within(bar).getByLabelText(/Select all 2/));
+    expect(bar).toHaveTextContent("2 selected");
+    const review = within(bar).getByRole("button", { name: "Review 2 selected" });
+    expect(review).toBeDisabled();                                                               // a reason is required
+    fireEvent.change(within(bar).getByLabelText(/Reason/), { target: { value: "Obsolete December test items" } });
+    fireEvent.change(within(bar).getByLabelText("Outcome"), { target: { value: "not_applicable" } });
+    fireEvent.click(review);
+    const impact = await screen.findByTestId("bulk-impact");
+    expect(impact).toHaveTextContent("does not cancel any shift, void any visit");
+    expect(requests.some((r) => r.path === "/v1/visit-exceptions/bulk-resolve")).toBe(false);   // nothing is sent before Confirm
+    fireEvent.click(within(impact).getByRole("button", { name: "Close 2" }));
+    await waitFor(() => expect(requests.some((r) => r.path === "/v1/visit-exceptions/bulk-resolve")).toBe(true));
+    expect(requests.find((r) => r.path === "/v1/visit-exceptions/bulk-resolve")!.body).toEqual({ organizationId: ORG, exceptionIds: ["b1", "b2"], action: "not_applicable", note: "Obsolete December test items" });
+    expect(await screen.findByText(/2 closed/)).toBeInTheDocument();
+  });
   it("a visit checked out without a signature can be owned and sent a signing link; the link is shown once and the delivery is logged without it", async () => {
     const row = { visitId: "v9", visitNumber: "V-9", state: "pending", reason: "signing_later", directRequired: false, caregiverName: "Synthetic CG", clientCode: "CL-9", pendingHours: 4, lastRequestAt: null };
     const writes: string[] = [];
@@ -287,7 +310,7 @@ describe("report usability: names, dates, the simplified register, signed visits
   it("Visit exceptions: client name | caregiver | service | date | scheduled time | exception | action, with the review actions kept", async () => {
     renderPage({ reports: { visit_exceptions: [{ exceptionId: "e1", kind: "missing_punch", status: "open", openedAt: "2026-12-21T20:00:00Z", ageHours: 3, visitId: "v1", caregiverName: "Dana Okafor", clientName: "James O'Connell", clientCode: "CL-0377", serviceName: "Personal care", scheduledStart: "2026-12-21T17:00:00Z", scheduledEnd: "2026-12-21T19:00:00Z", actualTimeIn: null, actualTimeOut: null }] } });
     const table = await screen.findByRole("table", { name: "Visit exceptions" }, T);
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Client", "Caregiver", "Service", "Date", "Scheduled time", "Exception", "Action"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Select", "Client", "Caregiver", "Service", "Date", "Scheduled time", "Exception", "Action"]);   // a reviewer also gets a leading selection column (bulk close, 0165)
     const row = within(table).getByTestId("report-row");
     expect(row).toHaveTextContent("James O'Connell"); expect(row).not.toHaveTextContent("CL-0377"); expect(row).toHaveTextContent("Dec 21, 2026"); expect(row).toHaveTextContent("9:00 AM – 11:00 AM"); expect(row).toHaveTextContent("Missing punch");
     expect(within(row).getByRole("button", { name: "Start review" })).toBeInTheDocument();

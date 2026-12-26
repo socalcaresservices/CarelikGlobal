@@ -1,0 +1,105 @@
+// 0165 / 0166 through the real handler and a real database: exception bulk close and caregiver employment status. SYNTHETIC data only.
+import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { createHandler } from "../src/handler";
+import { MemoryEvidenceStore } from "../src/evidence";
+import { MemoryIdentityAdmin } from "../src/identity";
+import { CONFIG, event } from "./fixtures";
+
+let db: TestDb, w: World, h: ReturnType<typeof createHandler>;
+beforeAll(async () => {
+  db = await createTestDb({ includeLiveTest: true });
+  w = await seedWorld(db, 1800);
+  const dir = "../../../infra/aws/db/pending/migrations/";
+  const c = await db.admin.connect();
+  try { for (const f of readdirSync(new URL(dir, import.meta.url)).filter((x) => x.endsWith(".sql")).sort()) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(`${dir}${f}`, import.meta.url), "utf8")); await c.query("commit"); } } finally { c.release(); }
+  h = createHandler({ config: { ...CONFIG, serviceDeliveryAccess: "all" }, db: { connect: () => db.admin.connect() }, evidence: new MemoryEvidenceStore(), identity: new MemoryIdentityAdmin(), log: () => undefined });
+}, 240_000);
+afterAll(async () => { await db?.drop(); });
+
+const call = async (route: string, a: Actor, o: { query?: Record<string, string>; body?: unknown; path?: Record<string, string> } = {}) => {
+  const res = await h(event(route, { sub: a.sub, ...o, key: route.startsWith("POST") ? randomUUID() : null }));
+  return { status: res.statusCode, body: JSON.parse(res.body || "{}") as any };
+};
+
+
+describe("exception management and employment over HTTP", () => {
+  it("bulk-resolve and resolve (not applicable) work for the Owner, are refused for a caregiver, never cross agencies, and validate the request", async () => {
+    const fx = await freshClient(db, w, w.caregiverA1, 100000, w.orgA, { before: 40, after: 60 });
+    const rec = (await db.admin.query("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA1.userId])).rows[0].id;
+    const ids: string[] = [];
+    for (const h of [5, 8]) {
+      await db.admin.query(`insert into ogevia.shifts (organization_id, client_id, service_id, caregiver_record_id, caregiver_user_id, starts_at, ends_at, status)
+        values ($1,$2,$3,$4,$5, now() - make_interval(hours => $6), now() - make_interval(hours => $6 - 2), 'scheduled')`, [w.orgA, fx.client, fx.service, rec, w.caregiverA1.userId, h]);
+    }
+    const open = await call("GET /v1/visit-exceptions", w.ownerA, { query: { organizationId: w.orgA, status: "open", kind: "missing_punch" } });
+    expect(open.status).toBe(200);
+    for (const e of open.body.exceptions) ids.push(e.exceptionId);
+    expect(ids.length).toBeGreaterThanOrEqual(2);
+    const [one = "", ...rest] = ids;
+    expect((await call("POST /v1/visit-exceptions/{exceptionId}/resolve", w.ownerA, { path: { exceptionId: one }, body: { organizationId: w.orgA, action: "not_applicable", note: "Synthetic: never worked" } })).status).toBe(200);
+    expect((await call("POST /v1/visit-exceptions/bulk-resolve", w.caregiverA1, { body: { organizationId: w.orgA, exceptionIds: rest, action: "resolved", note: "Synthetic" } })).status).toBeGreaterThanOrEqual(403);
+    expect((await call("POST /v1/visit-exceptions/bulk-resolve", w.ownerA, { body: { organizationId: w.orgA, exceptionIds: [], action: "resolved", note: "Synthetic" } })).status).toBe(400);
+    expect((await call("POST /v1/visit-exceptions/bulk-resolve", w.ownerA, { body: { organizationId: w.orgA, exceptionIds: ["not-a-uuid"], action: "resolved", note: "Synthetic" } })).status).toBe(400);
+    expect((await call("POST /v1/visit-exceptions/bulk-resolve", w.ownerA, { body: { organizationId: w.orgA, exceptionIds: rest, action: "resolved", note: "" } })).status).toBe(400);
+    const done = await call("POST /v1/visit-exceptions/bulk-resolve", w.ownerA, { body: { organizationId: w.orgA, exceptionIds: rest, action: "resolved", note: "Synthetic: obsolete" } });
+    expect(done.status).toBe(200); expect(done.body.result).toEqual({ closed: rest.length, skipped: 0 });
+    const again = await call("POST /v1/visit-exceptions/bulk-resolve", w.ownerA, { body: { organizationId: w.orgA, exceptionIds: rest, action: "resolved", note: "Synthetic: obsolete" } });
+    expect(again.body.result).toEqual({ closed: 0, skipped: rest.length });
+    const other = await call("POST /v1/visit-exceptions/bulk-resolve", w.managerB, { body: { organizationId: w.orgB, exceptionIds: rest, action: "resolved", note: "Synthetic: cross tenant" } });
+    expect(other.body.result).toEqual({ closed: 0, skipped: rest.length });   // another agency's manager reaches nothing of agency A
+  });
+
+  it("employment status: the Owner records a termination, the list and detail show it, a caregiver cannot, another agency cannot, and the shape is validated", async () => {
+    const rec = (await db.admin.query("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA2.userId])).rows[0].id;
+    const path = { caregiverRecordId: rec };
+    expect((await call("POST /v1/caregivers/{caregiverRecordId}/employment-status", w.caregiverA1, { path, body: { organizationId: w.orgA, employmentStatus: "terminated", reason: "Synthetic", lastDayWorked: "2027-01-05", effectiveDate: "2027-01-05" } })).status).toBeGreaterThanOrEqual(403);
+    expect((await call("POST /v1/caregivers/{caregiverRecordId}/employment-status", w.ownerA, { path, body: { organizationId: w.orgA, employmentStatus: "fired", reason: "Synthetic" } })).status).toBe(400);
+    expect((await call("POST /v1/caregivers/{caregiverRecordId}/employment-status", w.ownerA, { path, body: { organizationId: w.orgA, employmentStatus: "terminated", reason: "Synthetic" } })).status).toBeGreaterThanOrEqual(400);   // last day required
+    expect((await call("POST /v1/caregivers/{caregiverRecordId}/employment-status", w.managerB, { path, body: { organizationId: w.orgB, employmentStatus: "terminated", reason: "Synthetic: cross tenant", lastDayWorked: "2026-12-01", effectiveDate: "2026-12-01" } })).status).toBe(404);
+    const ok = await call("POST /v1/caregivers/{caregiverRecordId}/employment-status", w.ownerA, { path, body: { organizationId: w.orgA, employmentStatus: "terminated", reason: "Synthetic: end of contract", lastDayWorked: "2026-12-20", effectiveDate: "2026-12-20" } });
+    expect(ok.status).toBe(200); expect(ok.body.result).toMatchObject({ applied: true, employmentStatus: "terminated" });
+    const detail = await call("GET /v1/caregivers/{caregiverRecordId}/employment-status", w.ownerA, { path, query: { organizationId: w.orgA } });
+    expect(detail.body.employment).toMatchObject({ employmentStatus: "terminated", separated: true, lastDayWorked: "2026-12-20" });
+    const list = await call("GET /v1/caregiver-employment", w.ownerA, { query: { organizationId: w.orgA } });
+    expect(list.body.employment.some((e: any) => e.caregiverRecordId === rec && e.employmentStatus === "terminated")).toBe(true);
+    expect((await call("GET /v1/caregiver-employment", w.caregiverA1, { query: { organizationId: w.orgA } })).status).toBeGreaterThanOrEqual(403);
+    expect((await call("GET /v1/caregiver-employment", w.managerB, { query: { organizationId: w.orgB } })).body.employment.some((e: any) => e.caregiverRecordId === rec)).toBe(false);
+  });
+
+  it("0167 data management over HTTP: bulk cancel and archive, restore, history, client closure; a caregiver and another agency are refused; bad shapes are 400", async () => {
+    const fx = await freshClient(db, w, w.caregiverA1, 100000, w.orgA, { before: 40, after: 60 });
+    const shift = async (days: number) => (await db.admin.query(`insert into ogevia.shifts (organization_id, client_id, service_id, starts_at, ends_at, status)
+      values ($1,$2,$3,(now() + make_interval(days => $4))::date + interval '9 hours',(now() + make_interval(days => $4))::date + interval '11 hours','scheduled') returning id`, [w.orgA, fx.client, fx.service, days])).rows[0].id as string;
+    const [a, b] = [await shift(40), await shift(41)];
+    const body = (extra: object) => ({ organizationId: w.orgA, ...extra });
+    expect((await call("POST /v1/shift-actions/bulk-cancel", w.caregiverA1, { body: body({ shiftIds: [a], reason: "Synthetic: no", archive: true }) })).status).toBeGreaterThanOrEqual(403);
+    expect((await call("POST /v1/shift-actions/bulk-cancel", w.managerB, { body: body({ shiftIds: [a], reason: "Synthetic: cross", archive: true }) })).body.result).toBeUndefined();
+    expect((await call("POST /v1/shift-actions/bulk-cancel", w.ownerA, { body: body({ shiftIds: [], reason: "Synthetic", archive: true }) })).status).toBe(400);
+    expect((await call("POST /v1/shift-actions/bulk-cancel", w.ownerA, { body: body({ shiftIds: ["x"], reason: "Synthetic", archive: true }) })).status).toBe(400);
+    expect((await call("POST /v1/shift-actions/bulk-cancel", w.ownerA, { body: body({ shiftIds: [a], reason: "", archive: true }) })).status).toBe(400);
+    const done = await call("POST /v1/shift-actions/bulk-cancel", w.ownerA, { body: body({ shiftIds: [a, b], reason: "Synthetic: obsolete", archive: true }) });
+    expect(done.status).toBe(200); expect(done.body.result).toMatchObject({ cancelled: 2, archived: 2, skipped: 0 });
+    const from = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), to = new Date(Date.now() + 50 * 864e5).toISOString().slice(0, 10);
+    const hist = await call("GET /v1/records-history", w.ownerA, { query: { organizationId: w.orgA, kind: "shifts", from, to } });
+    expect(hist.body.records.filter((r: any) => [a, b].includes(r.id)).length).toBe(2);
+    expect((await call("GET /v1/records-history", w.caregiverA1, { query: { organizationId: w.orgA, kind: "shifts", from, to } })).status).toBeGreaterThanOrEqual(403);
+    expect((await call("GET /v1/records-history", w.ownerA, { query: { organizationId: w.orgA, kind: "nonsense", from, to } })).status).toBe(400);
+    const back = await call("POST /v1/shift-actions/restore", w.ownerA, { body: body({ shiftIds: [a], reason: "Synthetic: needed" }) });
+    expect(back.body.result).toMatchObject({ restored: 1, skipped: 0 });
+    const imp = await call("GET /v1/clients/{clientId}/closure-impact", w.ownerA, { path: { clientId: fx.client }, query: { organizationId: w.orgA } });
+    expect(imp.status).toBe(200); expect(imp.body.impact).toHaveProperty("futureShifts");
+    expect((await call("GET /v1/clients/{clientId}/closure-impact", w.managerB, { path: { clientId: fx.client }, query: { organizationId: w.orgB } })).status).toBe(404);
+    expect((await call("POST /v1/clients/{clientId}/close-service", w.ownerA, { path: { clientId: fx.client }, body: body({ status: "active", reason: "Synthetic" }) })).status).toBe(400);
+    const closed = await call("POST /v1/clients/{clientId}/close-service", w.ownerA, { path: { clientId: fx.client }, body: body({ status: "inactive", reason: "Synthetic: service ended", endFutureWork: true }) });
+    expect(closed.status).toBe(200); expect(closed.body.result).toHaveProperty("shiftsCancelled");
+    const auth = (await db.admin.query("select id from ogevia.client_authorizations where client_id = $1 and deleted_at is null limit 1", [fx.client])).rows[0]?.id;
+    if (auth) {
+      expect((await call("POST /v1/authorizations/{authorizationId}/void", w.caregiverA1, { path: { authorizationId: auth }, body: body({ reason: "Synthetic: no" }) })).status).toBeGreaterThanOrEqual(403);
+      expect((await call("POST /v1/authorizations/{authorizationId}/void", w.ownerA, { path: { authorizationId: auth }, body: body({ reason: "Synthetic: entered in error" }) })).status).toBe(200);
+      expect((await call("POST /v1/authorizations/{authorizationId}/restore", w.ownerA, { path: { authorizationId: auth }, body: body({ reason: "Synthetic: it was right" }) })).status).toBe(200);
+    }
+  });
+});
