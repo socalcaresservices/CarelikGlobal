@@ -3,6 +3,11 @@ import { cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, renderAws, type Handler } from "./test-support";
 
+// These screens list "today and this week". Pin only the clock's Date to a mid-week midday so the one-hour-ahead shifts below never fall past local midnight or into next week
+// (the suite failed when it ran in the last hour before midnight in Los Angeles).
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-12-09T20:00:00Z"));
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const CG = ["availability.manage_own", "documents.manage_own", "visits.verify_own"];
 const at = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
