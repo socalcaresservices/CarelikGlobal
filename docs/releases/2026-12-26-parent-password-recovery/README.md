@@ -1,0 +1,31 @@
+# P1: parent password recovery (2026-12-26)
+
+**Status (2026-12-26): published to production, then ROLLED BACK by the owner. Production again has the 10-minute limit (bundle read after rollback: `66e20303`).** Republished the same day; see the last line of this list. Hotfix commit `1e23169d` on `claude/hotfix-signin-handshake` (live `66e20303` plus this fix only).
+- Demo: published `b650edfc`; bundle read from the assistant's session (75 minutes); 11-minute sign-in test passed (owner-reported).
+- Production: published by the owner in CloudShell after snapshot `ogevia-prd-hotfix-202612262250`; bundle on app.ogevia.com read from the assistant's session (stamp `1e23169d`, 75 minutes, production pool). Rolled back afterwards with `rollback-web`.
+- Rollback used; previous files also at `s3://cdk-hnb659fds-assets-300094796789-us-west-2/ogevia-production-release/signin-hotfix/web-before.tgz`.
+- Demo serves the fix.
+- **Republished by the owner** (`1e23169d`, rollback copy under `signin-hotfix2`). Production has the fix again. A signed-in check is open.
+- **Until PR 179 is merged, a web release built from `main` would bring back the 10-minute limit.**
+
+The parent got in after "Sign in" a second time (owner-reported). Accounts on "Force change password" receive no code from "Forgot password"; the sections below were written before that was seen.
+
+## Fixed (web)
+The app's sign-in handshake expired after 10 minutes. Cognito's "Forgot password" runs inside that handshake and its code lasts 1 hour, so a slow reset ended in "This sign-in link has expired". Now 75 minutes (single use, tab-scoped, unchanged). This does **not** explain a rejected code.
+
+## Read from the repository (live values NOT verified)
+- Recovery is Cognito managed login (`/oauth2/authorize` then "Forgot password?"). Cognito's default email carries a **code, not a link**; production sets no custom message or SES sender.
+- App client `authSessionValidity` = 3 minutes. Hypothesis, unconfirmed: managed login drops the reset page after it.
+- TOTP MFA is required. A password reset does not reset the authenticator; a parent who lost it still cannot sign in.
+- A user who never completed first sign-in cannot use "Forgot password".
+- Reset keeps the Cognito `sub`, which is how the app identifies a person, so client links and signatures are unaffected (code reading).
+- Code-error wording belongs to Cognito's pages; the app cannot change it.
+
+## Next: diagnose (read-only)
+Run `DIAGNOSE_RESET.sh` in CloudShell. It checks both pools, the account state and CloudTrail. Tested only against a mock.
+
+## Immediate help for the parent
+On the same device: open `https://app.ogevia.com`, Sign in, Forgot password, request **one** new code, use the newest email, enter it straight away, keep the page open. Do not delete or re-invite the account.
+
+## Still open
+Caregiver, staff and Spanish reset tests; phone tests; a sign-in hint for people who never finished first sign-in (not built); live Cognito settings and logs not reviewed.

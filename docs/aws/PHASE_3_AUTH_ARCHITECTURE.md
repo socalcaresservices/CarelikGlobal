@@ -52,7 +52,7 @@ Both expose the same `useAuth()` (`user`, `session`, `loading`, `signOut`, …) 
 | --- | --- | --- |
 | Access token, ID token | Memory only | Minimizes XSS persistence |
 | Refresh token | Memory, or `sessionStorage` (`VITE_COGNITO_REFRESH_PERSISTENCE=session`, the test-slice setting) | Survives reload within the tab; cleared when the tab closes; **never `localStorage`** |
-| PKCE transaction | `sessionStorage`, 10 minutes, deleted on first read | Redirect round trip |
+| PKCE transaction | `sessionStorage`, 75 minutes (covers a password reset; code valid 1 hour), deleted on first read | Redirect round trip |
 | Refresh | 60 s before expiry, single flight; a failed refresh clears the session and shows "session expired"; a refresh that changes `sub` is rejected | |
 | Sign-out | Revokes the refresh token (best effort), clears local state, redirects to `/logout?client_id&logout_uri` | |
 
