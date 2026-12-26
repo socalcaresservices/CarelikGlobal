@@ -50,7 +50,7 @@ describe("isolated TEST database candidate", () => {
     const handler = Object.entries<any>(api).find(([id, r]) => id.startsWith("Handler") && r.Type === "AWS::Lambda::Function")![1];
     expect(handler.Properties.Environment.Variables.DB_HOST).toBe(ISOLATED_TEST_TARGET.endpointAddress);
     expect(handler.Properties.Environment.Variables.DB_NAME).toBe("ogevia_sv_test");
-    expect(Object.values<any>(api).filter((r) => r.Type === "AWS::ApiGatewayV2::Route")).toHaveLength(259);
+    expect(Object.values<any>(api).filter((r) => r.Type === "AWS::ApiGatewayV2::Route")).toHaveLength(262);
     expect(Object.values<any>(api).filter((r) => r.Type === "AWS::EC2::SecurityGroupIngress")).toEqual([expect.objectContaining({ Properties: expect.objectContaining({ GroupId: ISOLATED_TEST_TARGET.securityGroupId, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: ENVIRONMENTS.prod.existing.securityGroups.prodApp }) })]);
     expect(Object.values<any>(api).some((r) => /AWS::RDS::DBInstance|AWS::RDS::DBCluster/.test(r.Type))).toBe(false);
     const oldResources = baseline["Ogevia-prod-NetworkEgress"].Resources, newResources = next["Ogevia-prod-NetworkEgress"].Resources;
