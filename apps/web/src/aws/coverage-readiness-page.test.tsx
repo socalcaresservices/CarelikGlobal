@@ -38,7 +38,7 @@ describe("Coverage readiness page", () => {
   it("with nothing wrong says so plainly", async () => {
     renderAws("/coverage-readiness", SCHED, base([]), "scheduler");
     expect(await screen.findByText(/No problems found\. Every open shift in the alert window can alert caregivers/)).toBeInTheDocument();
-    expect(screen.getByTestId("count-blocking")).toHaveTextContent("0");
+    expect(screen.queryByTestId("count-blocking")).toBeNull();   // an all-clear is one sentence, not three zero cards
   });
 
   it("Check now runs the scan and reloads; a failed scan says so", async () => {
@@ -51,8 +51,8 @@ describe("Coverage readiness page", () => {
     expect((await screen.findAllByRole("alert"))[0]).toHaveTextContent(/did not run/);
   });
 
-  it("lists the daily reports with a CSV download; only the owner sees the email setting as a form", async () => {
-    renderAws("/coverage-readiness", SCHED, base([issue({})]), "scheduler");
+  it("Settings: lists the daily reports with a CSV download; only the owner sees the email setting as a form", async () => {
+    renderAws("/settings/coverage-report", SCHED, base([issue({})]), "scheduler");
     const row = await screen.findByTestId("report-row");
     expect(row).toHaveTextContent("2026-11-29"); expect(row).toHaveTextContent("2 alerts blocked, 1 note, 2 shifts");
     expect(within(row).getByRole("button", { name: "Download CSV" })).toBeInTheDocument();
@@ -60,8 +60,8 @@ describe("Coverage readiness page", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
-  it("the owner turns the daily email on, with the hour, and is told who receives it", async () => {
-    const { calls } = renderAws("/coverage-readiness", OWNER, base([issue({})], { "POST /v1/coverage-readiness/settings": () => json(200, { settings: { digestEnabled: true, digestHour: 6 } }) }), "organization_owner");
+  it("Settings: the owner turns the daily email on, with the hour, and is told who receives it", async () => {
+    const { calls } = renderAws("/settings/coverage-report", OWNER, base([issue({})], { "POST /v1/coverage-readiness/settings": () => json(200, { settings: { digestEnabled: true, digestHour: 6 } }) }), "organization_owner");
     fireEvent.click(await screen.findByRole("checkbox", { name: /Email the daily report/ }));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "6" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
