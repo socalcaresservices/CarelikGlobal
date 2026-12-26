@@ -13,3 +13,6 @@ Rollback: each migration has a down script; code and web roll back with `TEST_R2
 Acceptance on TEST: resolve an exception and reload (stays resolved); bulk-resolve; set a caregiver Terminated with a last day and see future shifts go to call-out; reactivate; cancel, archive and restore a shift; void and restore an unused authorization; close and reactivate a client; open Records history.
 
 Not verified: any deployed behaviour. 55:57 reconciliation, custom domain and PR #172 are separate.
+
+## CloudShell storage (rollback references)
+CloudShell home is about 1 GB; the rollback copies of the live web files fill it. `docs/releases/rollback-archive/ROLLBACK_ARCHIVE.sh` keeps compressed, verified copies in one private, versioned, encrypted S3 bucket. Modes: status (read-only), setup (needs approval), archive, archive-all, reclaim (the only mode that deletes, with a typed confirmation and a fresh verification). The deploy script now stops early below 400 MB free. Tested against a stand-in only; never run against AWS.

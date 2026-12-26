@@ -39,6 +39,9 @@ for m in 0165 0166 0167; do
   DONE="$DONE $m"; say "migration $m: applied and verified"
 done
 fi
+AVAIL_MB="$(df -Pm "$HOME" | awk 'NR==2{print $4}')"
+[[ "${AVAIL_MB:-0}" -ge 400 ]] || stop "only ${AVAIL_MB:-0} MB free in $HOME (need 400). Nothing was changed. Run: bash docs/releases/rollback-archive/ROLLBACK_ARCHIVE.sh status   then archive-all (after the bucket exists). Never delete rollback folders by hand."
+export REPO
 echo "== 3. Code and web (switch dataManagement: exactly 12 routes, new Handler code, SERVICE_DELIVERY_ACCESS=$OGEVIA_SD_ACCESS)"
 export OGEVIA_APP_BASE="$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['applicationCommit'])" "$PINFILE")" WORK="${WORK:-/tmp/r2work}"; mkdir -p "$WORK"
 export OGEVIA_EXTRA_RECIPIENT="$(grep -o 'OGEVIA_EXTRA_RECIPIENT=[^ ]*' docs/releases/2026-12-21-service-delivery-utilisation/TEST_APPLY_DEPLOY_0156.md | head -1 | cut -d= -f2)"
@@ -48,6 +51,10 @@ if ! OGEVIA_SWITCH=dataManagement bash "$TC/TEST_R2_N8_SWITCH.sh"; then
   echo "CODE/WEB STEP FAILED OR STOPPED. The database already has 0165-0167 (additive; the old code keeps working). Nothing is half-deployed if the gate stopped before changing anything." >&2
   echo "Rollback of the code: OGEVIA_SWITCH=dataManagement bash \$TC/TEST_R2_N8_SWITCH.sh rollback-web, then rollback-api." >&2; exit 4; fi
 say "code and web: deployed (dataManagement)"
+# keep CloudShell small: copy this run's rollback reference to the private S3 archive when it exists (verified; the local folder is left in place)
+if aws s3api head-bucket --bucket "ogevia-rollback-archive-300094796789-us-west-2" >/dev/null 2>&1; then
+  bash docs/releases/rollback-archive/ROLLBACK_ARCHIVE.sh archive "$(basename "$RT2N8_DIR")" && say "rollback reference archived to S3" || echo "WARNING: archiving the rollback reference failed; the local copy is intact" >&2
+else echo "NOTE: the rollback archive bucket does not exist yet (ROLLBACK_ARCHIVE.sh setup); the rollback reference stays in $RT2N8_DIR"; fi
 echo "== 4. Post-deploy check"
 bash docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh "$COMMIT" on | tee /tmp/postdeploy.out
 grep -q "POST-DEPLOY CHECK OK" /tmp/postdeploy.out && say "post-deploy check: OK" || { echo "POST-DEPLOY CHECK FAILED" >&2; exit 5; }
