@@ -638,3 +638,19 @@ Not changed by this release: the Sandata workflow (OWNER-REPORTED unchanged). Se
 Calendar reset: 84 → 14 shifts (70 deleted, 4 cancelled and kept by history guards, 10 kept for genuine visit/reconciliation records); 4 recurring series ended; reservations 75 → 3; clients, caregivers, authorizations, visits (7, 2,110 min), billing approval (1) and audit rows (666) unchanged. 0 future active shifts; Owner confirmed the January calendar is empty (OWNER-REPORTED). Snapshot `ogevia-prd-schedreset-202612252109`. Details in the release record.
 Open: 55:57 reconciliation (source UNKNOWN); custom-domain confirmation; ten other DB test files use `current_date` (unexamined).
 
+
+### Exception management, caregiver employment status and data management (0165–0167)
+
+Branch `claude/exceptions-employment`, draft PR #173. IMPLEMENTED and TESTED locally only. Nothing is deployed and no migration is applied to any database. Rows turn DONE only after the owner confirms on TEST.
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| EX-1 Resolved exceptions do not re-open (cause: `flag_overdue_visits` re-created an `overdue:` exception for a still-draft visit on every list load) | IMPLEMENTED, not deployed | 0165; DB test `exception-employment-0165-0166` |
+| EX-2 Resolve / dismiss / not applicable with a reason; bulk resolve (max 200); kind and status filters | IMPLEMENTED, not deployed | 0165; `POST /v1/visit-exceptions/bulk-resolve`; `verification-reports-page.test.tsx` |
+| CG-1 Employment status Active / Inactive / On leave / Resigned / Terminated, last day worked, effective date, reason, future-assignment impact, access suspended, history kept, rehire | IMPLEMENTED, not deployed | 0166; `care-team.test.tsx`; the "Manage employment status" action sits under Employment on the Overview tab and works for caregivers who never signed in |
+| CG-2 Effective-dated status changes applied by the scheduled sweep | IMPLEMENTED, not deployed | `system_apply_due_employment` wired into `runComplianceSweep` |
+| DM-1 Cancel (single or many), archive and restore shifts; reservations released; shifts with a visit are skipped | IMPLEMENTED, not deployed | 0167; `data-management-0167` |
+| DM-2 Void and restore an authorization entered in error; refused when visits or reservations exist | IMPLEMENTED, not deployed | 0167 |
+| DM-3 Close a client's service with the impact shown first and the future work ended; reactivate | IMPLEMENTED, not deployed | `close-service`, `closure-impact` |
+| DM-4 Records history with filters and restore, hidden from active views | IMPLEMENTED, not deployed | `records-management.test.tsx` |
+| DM-5 Not covered: notifications stay append-only; no hard delete of records that hold worked time, payroll, EVV, billing or signatures; care-request and document archive | NOT BUILT, by design | `DATA_MANAGEMENT_INVENTORY_AND_SCOPE.md` |
