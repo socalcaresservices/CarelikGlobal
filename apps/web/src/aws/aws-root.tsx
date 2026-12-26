@@ -121,8 +121,9 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
   const ProtectedRoute = location.pathname === "/checkin" ? QrSignInGate : location.pathname === "/l" ? LabelPunchGate : location.pathname === "/verify-signin-email" ? VerifySigninEmailGate : AwsProtectedRoute;
   return (
     <Routes>
-      <Route path="/login" element={<AwsLoginPage />} />
-      <Route path="/auth/callback" element={<AuthCallbackPage />} />
+      {/* Nobody is signed in on these two screens, so they keep the browser's own language choice. Without a provider the switch does nothing. */}
+      <Route path="/login" element={<LanguageProvider><AwsLoginPage /></LanguageProvider>} />
+      <Route path="/auth/callback" element={<LanguageProvider><AuthCallbackPage /></LanguageProvider>} />
       {/* Token links: the token is in the URL fragment (#...), never the path. */}
       <Route path="/family" element={<PublicCareRequestPage api={publicApi} />} />
       <Route path="/care" element={<PublicCareRequestPage api={publicApi} />} />
