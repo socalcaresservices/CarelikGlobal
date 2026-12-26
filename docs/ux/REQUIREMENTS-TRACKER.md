@@ -672,3 +672,9 @@ Branch `claude/cleanup-usability`, draft PR #174 (stacked on PR #173). IMPLEMENT
 | BR-2 An active approval cannot stay when billable minutes are zero or invalid (guard) and is flagged | IMPLEMENTED, not deployed | 0168 trigger; DB test |
 | BR-3 The three existing TEST approvals under 15 minutes are corrected | NOT DONE | needs the existing void workflow in TEST |
 | NOT DONE: unified Settings hub; visual consistency pass over the Parent/Family and Caregiver portals; "who archived it" column in Records history (needs a server change) | NOT BUILT | |
+
+### Owner TEST acceptance, 2026-12-26
+
+PASS (owner, on TEST): (1) Action Needed navigation and accessibility; (2) Billing review manual adjustments; (3) Care requests; (4) Administrative settings; (5) Coverage readiness; (6) Visits & EVV; (7) Caregiver termination and reactivation; (8) Parent/Family Portal; (9) Caregiver Portal. These need no repeat unless a later change affects them.
+NOT YET CONFIRMED by the owner: short-visit billing review; schedule cancellation and archiving; Records history and restoration. Monthly hours & billing: reconciliation verified by DB test (`billing-adjustments.db.test.ts`, 19 tests); the visual layout issue is deferred.
+Release scope is FROZEN at application commit `ff237ada`. Deferred to the next upgrade: Settings hub (drafted, not in the release), terminology and visual polish, "who archived" column, portal visual pass, Monthly hours & billing layout.

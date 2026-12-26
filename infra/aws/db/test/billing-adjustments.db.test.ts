@@ -199,3 +199,41 @@ describe("an active approval cannot stay valid when the billable minutes go to z
     await expectPgError(approveAdj(w.managerA, zero, { minutes: 1, reason: "Synthetic" }), "OGC09", /no billable minutes/i);
   });
 });
+
+describe("authorization reconciliation (Monthly hours & billing) matches the billed time", () => {
+  /** One fresh client/service/authorization so the month summary holds only this visit. */
+  const monthRow = async (visit: string) => {
+    const v = (await admin("select client_id, service_id, to_char(time_in at time zone 'America/Los_Angeles', 'YYYY-MM-01') as m from ogevia.service_visits where id = $1", [visit])).rows[0];
+    return (await q(w.managerA, "select * from ogevia_api.list_monthly_service_summary($1, $2::date, $3)", [w.orgA, v.m, v.client_id])).find((r) => r.service_id === v.service_id);
+  };
+  const used = (r: any) => r.hours_billable_minutes + r.hours_rounding_minutes;
+  it("billing less than worked: the approval holds the billed minutes, the authorization still counts the delivered (worked) minutes, nothing is double counted, and voiding changes nothing in the month", async () => {
+    const visit = await visitOf(40);
+    const before = await monthRow(visit);
+    expect(used(before)).toBe(40);
+    const id = await approveAdj(w.managerA, visit, { minutes: 30, reason: "Synthetic: waiting time not billed" });
+    expect((await approval(visit)).approved_minutes).toBe(30);
+    expect(await adjustment(visit)).toBeUndefined();         // billing less creates no authorization adjustment
+    const after = await monthRow(visit);
+    expect(after.worked_minutes).toBe(40);
+    expect(used(after)).toBe(40);                            // delivered time stays counted: never frees authorization by billing less
+    await q(w.managerA, "select ogevia_api.void_billing_approval($1, 'Synthetic: correction', null)", [id]);
+    expect(used(await monthRow(visit))).toBe(40);
+  });
+  it("billing more than worked (scheduled duration): the authorization uses the billed minutes, the extra is its own line, and worked time is untouched", async () => {
+    const visit = await visitOf(20);
+    await schedule(visit, 30);
+    await approveAdj(w.managerA, visit, { minutes: 30, basis: "scheduled_duration", reason: "Synthetic: scheduled duration" });
+    const after = await monthRow(visit);
+    expect(after.worked_minutes).toBe(20);
+    expect(after.hours_rounding_minutes).toBe(10);
+    expect(used(after)).toBe(30);
+    const vid = (await adjustment(visit)).id;
+    const apr = (await approval(visit)).id;
+    await q(w.managerA, "select ogevia_api.void_billing_approval($1, 'Synthetic: correction', null)", [apr]);
+    const voided = await monthRow(visit);
+    expect(voided.hours_rounding_minutes).toBe(0);           // voiding the approval voids its adjustment: the month returns to worked time
+    expect(used(voided)).toBe(20);
+    expect(vid).toBeTruthy();
+  });
+});
