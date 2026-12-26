@@ -1,0 +1,403 @@
+{
+ "apiRoutes": {
+  "perFeature": {
+   "-": 247,
+   "assignmentHistory": 1,
+   "authorizationWorklist": 1,
+   "bulkImport": 1,
+   "careDecisions": 1,
+   "caregiverSignIn": 9,
+   "coverageReadiness": 4,
+   "familyAccess": 16,
+   "familySigning": 7,
+   "homeLabels": 30,
+   "importRollback": 2,
+   "invitationBranding": 2,
+   "language": 2,
+   "liveTestRepairs": 6,
+   "notifications": 10,
+   "officeAssignments": 8,
+   "offices": 6,
+   "openShiftSms": 7,
+   "operationsReadiness": 1,
+   "parentPortalOffice": 3,
+   "readinessOverrides": 3,
+   "requestCleanup": 3,
+   "seriesDecisions": 2,
+   "serviceAddresses": 4,
+   "serviceDelivery": 17,
+   "serviceLocation": 2,
+   "signInOverride": 2,
+   "signatureEmail": 1,
+   "staffDuplicates": 5,
+   "staffManagement": 14
+  },
+  "setSha256": "a8966214b701486ab07d552ecf55c769105ba9a8331c7202c806dfe89c1653c5",
+  "total": 417
+ },
+ "applicationCommit": "7b77565ab07b7080c21844c87997eb425e8a7a11",
+ "expectedLedger": {
+  "after": "0154 (0145-0154 recorded; 0145-0149 NEED 0139-0144)",
+  "before": "0144 (0139-0144 recorded, nothing at 0145 or above)"
+ },
+ "pendingMigrations": {
+  "count": 65,
+  "files": {
+   "0103": {
+    "downSha256": "75cc1db8b9af4f4d61e909f8eb5e8245b88c5c71032ad35bcf41f49b9779a56e",
+    "file": "0103_caregiver_signin_override.sql",
+    "upSha256": "963d8cf4e7c8bdfa7da38d2719d4a4be2f7dafd7ab50e371c4e2ae1a567dfe54"
+   },
+   "0104": {
+    "downSha256": "843580f116fb7a682da1c1313c605aa7db507e1186ce60b8176d9b68d03f385d",
+    "file": "0104_caregiver_client_labels.sql",
+    "upSha256": "7e492ae24aff345ef15f0905e51bb0ee0c801857f6e1ee549fdf4b45f9e68712"
+   },
+   "0105": {
+    "downSha256": "b6e96f069b28a7e790869ef5e02f1a9ae7da6dd72cb5eb71661e66f0dd2ff09a",
+    "file": "0105_bulk_import.sql",
+    "upSha256": "2dc18c125b459750431981dad2dd257630c6864e5ed41102770e6d9d1f992121"
+   },
+   "0106": {
+    "downSha256": "24fe53618b70ab48b519813021fd06ce8f8671d9fa0aa32b16449b61caf839ff",
+    "file": "0106_staff_duplicates.sql",
+    "upSha256": "952e1c9176ecee8b9475fd45f923fdff175bf78de14341a61b46e49d9f28affa"
+   },
+   "0107": {
+    "downSha256": "1d0cbfe10b6b20baf2af221e3812949603332029a1343cc214238b7ddca67d44",
+    "file": "0107_standard_document_types.sql",
+    "upSha256": "b0a28f483462a826aac0c9bb1e8e7b4ad8d26bfea80156668ab80874508f8d91"
+   },
+   "0109": {
+    "downSha256": "6df70db755d29341e8960c998528c9108096a466e34d7316dc3b181e522355bb",
+    "file": "0109_request_cleanup.sql",
+    "upSha256": "2c0ebb9e91e5a88d52f4cd323a82c7b691fb85197c74f80ca98ee774642cd25b"
+   },
+   "0110": {
+    "downSha256": "db1c19d88a715752189bcb9dcbed2a96c304a409c0663bf61f6b11c291a3c15a",
+    "file": "0110_offices.sql",
+    "upSha256": "76dc0f2a8f8e5a080499f7c4514c718c40403ac6772eedbf841a7c22f3597951"
+   },
+   "0111": {
+    "downSha256": "556f9343795cf25a2dc9376bdc0b3e0f19fb66202547411e370f7c2a5d515af9",
+    "file": "0111_office_assignments_counties_colors.sql",
+    "upSha256": "d09dbb181b37e7d49c7127ee71962c63c7709bc72ee5187b588d6da6cb4926ed"
+   },
+   "0112": {
+    "downSha256": "03808082cbcfd0a676931afb419938db08fe3eaa02e4706f207d95455fd79e5c",
+    "file": "0112_assignment_history.sql",
+    "upSha256": "e6c78065d02dc426b4661cc96d1673c46621005388c3a085d6c1511061d538b2"
+   },
+   "0113": {
+    "downSha256": "d66f99fa663725f8f79bd2b4ee085752f08ce1ff9afc6d5ca9e59c4421f2660b",
+    "file": "0113_notifications.sql",
+    "upSha256": "7f6c3f211b3c0eb2c02ebc8a5d81437de13443636cd9353b4da9cce15dd753bf"
+   },
+   "0114": {
+    "downSha256": "5b05312cac6dd0a3eea1cc67207163a97bc6fc0df4ac22b2c2811fd49cbdf4ea",
+    "file": "0114_office_branding.sql",
+    "upSha256": "35e46495ce79c91e036776014511563415db9f703bafb3371613f0713e3ac238"
+   },
+   "0115": {
+    "downSha256": "d1eed25694c76bcdcb05313f220d24cf76fbb3fbcee25cd865286739ee56272f",
+    "file": "0115_import_history_rollback.sql",
+    "upSha256": "0921ac6f9df18863429489d1fedb8b5ab1d18255e02cd3769fc1c7ce4c12d6a6"
+   },
+   "0116": {
+    "downSha256": "9c94b7327304f28ae19e3fd1026e998522304741e3df5f34c3b223d9cbe6243b",
+    "file": "0116_staff_merge_hardening.sql",
+    "upSha256": "4f444e2f03f2f7a13cef1b2153ebbbbfb9103810d1a0496a734a4b27932cb6a7"
+   },
+   "0117": {
+    "downSha256": "dd04a72aa364a26c28020ce967669e66c67860262dc8ecb16b0940f2135d612d",
+    "file": "0117_open_shift_sms.sql",
+    "upSha256": "55eff4b7d3fb42e998ec3a0bdac9d5b261c191f17bd4e0103888338f297b1f7b"
+   },
+   "0118": {
+    "downSha256": "bac46dedae9eef48f96a41726342395fd09719a6c16bedb73c65837758821db7",
+    "file": "0118_client_service_location.sql",
+    "upSha256": "51f430e64c1e2eeaba452fb8cd693d905c971c8456d0da6d0953e74b56d567c5"
+   },
+   "0119": {
+    "downSha256": "86cd2764dd08c34ff865e6d4e0e9f0f80273e87458a423666b8d1baf7d00ac00",
+    "file": "0119_cover_key_legacy_round0.sql",
+    "upSha256": "c83c74662ea81b4d46bc1dfeb52d9e5b464a0b2ab4b5613363ff31d69a93cfa8"
+   },
+   "0120": {
+    "downSha256": "b4f23aeed9c3298fa94ec6de25b9d2f7470d825571c3f29e372a1ed8cae1f3c5",
+    "file": "0120_alert_opens_exact_shift.sql",
+    "upSha256": "fd349291759947bebfeb8585f136a9696629cf66c66f96f075d8ffa6acc9c780"
+   },
+   "0121": {
+    "downSha256": "181f18b4e0736c073d96e9e7eaadacfe4d3e291de83e8e92da7b547d6506e98d",
+    "file": "0121_one_email_one_person.sql",
+    "upSha256": "e788efff6b972d6f357abc5c5decde251e55f253d7ebadabe6705af79bd71c41"
+   },
+   "0122": {
+    "downSha256": "833d0ece5816c3970cb964477a5780f3fc674f3a355e6d253c3f83207b479f4f",
+    "file": "0122_unset_cpr_tb_type_not_a_block.sql",
+    "upSha256": "cbfffe99ae29730c3826802f279e6bf25de228b667fe934f6ba3f804f5f7ea10"
+   },
+   "0123": {
+    "downSha256": "8c5c143e493975139d51eaae46738104ff6154226a7a402a165185ca4aa589da",
+    "file": "0123_readiness_override.sql",
+    "upSha256": "b1f0ce6baa44ca38aeeee55e0e105552ab31f78d355b4b9ccef187aeccdb4307"
+   },
+   "0124": {
+    "downSha256": "5f0bdc86b5068c6d7ac56d824b85a6a4a5a6eddb8cbb8d04490945b4f77699ef",
+    "file": "0124_nfc_qr_visit_verification.sql",
+    "upSha256": "6dfc9f43d1f35389923ba34d895a329328c667fddfe71af34f786f87030b5ace"
+   },
+   "0125": {
+    "downSha256": "b2be5123705fd6b87739568f146e6f4e7e9df8bde1740ae82b743b64ecf340f8",
+    "file": "0125_authorization_worklist.sql",
+    "upSha256": "d42c7135806e44816ddbbce59b39288b599698aa0b85233a20e73632680c374c"
+   },
+   "0126": {
+    "downSha256": "c60ba9b0084f3b2a06be628c3d0703cfabdfb1f4f2e3af511dd20ff43fd844c9",
+    "file": "0126_service_address_history.sql",
+    "upSha256": "fa5cbf5121ada25028cbc80961c442a88a8b04c8ffd078a064386df7e757e2ae"
+   },
+   "0127": {
+    "downSha256": "37e54d56d275cf0793662772d1cca8782f2ba43bc0ec2e979aa711de4e3e2af7",
+    "file": "0127_caregiver_signin_admin.sql",
+    "upSha256": "94cdbb01f05a2d747787e655abc24053455f731ec564bd8ff408443e71ab92c4"
+   },
+   "0128": {
+    "downSha256": "296146b22d2c91977ecb6f425acdd11f0121e890b9e42470f1850010bb106865",
+    "file": "0128_coverage_readiness.sql",
+    "upSha256": "a5d420915eb626b9a57300435d87603d97c3d46da4d6915093de93e831515d2c"
+   },
+   "0129": {
+    "downSha256": "b677803ad03861159c5c028f3aa79b8aff1420641343869f64db3334942b0641",
+    "file": "0129_signin_change_without_invitation.sql",
+    "upSha256": "6fec01925bd838e38a17ab224d93742cb09c789caf25bb1b0a08e7eed1c6ac76"
+   },
+   "0130": {
+    "downSha256": "5053cccd5c5de34b67ee1a8ea67a3dd9367486f27ef2be5b417e1489086dfb8a",
+    "file": "0130_availability_requests_attention.sql",
+    "upSha256": "77dc5e4833a76cdcf41a03f4bb0ff178e66fdd157505ae21e9aa02f62b4eb8e7"
+   },
+   "0131": {
+    "downSha256": "b9e9190c75ddaa6f3570dedc69c4f0386d2f943b5e8059bb16980c5f36c6c078",
+    "file": "0131_series_date_decisions.sql",
+    "upSha256": "cb08d684122e4002c0bd332d6830e53b14135c3dc2cd4e0bffb54046aa76c29e"
+   },
+   "0132": {
+    "downSha256": "209461b0302df900ec55934900da8a604f9667db3f1b8c0a01f78ef52d40bc24",
+    "file": "0132_dashboard_hours_by_office.sql",
+    "upSha256": "eb4be3b377a6dc35f8a57e00389c84943ee9f9288f88d53776ff9aa29ee93a2a"
+   },
+   "0133": {
+    "downSha256": "56dfbd453187becf431047141d3c58068a28f6def62ddd25cafc7190e06d1f86",
+    "file": "0133_shift_length_limit.sql",
+    "upSha256": "224aa87110c0c36dc5f366a5d2a834d7dbcc82887b3260cb6126d26b7a3338a1"
+   },
+   "0134": {
+    "downSha256": "bbb24624db54dae03560e2fc9c86830b8bb55ffd8b62c64990b08780c796cb0d",
+    "file": "0134_email_bounce_handling.sql",
+    "upSha256": "c8519f271c4d9e130522022c154f4e1d9c4658896d95c4c63c34fb6d4b528d5e"
+   },
+   "0135": {
+    "downSha256": "f5d2ac0d5a785de8e68f579a251b62ed2341abe3892ca84b8bbcc2e25eb18a5f",
+    "file": "0135_family_portal.sql",
+    "upSha256": "0adbee2e9ca6cd5710fed939d3cdc50f9b999dcc948b8484fb7d9db835ff2dd6"
+   },
+   "0136": {
+    "downSha256": "6c61697ccb5e14ffacb964ebeef9e089290d276bc90395a2dadeffebd4013978",
+    "file": "0136_care_alerts_by_role.sql",
+    "upSha256": "23da73e197b596ef4b579e62c0eb96d7abd76591dedcc8740d3c58939891f6d6"
+   },
+   "0137": {
+    "downSha256": "9bf87febc17a5f6e29be6d1f6e7d23552c1f134deeb71ad54f3c526adf5372af",
+    "file": "0137_started_shift_time_edit.sql",
+    "upSha256": "f0dccd1fda2f62368b8556b927924e36261e3307d7d274a8ed56b8cab2b30119"
+   },
+   "0138": {
+    "downSha256": "f4b692e8d0a3f2cbf51a2009b3b0108bea295687bc4d1eeb54fbed08d4f3fa5b",
+    "file": "0138_care_request_decision.sql",
+    "upSha256": "79e99b20f2737cf846c0749485bf5fd94d181f47f36a533e576c7d9f610d5b8d"
+   },
+   "0139": {
+    "downSha256": "3d1866264a18746fc6f8e99314e30ed8d3407dab310deb3548ee345398813d72",
+    "file": "0139_family_request_overlap_and_alert_dedupe.sql",
+    "upSha256": "15e39b7bf02e6559420265eada64b3820b452f88395a7b45321fa252db8ddd8f"
+   },
+   "0140": {
+    "downSha256": "038b3479a4bdddd6c7a65a845eb5a9832b1d26e93d21d2fb411a12f3a7f600c5",
+    "file": "0140_family_representatives.sql",
+    "upSha256": "d517716e4c9b5f9d9fdba775d0fce03dca94f695a639d269b6305a5b49546150"
+   },
+   "0141": {
+    "downSha256": "f6face163b5d3cbbd17794c4c14b75b0443c0b772d2a67d5090623d794d1f18a",
+    "file": "0141_family_relationship_and_signing_authority.sql",
+    "upSha256": "7bd23ebb65155199998b345bff82e2fa7c441bb06f3cbbb16798ce4f23cd1c98"
+   },
+   "0142": {
+    "downSha256": "35f363c8f42348f51677e5be35e11a22d1eac7c6b481a7458b5a9802cd9a53e0",
+    "file": "0142_family_visit_signing.sql",
+    "upSha256": "42b618efd9607a747fd79f7b48c1a287e3c964ecddc2b23fe45dc2af0e484470"
+   },
+   "0143": {
+    "downSha256": "7848d33a77ddb3f49c4b390dee497610dacd5305fa4602e099c62301f9dbe300",
+    "file": "0143_family_signing_reminders.sql",
+    "upSha256": "2da0be54507a44008e8a06e697f340fb817b736504f2609d6beabea43d40ed18"
+   },
+   "0144": {
+    "downSha256": "337e90050c0c7a18c4d324f0f480667c3b69e5f2131206793ffef38a5ba71d44",
+    "file": "0144_user_language.sql",
+    "upSha256": "12355a752b614f0fba50f85bcaab6582cfc0272753d2ee0de80be77115aec35b"
+   },
+   "0145": {
+    "downSha256": "1e35dceecc4531cab0cd781e9aa8e339303cb6fcbcd0f299a4a6f423b51089ca",
+    "file": "0145_service_delivery_classification.sql",
+    "upSha256": "26a8790c529da13ae877a833f89419164e2f4434070b8937346b426a8d66206e"
+   },
+   "0146": {
+    "downSha256": "11ed0e09c1ce78994cbae441bc3f3c125a1f0815fb44711ca30253190a8f9634",
+    "file": "0146_same_day_time_change.sql",
+    "upSha256": "50d883bba455b549042fa15ae80a193f71d6d45d9fc8497009b059477b04d7d2"
+   },
+   "0147": {
+    "downSha256": "f71faca89e83ea4bbce375928d25b0c6ff80795b87aae571d519e0718499067e",
+    "file": "0147_utilisation_projection.sql",
+    "upSha256": "74c87b3851a90958eb1fd2875547d74293f16c9aa0f2983a9410c789d9e51677"
+   },
+   "0148": {
+    "downSha256": "53913fbbfb90c8af5f829ac8d00c1992e03dc3e0940dae5e9108d999ce2b61df",
+    "file": "0148_three_ways_in.sql",
+    "upSha256": "3974e179ecc99f585bd430fd5c3a0f3bb66fc6a35bd8627bcb75baa6109a80d6"
+   },
+   "0149": {
+    "downSha256": "ada09989e05a46f87ea6a974893ba63e90bc9718bfbeca4f1bacb8539484cbfc",
+    "file": "0149_assigned_clients_next_shift.sql",
+    "upSha256": "dc03c5ae6645ac96afd3edb6c7c832a2f6ba1e87ea9b01c38c6226847c745a8a"
+   },
+   "0150": {
+    "downSha256": "a914f4393d5bdd801d66d61001c68154d01afde43f5342ac54d8bc854c7ad4be",
+    "file": "0150_unscheduled_manual_punch.sql",
+    "upSha256": "93b1f10da26a293117dca689b67018d9dfef41d7017d3d913d9af066a7bb0abd"
+   },
+   "0151": {
+    "downSha256": "e2ed3d957f9916d2616d5f9c82c50f7c5566f51511d1d423efa92fc24423543e",
+    "file": "0151_my_pickup_decisions.sql",
+    "upSha256": "b997fae6ac33b9ae1830c2096af3e2fedbe56e6c2b89400ed6ff1dd060de4298"
+   },
+   "0152": {
+    "downSha256": "ff69ce8491ec36c0e191f9c2fa3e0a6b0855b4964bc7c5b59c5e4be4e514ece7",
+    "file": "0152_no_duplicate_shift.sql",
+    "upSha256": "1c7141bf4cb72dea891343e6d326d43623e971955d4f2462664437ba2d1a5bf3"
+   },
+   "0153": {
+    "downSha256": "ef390b3027466b53034b186712e6f1067b608ebf7d19cf518ee903ad657342e0",
+    "file": "0153_service_checks_need_reviewed_approvals.sql",
+    "upSha256": "e9a5fb5518c0105efa476b120c8c7c1570f0a9ce2518d3bf21addea41f5406ae"
+   },
+   "0154": {
+    "downSha256": "81b2439bc63704fa780c961325172be34a11244aa61f6fb906f6a3804d689daf",
+    "file": "0154_concurrent_care_rule.sql",
+    "upSha256": "04ffd9378c2484ef0ce4de44690ecaacc7a2f2652a827fe81ef7e7deb0d1dca6"
+   },
+   "0155": {
+    "downSha256": "159f72c38d49e0f36431d87d62a69dea2afdd568f8e9a11d0e0fb57350f53092",
+    "file": "0155_chain_categories_and_rounding_reason.sql",
+    "upSha256": "33457a99eae9792a8f302d4385a8b9ddf6246f03845ff82f2343cc4337a9e8a6"
+   },
+   "0156": {
+    "downSha256": "01369cb9c4d128736bb482e0b5c26415fc95c32fa693e49edc2116103af0ba5f",
+    "file": "0156_appearance_not_for_caregivers.sql",
+    "upSha256": "4ffee4186cab921226d8e2b2e5224f284da53c358ebb6a3d1a5d6454fd79dd00"
+   },
+   "0157": {
+    "downSha256": "b66c272b71587e878a9fbb839a36b793db2cf56e475b72a4dc87e6f00c075bd1",
+    "file": "0157_parent_portal_office.sql",
+    "upSha256": "bdf9bd95ab749b69b5b38cd4d1ef97d6a955e9d89906458ac039e9d4b31dd4d8"
+   },
+   "0158": {
+    "downSha256": "b5da2cc4e792725506fe44b817873453697ace7b52ab95a499c719f1c4c4fdb0",
+    "file": "0158_care_offer_notification.sql",
+    "upSha256": "7e49373b612b3da0505af3a1cb5f823ed4e67c7ea7fce2472f4688c7a118ad19"
+   },
+   "0159": {
+    "downSha256": "bbe00fd569549ab32693825ca35f36724388d8714522b6625f37460bf5c3aa3a",
+    "file": "0159_close_care_request.sql",
+    "upSha256": "24dc5dd29d566017958bf9bef097ed99c977835388dda854bd8b49b924b47572"
+   },
+   "0160": {
+    "downSha256": "bdab877f974c9294d2bbe6412ea641d973f47c4476f49f551be4314210e8939d",
+    "file": "0160_close_request_shift_guard.sql",
+    "upSha256": "bf554a99b5487aa72048448d2bc8fa8bb75cc605593aabe761a024f0c629f97c"
+   },
+   "0161": {
+    "downSha256": "9d1e3deb921f5726367e190c18f11251d1f9aed5bf3a92711f5d16e5b1e67218",
+    "file": "0161_concurrent_care_approvals.sql",
+    "upSha256": "8e24bf48306331bcf077da7f747d93505a19f9047aab9508b4f51d7ee1534992"
+   },
+   "0162": {
+    "downSha256": "987aabcc69785233ea0d4db311a3c98a742d4aa47afc17e832ab0a9596368eea",
+    "file": "0162_care_continuity.sql",
+    "upSha256": "9525762c5704b2e9d707ebab907b489368793fc1ec4aad824327c8bf6a501d88"
+   },
+   "0163": {
+    "downSha256": "98d5279fabe51ad27a33fd0c82a1cb90da4dbc2258aa8ffbf6fda21270160407",
+    "file": "0163_override_framework.sql",
+    "upSha256": "86cc166f585dc75edff2eafe2412fe1320cc7240f75fcbbd1b8faf10978ffbab"
+   },
+   "0164": {
+    "downSha256": "604068ca82c97852d8d12a2f81d40d6074b1191af6ec148cebb7334e960d120a",
+    "file": "0164_scheduling_overrides.sql",
+    "upSha256": "fca4eadac346031e89e25ae9de7bb5c5ac7cd7a681d1492ca1eff2629f884fb7"
+   },
+   "0165": {
+    "downSha256": "9191ff5c630220cec8db38211d3ce2b312fb9c193b97617c19a2c3bdf464b738",
+    "file": "0165_exception_management.sql",
+    "upSha256": "a0d1febea647d7e7a76f763413f0e506db1ed9a543686a9a97e82603418d39b6"
+   },
+   "0166": {
+    "downSha256": "17da07fa6d4ac1d9fc908368f3cb567f991d6459f1634690b9ff0f1ba3e9b806",
+    "file": "0166_caregiver_employment_status.sql",
+    "upSha256": "93240a8f0b47fbae61b04983a70aae2ecf0dbca0d2fe4a096318eb73ccde40e2"
+   },
+   "0167": {
+    "downSha256": "8ea04be032b1d0b40d9020fea40c1b5aff9f0045d56d3e11759e35644ebcfba3",
+    "file": "0167_data_management.sql",
+    "upSha256": "35e4319249a3c5d4422b171dca8dabfc856581e2a89fb8e1438be0f91119ea9d"
+   },
+   "0168": {
+    "downSha256": "723a1dc0aea9f311e0c038041dcc4c441520a6beb40cbecb06a04809ba2d9b71",
+    "file": "0168_billing_review_adjustments.sql",
+    "upSha256": "c7cd7dee8cac60cabd2e561260dbf608c7707017387d55e2b25d84d6c356ccca"
+   }
+  },
+  "first": "0103",
+  "last": "0168",
+  "withoutRollback": []
+ },
+ "pnpmLockSha256": "d4eb56abfbb25b1b4b4b8a1b0d3e74fb4f10dd2760eb9cee751e411f5bd55213",
+ "release": "integrated-0145-0154",
+ "releaseSwitches": {
+  "serviceDelivery": {
+   "alsoMarkedHomeLabels": 0,
+   "deployTarget": "off (OGEVIA_TARGET=off with TEST_R2_N8_SWITCH.sh; gate stage8u)",
+   "enabledInAnEnvironmentConfig": false,
+   "routes": 17
+  }
+ },
+ "releasedMigrations": {
+  "count": 88,
+  "setSha256": "e353d9225b4d0d428f28fd9907d64ac4072429ac8946351fe1ff8bb89f66923c"
+ },
+ "toolSha256": {
+  "docs/releases/2026-11-20-test-plan/toolchain/TEST_DB_SESSION.sh": "7bc6c91e5f54cca3d559b5c8d716c16b40ffed95d44bc2f233a2bb69aa4ad585",
+  "docs/releases/2026-11-20-test-plan/toolchain/TEST_PENDING_LEDGER.sh": "94cb0000a4621e46d6062af249135736f88772ff9e33dbbcbbf82c25befea448",
+  "docs/releases/2026-11-20-test-plan/toolchain/TEST_R2_N8_SWITCH.sh": "d07a7c9d68748aa2872e0051c1e556457dbd54998d227c94ebc72c558323a7bb",
+  "docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql": "021830f62ee2f7d679f5dc5f4c89507dc49d24c0ccd3aaad5a426a71cf92e63a",
+  "docs/releases/2026-11-20-test-plan/toolchain/diff_gate_rt2.py": "ad91ec3077cac2ac39a88975ee6bfd08e3defdfe1195b9627ab230c0bea83de9",
+  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sh": "d7bcc3501441edaf2bae31b8645190710b341fe05aeda28234185ee6bedfcfe1",
+  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sql": "d67eb6d5fe535775fa03c958fb876846d2bec4bcdb0ce3e4c2e9600c5f4529f6",
+  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sh": "c5ec8c44aa72f6335ff27eacc03ea6fec2d9a5ce2073adae5021cb321e51dc2e",
+  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sql": "77a18336db087ce92ffe264ef3963afa4c1755610a9d50e60226dcca875aef8e",
+  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh": "d64afb554b52240f8d6461671378056802f7aa36ae84e838550c1ece5e30d5e9",
+  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_SNAPSHOT.sh": "d605a1a22b9f531f428aa63b0238d418cb4d3a03c93fdf6dfd4f0741c3579a40"
+ }
+}
