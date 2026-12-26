@@ -304,6 +304,20 @@ export interface BillingReviewRow {
   lastVoidAt?: string | null;
   lastVoidReason?: string | null;
   lastVoidedByName?: string | null;
+  /** AWS (0168): scheduled time, flags, the saved proposal and any manual adjustment. Absent on older back ends. */
+  scheduledStartsAt?: string | null;
+  scheduledEndsAt?: string | null;
+  scheduledMinutes?: number | null;
+  shortVisit?: boolean;
+  exceedsScheduled?: boolean;
+  proposalMinutes?: number | null;
+  proposalTimeIn?: string | null;
+  proposalTimeOut?: string | null;
+  proposalBasis?: "manual" | "scheduled_duration" | null;
+  proposalReason?: string | null;
+  adjustmentMinutes?: number | null;
+  adjustmentReason?: string | null;
+  approvalInvalid?: boolean;
 }
 
 /** 0062. Approval is not submission or payment. There is deliberately no "billed" state. */
@@ -399,6 +413,8 @@ export interface ServiceVerificationBackend {
   listBillingApprovals?(organizationId: string, dateFrom: string, dateTo: string): Promise<BillingApprovalRow[]>;
   approveVisitForBilling?(input: { visitId: string; approvedMinutes: number; notes: string | null; idempotencyKey: string }): Promise<string>;
   voidBillingApproval?(input: { billingApprovalId: string; reason: string; idempotencyKey: string }): Promise<void>;
+  /** AWS (0168): save a billing proposal (saveOnly) or approve the reviewed billing time. Returns the proposal or approval id. */
+  reviewVisitBilling?(input: { visitId: string; basis: "manual" | "scheduled_duration"; proposedMinutes: number | null; proposedStart: string | null; proposedEnd: string | null; reason: string | null; saveOnly: boolean; idempotencyKey: string }): Promise<string>;
 }
 
 export const ServiceVerificationBackendContext = createContext<ServiceVerificationBackend | null>(null);

@@ -27,7 +27,7 @@ const SUB = "11111111-2222-4333-8444-555555555555";
 type Call = { method: string; path: string; headers: Record<string, string>; body: Record<string, unknown> | null };
 type FakeVisit = Record<string, unknown>;
 
-function fakeApi(role: "caregiver" | "manager" | "organization_owner", opts: { displayName?: string | null; requiredTb?: boolean; uploadedByMe?: boolean } = {}) {
+function fakeApi(role: "caregiver" | "manager" | "organization_owner", opts: { displayName?: string | null; requiredTb?: boolean; uploadedByMe?: boolean; adjust?: Record<string, unknown> } = {}) {
   const calls: Call[] = [];
   let visit: FakeVisit | null = null;
   let approvals: Record<string, unknown>[] = [];
@@ -85,7 +85,7 @@ function fakeApi(role: "caregiver" | "manager" | "organization_owner", opts: { d
       case "GET /v1/visits":
         return json(200, { visits: [{ id: VISIT, visitNumber: "V-1", clientId: CLIENT, clientCode: "C-104", caregiverUserId: "u1", caregiverName: "CAREGIVER_A1", serviceId: SERVICE, serviceName: "Respite Care", serviceDate: "2026-09-30", timeIn: "2026-09-30T17:00:00Z", timeOut: "2026-09-30T19:00:00Z", workedMinutes: 120, verifiedMinutes: 120, billableMinutes: 120, status: "signed", authorizationStatus: "within_authorization", signedAt: "2026-09-30T19:01:00Z", originalVisitId: null, isCorrected: false, monthToDateBeforeMinutes: 0, monthToDateAfterMinutes: 120, remainingMinutes: 5880 }] });
       case "GET /v1/billing-review":
-        return json(200, { visits: [{ visitId: VISIT, visitNumber: "V-1", serviceCode: "862", serviceDate: "2026-09-30", workedMinutes: 120, verifiedMinutes: 120, billableMinutes: 120, visitStatus: "signed", authorizationStatus: "within_authorization", authorizationVersion: 1, confirmationMethod: "draw", hasSignatureEvidence: true, isCorrection: false, reviewState: "ready", clientCode: "C-104", clientName: "Synthetic Person", caregiverName: "Synthetic Caregiver", serviceName: "Respite", timeIn: "2026-09-30T16:05:00Z", timeOut: "2026-09-30T18:05:00Z", caregiverSchedulingMode: "flexible", scheduledShiftId: null }] });
+        return json(200, { visits: [{ visitId: VISIT, visitNumber: "V-1", serviceCode: "862", serviceDate: "2026-09-30", workedMinutes: 120, verifiedMinutes: 120, billableMinutes: 120, visitStatus: "signed", authorizationStatus: "within_authorization", authorizationVersion: 1, confirmationMethod: "draw", hasSignatureEvidence: true, isCorrection: false, reviewState: "ready", clientCode: "C-104", clientName: "Synthetic Person", caregiverName: "Synthetic Caregiver", serviceName: "Respite", timeIn: "2026-09-30T16:05:00Z", timeOut: "2026-09-30T18:05:00Z", caregiverSchedulingMode: "flexible", scheduledShiftId: null }], adjustments: opts.adjust ? [{ visitId: VISIT, ...opts.adjust }] : [] });
       case "GET /v1/clients/directory":
         return json(200, { clients: role === "caregiver" ? [] : [{ clientId: CLIENT, clientCode: "C-104", caregiverDisplayCode: null, status: "active", legalFirstName: "Synthetic", legalLastName: "Person" }] });
       case "GET /v1/branding/logo":
@@ -112,7 +112,7 @@ function fakeApi(role: "caregiver" | "manager" | "organization_owner", opts: { d
       case "GET /v1/billing-rounding/preview":
         return json(200, { units: [] });
       case `POST /v1/visits/${VISIT}/billing-approval`:
-        approvals = [{ billingApprovalId: "abababab-0000-4000-8000-000000000001", visitId: VISIT, visitNumber: "V-1", serviceDate: "2026-09-30", approvedMinutes: body?.["approvedMinutes"], billableMinutesAtApproval: 120, approvedAt: "2026-10-01T10:00:00Z", approvedByName: "Manager A", notes: null, voidedAt: null, voidedByName: null, voidReason: null, rateCents: null, amountCents: null }];
+        approvals = [{ billingApprovalId: "abababab-0000-4000-8000-000000000001", visitId: VISIT, visitNumber: "V-1", serviceDate: "2026-09-30", approvedMinutes: body?.["approvedMinutes"] ?? body?.["proposedMinutes"], billableMinutesAtApproval: 120, approvedAt: "2026-10-01T10:00:00Z", approvedByName: "Manager A", notes: null, voidedAt: null, voidedByName: null, voidReason: null, rateCents: null, amountCents: null }];
         return json(201, { billingApprovalId: "abababab-0000-4000-8000-000000000001" });
       case `GET /v1/visits/${VISIT}/signature`:
         return json(200, { contentType: "image/png", sha256: "x", pngBase64: "iVBORw0KGgo=" });
@@ -136,7 +136,7 @@ function fakeAuth(signedIn = true) {
   };
 }
 
-function renderAws(path: string, role: "caregiver" | "manager" | "organization_owner", signedIn = true, opts: { displayName?: string | null; requiredTb?: boolean; uploadedByMe?: boolean } = {}) {
+function renderAws(path: string, role: "caregiver" | "manager" | "organization_owner", signedIn = true, opts: { displayName?: string | null; requiredTb?: boolean; uploadedByMe?: boolean; adjust?: Record<string, unknown> } = {}) {
   const api = fakeApi(role, opts);
   const auth = fakeAuth(signedIn);
   const client = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: () => auth.getAccessToken(), fetch: api.fetchImpl as never });
@@ -302,24 +302,58 @@ describe("AWS build: manager review and billing-review data", () => {
     expect(api.calls.some((c) => c.path === `/v1/visits/${VISIT}/signature`)).toBe(true);
   });
 
-  it("a manager approves the billable minutes with an idempotency key; more than billable is refused in the form", async () => {
+  it("a manager approves the eligible time with an idempotency key and no reason; any other billing time needs a reason and is refused above the worked time", async () => {
     const { api } = renderAws("/billing-review", "manager");
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
-    const minutes = screen.getByLabelText("Approved minutes");
+    const minutes = screen.getByLabelText("Billing minutes");
     expect(minutes).toHaveValue("120");
     fireEvent.change(minutes, { target: { value: "121" } });
-    fireEvent.click(screen.getByRole("button", { name: "Approve for billing" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Enter whole minutes from 0 to 120.");
+    fireEvent.click(screen.getByRole("button", { name: "Approve billing" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter whole minutes from 1 to 120");
     expect(api.calls.some((c) => c.method === "POST" && c.path.endsWith("/billing-approval"))).toBe(false);
     fireEvent.change(minutes, { target: { value: "110" } });
-    fireEvent.click(screen.getByRole("button", { name: "Approve for billing" }));
-    expect(await screen.findByText(/Approved for Billing \(1\.83 h\)\. It has not been submitted or paid/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve billing" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Give the reason for this billing time.");
+    expect(api.calls.some((c) => c.method === "POST" && c.path.endsWith("/billing-approval"))).toBe(false);
+    fireEvent.change(minutes, { target: { value: "120" } });
+    fireEvent.click(screen.getByRole("button", { name: "Approve billing" }));
+    expect(await screen.findByText(/Approved for Billing \(2 h\)\. It has not been submitted or paid/)).toBeInTheDocument();
     const post = api.calls.find((c) => c.method === "POST" && c.path === `/v1/visits/${VISIT}/billing-approval`)!;
-    expect(post.body).toEqual({ approvedMinutes: 110, notes: null });
+    expect(post.body).toEqual({ approvedMinutes: 120, notes: null });
     expect(post.headers["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
     expect(await screen.findByText(/by Manager A/)).toBeInTheDocument();
     // No owner-only Amount column for a manager.
     expect(screen.queryByRole("columnheader", { name: "Amount" })).not.toBeInTheDocument();
+  });
+
+  it("billing review shows scheduled, EVV and billing time separately; Use scheduled duration, a reason, Save changes and Approve billing send the reviewed time", async () => {
+    const { api } = renderAws("/billing-review", "manager", true, { adjust: { scheduledStartsAt: "2026-09-30T16:00:00Z", scheduledEndsAt: "2026-09-30T18:30:00Z", scheduledMinutes: 150, shortVisit: false, exceedsScheduled: false } });
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(screen.getByTestId("scheduled-time")).toHaveTextContent("9:00 AM – 11:30 AM");
+    expect(screen.getByTestId("evv-time")).toHaveTextContent("9:05 AM – 11:05 AM");
+    fireEvent.click(screen.getByRole("button", { name: "Use scheduled duration" }));
+    expect(screen.getByLabelText("Billing minutes")).toHaveValue("150");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Give the reason for this billing time.");
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Synthetic: arrived 9:05 for a 9:00 start; full visit delivered" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/Saved\. Approve billing when you are ready\./)).toBeInTheDocument();
+    const save = api.calls.filter((c) => c.method === "POST" && c.path === `/v1/visits/${VISIT}/billing-approval`).at(-1)!;
+    expect(save.body).toMatchObject({ basis: "scheduled_duration", proposedMinutes: null, saveOnly: true, reason: expect.stringContaining("arrived 9:05") });
+    fireEvent.click(screen.getByRole("button", { name: "Approve billing" }));
+    expect(await screen.findByText(/Approved for Billing \(2\.50 h\)/)).toBeInTheDocument();
+    const approve = api.calls.filter((c) => c.method === "POST" && c.path === `/v1/visits/${VISIT}/billing-approval`).at(-1)!;
+    expect(approve.body).toMatchObject({ basis: "scheduled_duration", saveOnly: false });
+  });
+
+  it("a short visit is flagged and cannot be approved without a reason; an approval that is no longer valid is flagged", async () => {
+    const { api } = renderAws("/billing-review", "manager", true, { adjust: { shortVisit: true } });
+    expect(await screen.findByTestId("short-visit-chip")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(screen.getByTestId("short-visit-flag")).toHaveTextContent("may be incomplete or entered by mistake");
+    fireEvent.click(screen.getByRole("button", { name: "Approve billing" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This is a short visit. Give the reason it is billable");
+    expect(api.calls.some((c) => c.method === "POST" && c.path.endsWith("/billing-approval"))).toBe(false);
   });
 
   it("caregiver: My documents shows the due date with days left; upload waits for the server and requires the expiry", async () => {

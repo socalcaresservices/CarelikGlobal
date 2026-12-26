@@ -383,6 +383,7 @@ export const cgShellEs: Record<keyof typeof cgShellEn, string> = {
   "cg.offer.assigned": "Asignado a ti",
   "cg.offer.filled": "Cubierto por otra persona",
   "cg.offer.cancelled": "Cancelado",
+  "cg.offer.saveFailed": "Su respuesta no se guardó. Revise su conexión e inténtelo de nuevo.",
   "cg.offer.updated": "Actualizado",
   "cg.sort.reverse": "Toca para invertir",
   "cg.svc.revokedFrom": "Revocado desde el {date}",

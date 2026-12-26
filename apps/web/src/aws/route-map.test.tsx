@@ -137,8 +137,8 @@ const sectionNames = async (nav: HTMLElement) => within(nav).queryAllByTestId("n
 describe("route map: the menu shows each destination only to the roles that hold its permission", () => {
   it("manager: the agreed groups; the related pages are sidebar items and there is no strip of tabs", async () => {
     renderAt("/", "manager");
-    expect(await linkNames()).toEqual(["Dashboard", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Agency Settings", "Continuity"]);
-    expect(await sectionNames(screen.getByRole("navigation", { name: "Main" }))).toEqual(["Dashboard", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup"]);
+    expect(await linkNames()).toEqual(["Dashboard", "Action Needed", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Agency Settings", "Continuity"]);
+    expect(await sectionNames(screen.getByRole("navigation", { name: "Main" }))).toEqual(["Dashboard", "Action Needed", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup"]);
     expect(screen.queryByRole("navigation", { name: "Section tabs" })).toBeNull();
   });
 

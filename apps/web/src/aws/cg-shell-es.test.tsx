@@ -4,6 +4,11 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json, renderAws, type Handler } from "./test-support";
 
+// These screens list "today and this week". Pin only the clock's Date to a mid-week midday so the one-hour-ahead shifts below never fall past local midnight or into next week
+// (the suite failed when it ran in the last hour before midnight in Los Angeles).
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-12-09T20:00:00Z"));
+
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const CG = ["availability.manage_own", "documents.manage_own", "visits.verify_own"];

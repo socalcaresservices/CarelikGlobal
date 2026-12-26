@@ -1,12 +1,14 @@
 // Permanent data management (0167): clean up obsolete shifts from the schedule (cancel, archive), and the Records history page where archived, voided, closed and former records
 // are listed and can be restored. Every action needs a reason, shows its impact first, and is enforced again by the server. Nothing with worked time, signatures, payroll or billing is deleted.
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@carelik/ui";
 import { formatDateOnly, formatDuration } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { refreshAfterShiftChange } from "./shift-refresh";
+import { clientLabel } from "./name-label";
 import type { Shift } from "./schedule-page";
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:text-sm";
@@ -25,7 +27,31 @@ export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (tex
   const [reason, setReason] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
-  const eligible = useMemo(() => shifts.filter((s) => cancellable(s) || archivable(s)).sort((a, b) => a.startsAt.localeCompare(b.startsAt)), [shifts]);
+  // Filters: the schedule's own range by default; picking both dates loads that range instead.
+  const [rangeFrom, setRangeFrom] = useState("");
+  const [rangeTo, setRangeTo] = useState("");
+  const [fClient, setFClient] = useState("");
+  const [fCaregiver, setFCaregiver] = useState("");
+  const [fService, setFService] = useState("");
+  const [fStatus, setFStatus] = useState<"" | "scheduled" | "cancelled">("");
+  const [fWhen, setFWhen] = useState<"" | "past" | "upcoming">("");
+  const ranged = open && rangeFrom !== "" && rangeTo !== "" && rangeFrom <= rangeTo;
+  const loaded = useQuery({
+    queryKey: ["aws-shifts", activeOrganizationId, "manage", rangeFrom, rangeTo],
+    enabled: !!activeOrganizationId && ranged,
+    queryFn: async () => (await api.get<{ shifts: Shift[] }>("/v1/shifts", { organizationId: activeOrganizationId, from: rangeFrom, to: rangeTo })).shifts,
+  });
+  const loadedShifts = loaded.data;
+  const actionable = useMemo(() => (ranged ? (loadedShifts ?? []) : shifts).filter((s) => cancellable(s) || archivable(s)), [ranged, loadedShifts, shifts]);
+  const uniq = (pick: (s: Shift) => [string, string] | null) => { const m = new Map<string, string>(); for (const s of actionable) { const v = pick(s); if (v) m.set(v[0], v[1]); } return [...m].sort((a, b) => a[1].localeCompare(b[1])); };
+  const clientOpts = useMemo(() => uniq((s) => [s.clientId, s.clientName ?? s.clientCode]), [actionable]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const caregiverOpts = useMemo(() => uniq((s) => (s.caregiverRecordId ? [s.caregiverRecordId, s.caregiverName ?? s.caregiverCode ?? "Caregiver"] : null)), [actionable]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const serviceOpts = useMemo(() => uniq((s) => (s.serviceName ? [s.serviceId ?? s.serviceName, s.serviceName] : null)), [actionable]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const nowIso = new Date().toISOString();
+  const eligible = useMemo(() => actionable.filter((s) =>
+    (!fClient || s.clientId === fClient) && (!fCaregiver || s.caregiverRecordId === fCaregiver) && (!fService || (s.serviceId ?? s.serviceName) === fService)
+    && (!fStatus || (fStatus === "cancelled") === archivable(s)) && (!fWhen || (fWhen === "past") === (s.endsAt < nowIso)),
+  ).sort((a, b) => a.startsAt.localeCompare(b.startsAt)), [actionable, fClient, fCaregiver, fService, fStatus, fWhen, nowIso]);
   const chosen = eligible.filter((s) => selected.has(s.shiftId));
   const toCancel = chosen.filter(cancellable);
   const toArchive = chosen.filter(archivable);
@@ -40,17 +66,30 @@ export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (tex
       setSelected(new Set()); setReason(""); setConfirming(false);
       await refreshAfterShiftChange(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["records-history"] });
+      if (r.result.cancelled + r.result.archived === 0) { onDone(`Nothing changed. ${r.result.skipped} ${r.result.skipped === 1 ? "shift was" : "shifts were"} skipped because a visit is recorded for ${r.result.skipped === 1 ? "it" : "them"} or ${r.result.skipped === 1 ? "it was" : "they were"} already handled. Handle a recorded visit from Visits & EVV.`); return; }
       onDone(`${r.result.cancelled} cancelled and ${r.result.archived} archived${r.result.skipped ? `; ${r.result.skipped} skipped (a visit exists, or it was already handled)` : ""}. ${formatDuration(r.result.releasedMinutes)} returned to the authorizations. They are in Records history, where they can be restored.`);
     } catch (cause) { setState({ busy: false, error: fail(cause) }); setConfirming(false); }
   }
 
   return (
     <section aria-label="Clean up shifts" className="rounded-xl border border-slate-200 bg-white p-3">
-      <button type="button" className="min-h-11 text-sm font-semibold text-og-accent underline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close shift clean-up" : "Clean up obsolete shifts"}</button>
+      <button type="button" className="min-h-11 text-sm font-semibold text-og-accent underline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close shift management" : "Manage shifts"}</button>
       {open ? (
         <div className="mt-2 space-y-3">
           <p className="text-sm text-slate-700">Pick shifts no longer needed. Scheduled ones are cancelled and their authorization hours released; cancelled ones are archived and leave this schedule.</p><p className="text-sm text-slate-700">A shift with a visit, worked time, a signature or billing is never touched.</p>
-          {eligible.length === 0 ? <p className="text-sm text-slate-600">No shifts in this view can be cleaned up.</p> : (
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4" aria-label="Filter shifts">
+            <label className="text-xs font-medium">From<input type="date" value={rangeFrom} onChange={(e) => { setRangeFrom(e.target.value); setSelected(new Set()); setConfirming(false); }} className={inputClass} /></label>
+            <label className="text-xs font-medium">To<input type="date" value={rangeTo} onChange={(e) => { setRangeTo(e.target.value); setSelected(new Set()); setConfirming(false); }} className={inputClass} /></label>
+            <label className="text-xs font-medium">Client<select value={fClient} onChange={(e) => { setFClient(e.target.value); setSelected(new Set()); setConfirming(false); }} className={inputClass}><option value="">All clients</option>{clientOpts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+            <label className="text-xs font-medium">Caregiver<select value={fCaregiver} onChange={(e) => { setFCaregiver(e.target.value); setSelected(new Set()); setConfirming(false); }} className={inputClass}><option value="">All caregivers</option>{caregiverOpts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+            <label className="text-xs font-medium">Service<select value={fService} onChange={(e) => { setFService(e.target.value); setSelected(new Set()); setConfirming(false); }} className={inputClass}><option value="">All services</option>{serviceOpts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+            <label className="text-xs font-medium">Status<select value={fStatus} onChange={(e) => { setFStatus(e.target.value as typeof fStatus); setSelected(new Set()); setConfirming(false); }} className={inputClass}><option value="">Scheduled and cancelled</option><option value="scheduled">Scheduled</option><option value="cancelled">Cancelled</option></select></label>
+            <label className="text-xs font-medium">When<select value={fWhen} onChange={(e) => { setFWhen(e.target.value as typeof fWhen); setSelected(new Set()); setConfirming(false); }} className={inputClass}><option value="">Past and upcoming</option><option value="past">Past</option><option value="upcoming">Upcoming</option></select></label>
+          </div>
+          {rangeFrom !== "" && rangeTo !== "" && rangeFrom > rangeTo ? <p role="alert" className="text-sm text-red-700">The start date must not be after the end date.</p> : null}
+          {ranged && loaded.isLoading ? <p role="status" className="text-sm text-slate-600">Loading…</p> : null}
+          {ranged && loaded.isError ? <p role="alert" className="text-sm text-red-700">Shifts could not be loaded. Try again.</p> : null}
+          {eligible.length === 0 ? <p className="text-sm text-slate-600">No shifts match. Change the filters or dates.</p> : (
             <>
               <label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input type="checkbox" className="h-5 w-5" checked={selected.size === eligible.length} onChange={(e) => { setConfirming(false); setSelected(e.target.checked ? new Set(eligible.map((s) => s.shiftId)) : new Set()); }} />Select all {eligible.length} in this view</label>
               <ul className="max-h-72 divide-y divide-slate-200 overflow-auto rounded-lg border border-slate-200">
@@ -64,6 +103,14 @@ export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (tex
               {selected.size > 0 ? (
                 <div className="space-y-2">
                   <label className="block text-sm font-medium" htmlFor="cleanup-reason">Reason (kept on each shift)</label>
+                  {chosen.some((s) => s.endsAt < nowIso) ? (
+                    <div className="flex flex-wrap items-center gap-2 text-sm" aria-label="Past shifts">
+                      <span className="font-medium">Past shifts:</span>
+                      <button type="button" className="min-h-11 rounded-lg border border-slate-300 px-3" onClick={() => { setReason("Service did not occur"); setConfirming(false); }}>Service did not occur</button>
+                      <button type="button" className="min-h-11 rounded-lg border border-slate-300 px-3" onClick={() => { setReason("Entered in error"); setConfirming(false); }}>Entered in error</button>
+                      <span className="text-slate-700">If the service did occur, record it from <Link className="font-semibold underline" to="/outage-visits">Outage records</Link>; no punch is created here.</span>
+                    </div>
+                  ) : null}
                   <input id="cleanup-reason" value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setConfirming(false); }} className={inputClass} />
                   <Button type="button" variant="secondary" disabled={reason.trim().length < 3} onClick={() => setConfirming(true)}>Review {selected.size} selected</Button>
                   {confirming ? (
@@ -105,14 +152,19 @@ export function RecordsHistoryPage() {
   const clients = useQuery({
     queryKey: ["records-history-clients", activeOrganizationId],
     enabled: !!activeOrganizationId,
-    queryFn: async () => (await api.get<{ clients: Array<{ clientId: string; clientCode: string }> }>("/v1/clients", { organizationId: activeOrganizationId })).clients,
+    queryFn: async () => (await api.get<{ clients: Array<{ clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean }> }>("/v1/clients", { organizationId: activeOrganizationId })).clients,
   });
   const list = useQuery({
     queryKey: ["records-history", activeOrganizationId, kind, from, to, clientId],
     enabled: !!activeOrganizationId && from <= to,
     queryFn: async () => (await api.get<{ records: HistoryRow[] }>("/v1/records-history", { organizationId: activeOrganizationId, kind, from, to, ...(clientId ? { clientId } : {}) })).records,
   });
-  const rows = list.data ?? [];
+  const clientByCode = useMemo(() => new Map((clients.data ?? []).map((c) => [c.clientCode, c])), [clients.data]);
+  const [statusFilter, setStatusFilter] = useState("");
+  const allRows = list.data ?? [];
+  const statuses = [...new Set(allRows.map((r) => r.status))].sort();
+  const rows = statusFilter ? allRows.filter((r) => r.status === statusFilter) : allRows;
+  const nameOf = (code?: string | null) => { const c = code ? clientByCode.get(code) : undefined; return c ? clientLabel(c) : code; };
   const restorable = rows.filter((r) => r.restorable && (kind === "shifts" || kind === "authorizations"));
   const can = kind === "shifts" ? hasPermission("shifts.manage") : kind === "authorizations" ? hasPermission("authorizations.update") : false;
   const chosen = restorable.filter((r) => selected.has(r.id));
@@ -138,7 +190,8 @@ export function RecordsHistoryPage() {
         <label className="text-sm font-medium">Show<select value={kind} onChange={(e) => { setKind(e.target.value as Kind); setSelected(new Set()); setMsg(null); }} className={inputClass}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <label className="text-sm font-medium">From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} /></label>
         <label className="text-sm font-medium">To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputClass} /></label>
-        {kind === "shifts" || kind === "authorizations" || kind === "clients" ? <label className="text-sm font-medium">Client<select value={clientId} onChange={(e) => setClientId(e.target.value)} className={inputClass}><option value="">All clients</option>{(clients.data ?? []).map((c) => <option key={c.clientId} value={c.clientId}>{c.clientCode}</option>)}</select></label> : null}
+        {kind === "shifts" || kind === "authorizations" || kind === "clients" ? <label className="text-sm font-medium">Client<select value={clientId} onChange={(e) => setClientId(e.target.value)} className={inputClass}><option value="">All clients</option>{(clients.data ?? []).map((c) => <option key={c.clientId} value={c.clientId}>{clientLabel(c)}</option>)}</select></label> : null}
+        {statuses.length > 1 ? <label className="text-sm font-medium">Status<select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}><option value="">All</option>{statuses.map((st) => <option key={st} value={st}>{STATUS_TEXT[st] ?? st}</option>)}</select></label> : null}
       </div>
       {from > to ? <p role="alert" className="text-sm text-red-700">The start date must not be after the end date.</p> : null}
       {list.isLoading ? <p className="text-sm text-slate-600">Loading…</p> : null}
@@ -152,7 +205,7 @@ export function RecordsHistoryPage() {
               <tr key={r.id} className="align-top odd:bg-slate-50">
                 {can && restorable.length > 0 ? <td className="px-2 py-2">{r.restorable ? <input type="checkbox" className="h-5 w-5" aria-label="Select to restore" checked={selected.has(r.id)} onChange={() => setSelected((o) => { const n = new Set(o); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} /> : null}</td> : null}
                 <td className="px-2 py-2">{r.date ? formatDateOnly(r.date) : ""}</td>
-                <td className="px-2 py-2">{[r.clientCode, r.serviceName, r.caregiverName, r.exceptionKind?.replace(/_/g, " ")].filter(Boolean).join(" · ") || "Record"}</td>
+                <td className="px-2 py-2">{[nameOf(r.clientCode), r.serviceName, r.caregiverName, r.exceptionKind?.replace(/_/g, " ")].filter(Boolean).join(" · ") || "Record"}</td>
                 <td className="px-2 py-2">{STATUS_TEXT[r.status] ?? r.status}</td>
                 <td className="px-2 py-2">{r.reason ?? ""}</td>
               </tr>

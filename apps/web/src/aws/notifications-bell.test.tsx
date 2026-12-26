@@ -70,7 +70,7 @@ describe("notification setting on Action needed", () => {
       "GET /v1/notification-settings": () => json(200, { settings: { urgentInApp: urgent, criticalInApp: true, routine: "listed in Action needed only", outboundChannels: "none" } }),
       "POST /v1/notification-settings": () => { urgent = false; return json(200, { settings: { urgentInApp: false } }); },
     };
-    const { calls } = renderAws("/action-needed", [...PERMS, "organization.update"], handlers, "organization_owner");
+    const { calls } = renderAws("/settings/action-needed", [...PERMS, "organization.update"], handlers, "organization_owner");
     fireEvent.click(await screen.findByText("Notifications", { selector: "summary" }));
     fireEvent.click(await screen.findByRole("button", { name: "Stop Urgent notifications" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/why/i);

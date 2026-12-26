@@ -1389,10 +1389,15 @@ export function ServiceVerificationReportsPage() {
           {...(reportView === "calendar" ? { lead: "The calendar always covers the chosen client's whole month." } : {})}
           action={
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="secondary" icon={<Printer className="h-4 w-4" />} disabled={reportView === "calendar" && !clientFilter} onClick={handlePrint}>
-                Print / PDF
-              </Button>
-              <span ref={setExportSlot} className="inline-flex items-center gap-2" />
+              <details className="relative" data-testid="export-menu">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-slate-300 bg-og-card px-3 py-1.5 text-sm font-medium text-slate-800 md:min-h-9"><Download className="h-4 w-4" aria-hidden="true" />Export</summary>
+                <div className="absolute right-0 z-20 mt-2 flex w-56 flex-col gap-2 rounded-xl border border-slate-200 bg-og-card p-3 shadow-lg">
+                  <span ref={setExportSlot} className="flex flex-col items-stretch gap-2" />
+                  <Button type="button" variant="secondary" icon={<Printer className="h-4 w-4" />} disabled={reportView === "calendar" && !clientFilter} onClick={handlePrint}>
+                    Print / PDF
+                  </Button>
+                </div>
+              </details>
             <details className="relative">
               <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-og-card px-2 py-1.5 text-sm font-medium text-slate-700">
                 More actions
@@ -2089,7 +2094,7 @@ export function ServiceVerificationReportsPage() {
                         "Worked",
                         "Confirmed",
                         "Billable",
-                        "Rounding",
+                        "Billing adjustments",
                         "Pending",
                         "Reserved",
                         "Hours left or Over limit",
@@ -2270,7 +2275,7 @@ export function ServiceVerificationReportsPage() {
                         "Verified",
                         "Billable (eligible)",
                         ...(showApproved ? ["Approved (human)", "Approved rounding adjustment"] : []),
-                        "Rounding",
+                        "Billing adjustments",
                         "Pending",
                         "Reserved",
                         "Hours left or Over limit",
@@ -2334,7 +2339,7 @@ export function ServiceVerificationReportsPage() {
                     <SortTh sort={monthlySort} column="verified" kind="number" className="pb-2 pr-3 font-medium">Verified</SortTh>
                     <SortTh sort={monthlySort} column="billable" kind="number" className="pb-2 pr-3 font-medium">Billable (eligible)</SortTh>
                     {showApproved ? <SortTh sort={monthlySort} column="approved" kind="number" className="pb-2 pr-3 font-medium">Approved</SortTh> : null}
-                    <SortTh sort={monthlySort} column="rounding" kind="number" className="pb-2 pr-3 font-medium">Rounding</SortTh>
+                    <SortTh sort={monthlySort} column="rounding" kind="number" className="pb-2 pr-3 font-medium">Billing adjustments</SortTh>
                     <SortTh sort={monthlySort} column="pending" kind="number" className="pb-2 pr-3 font-medium">Pending</SortTh>
                     <SortTh sort={monthlySort} column="reserved" kind="number" className="pb-2 pr-3 font-medium">Reserved</SortTh>
                     <SortTh sort={monthlySort} column="left" kind="number" className="pb-2 pr-3 font-medium">Hours left</SortTh>

@@ -39,9 +39,9 @@ const CHAIN_COLUMNS: Array<[string, string]> = [
   ["Needs correction (min)", "needsCorrectionMinutes"], ["Waiting for client (min)", "waitingMinutes"], ["Ready for review (min)", "readyForReviewMinutes"],
   ["Approved for billing (min)", "approvedForBillingMinutes"], ["Reviewed - not billable (min)", "reviewedNotBillableMinutes"], ["Approved by a person (min)", "humanApprovedMinutes"],
   ["Needs correction (visits)", "needsCorrectionVisits"], ["Waiting (visits)", "waitingVisits"], ["Ready for review (visits)", "readyForReviewVisits"], ["Approved (visits)", "approvedVisits"], ["Voided approvals", "voidedApprovals"],
-  ["Rounding adjustments (min)", "adjustmentMinutes"], ["Committed (min)", "committedMinutes"],
-  // 0079 hours accounting: Authorized = Billable + Rounding + Pending + Reserved + Hours left (per authorization; Over limit is the amount when Hours left is negative).
-  ["Billable: signed + accepted late (min)", "hoursBillableMinutes"], ["Billable on signed visits (min)", "signedMinutes"], ["Accepted late (min)", "lateAcceptedMinutes"], ["Rounding (min)", "hoursRoundingMinutes"], ["Pending (min)", "hoursPendingMinutes"], ["Pending review: visits awaiting a decision (min)", "pendingReviewMinutes"], ["Pending review accepted by a reviewer and not yet approved (min)", "pendingReviewerAcceptedMinutes"], ["Reserved (min)", "hoursReservedMinutes"],
+  ["Billing adjustments (min)", "adjustmentMinutes"], ["Committed (min)", "committedMinutes"],
+  // 0079 hours accounting: Authorized = Billable + Billing adjustments + Pending + Reserved + Hours left (per authorization; Over limit is the amount when Hours left is negative).
+  ["Billable: signed + accepted late (min)", "hoursBillableMinutes"], ["Billable on signed visits (min)", "signedMinutes"], ["Accepted late (min)", "lateAcceptedMinutes"], ["Billing adjustments (min)", "hoursRoundingMinutes"], ["Pending (min)", "hoursPendingMinutes"], ["Pending review: visits awaiting a decision (min)", "pendingReviewMinutes"], ["Pending review accepted by a reviewer and not yet approved (min)", "pendingReviewerAcceptedMinutes"], ["Reserved (min)", "hoursReservedMinutes"],
   ["Hours left (min, signed)", "hoursLeftMinutes"], ["Over limit (min)", "hoursOverLimitMinutes"], ["Worked, not billable (min)", "hoursWorkedNotBillableMinutes"],
   ["Reserved adds up", "reservedOk"], ["Visits add up", "visitsOk"], ["Authorization adds up", "balanceOk"], ["Hours accounting adds up", "hoursBalanceOk"], ["Categories add up", "categoriesOk"], ["Difference (min)", "differenceMinutes"],
 ];
@@ -86,7 +86,7 @@ export async function buildReportCsv(db: Queryable, org: string, report: ReportK
     const header = [...n.header, "Service", "Authorization period start", "Authorization period end", "Authorized (min)", "Worked (min)", "Confirmed (min)", "Visit minutes: signed + accepted late + pending review (min)",
       ...(recon ? ["Approved by a person (min)", "Approved rounding adjustment (min)"] : []),
       "Scheduled, held and to reconcile together (min)", "Scheduled ahead or underway (min)", "Held for confirmation or review (min)", "Needs reconciliation (min)",
-      "Billable: signed + accepted late (min)", "Rounding (min)", "Pending (min)", "Reserved (min)", "Hours left (min, signed)", "Over limit (min)", "Worked, not billable (min)", "Authorization tier", "In review (min worked)", ...(recon ? ["Worked minus billable (min)"] : [])];
+      "Billable: signed + accepted late (min)", "Billing adjustments (min)", "Pending (min)", "Reserved (min)", "Hours left (min, signed)", "Over limit (min)", "Worked, not billable (min)", "Authorization tier", "In review (min worked)", ...(recon ? ["Worked minus billable (min)"] : [])];
     const lines = [line(header)];
     for (const r of summary) {
       const a = approvals.get(String(r.authorizationLineageId));

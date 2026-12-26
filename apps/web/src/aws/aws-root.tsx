@@ -4,6 +4,9 @@ import { LabelPunchGate, LabelPunchPage } from "./label-punch-page";
 import { normalizeLabelAddress } from "./label-address";
 import { VerifySigninEmailGate, VerifySigninEmailPage } from "./verify-signin-email-page";
 import { CoverageReadinessPage } from "./coverage-readiness-page";
+import { CoverageDailyReportPage } from "./coverage-daily-report-page";
+import { ActionNeededSettingsPage } from "./action-needed-settings-page";
+import { FamilySigningSettings } from "./family-signing-panel";
 import { RecordsHistoryPage } from "./records-management";
 import { AvailabilityRequestsPage } from "./availability-requests-page";
 import { HomeStickersPage, VerificationReportsPage } from "./verification-reports-page";
@@ -141,6 +144,9 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/l" element={<LabelPunchPage />} />
                     <Route path="/verify-signin-email" element={<VerifySigninEmailPage />} />
                     <Route path="/coverage-readiness" element={<CoverageReadinessPage />} />
+                    <Route path="/settings/coverage-report" element={<CoverageDailyReportPage />} />
+                    <Route path="/settings/action-needed" element={<ActionNeededSettingsPage />} />
+                    <Route path="/settings/family-signing" element={<FamilySigningSettings />} />
                     <Route path="/records-history" element={<RecordsHistoryPage />} />
                     <Route path="/verification" element={<VerificationReportsPage />} />
                     <Route path="/home-stickers" element={<HomeStickersPage />} />

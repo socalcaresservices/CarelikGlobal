@@ -636,6 +636,7 @@ export function SchedulePage() {
       </Drawer>
       {notice ? <p role="status" className="text-sm text-emerald-800">{notice}</p> : null}
       <RejectedDates items={rejectedDates} />
+      {canManage ? <ShiftCleanup shifts={shifts.data ?? []} onDone={showNotice} /> : null}
       <details open={exceptionCount > 0 || exceptionsUnavailable} className="rounded-lg border border-amber-300 bg-amber-50/60" data-testid="exceptions-panel">
         <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-3 text-sm font-semibold text-og-ink">
           <span aria-hidden="true">{exceptionsUnavailable ? "!" : exceptionCount > 0 ? "▲" : "✓"}</span>
@@ -646,7 +647,6 @@ export function SchedulePage() {
           <TierLine scope="Agency-wide, any date (the same counts as the Dashboard)" />
           <p className="text-xs text-og-sub" data-testid="schedule-scope">Below: unfilled shifts for the {unit} shown (Upcoming), and every past shift awaiting review (Historical backlog). The counts above are agency-wide and open the full list, each row with the client's calendar.</p>
           {canManage ? <div id="pickups"><PickupRequestsPanel onDone={showNotice} /></div> : null}
-          {canManage ? <ShiftCleanup shifts={shifts.data ?? []} onDone={showNotice} /> : null}
           <section aria-labelledby="upcoming-heading" className="space-y-1">
             <div className="flex flex-wrap items-baseline gap-x-3">
               <h2 id="upcoming-heading" className="text-sm font-semibold text-slate-950">Needs coverage ({uncovered.length})</h2>

@@ -56,7 +56,7 @@ describe("main menu: one current item", () => {
   // [path, the sidebar item that is current]. The section tab strip is gone: the sidebar is the only navigation, so every page of a section is a sidebar item.
   it.each([
     ["/", "Dashboard"],
-    ["/action-needed", "Dashboard"],
+    ["/action-needed", "Action Needed"],
     ["/clients", "Clients"],
     ["/clients/cccccccc-0000-4000-8000-000000000001", "Clients"],
     ["/authorization-impacts", "Authorization changes"],

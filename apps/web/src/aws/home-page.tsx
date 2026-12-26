@@ -476,7 +476,7 @@ export function HoursByServiceTable({ rows: input, hasHoursData }: { rows: Utili
           <SortTh sort={sort} column="service" className="py-1 pr-2">Service</SortTh>
           <SortTh sort={sort} column="authorized" kind="number" className="px-2 py-1 text-right" align="right">Authorized</SortTh>
           <SortTh sort={sort} column="billable" kind="number" className="px-2 py-1 text-right" align="right">Billable</SortTh>
-          <SortTh sort={sort} column="rounding" kind="number" className="px-2 py-1 text-right" align="right">Rounding</SortTh>
+          <SortTh sort={sort} column="rounding" kind="number" className="px-2 py-1 text-right" align="right">Billing adjustments</SortTh>
           <SortTh sort={sort} column="pending" kind="number" className="px-2 py-1 text-right" align="right">Pending</SortTh>
           <SortTh sort={sort} column="reserved" kind="number" className="px-2 py-1 text-right" align="right">Reserved</SortTh>
           <SortTh sort={sort} column="left" kind="number" className="px-2 py-1 text-right" align="right">Hours left</SortTh>

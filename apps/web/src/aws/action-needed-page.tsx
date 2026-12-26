@@ -78,7 +78,7 @@ function IssueCard({ issue }: { issue: ActionIssue }) {
   );
 }
 
-function DeadlineSettings() {
+export function DeadlineSettings() {
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId, hasPermission } = useOrganization();
@@ -136,7 +136,7 @@ function DeadlineSettings() {
   );
 }
 
-function NotificationSettingsCard() {
+export function NotificationSettingsCard() {
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId, hasPermission } = useOrganization();
@@ -239,6 +239,12 @@ export function ActionNeededPage() {
       <PageHeader title="Action needed" lead="Most urgent first. Each item links to its next step. Hover or focus a row for the full recommended action." action={data ? <span className="text-sm font-semibold text-og-ink" data-testid="issue-counts">{data.counts.actionNeeded} need action</span> : undefined} />
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">The list could not be loaded. Check your connection, then <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>Retry</button>.</p> : null}
+      <nav aria-label="Action needed views" className="flex flex-wrap gap-1.5 text-sm" data-testid="tier-tabs">
+        {[{ key: "", label: "All" }, ...TIERS.map((t) => ({ key: t.key, label: t.label }))].map((t) => {
+          const active = (tierDef?.key ?? "") === t.key && !group;
+          return <Link key={t.key || "all"} to={t.key ? `/action-needed?tier=${t.key}` : "/action-needed"} aria-current={active ? "page" : undefined} className={`inline-flex min-h-[44px] items-center rounded-full border px-3 md:min-h-[32px] ${active ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{t.label}</Link>;
+        })}
+      </nav>
       {tierDef ? <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="tier-filter">
         <span className="rounded-full border border-og-ink bg-og-ink px-3 py-1 text-white">{tierDef.label}: {data ? data.issues.length : "…"}</span>
         <span className="text-og-sub">{tierDef.hint}. The same classification as the Dashboard and Scheduling.</span>
@@ -289,8 +295,7 @@ export function ActionNeededPage() {
       <OperationalExceptionsSection enabled={ccAvailable && hasPermission("visits.manage")} />
       <OverrideSettingsSection enabled={ccAvailable && hasPermission("overrides.manage")} />
       <ConcurrentCareActionSection enabled={ccAvailable && hasPermission("concurrent_care.approve")} />
-      <DeadlineSettings />
-      <NotificationSettingsCard />
+      <p className="text-sm text-og-sub"><Link className="font-semibold text-og-link underline" to="/settings/action-needed">Follow-up deadlines and notifications</Link> are in Settings.</p>
       <Disclosure summary="How this list is built">
         <InfoTip label="Help">Each problem has one stable identity, so it is the same issue on Home, Scheduling and here; two problems on one visit stay two issues. Nothing here assigns anyone, approves a visit or sends a bill.</InfoTip>
         <InfoTip label="Help">Critical: care is blocked now, or an uncovered shift has started. Urgent: inside the follow-up window or past a deadline. Routine: waiting inside its deadline; routine queues are never added to the action total.</InfoTip>

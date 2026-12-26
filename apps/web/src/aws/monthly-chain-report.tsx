@@ -22,7 +22,7 @@ export interface ChainRow extends HoursFields {
   needsCorrectionVisits: number; waitingVisits: number; readyForReviewVisits: number | null; approvedVisits: number | null; voidedApprovals: number | null;
   adjustmentMinutes: number; committedMinutes: number; remainingMinutes: number; overLimitMinutes: number;
   reservedOk: boolean; visitsOk: boolean | null; balanceOk: boolean; differenceMinutes: number;
-  /** 0079: Authorized = Billable + Rounding + Pending + Reserved + Hours left. */
+  /** 0079: Authorized = Billable + Billing adjustments + Pending + Reserved + Hours left. */
   hoursBalanceOk?: boolean;
   /** 0155: the Hours Billable bucket split by what it is, and the part of Pending that is awaiting a decision. Null where the role may not read billing. */
   signedMinutes?: number | null; lateAcceptedMinutes?: number | null; pendingReviewMinutes?: number | null; pendingReviewerAcceptedMinutes?: number | null; categoriesOk?: boolean | null;
@@ -156,7 +156,7 @@ export function MonthlyChainReport({ month }: { month: string }) {
                 <SortTh sort={sort} column="correction" kind="number" className="px-2 py-1 text-right" align="right">Needs correction</SortTh>
                 <SortTh sort={sort} column="ready" kind="number" className="px-2 py-1 text-right" align="right">Billing Ready</SortTh>
                 <SortTh sort={sort} column="approved" kind="number" className="px-2 py-1 text-right" align="right">Approved</SortTh>
-                <SortTh sort={sort} column="rounding" kind="number" className="px-2 py-1 text-right" align="right">Rounding</SortTh>
+                <SortTh sort={sort} column="rounding" kind="number" className="px-2 py-1 text-right" align="right">Billing adjustments</SortTh>
                 <SortTh sort={sort} column="pending" kind="number" className="px-2 py-1 text-right" align="right">Pending</SortTh>
                 <SortTh sort={sort} column="reserved" kind="number" className="px-2 py-1 text-right" align="right">Reserved</SortTh>
                 <SortTh sort={sort} column="left" kind="number" className="px-2 py-1 text-right" align="right">Hours left</SortTh>

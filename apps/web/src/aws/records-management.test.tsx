@@ -48,6 +48,24 @@ describe("Records history", () => {
   }, 30000);
 });
 
+describe("Records history names", () => {
+  it("shows the client's name, not the code, and filters by status", async () => {
+    const rows = [
+      { id: "s1", kind: "shift", date: "2026-12-30", status: "archived", clientCode: "CL-1", serviceName: "Respite", caregiverName: "Synthetic CG", reason: "Obsolete", restorable: true },
+      { id: "s2", kind: "shift", date: "2026-12-31", status: "cancelled", clientCode: "CL-1", serviceName: "Respite", caregiverName: null, reason: "Duplicate", restorable: false },
+    ];
+    renderAws("/records-history", OWNER, {
+      "GET /v1/records-history": () => json(200, { records: rows }),
+      "GET /v1/clients": () => json(200, { clients: [{ clientId: CLIENT, clientCode: "CL-1", clientName: "Ann Synthetic" }] }),
+    });
+    const table = await screen.findByRole("table", { name: "Records history" }, T);
+    await waitFor(() => expect(within(table).getAllByText(/Ann Synthetic · Respite/).length).toBe(2));
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "cancelled" } });
+    await waitFor(() => expect(within(table).queryByText("Obsolete")).toBeNull());
+    expect(within(table).getByText("Duplicate")).toBeInTheDocument();
+  }, 30000);
+});
+
 describe("Shift clean-up on the schedule", () => {
   it("shows the impact before anything is sent, then cancels and archives the selected shifts in one request", async () => {
     const at = (d: number) => new Date(Date.now() + d * 864e5).toISOString();
@@ -56,7 +74,7 @@ describe("Shift clean-up on the schedule", () => {
       "GET /v1/shifts": () => json(200, { shifts: [shift("a1"), shift("a2", { coverageState: "cancelled", reservedMinutes: null }), shift("a3", { hasVisit: true, coverageState: "completed" })] }),
       "POST /v1/shift-actions/bulk-cancel": () => json(200, { result: { cancelled: 1, archived: 2, skipped: 0, releasedMinutes: 120 } }),
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Clean up obsolete shifts" }, T));
+    fireEvent.click(await screen.findByRole("button", { name: "Manage shifts" }, T));
     expect(await screen.findByText(/Select all 2 in this view/)).toBeInTheDocument();               // the completed shift with a visit is not offered
     fireEvent.click(screen.getByLabelText(/Select all 2/));
     fireEvent.change(screen.getByLabelText(/Reason \(kept on each shift\)/), { target: { value: "Obsolete test shifts" } });
@@ -68,5 +86,29 @@ describe("Shift clean-up on the schedule", () => {
     fireEvent.click(within(impact).getByRole("button", { name: "Confirm (2)" }));
     await waitFor(() => expect(calls.some((c) => c.path === "/v1/shift-actions/bulk-cancel")).toBe(true));
     expect(calls.find((c) => c.path === "/v1/shift-actions/bulk-cancel")!.body).toMatchObject({ shiftIds: ["a1", "a2"], reason: "Obsolete test shifts", archive: true });
+  }, 40000);
+
+  it("filters by client, status and when, and a chosen date range loads that range from the server", async () => {
+    const at = (d: number) => new Date(Date.now() + d * 864e5).toISOString();
+    const shift = (id: string, over: Record<string, unknown> = {}) => ({ shiftId: id, startsAt: at(3), endsAt: at(3.1), localDate: at(3).slice(0, 10), coverageState: "needs_coverage", clientId: CLIENT, clientCode: "CL-1", clientName: "Ann Synthetic", serviceName: "Respite", serviceCode: "RSP", caregiverRecordId: null, caregiverCode: null, caregiverName: null, hasSignIn: false, reservedMinutes: 60, fromCareRequest: false, hasVisit: false, ...over });
+    const { calls } = renderAws("/schedule", OWNER, {
+      "GET /v1/shifts": () => json(200, { shifts: [shift("f1"), shift("f2", { startsAt: at(-5), endsAt: at(-4.9), localDate: at(-5).slice(0, 10) }), shift("f3", { coverageState: "cancelled", reservedMinutes: null })] }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Manage shifts" }, T));
+    expect(await screen.findByText(/Select all 3 in this view/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("When"), { target: { value: "past" } });
+    expect(await screen.findByText(/Select all 1 in this view/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("When"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "cancelled" } });
+    expect(await screen.findByText(/Select all 1 in this view/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("When"), { target: { value: "past" } });
+    fireEvent.click(await screen.findByLabelText(/Select all 1/));
+    fireEvent.click(await screen.findByRole("button", { name: "Service did not occur" }));
+    expect(screen.getByLabelText(/Reason \(kept on each shift\)/)).toHaveValue("Service did not occur");
+    expect(screen.getByRole("link", { name: "Outage records" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-01-31" } });
+    await waitFor(() => expect(calls.some((c) => c.path === "/v1/shifts" && c.query.get("from") === "2026-01-01" && c.query.get("to") === "2026-01-31")).toBe(true));
   }, 40000);
 });

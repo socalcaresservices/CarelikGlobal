@@ -114,7 +114,7 @@ describe.skipIf(!present)("release_pins.py", () => {
 const relDir = fileURLToPath(new URL("../../../docs/releases/2026-12-21-service-delivery-utilisation/", import.meta.url));
 const SUPERSEDED_291 = "PROPOSED_INTEGRATED_PINS_291b3748.json";          // application commit 291b3748: what runs in production and TEST (0160), before the consolidated Service Delivery build
 const SUPERSEDED_C3 = "PROPOSED_INTEGRATED_PINS_c3fbe901.json";          // application commit c3fbe901 / e84d439f: what runs in production (0161-0164), before 0165/0166
-const INTEGRATED = "PROPOSED_INTEGRATED_PINS_f6c52759.json";          // application commit f6c52759: c3fbe901 plus 0165 (exception management), 0166 (caregiver employment status) and 0167 (permanent data management), 12 routes
+const INTEGRATED = "PROPOSED_INTEGRATED_PINS_ff237ada.json";          // application commit ff237ada (cleanup branch, PR 174): f6c52759 (PR 173: 0165-0167, 12 routes) plus 0168 (billing review, no new route). PR 173 keeps its own pin f6c52759 for its deploy scripts
 const SUPERSEDED_5E = "PROPOSED_INTEGRATED_PINS_5e5885ff.json";          // application commit 5e5885ff: before the screens and copy of 0167
 const SUPERSEDED_5A = "PROPOSED_INTEGRATED_PINS_5a4a5b8f.json";          // application commit 5a4a5b8f: before 0167          // application commit c3fbe901: 291b3748 plus migration 0161 (Concurrent Care approvals), 13 Service Delivery routes, management access mode, redesigned screens
 const SUPERSEDED_ACD = "PROPOSED_INTEGRATED_PINS_acd02d61.json";          // application commit acd02d61: what TEST runs after 0159 Close request (web fb451567), before 0160
@@ -127,7 +127,7 @@ const SUPERSEDED_28 = "PROPOSED_INTEGRATED_PINS_28dfdbfb.json";          // appl
 const SUPERSEDED_F9 = "PROPOSED_INTEGRATED_PINS_f9d5fbc9.json";          // application commit f9d5fbc9: everything in fd0ddaa8 plus migration 0155 (Monthly Chain categories, mandatory rounding reason) and the deploy tooling that expects it
 const SUPERSEDED = "PROPOSED_INTEGRATED_PINS_bc950c97.json";           // the pin before the deploy tooling expected 0155 (bc950c97, applied to TEST as 0155) (fd0ddaa8 covered 0145-0154); 35c8bddf and 237550c7 (deployed to TEST with the switch OFF) are older still
 const runInt = (...args: string[]) => spawnSync("python3", [join(relDir, "integrated_pins.py"), ...args], { encoding: "utf8" });
-const integratedPresent = has("f6c52759");
+const integratedPresent = has("ff237ada");
 
 describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-0154)", () => {
   const good = () => JSON.parse(readFileSync(join(relDir, INTEGRATED), "utf8"));
@@ -136,8 +136,8 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     const r = runInt("check", "--pins", join(relDir, INTEGRATED));
     expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("PINS OK");
     const p = good();
-    expect(p.applicationCommit.startsWith("f6c52759")).toBe(true);
-    expect(p.pendingMigrations).toMatchObject({ count: 64, first: "0103", last: "0167", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
+    expect(p.applicationCommit.startsWith("ff237ada")).toBe(true);
+    expect(p.pendingMigrations).toMatchObject({ count: 65, first: "0103", last: "0168", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
     for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155", "0156", "0157", "0158", "0159", "0160"]) {
       expect(p.pendingMigrations.files[v].upSha256).toMatch(/^[0-9a-f]{64}$/); expect(p.pendingMigrations.files[v].downSha256).toMatch(/^[0-9a-f]{64}$/);
     }

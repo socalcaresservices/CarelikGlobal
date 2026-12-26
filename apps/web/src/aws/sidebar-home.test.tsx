@@ -125,13 +125,13 @@ describe("sidebar: expanded", () => {
   it("manager: the agreed groups, every sidebar destination on its existing route", async () => {
     renderAt("/", "manager");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByTestId("nav-section").map((e) => e.querySelector("button")?.textContent?.replace(/\d+$/, "") ?? e.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup"]);
+    expect(within(nav).getAllByTestId("nav-section").map((e) => e.querySelector("button")?.textContent?.replace(/\d+$/, "") ?? e.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Action Needed", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup"]);
     // Nothing is open on the Dashboard until a group is opened.
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Dashboard"]);
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Dashboard", "Action Needed"]);
     openAll(nav);
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Agency Settings", "Continuity"]);
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Action Needed", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Agency Settings", "Continuity"]);
     expect(hrefs(nav)).toEqual({
-      "Dashboard": "/", "Clients": "/clients", "Authorization changes": "/authorization-impacts", "Caregivers": "/care-team", "Schedule": "/schedule",
+      "Dashboard": "/", "Action Needed": "/action-needed", "Clients": "/clients", "Authorization changes": "/authorization-impacts", "Caregivers": "/care-team", "Schedule": "/schedule",
       "Overview": "/service-verification/reports?view=overview", "Billing": "/billing-review", "Agency Settings": "/settings/services",
       "Recruiting": "/care-team/recruiting", "Documents": "/documents", "Calendar": "/service-verification/reports?view=calendar", "Requests": "/schedule/shift-requests",
       "Visits": "/service-verification/reports", "Client schedule": "/reports/client-schedule", "All reports": "/reports", "Visits & EVV": "/service-verification/reports?view=exceptions", "Outage records": "/outage-visits", "Records history": "/records-history", "Continuity": "/continuity",
@@ -237,7 +237,7 @@ describe("sidebar: Option B styling contract", () => {
     expect(within(nav).queryAllByTestId("nav-group-heading")).toHaveLength(0);
     expect(nav.querySelector(".border-t")).toBeNull();
     // Collapsed: one icon per group, each opening its first page; the pages appear when the menu is expanded.
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup"]);
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Action Needed", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup"]);
     expect(within(nav).getByRole("link", { name: "Scheduling" }).getAttribute("href")).toBe("/schedule");
   });
 
@@ -308,7 +308,7 @@ describe("Home layout", () => {
     for (const k of ["Authorized", "Worked", "Billable", "Hours left"]) expect((await within(hours).findAllByText(k)).length).toBeGreaterThan(0);
     // The per-service table is behind a native disclosure, with the same figures and a keyboard-reachable scroller.
     const table = within(hours).getByRole("table", { name: "Hours by service for the selected month" });
-    expect(within(table).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Service", "Authorized", "Billable", "Rounding", "Pending", "Reserved", "Hours left", "Over limit", "Worked", "Worked, not billable", "Approved"]);
+    expect(within(table).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Service", "Authorized", "Billable", "Billing adjustments", "Pending", "Reserved", "Hours left", "Over limit", "Worked", "Worked, not billable", "Approved"]);
     const row = within(table).getAllByRole("row")[1]!;
     expect(row).toHaveTextContent("Respite Care");
     expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["100 h", "24.5 h", "0 h", "2 h", "4 h", "75.5 h", "0 h", "26.5 h", "0 h", "10 h"]);

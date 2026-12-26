@@ -323,6 +323,13 @@ select 'data management ' || :'expect',
               and exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'shifts' and column_name = 'archived_at') end, ''
  where :'mig' = '0167'
 union all
+select 'billing review adjustments ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.visit_billing_proposals') is null and to_regprocedure('ogevia_api.approve_visit_billing_adjusted(uuid,integer,timestamptz,timestamptz,text,text,uuid)') is null
+            else to_regclass('ogevia.visit_billing_proposals') is not null and to_regprocedure('ogevia_api.approve_visit_billing_adjusted(uuid,integer,timestamptz,timestamptz,text,text,uuid)') is not null
+              and to_regprocedure('ogevia_api.list_billing_adjustment_context(uuid,date,date)') is not null and to_regprocedure('ogevia.short_visit_minutes()') is not null
+              and exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'billing_rounding_adjustments' and column_name = 'adjustment_kind') end, ''
+ where :'mig' = '0168'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';
