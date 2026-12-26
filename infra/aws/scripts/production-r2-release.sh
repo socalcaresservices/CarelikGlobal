@@ -59,7 +59,7 @@ case "$MODE" in
 code)
   : "${OGEVIA_EXPECT_JS_SHA256:?}" "${OGEVIA_EXPECT_ROUTES:?}"
   [[ "$OGEVIA_EXPECT_JS_SHA256" =~ ^[0-9a-f]{64}$ ]] || stop "OGEVIA_EXPECT_JS_SHA256 must be 64 hex characters"
-  [[ "${OGEVIA_LEDGER_ATTESTED:-}" == 0133 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0144 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0160 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0164 ]] || stop "set OGEVIA_LEDGER_ATTESTED=0133 (Release 2), 0144 (Parent Portal pilot code), 0160 (full release) or 0164 (operational overrides; Parent Portal already ON) only after PRD_PENDING_LEDGER.sh verify of that migration passed on production"
+  [[ "${OGEVIA_LEDGER_ATTESTED:-}" == 0133 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0144 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0160 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0164 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0168 ]] || stop "set OGEVIA_LEDGER_ATTESTED=0133 (Release 2), 0144 (Parent Portal pilot code), 0160 (full release), 0164 (operational overrides; Parent Portal already ON) or 0168 (billing review adjustments and the application cleanup; code only, no route, after datamanagement) only after PRD_PENDING_LEDGER.sh verify of that migration passed on production"
   snapshot_gate; priv_check; settled "$STACK"; settled "$TESTSTACK"; mkdir -p "$CAP"
   A cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].{Status:StackStatus,Outputs:Outputs,Parameters:Parameters[].{ParameterKey:ParameterKey,UsePreviousValue:`true`}}' --output json > "$CAP/stack.json"
   jq '.Parameters' "$CAP/stack.json" > "$CAP/previous-parameters.json"

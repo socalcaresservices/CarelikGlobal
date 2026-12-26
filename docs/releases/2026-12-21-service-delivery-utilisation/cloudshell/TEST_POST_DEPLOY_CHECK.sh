@@ -52,6 +52,6 @@ else no "the served index.html has no main script"; fi
 curl -fsS --max-time 30 -o /dev/null "$SITE/config.json" && ok "config.json is served" || no "config.json is not served"
 echo "--- 5. database (read-only): ledger and target"
 L="$(bash "$TC/TEST_DB_SESSION.sh" psql -X -At -c "select current_database(), count(*), max(version), count(*) filter (where version between '0145' and '0164') from ogevia_meta.schema_migrations" 2>&1)" || L=""
-[[ "$L" == ogevia_sv_test\|*\|0164\|20 || "$L" == ogevia_sv_test\|*\|0167\|20 ]] && ok "ogevia_sv_test, ledger last 0164 or 0167 (with 0165-0167 applied), twenty rows for 0145-0164 ($L)" || no "unexpected ledger result: $L"
+[[ "$L" == ogevia_sv_test\|*\|0164\|20 || "$L" == ogevia_sv_test\|*\|0167\|20 || "$L" == ogevia_sv_test\|*\|0168\|20 ]] && ok "ogevia_sv_test, ledger last 0164, 0167 or 0168 (with 0165-0168 applied), twenty rows for 0145-0164 ($L)" || no "unexpected ledger result: $L"
 echo
 if [[ "$bad" == 0 ]]; then echo "POST-DEPLOY CHECK OK (release $COMMIT, serviceDelivery $STATE)"; else echo "POST-DEPLOY CHECK FAILED ($bad)"; exit 1; fi
