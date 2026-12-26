@@ -1,10 +1,12 @@
 # P1: parent password recovery (2026-12-26)
 
-**Status (2026-12-26): published to production, then ROLLED BACK by the owner. Production again has the 10-minute limit (bundle read after rollback: `66e20303`).** Reason not yet recorded. Hotfix commit `1e23169d` on `claude/hotfix-signin-handshake` (live `66e20303` plus this fix only).
+**Status (2026-12-26): published to production, then ROLLED BACK by the owner. Production again has the 10-minute limit (bundle read after rollback: `66e20303`).** Republished the same day; see the last line of this list. Hotfix commit `1e23169d` on `claude/hotfix-signin-handshake` (live `66e20303` plus this fix only).
 - Demo: published `b650edfc`; bundle read from the assistant's session (75 minutes); 11-minute sign-in test passed (owner-reported).
 - Production: published by the owner in CloudShell after snapshot `ogevia-prd-hotfix-202612262250`; bundle on app.ogevia.com read from the assistant's session (stamp `1e23169d`, 75 minutes, production pool). Rolled back afterwards with `rollback-web`.
 - Rollback used; previous files also at `s3://cdk-hnb659fds-assets-300094796789-us-west-2/ogevia-production-release/signin-hotfix/web-before.tgz`.
-- Demo still serves the fix. Do not merge PR 179 until the reason for the rollback is known.
+- Demo serves the fix.
+- **Republished by the owner** (`1e23169d`, rollback copy under `signin-hotfix2`). Production has the fix again. A signed-in check is open.
+- **Until PR 179 is merged, a web release built from `main` would bring back the 10-minute limit.**
 
 The parent got in after "Sign in" a second time (owner-reported). Accounts on "Force change password" receive no code from "Forgot password"; the sections below were written before that was seen.
 
