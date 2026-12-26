@@ -10,6 +10,7 @@ import { ageVisit, api, asActor, createTestDb, freshClient, orgToday, seedWorld,
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const SQL = fileURLToPath(new URL("../../../../docs/releases/2026-12-25-scheduling-reset/SCHED_RESET.sql", import.meta.url));
+const DIAG_SQL = fileURLToPath(new URL("../../../../docs/releases/2026-12-25-scheduling-reset/EXCEPTIONS_DIAG.sql", import.meta.url));
 const LIST_SQL = fileURLToPath(new URL("../../../../docs/releases/2026-12-25-scheduling-reset/SCHED_LIST.sql", import.meta.url));
 let db: TestDb; let w: World; let today: string; let recA: string; let keptVisit: string; let keptShift: string; let histShift: string; let histSeries: string; let fxA: { client: string; service: string }; let fxB: { client: string; service: string };
 const q = async <T = any>(sql: string, params: unknown[] = []) => (await db.admin.query(sql, params)).rows as T[];
@@ -99,6 +100,13 @@ describe("production scheduling reset (one organization)", () => {
     const r = spawnSync("psql", [testDbUrl(db.name), "-X", "-A", "-F", " | ", "-v", "ON_ERROR_STOP=1", "-v", "org_name=org-a", "-f", LIST_SQL], { encoding: "utf8" });
     const out = `${r.stdout}\n${r.stderr}`; expect(r.status, out).toBe(0);
     expect(out).toContain("LIST COMPLETE"); expect(out).toContain("service visit"); expect(out).toContain("notification history"); expect(out).toMatch(/future_active_shifts/);
+    expect(await counts(w.orgA)).toEqual(before);
+  });
+  it("the read-only exceptions diagnostic runs, prints each section, and changes nothing", async () => {
+    const before = await counts(w.orgA);
+    const r = spawnSync("psql", [testDbUrl(db.name), "-X", "-A", "-F", " | ", "-v", "ON_ERROR_STOP=1", "-v", "org_name=org-a", "-f", DIAG_SQL], { encoding: "utf8" });
+    const out = `${r.stdout}\n${r.stderr}`; expect(r.status, out).toBe(0);
+    for (const k of ["visits.manage", "== 2.", "== 3.", "== 4.", "== 5.", "DIAGNOSTIC COMPLETE"]) expect(out).toContain(k);
     expect(await counts(w.orgA)).toEqual(before);
   });
 });
