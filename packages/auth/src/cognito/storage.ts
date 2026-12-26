@@ -4,8 +4,8 @@
  * Threat model (see docs/aws/PHASE_3_AUTH_ARCHITECTURE.md):
  * - Access and ID tokens live in MEMORY only (never written to any storage).
  * - The PKCE transaction (state, verifier, nonce, return path) lives in
- *   sessionStorage for the few seconds of the redirect round-trip; it is
- *   tab-scoped, expires after 10 minutes, and is deleted on first use.
+ *   sessionStorage for the redirect round-trip; it is
+ *   tab-scoped, expires after 75 minutes, and is deleted on first use.
  * - The refresh token is in memory, or in sessionStorage when
  *   refreshTokenPersistence = "session" (survives reload in the same tab,
  *   gone when the tab closes). Never localStorage.
@@ -42,7 +42,9 @@ export interface PendingTransaction {
 
 export const TRANSACTION_KEY = "ogevia.auth.tx";
 export const REFRESH_KEY = "ogevia.auth.rt";
-export const TRANSACTION_TTL_MS = 10 * 60 * 1000;
+// The round-trip can include managed login's "Forgot password": its emailed code is valid for 1 hour, so a shorter
+// limit here rejects a person who has just set a new password ("This sign-in link has expired").
+export const TRANSACTION_TTL_MS = 75 * 60 * 1000;
 
 export function saveTransaction(store: KeyValueStore, tx: PendingTransaction): void {
   store.setItem(TRANSACTION_KEY, JSON.stringify(tx));

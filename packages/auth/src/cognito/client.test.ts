@@ -141,11 +141,20 @@ describe("CognitoAuthClient — sign-in (Authorization Code + PKCE)", () => {
     await expect(h.client.handleCallback(cb)).rejects.toMatchObject({ code: "transaction_expired" });
   });
 
+  it("completes sign-in when a password reset took most of the code's one-hour life", async () => {
+    let now = Date.now();
+    const h = harness({ now: () => now });
+    const { state, nonce } = await startSignIn(h);
+    now += 55 * 60 * 1000;
+    h.responses.push(async () => json(await tokenResponse(nonce)));
+    await expect(h.client.handleCallback(`${TEST_ENV.VITE_COGNITO_REDIRECT_URI}?code=abc&state=${state}`)).resolves.toBe("/service-verification");
+  });
+
   it("an expired transaction is rejected", async () => {
     let now = Date.now();
     const h = harness({ now: () => now });
     const { state } = await startSignIn(h);
-    now += 11 * 60 * 1000;
+    now += 76 * 60 * 1000;
     await expect(h.client.handleCallback(`${TEST_ENV.VITE_COGNITO_REDIRECT_URI}?code=abc&state=${state}`)).rejects.toMatchObject({
       code: "transaction_expired",
     });
