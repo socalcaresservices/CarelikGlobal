@@ -35,7 +35,8 @@ web)     snap; bash $S web;;
 verify)  API=$(aws cloudformation describe-stacks --stack-name Ogevia-prd-ServiceVerificationApi --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
   Z=00000000-0000-0000-0000-000000000000
   for r in /v1/me /v1/records-history /v1/caregiver-employment /v1/clients/$Z/closure-impact /v1/utilisation /v1/operational-overrides; do printf '%s %s (expect 401)\n' "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}$r")" "$r"; done
-  aws cloudformation describe-stack-resources --stack-name Ogevia-prd-ServiceVerificationApi --query "length(StackResources[?ResourceType=='AWS::ApiGatewayV2::Route'])" --output text
+  # describe-stack-resources returns at most 100 resources, so count the routes in the live template instead (production read 403 before this release; 415 after)
+  aws cloudformation get-template --stack-name Ogevia-prd-ServiceVerificationApi --template-stage Original --query TemplateBody --output json | python3 -I -c "import json,sys; t=json.load(sys.stdin); print(sum(1 for r in t['Resources'].values() if r['Type']=='AWS::ApiGatewayV2::Route'))"
   echo "Then sign in to the production app and walk the acceptance list; paste pass/fail.";;
 *) echo "steps: setup snapshot hash migrations code web verify"; exit 2;;
 esac
