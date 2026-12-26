@@ -52,6 +52,8 @@ export function AwsLoginPage() {
         <p className="mt-2 text-sm text-slate-600">
           {t("cg.auth.intro")}
         </p>
+        {/* An account that never finished first sign-in gets nothing from "Forgot password", and the hosted page does not say so. */}
+        <p className="mt-2 text-sm text-slate-600">{t("cg.auth.firstTime")}</p>
         {notice ? <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{notice}</p> : null}
         <Button type="button" className="mt-6 w-full" loading={redirecting} disabled={loading || redirecting} onClick={() => void start()}>
           {redirecting ? t("cg.auth.opening") : t("cg.auth.signIn")}

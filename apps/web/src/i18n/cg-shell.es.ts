@@ -392,6 +392,7 @@ export const cgShellEs: Record<keyof typeof cgShellEn, string> = {
   "cg.auth.tagline": "Operaciones de cuidado",
   "cg.auth.intro": "Inicia sesión con la cuenta que tu administrador creó para ti.",
   "cg.auth.signIn": "Iniciar sesión",
+  "cg.auth.firstTime": "¿Es tu primera vez? Usa la contraseña temporal del correo de invitación, no \"¿Olvidó su contraseña?\". ¿No tienes el correo o ya no funciona? Pide a tu oficina que te lo reenvíe.",
   "cg.auth.opening": "Abriendo el inicio de sesión…",
   "cg.auth.startFail": "No se pudo iniciar el inicio de sesión. Revisa tu conexión e inténtalo de nuevo.",
   "cg.auth.expired": "Tu sesión venció. Inicia sesión de nuevo.",
