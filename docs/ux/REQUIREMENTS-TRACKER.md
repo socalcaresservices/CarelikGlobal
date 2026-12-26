@@ -684,3 +684,11 @@ Release scope is FROZEN at application commit `ff237ada`. Deferred to the next u
 DEPLOYED to production by the owner in CloudShell at commit `66e203031e3e89696b761e1af134ad1c8b53b6f7` (pin `PROPOSED_INTEGRATED_PINS_ff237ada.json`): migrations 0165-0168 (ledger 167 rows, last 0168, `VERIFIED 0168`, 0 failing checks), the TEST-accepted Handler code plus 12 routes (production 403 -> 415 routes, template count), and the web (app.ogevia.com serves a production bundle stamped with this commit). Pre-release snapshot `ogevia-prd-cleanup-202612260843`. Anonymous calls to six listed routes return 401.
 Owner reports the production walk-through done with no failure reported; per-item results were not itemized. Not confirmed by the owner: short-visit billing review, schedule cancel/archive, Records history restore. Deferred to the next upgrade: Settings hub, terminology and visual polish, Monthly hours & billing layout, "who archived" column, portal visual pass.
 Production script note: the original `verify` step counted routes with `describe-stack-resources` (capped at 100); fixed to count from the live template.
+
+### Next upgrade: Settings hub (started 2026-12-26)
+
+Branch `claude/gifted-bardeen-0q67dc`. IMPLEMENTED and TESTED locally only. Not deployed. Rows turn DONE only after the owner confirms on TEST.
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| SH-1 One "All settings" page (`/settings`, first tab under Agency Settings) listing every settings page the person may open, grouped (Agency, People and access, Scheduling and visits, Billing), each under the permission its page already requires; adds no setting and no permission. Visit rules and Billing rounding policies, which had no menu entry, are now reachable from it. Offices shown only where the offices feature is on | IMPLEMENTED, not deployed | `settings-hub-page.test.tsx` (2); full web suite 2014 pass; typecheck and lint clean |
