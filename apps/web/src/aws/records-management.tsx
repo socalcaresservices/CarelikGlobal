@@ -40,13 +40,14 @@ export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (tex
       setSelected(new Set()); setReason(""); setConfirming(false);
       await refreshAfterShiftChange(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["records-history"] });
+      if (r.result.cancelled + r.result.archived === 0) { onDone(`Nothing changed. ${r.result.skipped} ${r.result.skipped === 1 ? "shift was" : "shifts were"} skipped because a visit is recorded for ${r.result.skipped === 1 ? "it" : "them"} or ${r.result.skipped === 1 ? "it was" : "they were"} already handled. Handle a recorded visit from Visits & EVV.`); return; }
       onDone(`${r.result.cancelled} cancelled and ${r.result.archived} archived${r.result.skipped ? `; ${r.result.skipped} skipped (a visit exists, or it was already handled)` : ""}. ${formatDuration(r.result.releasedMinutes)} returned to the authorizations. They are in Records history, where they can be restored.`);
     } catch (cause) { setState({ busy: false, error: fail(cause) }); setConfirming(false); }
   }
 
   return (
     <section aria-label="Clean up shifts" className="rounded-xl border border-slate-200 bg-white p-3">
-      <button type="button" className="min-h-11 text-sm font-semibold text-og-accent underline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close shift clean-up" : "Clean up obsolete shifts"}</button>
+      <button type="button" className="min-h-11 text-sm font-semibold text-og-accent underline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close shift management" : "Manage shifts"}</button>
       {open ? (
         <div className="mt-2 space-y-3">
           <p className="text-sm text-slate-700">Pick shifts no longer needed. Scheduled ones are cancelled and their authorization hours released; cancelled ones are archived and leave this schedule.</p><p className="text-sm text-slate-700">A shift with a visit, worked time, a signature or billing is never touched.</p>

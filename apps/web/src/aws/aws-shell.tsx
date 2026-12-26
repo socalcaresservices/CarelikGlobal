@@ -14,6 +14,7 @@ import {
   PanelRightOpen,
   PenLine,
   Settings,
+  TriangleAlert,
   UserCircle,
   Users,
   X,
@@ -44,7 +45,7 @@ export const EXCEPTIONS_PATH = EXCEPTIONS_ROUTE;
 const DEFAULT_ACCENT = "#0f172a"; // slate-900: the colour used before agency branding existed
 const COLLAPSE_KEY = "ogevia.sidebar.collapsed";
 /** The icon of each group (the only icons in the sidebar, all the same size). */
-const GROUP_ICON: Record<NavGroup, LucideIcon> = { Dashboard: LayoutDashboard, Clients: Users, Caregivers: HeartHandshake, Scheduling: CalendarDays, Approvals: ClipboardCheck, Reports: ChartNoAxesColumn, Setup: Settings, "My Work": PenLine };
+const GROUP_ICON: Record<NavGroup, LucideIcon> = { Dashboard: LayoutDashboard, "Action Needed": TriangleAlert, Clients: Users, Caregivers: HeartHandshake, Scheduling: CalendarDays, Approvals: ClipboardCheck, Reports: ChartNoAxesColumn, Setup: Settings, "My Work": PenLine };
 /** Workflow colour per area (theme tokens `--og-area-*`, each at least 4.5:1 on the menu in every background). Status colour is separate: amber = waiting, red = blocking. */
 const AREA_TOKEN: Partial<Record<NavGroup, string>> = { Clients: "clients", Caregivers: "caregivers", Scheduling: "scheduling", Approvals: "approvals", Reports: "reports" };
 const areaColour = (group: NavGroup): string | undefined => (AREA_TOKEN[group] ? `rgb(var(--og-area-${AREA_TOKEN[group]}))` : undefined);
@@ -190,7 +191,7 @@ export function AwsShell({ children }: PropsWithChildren) {
   const links: NavLinkDef[] = [
     // Dashboard: the home page and what needs action today.
     { to: "/", label: "Dashboard", group: "Dashboard", show: staff },
-    { to: "/action-needed", label: "Action Needed", group: "Dashboard", tabOnly: true, under: "Dashboard", show: staff && canSeeAttention },
+    { to: "/action-needed", label: "Action Needed", group: "Action Needed", show: staff && canSeeAttention },
     { to: "/operations-readiness", label: "Operations readiness", group: "Dashboard", show: staff && opsReadiness },
     // Release Train 2 (0113): the notification centre. Caregivers find it under My Work; staff reach it from the Dashboard group and the header bell.
     { to: "/notifications", label: center.unread > 0 ? ct("cg.shell.nav.notificationsCount", { n: center.unread }) : ct("cg.shell.nav.notifications"), group: staff ? "Dashboard" : "My Work", show: center.available && (staff || hasCaregiverAccess) },
@@ -399,7 +400,7 @@ export function AwsShell({ children }: PropsWithChildren) {
                 {b.n > 0 ? b.n : "•"}
               </span>
             );
-            const single = group === "Dashboard" && items.length === 1 ? items[0]! : null;
+            const single = (group === "Dashboard" || group === "Action Needed") && items.length === 1 ? items[0]! : null;
             return (
               // Settings follows the other groups, set apart by a divider.
               <div key={group} className={cn("first:mt-1", collapsed ? "mt-1.5" : "mt-1", group === "Setup" && (collapsed ? "mt-auto" : "mt-auto border-t border-og-line pt-2"))} data-testid="nav-section">

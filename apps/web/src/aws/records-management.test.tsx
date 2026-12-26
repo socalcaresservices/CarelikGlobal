@@ -56,7 +56,7 @@ describe("Shift clean-up on the schedule", () => {
       "GET /v1/shifts": () => json(200, { shifts: [shift("a1"), shift("a2", { coverageState: "cancelled", reservedMinutes: null }), shift("a3", { hasVisit: true, coverageState: "completed" })] }),
       "POST /v1/shift-actions/bulk-cancel": () => json(200, { result: { cancelled: 1, archived: 2, skipped: 0, releasedMinutes: 120 } }),
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Clean up obsolete shifts" }, T));
+    fireEvent.click(await screen.findByRole("button", { name: "Manage shifts" }, T));
     expect(await screen.findByText(/Select all 2 in this view/)).toBeInTheDocument();               // the completed shift with a visit is not offered
     fireEvent.click(screen.getByLabelText(/Select all 2/));
     fireEvent.change(screen.getByLabelText(/Reason \(kept on each shift\)/), { target: { value: "Obsolete test shifts" } });
