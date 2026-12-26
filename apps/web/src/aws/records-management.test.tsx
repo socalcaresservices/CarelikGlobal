@@ -11,7 +11,7 @@ const T = { timeout: 15000 };
 describe("Records history", () => {
   it("lists archived shifts, asks for a reason, restores them in one request, and refreshes", async () => {
     let restored = false;
-    const row = { id: "s1", kind: "shift", date: "2026-12-30", status: "archived", clientCode: "CL-1", serviceName: "Respite", caregiverName: "Synthetic CG", reason: "Obsolete test shift", restorable: true };
+    const row = { id: "s1", kind: "shift", date: "2026-12-30", status: "archived", clientCode: "CL-1", serviceName: "Respite", caregiverName: "Synthetic CG", reason: "Obsolete test shift", archivedBy: "Synthetic Manager", restorable: true };
     const { calls } = renderAws("/records-history", OWNER, {
       "GET /v1/records-history": ({ url }) => json(200, { records: url.searchParams.get("kind") === "shifts" && !restored ? [row] : [] }),
       "GET /v1/clients": () => json(200, { clients: [{ clientId: CLIENT, clientCode: "CL-1" }] }),
@@ -21,6 +21,8 @@ describe("Records history", () => {
     const table = await screen.findByRole("table", { name: "Records history" }, T);
     expect(within(table).getByText("Archived")).toBeInTheDocument();
     expect(within(table).getByText("Obsolete test shift")).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "By" })).toBeInTheDocument();
+    expect(within(table).getByTestId("history-by")).toHaveTextContent("Synthetic Manager");              // who archived it (0169); a record with no stored actor shows a dash
     fireEvent.click(within(table).getByLabelText("Select to restore"));
     const restore = await screen.findByRole("button", { name: "Restore 1" });
     expect(restore).toBeDisabled();                                                                   // a reason is required
