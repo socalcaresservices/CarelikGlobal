@@ -296,6 +296,60 @@ it("the servicedelivery step's config edit matches the real production features 
   expect(m).toHaveLength(1); expect(m![0]).not.toContain("serviceDelivery");
 });
 
+// ---- the datamanagement step (0165-0167): TEST Handler code + EXACTLY 12 reviewed routes, one change set ----
+const cdkDmRoutes = [...FAMILY.matchAll(/method: apigw\.HttpMethod\.([A-Z]+), path: "([^"]+)"(?:, feature: "homeLabels")?/g)].map((m) => `${m[1]} ${m[2]}`)
+  .filter((r) => ["POST /v1/visit-exceptions/bulk-resolve", "GET /v1/caregiver-employment", "GET /v1/caregivers/{caregiverRecordId}/employment-status", "POST /v1/caregivers/{caregiverRecordId}/employment-status", "POST /v1/shift-actions/bulk-cancel", "POST /v1/shift-actions/archive", "POST /v1/shift-actions/restore", "POST /v1/authorizations/{authorizationId}/void", "POST /v1/authorizations/{authorizationId}/restore", "GET /v1/clients/{clientId}/closure-impact", "POST /v1/clients/{clientId}/close-service", "GET /v1/records-history"].includes(r));
+function dm(mutate?: (test: any, live: any) => void, expected = "1", routes: string[] = cdkDmRoutes) {
+  const live: any = tpl("old.zip"); const test: any = tpl("new.zip", "prod", "ogevia_sv_test");
+  routes.forEach((k, i) => { test.Resources[`DmRoute${i}`] = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: k, Target: { "Fn::Join": ["", ["integrations/", { Ref: "Integ1" }]] } } }; });
+  test.Resources.Integ1 = live.Resources.Integ1 = { Type: "AWS::ApiGatewayV2::Integration", Properties: {} };
+  mutate?.(test, live);
+  const d = mkdtempSync(join(tmpdir(), "r2dm-"));
+  for (const [n, x] of Object.entries({ live, test })) writeFileSync(join(d, `${n}.json`), JSON.stringify(x));
+  const r = py(["dm-deploy", join(d, "live.json"), join(d, "test.json"), join(d, "out.json"), expected]);
+  const out = r.status === 0 ? JSON.parse(readFileSync(join(d, "out.json"), "utf8")) : null; rmSync(d, { recursive: true, force: true }); return { r, out };
+}
+it("the plan's 12 data management routes are exactly the 12 CDK routes (drift guard)", () => {
+  expect(cdkDmRoutes).toHaveLength(12);
+  const src = readFileSync(plan, "utf8");
+  const listed = [...src.slice(src.indexOf("DM_ROUTES = [")).split("]\n")[0]!.matchAll(/'((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)].map((m) => m[1]);
+  expect([...listed].sort()).toEqual([...cdkDmRoutes].sort());
+});
+it("dm-deploy puts the TEST Handler code on live and adds exactly the 12 routes; nothing else changes", () => {
+  const { r, out } = dm(); expect(r.status, r.stderr).toBe(0);
+  expect(out.Resources.Handler886CB40B.Properties.Code.S3Key).toBe("new.zip");
+  expect(out.Resources.Handler886CB40B.Properties.Environment.Variables.DB_NAME).toBe("ogevia_prd");
+  expect(Object.keys(out.Resources)).toHaveLength(Object.keys(tpl("x").Resources).length + 1 + 12);
+});
+it("dm-deploy refuses: a missing or extra route, a wrong live count, a route already live, a dangling reference", () => {
+  expect(dm(undefined, "1", cdkDmRoutes.slice(1)).r.stderr).toContain("not hold exactly the 12");
+  expect(dm((_t, live) => { live.Resources.Old = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: cdkDmRoutes[0] } }; }, "2").r.stderr).toContain("already exists");
+  expect(dm(undefined, "9").r.stderr).toContain("route count");
+  expect(dm((_t, live) => { delete live.Resources.Integ1; }).r.stderr).toContain("do not exist in production");
+});
+it("dm-changes accepts exactly 12 added routes and a Handler Code-only modification, and nothing else", () => {
+  const d = mkdtempSync(join(tmpdir(), "r2dmcs-"));
+  try {
+    const add = (i: number) => ({ ResourceChange: { LogicalResourceId: `DmRoute${i}`, ResourceType: "AWS::ApiGatewayV2::Route", Action: "Add" } });
+    const handler = { ResourceChange: { LogicalResourceId: "Handler886CB40B", ResourceType: "AWS::Lambda::Function", Action: "Modify", Replacement: "False", Scope: ["Properties"], Details: [{ Target: { Attribute: "Properties", Name: "Code" } }] } };
+    const adds = Array.from({ length: 12 }, (_, i) => add(i));
+    const run = (changes: unknown[]) => { writeFileSync(join(d, "cs.json"), JSON.stringify({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: changes })); return py(["dm-changes", join(d, "cs.json")]); };
+    expect(run([...adds, handler]).status).toBe(0);
+    expect(run(adds).status).not.toBe(0);
+    expect(run([...adds.slice(1), handler]).status).not.toBe(0);
+    expect(run([...adds, { ResourceChange: { ...handler.ResourceChange, Details: [{ Target: { Attribute: "Properties", Name: "Environment" } }] } }]).status).not.toBe(0);
+    expect(run([...adds, { ResourceChange: { ...handler.ResourceChange, Replacement: "True" } }]).status).not.toBe(0);
+    expect(run([...adds, handler, { ResourceChange: { LogicalResourceId: "IdentityPolicyX", ResourceType: "AWS::IAM::ManagedPolicy", Action: "Modify", Replacement: "False" } }]).status).not.toBe(0);
+    expect(run([...adds, handler, { ResourceChange: { ...add(0).ResourceChange, LogicalResourceId: "Gone", Action: "Remove" } }]).status).not.toBe(0);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+it("the shell script's datamanagement step: attests 0167, typed words each way, deletes an out-of-shape change set, rollback restores the saved template", () => {
+  const s = readFileSync(sh, "utf8");
+  for (const needle of ["DEPLOY-PRODUCTION-DATA-MANAGEMENT", "ROLLBACK-PRODUCTION-DATA-MANAGEMENT", "OGEVIA_LEDGER_ATTESTED:-}\" == 0167", "dm-changes", "datamanagement-rollback.template.json", "OGEVIA_EXPECT_ROUTES + 12", "the change set is outside the reviewed shape"]) expect(s, needle).toContain(needle);
+  const r = spawnSync("bash", [sh, "datamanagement"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
+  expect(r.status).not.toBe(0);
+});
+
 // ---- the sdaccess step: change ONLY SERVICE_DELIVERY_ACCESS from owner to management or all ----
 function sdAccess(mode: string, mutate?: (live: any) => void, expected = String(cdkSdRoutes.length + 1)) {
   const live: any = tpl("old.zip");

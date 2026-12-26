@@ -320,6 +320,70 @@ def check_sd_changes(d):
     assert len(mods) == 1, 'expected exactly one modified Handler'
 
 
+# Exception management, caregiver employment status and permanent data management (migrations 0165-0167): ONE reviewed change set = the TEST-accepted Handler code + exactly these
+# 12 API routes (bulk-resolve belongs to the homeLabels switch, already ON in production). No switch, variable, IAM or other resource changes.
+DM_ROUTES = [
+    'POST /v1/visit-exceptions/bulk-resolve',
+    'GET /v1/caregiver-employment',
+    'GET /v1/caregivers/{caregiverRecordId}/employment-status',
+    'POST /v1/caregivers/{caregiverRecordId}/employment-status',
+    'POST /v1/shift-actions/bulk-cancel',
+    'POST /v1/shift-actions/archive',
+    'POST /v1/shift-actions/restore',
+    'POST /v1/authorizations/{authorizationId}/void',
+    'POST /v1/authorizations/{authorizationId}/restore',
+    'GET /v1/clients/{clientId}/closure-impact',
+    'POST /v1/clients/{clientId}/close-service',
+    'GET /v1/records-history',
+]
+
+
+def dm_delta(live, test, expected_routes=None):
+    """LIVE with the TEST Handler code and exactly the DM_ROUTES copied from TEST (their integration/authorizer references must already exist in LIVE)."""
+    new, key = patch_template(live, test, expected_routes)
+    lk = set(route_keys(live))
+    assert not (set(DM_ROUTES) & lk), 'a data management route already exists in production; inspect before retrying'
+    added = {k: v for k, v in test['Resources'].items() if v['Type'] == 'AWS::ApiGatewayV2::Route' and v['Properties']['RouteKey'] in set(DM_ROUTES)}
+    got = sorted(v['Properties']['RouteKey'] for v in added.values())
+    assert got == sorted(DM_ROUTES), 'the TEST template does not hold exactly the %d reviewed data management routes' % len(DM_ROUTES)
+    assert not (set(added) & set(live['Resources'])), 'a route resource id already exists in production; inspect before retrying'
+    ids = set(live['Resources'])
+    def refs(x):
+        if isinstance(x, dict):
+            if set(x) == {'Ref'}: yield x['Ref']
+            if set(x) == {'Fn::GetAtt'}: yield x['Fn::GetAtt'][0]
+            for v in x.values(): yield from refs(v)
+        elif isinstance(x, list):
+            for v in x: yield from refs(v)
+    for k, v in added.items():
+        missing = [r for r in refs(v) if r not in ids and not r.startswith('AWS::')]
+        assert not missing, 'route %s refers to resources that do not exist in production: %s' % (k, missing)
+        new['Resources'][k] = copy.deepcopy(v)
+    assert len(route_keys(new)) == len(lk) + len(DM_ROUTES), 'live routes were lost or duplicated'
+    return new, key
+
+
+def check_dm_changes(d):
+    assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
+    adds, mods = 0, []
+    for ch in d['Changes']:
+        r = ch['ResourceChange']; rid, typ, act = r['LogicalResourceId'], r['ResourceType'], r['Action']
+        assert act in ('Add', 'Modify'), 'a resource would be %s: %s' % (act, rid)
+        if act == 'Add':
+            assert typ == 'AWS::ApiGatewayV2::Route', 'unreviewed added resource: %s %s' % (typ, rid)
+            adds += 1
+        else:
+            assert r.get('Replacement') in ('False', 'Conditional'), 'replacement of %s' % rid
+            if typ == 'AWS::Lambda::Function':
+                assert rid.startswith('Handler'), 'unreviewed modified function %s' % rid
+                assert r['Scope'] == ['Properties'] and all(x['Target']['Attribute'] == 'Properties' and x['Target']['Name'] == 'Code' for x in r['Details']), 'only the Handler Code may change'
+                mods.append(rid)
+            else:
+                assert typ in ('AWS::Lambda::Permission', 'AWS::ApiGatewayV2::Integration', 'AWS::Events::Rule') or (typ, rid) == SNS_DEPENDENT, 'unreviewed modified resource: %s %s' % (typ, rid)
+    assert adds == len(DM_ROUTES), 'the change set must add exactly %d routes' % len(DM_ROUTES)
+    assert len(mods) == 1, 'expected exactly one modified Handler'
+
+
 SD_ACCESS_MODES = ('management', 'all')
 
 
@@ -397,6 +461,12 @@ if __name__ == '__main__':
         new = sd_delta(rd(sys.argv[2]), rd(sys.argv[3]), rd(sys.argv[4]), int(sys.argv[6]) if len(sys.argv) > 6 else None)
         pathlib.Path(sys.argv[5]).write_text(json.dumps(new, indent=2) + '\n')
         print('PASS: serviceDelivery (Owner-only mode) adds exactly the %d reviewed API routes and the one Handler variable SERVICE_DELIVERY_ACCESS=owner; nothing else changes' % len(SD_ROUTES))
+    elif cmd == 'dm-deploy':
+        new, key = dm_delta(rd(sys.argv[2]), rd(sys.argv[3]), int(sys.argv[5]) if len(sys.argv) > 5 else None)
+        pathlib.Path(sys.argv[4]).write_text(json.dumps(new, indent=2) + '\n')
+        print('PASS: the production template changes the Handler Code (asset key %s) and adds exactly the %d reviewed data management routes; nothing else' % (key, len(DM_ROUTES)))
+    elif cmd == 'dm-changes':
+        check_dm_changes(rd(sys.argv[2])); print('PASS: the change set adds exactly the %d reviewed routes and updates only the Handler Code' % len(DM_ROUTES))
     elif cmd == 'sd-access':
         new = sd_access_delta(rd(sys.argv[2]), sys.argv[3], int(sys.argv[5]) if len(sys.argv) > 5 else None)
         pathlib.Path(sys.argv[4]).write_text(json.dumps(new, indent=2) + '\n')
