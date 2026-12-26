@@ -8,6 +8,7 @@ import { formatDateOnly, formatDuration } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { refreshAfterShiftChange } from "./shift-refresh";
+import { clientLabel } from "./name-label";
 import type { Shift } from "./schedule-page";
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:text-sm";
@@ -151,14 +152,19 @@ export function RecordsHistoryPage() {
   const clients = useQuery({
     queryKey: ["records-history-clients", activeOrganizationId],
     enabled: !!activeOrganizationId,
-    queryFn: async () => (await api.get<{ clients: Array<{ clientId: string; clientCode: string }> }>("/v1/clients", { organizationId: activeOrganizationId })).clients,
+    queryFn: async () => (await api.get<{ clients: Array<{ clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean }> }>("/v1/clients", { organizationId: activeOrganizationId })).clients,
   });
   const list = useQuery({
     queryKey: ["records-history", activeOrganizationId, kind, from, to, clientId],
     enabled: !!activeOrganizationId && from <= to,
     queryFn: async () => (await api.get<{ records: HistoryRow[] }>("/v1/records-history", { organizationId: activeOrganizationId, kind, from, to, ...(clientId ? { clientId } : {}) })).records,
   });
-  const rows = list.data ?? [];
+  const clientByCode = useMemo(() => new Map((clients.data ?? []).map((c) => [c.clientCode, c])), [clients.data]);
+  const [statusFilter, setStatusFilter] = useState("");
+  const allRows = list.data ?? [];
+  const statuses = [...new Set(allRows.map((r) => r.status))].sort();
+  const rows = statusFilter ? allRows.filter((r) => r.status === statusFilter) : allRows;
+  const nameOf = (code?: string | null) => { const c = code ? clientByCode.get(code) : undefined; return c ? clientLabel(c) : code; };
   const restorable = rows.filter((r) => r.restorable && (kind === "shifts" || kind === "authorizations"));
   const can = kind === "shifts" ? hasPermission("shifts.manage") : kind === "authorizations" ? hasPermission("authorizations.update") : false;
   const chosen = restorable.filter((r) => selected.has(r.id));
@@ -184,7 +190,8 @@ export function RecordsHistoryPage() {
         <label className="text-sm font-medium">Show<select value={kind} onChange={(e) => { setKind(e.target.value as Kind); setSelected(new Set()); setMsg(null); }} className={inputClass}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <label className="text-sm font-medium">From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} /></label>
         <label className="text-sm font-medium">To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputClass} /></label>
-        {kind === "shifts" || kind === "authorizations" || kind === "clients" ? <label className="text-sm font-medium">Client<select value={clientId} onChange={(e) => setClientId(e.target.value)} className={inputClass}><option value="">All clients</option>{(clients.data ?? []).map((c) => <option key={c.clientId} value={c.clientId}>{c.clientCode}</option>)}</select></label> : null}
+        {kind === "shifts" || kind === "authorizations" || kind === "clients" ? <label className="text-sm font-medium">Client<select value={clientId} onChange={(e) => setClientId(e.target.value)} className={inputClass}><option value="">All clients</option>{(clients.data ?? []).map((c) => <option key={c.clientId} value={c.clientId}>{clientLabel(c)}</option>)}</select></label> : null}
+        {statuses.length > 1 ? <label className="text-sm font-medium">Status<select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}><option value="">All</option>{statuses.map((st) => <option key={st} value={st}>{STATUS_TEXT[st] ?? st}</option>)}</select></label> : null}
       </div>
       {from > to ? <p role="alert" className="text-sm text-red-700">The start date must not be after the end date.</p> : null}
       {list.isLoading ? <p className="text-sm text-slate-600">Loading…</p> : null}
@@ -198,7 +205,7 @@ export function RecordsHistoryPage() {
               <tr key={r.id} className="align-top odd:bg-slate-50">
                 {can && restorable.length > 0 ? <td className="px-2 py-2">{r.restorable ? <input type="checkbox" className="h-5 w-5" aria-label="Select to restore" checked={selected.has(r.id)} onChange={() => setSelected((o) => { const n = new Set(o); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} /> : null}</td> : null}
                 <td className="px-2 py-2">{r.date ? formatDateOnly(r.date) : ""}</td>
-                <td className="px-2 py-2">{[r.clientCode, r.serviceName, r.caregiverName, r.exceptionKind?.replace(/_/g, " ")].filter(Boolean).join(" · ") || "Record"}</td>
+                <td className="px-2 py-2">{[nameOf(r.clientCode), r.serviceName, r.caregiverName, r.exceptionKind?.replace(/_/g, " ")].filter(Boolean).join(" · ") || "Record"}</td>
                 <td className="px-2 py-2">{STATUS_TEXT[r.status] ?? r.status}</td>
                 <td className="px-2 py-2">{r.reason ?? ""}</td>
               </tr>

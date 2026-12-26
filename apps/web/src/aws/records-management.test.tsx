@@ -48,6 +48,24 @@ describe("Records history", () => {
   }, 30000);
 });
 
+describe("Records history names", () => {
+  it("shows the client's name, not the code, and filters by status", async () => {
+    const rows = [
+      { id: "s1", kind: "shift", date: "2026-12-30", status: "archived", clientCode: "CL-1", serviceName: "Respite", caregiverName: "Synthetic CG", reason: "Obsolete", restorable: true },
+      { id: "s2", kind: "shift", date: "2026-12-31", status: "cancelled", clientCode: "CL-1", serviceName: "Respite", caregiverName: null, reason: "Duplicate", restorable: false },
+    ];
+    renderAws("/records-history", OWNER, {
+      "GET /v1/records-history": () => json(200, { records: rows }),
+      "GET /v1/clients": () => json(200, { clients: [{ clientId: CLIENT, clientCode: "CL-1", clientName: "Ann Synthetic" }] }),
+    });
+    const table = await screen.findByRole("table", { name: "Records history" }, T);
+    await waitFor(() => expect(within(table).getAllByText(/Ann Synthetic · Respite/).length).toBe(2));
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "cancelled" } });
+    await waitFor(() => expect(within(table).queryByText("Obsolete")).toBeNull());
+    expect(within(table).getByText("Duplicate")).toBeInTheDocument();
+  }, 30000);
+});
+
 describe("Shift clean-up on the schedule", () => {
   it("shows the impact before anything is sent, then cancels and archives the selected shifts in one request", async () => {
     const at = (d: number) => new Date(Date.now() + d * 864e5).toISOString();
