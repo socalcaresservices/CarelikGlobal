@@ -240,6 +240,7 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/continuity", label: "Continuity", group: "Setup", show: staff && canContinuity && agencyTo !== "/continuity" },
     // Appearance and chart settings are for staff and management; a caregiver does not see them (owner correction 2026-12-23). It is also in the menu footer next to Profile.
     { to: "/settings/appearance", label: "Appearance", group: "Setup", tabOnly: true, under: "Agency Settings", show: staff },
+    { to: "/settings/action-needed", label: "Action Needed settings", group: "Setup", tabOnly: true, under: "Agency Settings", show: staff },
     { to: "/settings/coverage-report", label: "Daily coverage report", group: "Setup", tabOnly: true, under: "Agency Settings", show: staff && hasPermission("shifts.manage") },
     // The caregiver's own day. There is no separate tasks page: verifying a visit is the caregiver's task.
     { to: "/my-shifts", label: ct("cg.shell.nav.mySchedule"), group: "My Work", show: hasCaregiverAccess },

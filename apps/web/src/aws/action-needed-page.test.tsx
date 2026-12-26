@@ -19,7 +19,7 @@ const ISSUES = [
   issue({ issueKey: "visit:confirmation_overdue:v1", kind: "visit", reason: "confirmation_overdue", queue: "visit_review", category: "visits", severity: "urgent", shiftId: null, visitId: "v1", entityId: "v1", clientCode: "CL-2", clientId: "c2", action: "follow_up_confirmation", recommendedAction: "No confirmation yet: contact the client or representative, or record why it cannot be obtained.", deadline: null }),
   issue({ issueKey: "visit:ready_for_approval:v2", kind: "visit", reason: "ready_for_approval", queue: "ready_for_approval", category: "visits", severity: "routine", shiftId: null, visitId: "v2", entityId: "v2", action: "approve_billing", recommendedAction: "Approve the billable minutes, or send it back.", deadline: null, reopenCount: 2 }),
 ];
-function renderPage(permissions: string[], extra: Array<ReturnType<typeof issue>> = []) {
+function renderPage(permissions: string[], extra: Array<ReturnType<typeof issue>> = [], path = "/action-needed") {
   const calls: Call[] = [];
   const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -45,7 +45,7 @@ function renderPage(permissions: string[], extra: Array<ReturnType<typeof issue>
   });
   const auth = { subscribe: vi.fn(() => () => {}), getSession: vi.fn(async () => ({ user: { id: "11111111-2222-4333-8444-555555555555", email: "m@example.test", emailVerified: true }, access_token: "t", expires_at: 4_000_000_000 })), getAccessToken: vi.fn(async () => "t"), signIn: vi.fn(), handleCallback: vi.fn(), startPasswordReset: vi.fn(), signOut: vi.fn() };
   const client = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: () => auth.getAccessToken(), fetch: fetchImpl as never });
-  render(<MemoryRouter initialEntries={["/action-needed"]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CognitoAuthProvider client={auth as unknown as CognitoAuthClient}><AwsRoutes api={client} publicApi={client} /></CognitoAuthProvider></QueryClientProvider></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CognitoAuthProvider client={auth as unknown as CognitoAuthClient}><AwsRoutes api={client} publicApi={client} /></CognitoAuthProvider></QueryClientProvider></MemoryRouter>);
   return { calls };
 }
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -119,10 +119,16 @@ describe("Action needed", () => {
     expect(calls.some((c) => c.path === "/v1/action-issues/history" && c.query.get("issueKey") === "visit:confirmation_overdue:v1")).toBe(true);
   }, 30000);
 
+  it("shows the views as tabs on the page itself: All, Urgent, Upcoming, Historical backlog, Later", async () => {
+    renderPage(["visits.read", "shifts.manage"]);
+    const nav = await screen.findByTestId("tier-tabs", {}, { timeout: 15000 });
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["All", "Urgent action", "Upcoming (next 7 days)", "Historical backlog", "Later or no date"]);
+    expect(nav.querySelector("a[aria-current=page]")?.textContent).toBe("All");
+  }, 30000);
+
   it("the owner can save shorter deadlines only with a reason, as one keyed request; a manager only reads them", async () => {
-    const { calls } = renderPage(["visits.read", "shifts.manage", "organization.update"]);
-    await screen.findAllByTestId("issue-card", {}, { timeout: 15000 });
-    fireEvent.click(screen.getByText("Follow-up deadlines"));
+    const { calls } = renderPage(["visits.read", "shifts.manage", "organization.update"], [], "/settings/action-needed");
+    fireEvent.click(await screen.findByText("Follow-up deadlines"));
     const box = await screen.findByTestId("deadline-settings");
     fireEvent.change(within(box).getByLabelText(/Client confirmation/), { target: { value: "24" } });
     fireEvent.click(within(box).getByRole("button", { name: "Save the deadlines" }));
@@ -138,9 +144,8 @@ describe("Action needed", () => {
   }, 30000);
 
   it("a manager without organization.update sees the deadlines and no form", async () => {
-    renderPage(["visits.read", "shifts.manage"]);
-    await screen.findAllByTestId("issue-card", {}, { timeout: 15000 });
-    fireEvent.click(screen.getByText("Follow-up deadlines"));
+    renderPage(["visits.read", "shifts.manage"], [], "/settings/action-needed");
+    fireEvent.click(await screen.findByText("Follow-up deadlines"));
     const box = await screen.findByTestId("deadline-settings");
     expect(box).toHaveTextContent("Only the owner can change them");
     expect(within(box).queryByRole("button", { name: "Save the deadlines" })).not.toBeInTheDocument();
