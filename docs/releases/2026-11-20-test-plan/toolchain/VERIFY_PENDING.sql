@@ -330,6 +330,11 @@ select 'billing review adjustments ' || :'expect',
               and exists (select 1 from information_schema.columns where table_schema = 'ogevia' and table_name = 'billing_rounding_adjustments' and column_name = 'adjustment_kind') end, ''
  where :'mig' = '0168'
 union all
+select 'records history archived-by ' || :'expect',
+       case when :'expect' = 'absent' then position('archivedBy' in coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.list_records_history(uuid,text,date,date,uuid,uuid)')), '')) = 0
+            else position('archivedBy' in coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.list_records_history(uuid,text,date,date,uuid,uuid)')), '')) > 0 end, ''
+ where :'mig' = '0169'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

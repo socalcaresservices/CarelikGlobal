@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# PRODUCTION database (ogevia_prd): Release 2, Parent Portal and Release 3 migrations 0113-0168, ONE migration per run, each in ONE transaction with its ledger row.
+# PRODUCTION database (ogevia_prd): Release 2, Parent Portal and Release 3 migrations 0113-0169, ONE migration per run, each in ONE transaction with its ledger row.
 # Counterpart of TEST_PENDING_LEDGER.sh with production guards. NOT YET RUN ANYWHERE. Nothing here is authorised to execute until the owner records the release GO
 # (CLAUDE.md section 0; docs/TESTING_AND_RELEASE_PROCESS.md; completed release checklist). Each run opens a temporary production access window (admin host gets the
 # application security group, restored on exit), opens a tunnel, and runs ONE mode:
 #
-#   PRD_PENDING_LEDGER.sh probe    <0113..0168>   read-only: ledger, prerequisites, strict numeric order, target absent
+#   PRD_PENDING_LEDGER.sh probe    <0113..0169>   read-only: ledger, prerequisites, strict numeric order, target absent
 #   PRD_PENDING_LEDGER.sh apply    <migration>    needs OGEVIA_DEPLOY_APPROVAL=<owner GO reference> + OGEVIA_PRD_SNAPSHOT=<manual snapshot id of ogevia-prod-postgres, available, < 24 h>
 #                                                 + you TYPE  PRODUCTION-APPLY-<migration>
 #   PRD_PENDING_LEDGER.sh verify   <migration>    read-only: ledger row with this checkout's checksum + VERIFY_PENDING.sql all true
-#   PRD_PENDING_LEDGER.sh rollback <migration>    needs OGEVIA_DEPLOY_APPROVAL; only the NEWEST applied of 0113-0168; you TYPE  PRODUCTION-ROLLBACK-<migration>
+#   PRD_PENDING_LEDGER.sh rollback <migration>    needs OGEVIA_DEPLOY_APPROVAL; only the NEWEST applied of 0113-0169; you TYPE  PRODUCTION-ROLLBACK-<migration>
 #
 # Guards: account 300094796789; instance ogevia-prod-postgres at the reviewed host, private, deletion-protected; admin host has exactly its one group before the window;
 # database must be ogevia_prd; apply requires every lower migration 0113..N-1 already recorded (no gaps, no skipping); the migration file and its rollback must exist.
@@ -20,7 +20,7 @@ export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AU
 A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
 stop() { echo "STOP: $*" >&2; exit 2; }
 MODE="${1:-}"; MIG="${2:-}"
-case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113..0168>";; esac
+case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113..0169>";; esac
 case "$MIG" in
   0113) STEM=0113_notifications; NEED="0091 0110 0111";;
   0114) STEM=0114_office_branding; NEED="0113";;
@@ -78,7 +78,8 @@ case "$MIG" in
   0166) STEM=0166_caregiver_employment_status; NEED="0165";;
   0167) STEM=0167_data_management; NEED="0166";;
   0168) STEM=0168_billing_review_adjustments; NEED="0167";;
-  *) stop "migration must be one of 0113 to 0168";;
+  0169) STEM=0169_records_history_archived_by; NEED="0168";;
+  *) stop "migration must be one of 0113 to 0169";;
 esac
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${REPO:-$(cd "$HERE/../../../.." && pwd)}"
@@ -177,6 +178,7 @@ case "$MODE" in
       0165) ALIGN_FN="ogevia_api.flag_overdue_visits ogevia_api.list_visit_exceptions ogevia_api.resolve_visit_exception";;
       0167) ALIGN_FN="ogevia_api.list_shifts ogevia.client_authorizations_guard_update";;
       0168) ALIGN_FN="ogevia_api.void_billing_approval ogevia.billing_approvals_rounding_guard";;
+      0169) ALIGN_FN="ogevia_api.list_records_history";;
       *) ALIGN_FN="";;
     esac
     if [[ -n "$ALIGN_FN" && "${OGEVIA_ALIGN_OWNER:-}" == functions ]]; then

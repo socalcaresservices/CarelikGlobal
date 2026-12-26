@@ -133,7 +133,7 @@ export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (tex
 
 type Kind = "shifts" | "authorizations" | "clients" | "caregivers" | "exceptions";
 const KINDS: Array<[Kind, string]> = [["shifts", "Shifts"], ["authorizations", "Authorizations"], ["clients", "Clients"], ["caregivers", "Caregivers"], ["exceptions", "Exceptions"]];
-interface HistoryRow { id: string; kind: string; date: string | null; status: string; clientCode?: string | null; serviceName?: string | null; caregiverName?: string | null; exceptionKind?: string | null; reason?: string | null; restorable: boolean }
+interface HistoryRow { id: string; kind: string; date: string | null; status: string; clientCode?: string | null; serviceName?: string | null; caregiverName?: string | null; exceptionKind?: string | null; reason?: string | null; archivedBy?: string | null; restorable: boolean }
 const STATUS_TEXT: Record<string, string> = { archived: "Archived", cancelled: "Cancelled", no_show: "No-show", voided: "Voided", inactive: "Inactive", discharged: "Discharged", on_leave: "On leave", resigned: "Resigned", terminated: "Terminated", resolved: "Resolved", dismissed: "Dismissed", not_applicable: "Not applicable" };
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -199,7 +199,7 @@ export function RecordsHistoryPage() {
       {list.data && rows.length === 0 ? <p className="text-sm text-slate-600">Nothing here for these dates.</p> : null}
       {rows.length > 0 ? (
         <table className="w-full text-left text-sm" aria-label="Records history">
-          <thead><tr>{can && restorable.length > 0 ? <th scope="col" className="w-8 border-b px-2 py-2"><span className="sr-only">Select</span></th> : null}<th scope="col" className="border-b px-2 py-2">Date</th><th scope="col" className="border-b px-2 py-2">Record</th><th scope="col" className="border-b px-2 py-2">Status</th><th scope="col" className="border-b px-2 py-2">Reason</th></tr></thead>
+          <thead><tr>{can && restorable.length > 0 ? <th scope="col" className="w-8 border-b px-2 py-2"><span className="sr-only">Select</span></th> : null}<th scope="col" className="border-b px-2 py-2">Date</th><th scope="col" className="border-b px-2 py-2">Record</th><th scope="col" className="border-b px-2 py-2">Status</th><th scope="col" className="border-b px-2 py-2">Reason</th><th scope="col" className="border-b px-2 py-2">By</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="align-top odd:bg-slate-50">
@@ -208,6 +208,7 @@ export function RecordsHistoryPage() {
                 <td className="px-2 py-2">{[nameOf(r.clientCode), r.serviceName, r.caregiverName, r.exceptionKind?.replace(/_/g, " ")].filter(Boolean).join(" · ") || "Record"}</td>
                 <td className="px-2 py-2">{STATUS_TEXT[r.status] ?? r.status}</td>
                 <td className="px-2 py-2">{r.reason ?? ""}</td>
+                <td className="px-2 py-2" data-testid="history-by">{r.archivedBy ?? "—"}</td>
               </tr>
             ))}
           </tbody>

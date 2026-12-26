@@ -61,11 +61,15 @@ describe("TEST_POST_DEPLOY_CHECK.sh", () => {
   });
   it("accepts a ledger that ends at 0167 once 0165-0167 are applied", () => {
     const s = setup({ db: "ogevia_sv_test|166|0167|20" });
-    try { const r = s.run(COMMIT, "off"); expect(r.stdout).toContain("ledger last 0164, 0167 or 0168"); expect(r.stdout).not.toContain("unexpected ledger result"); } finally { rmSync(s.dir, { recursive: true, force: true }); }
+    try { const r = s.run(COMMIT, "off"); expect(r.stdout).toContain("ledger last 0164, 0167, 0168 or 0169"); expect(r.stdout).not.toContain("unexpected ledger result"); } finally { rmSync(s.dir, { recursive: true, force: true }); }
+  });
+  it("accepts a ledger that ends at 0169 once 0165-0169 are applied", () => {
+    const s = setup({ db: "ogevia_sv_test|168|0169|20" });
+    try { const r = s.run(COMMIT, "off"); expect(r.stdout).toContain("ledger last 0164, 0167, 0168 or 0169"); expect(r.stdout).not.toContain("unexpected ledger result"); } finally { rmSync(s.dir, { recursive: true, force: true }); }
   });
   it("accepts a ledger that ends at 0168 once 0165-0168 are applied", () => {
     const s = setup({ db: "ogevia_sv_test|167|0168|20" });
-    try { const r = s.run(COMMIT, "off"); expect(r.stdout).toContain("ledger last 0164, 0167 or 0168"); expect(r.stdout).not.toContain("unexpected ledger result"); } finally { rmSync(s.dir, { recursive: true, force: true }); }
+    try { const r = s.run(COMMIT, "off"); expect(r.stdout).toContain("ledger last 0164, 0167, 0168 or 0169"); expect(r.stdout).not.toContain("unexpected ledger result"); } finally { rmSync(s.dir, { recursive: true, force: true }); }
   });
   it("fails when a new route is live while the switch must be OFF, when the bundle is another commit, when the Handler or ledger database is not TEST, or when the ledger is wrong", () => {
     for (const [o, text] of [

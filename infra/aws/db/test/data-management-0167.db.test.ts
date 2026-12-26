@@ -45,6 +45,15 @@ describe("0167 shifts: bulk cancel, archive, restore", () => {
     const hist = (await q(w.ownerA, "select ogevia_api.list_records_history($1,'shifts',$2::date,$3::date) h", [w.orgA, day(15), day(30)]))[0].h.records;
     expect(hist.filter((x: any) => [s1, s2].includes(x.id)).every((x: any) => x.status === "archived" && x.restorable && /obsolete/.test(x.reason))).toBe(true);
     expect((await A("select count(*)::int n from ogevia.audit_events where action in ('shift.cancelled','shift.archived') and entity_id = any($1::uuid[])", [[s1, s2]]))[0].n).toBe(4);
+    // 0169: Records history names who archived each shift (the staff member's display name, from shifts.archived_by)
+    const who = (await A("select u.display_name n from ogevia.shifts s join ogevia.app_users u on u.id = s.archived_by where s.id = $1", [s1]))[0].n;
+    expect(who).toBeTruthy();
+    expect(hist.filter((x: any) => [s1, s2].includes(x.id)).every((x: any) => x.archivedBy === who)).toBe(true);
+    // a cancelled shift that was never archived has no stored actor: the field is null, not a guess
+    const s3 = await futureShift(fx, null, null, 22, 9);
+    await q(w.ownerA, "select * from ogevia_api.bulk_cancel_shifts($1,$2::uuid[],'Synthetic: cancelled only', false)", [w.orgA, [s3]]);
+    const hist2 = (await q(w.ownerA, "select ogevia_api.list_records_history($1,'shifts',$2::date,$3::date) h", [w.orgA, day(15), day(30)]))[0].h.records;
+    expect(hist2.find((x: any) => x.id === s3)).toMatchObject({ status: "cancelled", archivedBy: null });
     // repeat is a no-op
     expect(mine(await q(w.ownerA, "select * from ogevia_api.bulk_cancel_shifts($1,$2::uuid[],'Synthetic: again', true)", [w.orgA, [s1, s2]]))).toMatchObject({ cancelled: 0, archived: 0, skipped: 2 });
   });
@@ -89,6 +98,8 @@ describe("0167 authorizations: void and restore", () => {
     expect(await outcome(q(w.ownerA, "select ogevia_api.void_client_authorization($1,$2,'Synthetic: twice')", [w.orgA, auth]))).toBe("refused:OGC09");
     const hist = (await q(w.ownerA, "select ogevia_api.list_records_history($1,'authorizations',$2::date,$3::date) h", [w.orgA, day(-150), day(150)]))[0].h.records;
     expect(hist.some((x: any) => x.id === auth && x.status === "voided" && /entered in error/.test(x.reason))).toBe(true);
+    const aWho = (await A("select u.display_name n from ogevia.audit_events l join ogevia.app_users u on u.id = l.actor_user_id where l.entity_id = $1 and l.action = 'authorization.voided' order by l.occurred_at desc limit 1", [auth]))[0].n;
+    expect(aWho).toBeTruthy(); expect(hist.find((x: any) => x.id === auth).archivedBy).toBe(aWho);
     await q(w.ownerA, "select ogevia_api.restore_client_authorization($1,$2,'Synthetic: it was right')", [w.orgA, auth]);
     expect((await A("select deleted_at from ogevia.client_authorizations where id = $1", [auth]))[0].deleted_at).toBeNull();
     expect(await outcome(q(w.caregiverA1, "select ogevia_api.void_client_authorization($1,$2,'Synthetic: no')", [w.orgA, auth]))).toMatch(/^refused/);
@@ -112,6 +123,7 @@ describe("0167 client service closure", () => {
     expect((await q(w.ownerA, "select ogevia_api.client_closure_impact($1,$2) i", [w.orgA, fx.client]))[0].i).toMatchObject({ futureShifts: 0, activeAssignments: 0, openSeries: 0 });
     const hist = (await q(w.ownerA, "select ogevia_api.list_records_history($1,'clients',$2::date,$3::date) h", [w.orgA, day(-5), day(5)]))[0].h.records;
     expect(hist.some((x: any) => x.id === fx.client && x.status === "inactive" && /service ended/.test(x.reason))).toBe(true);
+    expect(typeof hist.find((x: any) => x.id === fx.client).archivedBy).toBe("string");
     await q(w.ownerA, "select ogevia_api.set_client_status($1,$2,'active','Synthetic: back in service')", [w.orgA, fx.client]);
     expect((await A("select status from ogevia.clients where id = $1", [fx.client]))[0].status).toBe("active");
     expect(await outcome(q(w.caregiverA1, "select * from ogevia_api.close_client_service($1,$2,'inactive','Synthetic: no',true)", [w.orgA, fx.client]))).toMatch(/^refused/);
@@ -128,5 +140,15 @@ describe("0167 records history", () => {
     for (const k of ["shifts", "authorizations", "clients", "caregivers", "exceptions"])
       expect(Array.isArray((await q(w.ownerA, "select ogevia_api.list_records_history($1,$2,$3::date,$4::date) h", [w.orgA, k, day(-5), day(5)]))[0].h.records)).toBe(true);
     expect((await q(w.managerB, "select ogevia_api.list_records_history($1,'clients',$2::date,$3::date) h", [w.orgB, day(-5), day(5)]))[0].h.records.every((x: any) => x.kind === "client")).toBe(true);
+  });
+
+  it("0169 rollback restores the 0167 list (no archivedBy) and the migration can be applied again", async () => {
+    const ROLLBACK = new URL("../pending/rollback/0169_records_history_archived_by.down.sql", import.meta.url);
+    const has = async () => (await A("select pg_get_functiondef('ogevia_api.list_records_history(uuid,text,date,date,uuid,uuid)'::regprocedure) d"))[0].d.includes("archivedBy");
+    expect(await has()).toBe(true);
+    await runSql(readFileSync(ROLLBACK, "utf8"));
+    expect(await has()).toBe(false);
+    await runSql(readFileSync(new URL("0169_records_history_archived_by.sql", PENDING), "utf8"));
+    expect(await has()).toBe(true);
   });
 });
