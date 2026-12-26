@@ -2,6 +2,7 @@
 // It appears only when the server answers (the feature is on and the person may read visits). It reads and sets reminders; it never changes hours, payroll, billing or Sandata.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Button } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
@@ -20,17 +21,9 @@ const rel = (s: string | null) => (s ? s.split(", ").map((r) => relationshipLabe
 
 export function FamilySigningPanel() {
   const api = useAwsApi();
-  const cache = useQueryClient();
-  const { activeOrganizationId, hasPermission } = useOrganization();
+  const { activeOrganizationId } = useOrganization();
   const org = activeOrganizationId;
   const list = useQuery({ queryKey: ["family-signing-unsigned", org], retry: false, enabled: !!org, queryFn: async () => (await api.get<{ visits: Row[] }>("/v1/family-signing/unsigned", { organizationId: org })).visits });
-  const settings = useQuery({ queryKey: ["family-signing-settings", org], retry: false, enabled: !!org && list.isSuccess, queryFn: async () => (await api.get<{ settings: Settings }>("/v1/family-signing/settings", { organizationId: org })).settings });
-  const [first, setFirst] = useState("24"); const [second, setSecond] = useState("48"); const [email, setEmail] = useState(true);
-  useEffect(() => { if (settings.data) { setFirst(String(settings.data.firstReminderHours)); setSecond(String(settings.data.secondReminderHours)); setEmail(settings.data.emailEnabled); } }, [settings.data]);
-  const save = useMutation({
-    mutationFn: () => api.post("/v1/family-signing/settings", { organizationId: org, firstReminderHours: Number(first), secondReminderHours: Number(second), emailEnabled: email }),
-    onSuccess: () => void cache.invalidateQueries({ queryKey: ["family-signing-settings", org] }),
-  });
   if (!list.isSuccess) return null;
   // A signed visit is finished work: it is listed apart, never under "Waiting".
   const waiting = list.data.filter((r) => r.status !== "signed");
@@ -44,11 +37,39 @@ export function FamilySigningPanel() {
       <td className="whitespace-nowrap px-2 py-2"><p>Last: {r.lastReminderStage ? `${STAGE[r.lastReminderStage] ?? r.lastReminderStage}, ${stamp(r.lastReminderAt)}` : "none yet"}</p><p className="text-xs text-slate-500">Next: {stamp(r.nextReminderAt)}</p></td>
       <td className="whitespace-nowrap px-2 py-2">{r.status === "signed" ? stamp(r.signedAt) : r.needsOfficeFollowup || (r.status === "needs_signature" && !r.signerName) ? <strong className="text-amber-800">Office follow-up</strong> : "—"}</td>
     </tr>)}</tbody></table></div>;
-  const invalid = !(Number(first) >= 1 && Number(second) > Number(first) && Number(second) <= 720);
-  return (
+    return (
     <section className="space-y-3 border-t border-slate-200 pt-4" aria-label="Family signature reminders">
       <h2 className="text-lg font-semibold">Waiting for a family signer</h2>
       <p className="text-sm text-slate-600">Visits an authorised family member can sign in the Parent Portal. A signature here is a response for the office to review; it changes no hours, payroll, billing approval or Sandata record.</p>
+      <p className="text-sm text-slate-600">Reminder timing and email are in <Link className="font-semibold underline" to="/settings/family-signing">Settings</Link>.</p>
+      {waiting.length === 0 ? <p className="text-sm">No visits are waiting for a family signer.</p> : table("Waiting for a family signer", waiting)}
+      {signed.length > 0 ? <details className="rounded-lg border border-slate-200 bg-white px-3 py-2" data-testid="recently-signed">
+        <summary className="min-h-11 cursor-pointer text-sm font-semibold leading-[2.75rem]">Recently signed through the family portal ({signed.length})</summary>
+        <p className="mb-2 text-xs text-slate-600">Signed in the last 30 days. Nothing more is needed for these visits; they are kept here so the office can see the signature arrived.</p>
+        {table("Recently signed through the family portal", signed)}
+      </details> : null}
+    </section>
+  );
+}
+
+/** Reminder timing and email for family signers (moved here from the Signatures view: configuration belongs in Settings). It changes no hours, payroll, billing or Sandata record. */
+export function FamilySigningSettings() {
+  const api = useAwsApi();
+  const cache = useQueryClient();
+  const { activeOrganizationId, hasPermission } = useOrganization();
+  const org = activeOrganizationId;
+  const settings = useQuery({ queryKey: ["family-signing-settings", org], retry: false, enabled: !!org, queryFn: async () => (await api.get<{ settings: Settings }>("/v1/family-signing/settings", { organizationId: org })).settings });
+  const [first, setFirst] = useState("24"); const [second, setSecond] = useState("48"); const [email, setEmail] = useState(true);
+  useEffect(() => { if (settings.data) { setFirst(String(settings.data.firstReminderHours)); setSecond(String(settings.data.secondReminderHours)); setEmail(settings.data.emailEnabled); } }, [settings.data]);
+  const save = useMutation({
+    mutationFn: () => api.post("/v1/family-signing/settings", { organizationId: org, firstReminderHours: Number(first), secondReminderHours: Number(second), emailEnabled: email }),
+    onSuccess: () => void cache.invalidateQueries({ queryKey: ["family-signing-settings", org] }),
+  });
+  const invalid = !(Number(first) >= 1 && Number(second) > Number(first) && Number(second) <= 720);
+  return (
+    <section className="max-w-3xl space-y-3" aria-label="Family signature reminders">
+      <h1 className="text-xl font-bold tracking-tight text-og-ink">Family signature reminders</h1>
+      {settings.isError ? <p role="alert" className="text-sm text-slate-700">Family signing is not turned on for your agency yet.</p> : null}
       {settings.data ? <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm font-medium">First reminder after (hours)<input type="number" min={1} max={719} value={first} onChange={(e) => setFirst(e.target.value)} disabled={!hasPermission("visits.manage")} className={`${input} block w-28`} /></label>
         <label className="text-sm font-medium">Second reminder, then office follow-up (hours)<input type="number" min={2} max={720} value={second} onChange={(e) => setSecond(e.target.value)} disabled={!hasPermission("visits.manage")} className={`${input} block w-28`} /></label>
@@ -58,12 +79,6 @@ export function FamilySigningPanel() {
         {save.isError ? <p role="alert" className="text-sm text-red-700">Not saved. Try again.</p> : null}
         {save.isSuccess ? <p role="status" className="text-sm text-teal-800">Saved.</p> : null}
       </div> : null}
-      {waiting.length === 0 ? <p className="text-sm">No visits are waiting for a family signer.</p> : table("Waiting for a family signer", waiting)}
-      {signed.length > 0 ? <details className="rounded-lg border border-slate-200 bg-white px-3 py-2" data-testid="recently-signed">
-        <summary className="min-h-11 cursor-pointer text-sm font-semibold leading-[2.75rem]">Recently signed through the family portal ({signed.length})</summary>
-        <p className="mb-2 text-xs text-slate-600">Signed in the last 30 days. Nothing more is needed for these visits; they are kept here so the office can see the signature arrived.</p>
-        {table("Recently signed through the family portal", signed)}
-      </details> : null}
     </section>
   );
 }
