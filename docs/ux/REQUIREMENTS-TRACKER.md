@@ -654,3 +654,21 @@ Branch `claude/exceptions-employment`, draft PR #173. IMPLEMENTED and TESTED loc
 | DM-3 Close a client's service with the impact shown first and the future work ended; reactivate | IMPLEMENTED, not deployed | `close-service`, `closure-impact` |
 | DM-4 Records history with filters and restore, hidden from active views | IMPLEMENTED, not deployed | `records-management.test.tsx` |
 | DM-5 Not covered: notifications stay append-only; no hard delete of records that hold worked time, payroll, EVV, billing or signatures; care-request and document archive | NOT BUILT, by design | `DATA_MANAGEMENT_INVENTORY_AND_SCOPE.md` |
+
+### Application cleanup and billing review (0168)
+
+Branch `claude/cleanup-usability`, draft PR #174 (stacked on PR #173). IMPLEMENTED and TESTED locally only. Nothing is deployed and no migration is applied to any database. Rows turn DONE only after the owner confirms on TEST.
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| CL-1 Action Needed is a top-level menu entry, with view tabs (All, Urgent, Upcoming, Historical backlog, Later); deadlines and notification settings are in Settings | IMPLEMENTED, not deployed | `nav.test.tsx`, `action-needed-page.test.tsx` |
+| CL-2 Schedule: permanent "Manage shifts" with date range, client, caregiver, service, status and past/upcoming filters; past shifts: service did not occur / entered in error, no punch created | IMPLEMENTED, not deployed | `records-management.test.tsx` |
+| CL-3 Care requests: family link moved to the client profile, alert recipients as a tooltip, alerts on closed requests labelled and clearable (never hidden) | IMPLEMENTED, not deployed; the "8 alerts vs none needing action" cause is NOT confirmed (query output not received) | `care-links.test.tsx` |
+| CL-4 Coverage readiness shows only current problems or an all-clear; daily report and email in Settings | IMPLEMENTED, not deployed | `coverage-readiness-page.test.tsx` |
+| CL-5 One Export menu on Visits & EVV and report pages; family signature reminders in Settings | IMPLEMENTED, not deployed | `verification-reports-page.test.tsx`, `family-signing-panel.test.tsx` |
+| CL-6 Records history shows names, status filter | IMPLEMENTED, not deployed | `records-management.test.tsx` |
+| CL-7 Monthly Chain "Rounding" renamed "Billing adjustments" (display only) | IMPLEMENTED, not deployed | `monthly-chain-categories.test.tsx` |
+| BR-1 Billing review: scheduled vs actual EVV shown separately; billing start/end/duration adjustable; "use scheduled duration"; short visits (under 15 min) never auto-approved; shift duration is the normal limit, more only with `overrides.manage` + reason + authorization room; Save changes and Approve persist; audit shows original and adjusted values; EVV punches, worked time and payroll untouched | IMPLEMENTED, not deployed | 0168; `billing-adjustments.db.test.ts` (17), `billing-adjust-route.db.test.ts`, `aws-app.test.tsx` |
+| BR-2 An active approval cannot stay when billable minutes are zero or invalid (guard) and is flagged | IMPLEMENTED, not deployed | 0168 trigger; DB test |
+| BR-3 The three existing TEST approvals under 15 minutes are corrected | NOT DONE | needs the existing void workflow in TEST |
+| NOT DONE: unified Settings hub; visual consistency pass over the Parent/Family and Caregiver portals; "who archived it" column in Records history (needs a server change) | NOT BUILT | |
