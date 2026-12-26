@@ -69,4 +69,28 @@ describe("Shift clean-up on the schedule", () => {
     await waitFor(() => expect(calls.some((c) => c.path === "/v1/shift-actions/bulk-cancel")).toBe(true));
     expect(calls.find((c) => c.path === "/v1/shift-actions/bulk-cancel")!.body).toMatchObject({ shiftIds: ["a1", "a2"], reason: "Obsolete test shifts", archive: true });
   }, 40000);
+
+  it("filters by client, status and when, and a chosen date range loads that range from the server", async () => {
+    const at = (d: number) => new Date(Date.now() + d * 864e5).toISOString();
+    const shift = (id: string, over: Record<string, unknown> = {}) => ({ shiftId: id, startsAt: at(3), endsAt: at(3.1), localDate: at(3).slice(0, 10), coverageState: "needs_coverage", clientId: CLIENT, clientCode: "CL-1", clientName: "Ann Synthetic", serviceName: "Respite", serviceCode: "RSP", caregiverRecordId: null, caregiverCode: null, caregiverName: null, hasSignIn: false, reservedMinutes: 60, fromCareRequest: false, hasVisit: false, ...over });
+    const { calls } = renderAws("/schedule", OWNER, {
+      "GET /v1/shifts": () => json(200, { shifts: [shift("f1"), shift("f2", { startsAt: at(-5), endsAt: at(-4.9), localDate: at(-5).slice(0, 10) }), shift("f3", { coverageState: "cancelled", reservedMinutes: null })] }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Manage shifts" }, T));
+    expect(await screen.findByText(/Select all 3 in this view/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("When"), { target: { value: "past" } });
+    expect(await screen.findByText(/Select all 1 in this view/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("When"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "cancelled" } });
+    expect(await screen.findByText(/Select all 1 in this view/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("When"), { target: { value: "past" } });
+    fireEvent.click(await screen.findByLabelText(/Select all 1/));
+    fireEvent.click(await screen.findByRole("button", { name: "Service did not occur" }));
+    expect(screen.getByLabelText(/Reason \(kept on each shift\)/)).toHaveValue("Service did not occur");
+    expect(screen.getByRole("link", { name: "Outage records" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-01-31" } });
+    await waitFor(() => expect(calls.some((c) => c.path === "/v1/shifts" && c.query.get("from") === "2026-01-01" && c.query.get("to") === "2026-01-31")).toBe(true));
+  }, 40000);
 });
