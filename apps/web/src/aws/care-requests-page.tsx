@@ -154,6 +154,9 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
   });
   const alerts = notifications.data?.notifications ?? [];
   const alertCount = alerts.length;
+  // An alert about a request that is already closed, decided, filled or no longer listed needs no action; it is never hidden, only offered for clearing.
+  const alertRequest = (a: CareAlert) => (a.careRequestId ? all.find((r) => r.requestId === a.careRequestId) : undefined);
+  const staleAlerts = requests.data ? alerts.filter((a) => { const r = alertRequest(a); return !r || isResolved(r.status); }) : [];
   const shortNotice = open.filter((r) => r.shortNotice).length;
   const selected = all.find((r) => r.requestId === selectedRequestId) ?? null;
   const byId = new Map(all.map((r) => [r.requestId, r]));
@@ -175,14 +178,17 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
         <div id="care-alerts" className="rounded-og border border-amber-200 bg-amber-50 p-3" aria-label="New alerts">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-950">New alerts</h2>
-            <Button size="sm" variant="secondary" loading={markRead.isPending} onClick={() => markRead.mutate(null)}>Mark all read</Button>
+            <span className="flex flex-wrap gap-2">
+              {staleAlerts.length > 0 ? <Button size="sm" variant="secondary" loading={markRead.isPending} onClick={() => markRead.mutate(staleAlerts.map((a) => a.notificationId))}>{`Clear ${staleAlerts.length} for closed requests`}</Button> : null}
+              <Button size="sm" variant="secondary" loading={markRead.isPending} onClick={() => markRead.mutate(null)}>Mark all read</Button>
+            </span>
           </div>
           <ul className="mt-2 divide-y divide-amber-200 text-sm">
             {alerts.map((a) => {
               const r = a.careRequestId ? byId.get(a.careRequestId) : undefined;
               return (
                 <li key={a.notificationId} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                  <span><span className="font-semibold">{alertLabel(a.eventKey)}</span>{r ? ` · ${clientLabel(r)} · ${r.serviceName} · ${when(r.startsAt)}` : ""}{a.createdAt ? <span className="text-slate-600"> · {when(a.createdAt)}</span> : null}</span>
+                  <span><span className="font-semibold">{alertLabel(a.eventKey)}</span>{r ? ` · ${clientLabel(r)} · ${r.serviceName} · ${when(r.startsAt)}` : " · request no longer listed"}{r && isResolved(r.status) ? <span className="text-slate-600"> · request closed</span> : null}{a.createdAt ? <span className="text-slate-600"> · {when(a.createdAt)}</span> : null}</span>
                   <span className="flex gap-2">
                     {r ? <Button size="sm" variant="secondary" onClick={() => { openRequest(r.requestId); markRead.mutate([a.notificationId]); }}>Open request</Button> : null}
                     <Button size="sm" variant="secondary" onClick={() => markRead.mutate([a.notificationId])}>Mark read</Button>

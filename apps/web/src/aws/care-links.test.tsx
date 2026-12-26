@@ -552,3 +552,22 @@ describe("family: Approved and Not approved", () => {
     expect(screen.getAllByRole("button", { name: "Cancel request" })).toHaveLength(1);
   });
 });
+
+describe("staff: alerts about closed requests can be cleared, never hidden", () => {
+  it("labels an alert whose request is closed and clears only those on request", async () => {
+    const at = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const req = (id: string, status: string) => ({ requestId: id, clientCode: "CL-" + id, serviceCode: "RSP", serviceName: "Respite", startsAt: at, endsAt: at, status, decision: null, shortNotice: false });
+    const h = harness((url) => {
+      if (url.pathname === "/v1/care-requests") return json({ requests: [req("q1", "requested"), req("q2", "closed")] });
+      if (url.pathname === "/v1/care-notifications") return json({ notifications: [{ notificationId: "n1", careRequestId: "q1", eventKey: "request_created", createdAt: at }, { notificationId: "n2", careRequestId: "q2", eventKey: "request_created", createdAt: at }] });
+      return json({});
+    });
+    const api = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl });
+    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
+    fireEvent.click(await screen.findByRole("button", { name: "2 new alerts" }));
+    expect(await screen.findByText(/request closed/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear 1 for closed requests" }));
+    await waitFor(() => expect(h.calls.some((c) => c.url.pathname === "/v1/care-notifications/read")).toBe(true));
+    expect(JSON.parse(String(h.calls.find((c) => c.url.pathname === "/v1/care-notifications/read")!.init.body)).ids).toEqual(["n2"]);
+  });
+});

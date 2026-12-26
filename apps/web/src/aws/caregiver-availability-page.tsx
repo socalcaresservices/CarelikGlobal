@@ -29,6 +29,7 @@ export function CaregiverAvailabilityPage({ api }: { api: AwsApiClient }) {
 
   const offers = opportunities.data?.opportunities ?? [];
   return <section className="max-w-3xl space-y-3">
+    {respond.isError ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{t("cg.offer.saveFailed")}</p> : null}
     <div className="flex items-center gap-1.5">
       <h1 className="text-xl font-bold tracking-tight text-slate-950">{t("cg.shell.avail.title")}</h1>
       <InfoTip label={t("cg.shell.avail.about")}>{t("cg.shell.avail.aboutText")}</InfoTip>

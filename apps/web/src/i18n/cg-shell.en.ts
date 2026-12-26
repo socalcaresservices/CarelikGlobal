@@ -389,6 +389,7 @@ export const cgShellEn = {
   "cg.offer.assigned": "Assigned to you",
   "cg.offer.filled": "Filled by someone else",
   "cg.offer.cancelled": "Cancelled",
+  "cg.offer.saveFailed": "Your answer was not saved. Check your connection and try again.",
   "cg.offer.updated": "Updated",
   "cg.sort.reverse": "Tap to reverse",
   "cg.svc.revokedFrom": "Revoked from {date}",
