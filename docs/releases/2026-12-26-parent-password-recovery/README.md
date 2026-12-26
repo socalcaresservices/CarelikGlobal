@@ -1,6 +1,12 @@
 # P1: parent password recovery (2026-12-26)
 
-**Status: partial fix implemented and tested locally. Not deployed. The parent's failure is not yet reproduced or explained.**
+**Status (2026-12-26): the 75-minute fix is LIVE in production.** Hotfix commit `1e23169d` on `claude/hotfix-signin-handshake` (live `66e20303` plus this fix only).
+- Demo: published `b650edfc`; bundle read from the assistant's session (75 minutes); 11-minute sign-in test passed (owner-reported).
+- Production: published by the owner in CloudShell after snapshot `ogevia-prd-hotfix-202612262250`; bundle on app.ogevia.com read from the assistant's session (stamp `1e23169d`, 75 minutes, production pool). A signed-in check on production is still open.
+- Rollback: `rollback-web`; previous files also at `s3://cdk-hnb659fds-assets-300094796789-us-west-2/ogevia-production-release/signin-hotfix/web-before.tgz`.
+- **Until PR 179 is merged, a web release built from `main` would bring back the 10-minute limit.**
+
+The parent got in after "Sign in" a second time (owner-reported). Accounts on "Force change password" receive no code from "Forgot password"; the sections below were written before that was seen.
 
 ## Fixed (web)
 The app's sign-in handshake expired after 10 minutes. Cognito's "Forgot password" runs inside that handshake and its code lasts 1 hour, so a slow reset ended in "This sign-in link has expired". Now 75 minutes (single use, tab-scoped, unchanged). This does **not** explain a rejected code.
@@ -19,8 +25,5 @@ Run `DIAGNOSE_RESET.sh` in CloudShell. It checks both pools, the account state a
 ## Immediate help for the parent
 On the same device: open `https://app.ogevia.com`, Sign in, Forgot password, request **one** new code, use the newest email, enter it straight away, keep the page open. Do not delete or re-invite the account.
 
-## Release (needs owner approval)
-Web only: no database, API, IAM or Cognito change; Sandata untouched. TEST web publish, then on `demo.ogevia.com` run a reset that takes over 10 minutes; then the existing production web release with its pin, rollback `rollback-web`.
-
-## Not verified
-Live Cognito settings and logs; TEST and production; parent, caregiver and staff resets; Spanish; real phones.
+## Still open
+Caregiver, staff and Spanish reset tests; phone tests; a sign-in hint for people who never finished first sign-in (not built); live Cognito settings and logs not reviewed.
