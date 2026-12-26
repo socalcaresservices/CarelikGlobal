@@ -352,7 +352,8 @@ function VoidAuthorization({ authorizationId, onClose }: { authorizationId: stri
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-2 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" aria-label="Void authorization">
-      <p>Void this authorization if it was entered in error. It leaves the active lists and cannot be scheduled against. All versions are kept and it can be restored from Records history. This is refused if visits were recorded under it or shifts still hold its hours; amend it instead.</p>
+      <p>Void an authorization entered in error. All versions are kept and Records history can restore it.</p>
+      <p>Refused if visits were recorded under it or shifts still hold its hours: amend it instead.</p>
       <label htmlFor="void-reason" className="block font-medium">Reason</label>
       <input id="void-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className={inputClass} />
       <div className="flex gap-2"><Button type="submit" variant="secondary" disabled={state.busy || reason.trim().length < 3}>{state.busy ? "Saving…" : "Void authorization"}</Button><Button type="button" variant="secondary" onClick={onClose}>Back</Button></div>

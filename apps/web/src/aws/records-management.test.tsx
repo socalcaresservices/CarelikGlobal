@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- a test double: request bodies are free-form JSON */
 // 0167 screens: Records history (list, filter, restore with a reason), shift clean-up on the schedule (impact first, one request, nothing sent before Confirm), and the client service closure impact. SYNTHETIC data only.
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";

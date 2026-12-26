@@ -23,7 +23,7 @@ describe("diff_gate_0109.py", () => {
     const off = resolveTestDatabase(ENVIRONMENTS.prod, "isolated", MASTER);
     const live = api(off);                                                          // today's TEST: switch off
     const on = api({ ...off, features: { ...off.features, requestCleanup: true } });
-    expect(routeKeys(live)).toHaveLength(271); expect(routeKeys(on)).toHaveLength(274);   // 271 = 259 + three caregiver employment-status routes (0166) + nine data-management routes (0167)
+    expect(routeKeys(live)).toHaveLength(270); expect(routeKeys(on)).toHaveLength(273);   // 270 = 259 + three caregiver employment-status routes (0166) + eight data-management routes (0167)
     const dir = mkdtempSync(join(tmpdir(), "gate-0109-"));
     const write = (name: string, t: unknown) => { const f = join(dir, name); writeFileSync(f, JSON.stringify(t)); return f; };
     const run = (liveF: string, newF: string, expect_: string) => spawnSync("python3", [gate, "--live", liveF, "--new", newF, "--expect", expect_], { encoding: "utf8" });

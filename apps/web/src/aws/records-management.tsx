@@ -49,7 +49,7 @@ export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (tex
       <button type="button" className="min-h-11 text-sm font-semibold text-og-accent underline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close shift clean-up" : "Clean up obsolete shifts"}</button>
       {open ? (
         <div className="mt-2 space-y-3">
-          <p className="text-sm text-slate-700">Pick shifts that are no longer needed. Scheduled ones are cancelled (their authorization hours are released); cancelled ones are archived and leave this schedule. A shift with a visit, worked time, a signature or billing is never touched.</p>
+          <p className="text-sm text-slate-700">Pick shifts no longer needed. Scheduled ones are cancelled and their authorization hours released; cancelled ones are archived and leave this schedule.</p><p className="text-sm text-slate-700">A shift with a visit, worked time, a signature or billing is never touched.</p>
           {eligible.length === 0 ? <p className="text-sm text-slate-600">No shifts in this view can be cleaned up.</p> : (
             <>
               <label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input type="checkbox" className="h-5 w-5" checked={selected.size === eligible.length} onChange={(e) => { setConfirming(false); setSelected(e.target.checked ? new Set(eligible.map((s) => s.shiftId)) : new Set()); }} />Select all {eligible.length} in this view</label>
