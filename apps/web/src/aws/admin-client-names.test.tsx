@@ -75,7 +75,7 @@ describe("administrator rows show the name, not the code", () => {
     expect(await screen.findByRole("heading", { name: /Client CL-DANA02 · Respite · version 2/ })).toBeInTheDocument();
   });
 
-  it("Care requests: the request rows and the client-link selector show names", async () => {
+  it("Care requests: the request rows show names", async () => {
     const request = { requestId: "r1", clientCode: "CL-ROBIN1", clientName: "Robin Unique", duplicateName: false, serviceCode: "RSP", serviceName: "Respite", startsAt: at(30), endsAt: at(33), requestedMinutes: 180, status: "open", shortNotice: false, availableCount: 1, awaitingCount: 0 };
     renderAt("/schedule/shift-requests", {
       "/v1/care-requests": { requests: [request] },
@@ -85,8 +85,6 @@ describe("administrator rows show the name, not the code", () => {
     const row = await screen.findByText(/Robin Unique · Respite/);
     expect(row).toBeInTheDocument();
     expect(screen.queryByText(/CL-ROBIN1 · Respite/)).toBeNull();
-    const option = await screen.findByRole("option", { name: "Robin Unique" });
-    expect(option).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "CL-ROBIN1" })).toBeNull();
   });
 

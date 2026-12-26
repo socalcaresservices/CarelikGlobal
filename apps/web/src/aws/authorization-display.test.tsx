@@ -140,16 +140,16 @@ describe("the caregiver's left-to-record figure (Start Visit / active visit)", (
   });
 });
 
-// 0079 hours accounting: Authorized = Billable + Rounding + Pending + Reserved + Hours left, per authorization. The server computes it; these tests pin what is shown.
+// 0079 hours accounting: Authorized = Billable + Billing adjustments + Pending + Reserved + Hours left, per authorization. The server computes it; these tests pin what is shown.
 const HOURS = { hoursBillableMinutes: 300, hoursRoundingMinutes: 15, hoursPendingMinutes: 130, hoursPendingReviewMinutes: 0, hoursPendingHeldMinutes: 130, hoursPendingUnreservedMinutes: 0,
   hoursReservedMinutes: 90, hoursLeftMinutes: 465, hoursOverLimitMinutes: 0, hoursWorkedNotBillableMinutes: 40 };
 describe("hours accounting: the equation is visible and adds up", () => {
-  it("lists Authorized, Billable, Rounding (only when not zero), Pending, Reserved and Hours left, and they add up", () => {
+  it("lists Authorized, Billable, Billing adjustments (only when not zero), Pending, Reserved and Hours left, and they add up", () => {
     const lines = hoursEquation({ authorizedMinutes: 1000, ...HOURS });
-    expect(lines.map((l) => l.label)).toEqual(["Authorized", "Billable", "Rounding", "Pending", "Reserved", "Hours left"]);
+    expect(lines.map((l) => l.label)).toEqual(["Authorized", "Billable", "Billing adjustments", "Pending", "Reserved", "Hours left"]);
     const by = Object.fromEntries(lines.map((l) => [l.key, l.minutes])) as Record<string, number>;
     expect(by.billable! + by.rounding! + by.pending! + by.reserved! + by.left!).toBe(by.authorized);
-    expect(hoursEquation({ authorizedMinutes: 1000, ...HOURS, hoursRoundingMinutes: 0 }).map((l) => l.label)).not.toContain("Rounding");
+    expect(hoursEquation({ authorizedMinutes: 1000, ...HOURS, hoursRoundingMinutes: 0 }).map((l) => l.label)).not.toContain("Billing adjustments");
   });
   it("a negative Hours left is shown as Over limit, with the amount over, for that authorization only", () => {
     expect(hoursLeftFigure(-60)).toEqual({ label: "Over limit", value: "1 hr", over: true });
@@ -163,9 +163,9 @@ describe("hours accounting: the equation is visible and adds up", () => {
     });
     const details = await screen.findByTestId("hours-breakdown");
     fireEvent.click(within(details).getByText("Details"));
-    for (const label of ["Authorized", "Billable", "Rounding", "Pending", "Reserved", "Hours left"]) expect(within(details).getAllByText(new RegExp(`^${label}`)).length).toBeGreaterThan(0);
+    for (const label of ["Authorized", "Billable", "Billing adjustments", "Pending", "Reserved", "Hours left"]) expect(within(details).getAllByText(new RegExp(`^${label}`)).length).toBeGreaterThan(0);
     expect(within(details).getByTestId("worked-not-billable")).toHaveTextContent("Worked, not billable: 40 min");
-    expect(details).toHaveTextContent("Authorized = Billable + Rounding + Pending + Reserved + Hours left");
+    expect(details).toHaveTextContent("Authorized = Billable + Billing adjustments + Pending + Reserved + Hours left");
   });
   it("the caregiver note names the intentional difference: what the office also deducts", () => {
     expect(caregiverDifferenceNote({ leftToRecordMinutes: 600, hoursLeftMinutes: 380, officePendingMinutes: 130, officeReservedMinutes: 90 })).toMatch(/lower by 1 hr 30 min Reserved for scheduled visits and 2 hr 10 min Pending/);
@@ -180,6 +180,6 @@ describe("hours accounting: the equation is visible and adds up", () => {
     expect(html).toContain("<th>Pending</th>");
     expect(html).toContain("<th>Over limit</th>");
     expect(html).toContain("<td>1 h 00 min</td>"); // the Over limit amount (60 minutes)
-    expect(html).toContain("Authorized = Billable + Rounding + Pending + Reserved + Hours left");
+    expect(html).toContain("Authorized = Billable + Billing adjustments + Pending + Reserved + Hours left");
   });
 });

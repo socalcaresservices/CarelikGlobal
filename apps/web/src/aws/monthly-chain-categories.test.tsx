@@ -21,7 +21,7 @@ describe("Monthly Chain categories", () => {
     open(december());
     const table = await screen.findByRole("table", { name: /Full chain by client/ }, { timeout: 15000 });
     const heads = within(table).getAllByRole("columnheader").map((h) => h.textContent);
-    expect(heads).toEqual(expect.arrayContaining(["Billable (signed)", "Accepted late", "Pending review", "Rounding", "Pending", "Hours left"]));
+    expect(heads).toEqual(expect.arrayContaining(["Billable (signed)", "Accepted late", "Pending review", "Billing adjustments", "Pending", "Hours left"]));
     expect(heads.some((h) => /incl\. in review/.test(h ?? ""))).toBe(false);          // the old combined column is gone from the screen
     const body = within(table).getAllByRole("row")[1]!;
     expect(body).toHaveTextContent("4 min");                                           // accepted late

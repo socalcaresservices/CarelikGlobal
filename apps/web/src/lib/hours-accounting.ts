@@ -1,7 +1,7 @@
 /**
  * Hours accounting names and the per-authorization equation (migration 0079, owner requirement 2.2).
  *
- *   Authorized = Billable + Rounding + Pending + Reserved + Hours left        (Hours left is signed; a negative amount is shown as "Over limit")
+ *   Authorized = Billable + Billing adjustments + Pending + Reserved + Hours left        (Hours left is signed; a negative amount is shown as "Over limit")
  *
  * The server computes every figure (ogevia.hours_breakdown); this file only names and lays them out, so no screen recalculates anything.
  * Hours left and Over limit are PER AUTHORIZATION. A total across authorizations shows both side by side and never nets one against the other.
@@ -32,7 +32,7 @@ export interface HoursFields {
 export const HOURS_NAMES = {
   authorized: "Authorized",
   billable: "Billable",
-  rounding: "Rounding",
+  rounding: "Billing adjustments",
   pending: "Pending",
   reserved: "Reserved",
   left: "Hours left",
@@ -45,12 +45,12 @@ export const HOURS_DEFINITIONS = {
   rounding: "Approved billing rounding adjustments, positive or negative, counted once.",
   pending: "Worked but not yet billable: visits awaiting confirmation or in review, and the shift time held for them.",
   reserved: "Scheduled time not yet delivered: shifts ahead or under way, and shifts that ended with no visit record until a person decides.",
-  left: "Authorized minus Billable, Rounding, Pending and Reserved. Worked out for each authorization on its own.",
+  left: "Authorized minus Billable, Billing adjustments, Pending and Reserved. Worked out for each authorization on its own.",
   over: "The amount by which an authorization is beyond its limit. It is never offset against another authorization's unused time.",
   workedNotBillable: "Time worked beyond what counts as Billable or Pending (the billing cap, or a review closed as not billable). Shown so no worked time is hidden.",
 } as const;
 
-export const HOURS_EQUATION_TEXT = "Authorized = Billable + Rounding + Pending + Reserved + Hours left. If Hours left is negative, that amount is shown as Over limit.";
+export const HOURS_EQUATION_TEXT = "Authorized = Billable + Billing adjustments + Pending + Reserved + Hours left. If Hours left is negative, that amount is shown as Over limit.";
 export const HOURS_TOTAL_NOTE = "On a total, Hours left adds only the authorizations that still have time and Over limit adds only those that are over. They are not offset against each other.";
 
 export const hasHours = (r: HoursFields): boolean => r.hoursLeftMinutes !== undefined && r.hoursLeftMinutes !== null;
@@ -78,7 +78,7 @@ export function hoursLeftFigure(leftMinutes: number): { label: string; value: st
 
 export interface HoursLine { key: string; label: string; minutes: number; note?: string; tone?: "red" }
 
-/** The equation lines for one authorization, in order. Rounding appears only when it is not zero; Pending parts are listed when there are any. */
+/** The equation lines for one authorization, in order. Billing adjustments appears only when it is not zero; Pending parts are listed when there are any. */
 export function hoursEquation(r: HoursFields): HoursLine[] {
   const left = Number(r.hoursLeftMinutes ?? 0);
   const lines: HoursLine[] = [

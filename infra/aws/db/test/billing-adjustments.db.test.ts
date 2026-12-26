@@ -98,10 +98,24 @@ describe("short and long visits are reviewed, never approved silently", () => {
     const visit = await visitOf(45);
     await schedule(visit, 30);
     expect((await context(visit))?.exceeds_scheduled).toBe(true);
-    await expectPgError(approveAdj(w.managerA, visit, { minutes: 45 }), "OGV22", /reason/i);
+    await expectPgError(approveAdj(w.managerA, visit, { minutes: 45 }), "OGA03", /management override/i);
     await approveAdj(w.managerA, visit, { minutes: 30, reason: "Synthetic: only the scheduled 30 minutes are authorized for billing" });
     expect((await approval(visit)).approved_minutes).toBe(30);
     expect((await admin("select worked_minutes from ogevia.service_visits where id = $1", [visit])).rows[0].worked_minutes).toBe(45);
+  });
+});
+
+describe("the shift duration is the normal limit; more needs the management override", () => {
+  it("a manager cannot bill above the scheduled duration, the Owner can with a reason, and neither can bill care that was not delivered", async () => {
+    const visit = await visitOf(45);
+    await schedule(visit, 30);
+    await expectPgError(approveAdj(w.managerA, visit, { minutes: 40, reason: "Synthetic: extra care" }), "OGA03", /management override/i);
+    await expectPgError(saveProposal(w.managerA, visit, 40, "Synthetic: extra care"), "OGA03", /management override/i);
+    await expectPgError(approveAdj(w.ownerA, visit, { minutes: 50, reason: "Synthetic: more than worked" }), "OGV22", /more than the worked time/i);
+    await expectPgError(approveAdj(w.ownerA, visit, { minutes: 40 }), "OGV22", /reason/i);
+    await approveAdj(w.ownerA, visit, { minutes: 40, reason: "Synthetic: the client needed extra help; documented with the family" });
+    expect((await approval(visit)).approved_minutes).toBe(40);
+    expect((await admin("select after_state from ogevia.audit_events where action = 'billing.approved' order by occurred_at desc limit 1")).rows[0].after_state).toMatchObject({ override: true });
   });
 });
 

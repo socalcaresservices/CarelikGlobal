@@ -8,7 +8,6 @@ import { useOrganization } from "@/providers/organization-provider";
 import { formatDateTime } from "@/lib/service-verification";
 import { MatchingPanel } from "./readiness/matching-panel";
 import { Hint } from "./hint";
-import { SummarySection } from "./ui/summary-section";
 import { clientLabel } from "./name-label";
 import { ApiRequestError } from "@/lib/aws-api";
 import { SortButton, SortTh } from "./ui/sort-th";
@@ -18,8 +17,6 @@ import { InfoTip } from "./ui/info-tip";
 
 type RequestRow = { requestId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; serviceCode: string; serviceName: string; startsAt: string; endsAt: string; requestedMinutes: number; status: string; shortNotice: boolean; availableCount: number; awaitingCount: number; assignedCaregiverName: string | null; officeReviewFlag?: string | null; decision?: "approved" | "rejected" | "closed" | null; decisionReason?: string | null };
 type Offer = { offerId: string; caregiverRecordId: string; caregiverName: string; status: string; respondedAt: string | null };
-type ClientOption = { clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean };
-type AlertStaff = { userId: string; displayName: string; selected: boolean };
 
 type CareAlert = { notificationId: string; careRequestId?: string; eventKey: string; createdAt?: string };
 type View = "unresolved" | "all" | "closed";
@@ -75,8 +72,6 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
   const qc = useQueryClient();
   const [selectedRequestId, setSelectedRequestIdRaw] = useState<string | null>(null);
   const setSelectedRequestId = (id: string | null) => { setSelectedRequestIdRaw(id); setLongOk(false); sendOffer.reset(); assign.reset(); };
-  const [clientId, setClientId] = useState("");
-  const [portalLink, setPortalLink] = useState("");
   const [offerLink, setOfferLink] = useState("");
   const [longOk, setLongOk] = useState(false);   // 0133: assigning a request longer than 12 hours needs the same one confirmation as a shift entered on the Schedule
   const [view, setView] = useState<View>("unresolved");
@@ -100,16 +95,6 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
     enabled: !!activeOrganizationId,
     refetchInterval: 15_000,
   });
-  const clients = useQuery({
-    queryKey: ["care-portal-clients", activeOrganizationId],
-    queryFn: () => api.get<{ clients: ClientOption[] }>("/v1/care-portals/clients", { organizationId: activeOrganizationId }),
-    enabled: !!activeOrganizationId,
-  });
-  const staff = useQuery({
-    queryKey: ["care-alert-staff", activeOrganizationId],
-    queryFn: () => api.get<{ staff: AlertStaff[] }>("/v1/care-alert-staff", { organizationId: activeOrganizationId }),
-    enabled: !!activeOrganizationId,
-  });
   const offers = useQuery({
     queryKey: ["care-offers", activeOrganizationId, selectedRequestId],
     queryFn: () => api.get<{ offers: Offer[] }>("/v1/care-requests/" + selectedRequestId + "/offers", { organizationId: activeOrganizationId }),
@@ -117,19 +102,6 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
     refetchInterval: selectedRequestId ? 10_000 : false,
   });
 
-  // One permanent family link per client: asking again returns the same link; replace: true revokes the old one and makes a new one.
-  const [portalNote, setPortalNote] = useState("");
-  const createPortal = useMutation({
-    mutationFn: (replace: boolean) => api.post<{ portal: { portalId: string; token: string | null; created: boolean; needsReplace: boolean } }>("/v1/care-portals", { organizationId: activeOrganizationId, clientId, replace }),
-    onSuccess: ({ portal }) => {
-      setPortalLink(portal.token ? window.location.origin + "/family#" + portal.token : "");
-      setPortalNote(portal.needsReplace ? "This client's link was created before permanent links, so it cannot be shown again. Replace it once; after that the link can always be copied from here." : portal.created ? "Link created. Share it once; it never changes." : "This client already has a family link. It is shown below; no new link was created.");
-    },
-  });
-  const revokePortals = useMutation({
-    mutationFn: () => api.post<{ revoked: number }>("/v1/care-portals/revoke", { organizationId: activeOrganizationId, clientId }),
-    onSuccess: () => { setPortalLink(""); setPortalNote(""); },
-  });
   const sendOffer = useMutation({
     mutationFn: (caregiverRecordId: string) => api.post<{ offer: { offerId: string; token: string } }>("/v1/care-requests/" + selectedRequestId + "/offers", { organizationId: activeOrganizationId, caregiverRecordId }),
     onSuccess: ({ offer }) => {
@@ -169,7 +141,6 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
     mutationFn: (ids: string[] | null) => api.post<{ marked: number }>("/v1/care-notifications/read", { organizationId: activeOrganizationId, ids }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["care-notifications", activeOrganizationId] }),
   });
-  const staffRows = staff.data?.staff ?? [];
 
   const all = requests.data?.requests ?? [];
   const open = all.filter((r) => !isResolved(r.status));
@@ -194,7 +165,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
     <section className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-950">Care requests</h1>
+          <h1 className="flex items-center gap-1.5 text-xl font-semibold text-slate-950">Care requests <InfoTip label="Who is alerted">Owner, Administrator, Manager and Scheduler users are alerted automatically about new and cancelled requests. Family links are on each client&apos;s profile.</InfoTip></h1>
           {requests.data ? <p className="mt-1 text-sm text-slate-700">{open.length === 0 ? "No requests need action." : `${open.length} request${open.length === 1 ? "" : "s"} need${open.length === 1 ? "s" : ""} action${shortNotice > 0 ? `, ${shortNotice} short notice` : ""}.`}</p> : null}
         </div>
         {alertCount > 0 ? <button type="button" aria-expanded={alertsOpen} aria-controls="care-alerts" onClick={() => setAlertsOpen((v) => !v)} className="min-h-[44px] rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900 underline-offset-2 hover:underline md:min-h-[32px]">{alertCount} new alert{alertCount === 1 ? "" : "s"}</button> : null}
@@ -322,27 +293,6 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
         </Card>
       </div> : null}
 
-      <SummarySection title="Client family link" summary="Show, replace or revoke a family's permanent link">
-        <Hint>One permanent link per family. They bookmark it to see the schedule and coverage, request care and track requests. Showing it again never creates a second link.</Hint>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <select aria-label="Client" value={clientId} onChange={(e) => { setClientId(e.target.value); setPortalLink(""); setPortalNote(""); }} className="min-w-56 rounded-lg border border-slate-200 px-3 py-2 text-base">
-            <option value="">Select client</option>{(clients.data?.clients ?? []).map((c) => <option key={c.clientId} value={c.clientId}>{clientLabel(c)}</option>)}
-          </select>
-          <Button disabled={!clientId} loading={createPortal.isPending && createPortal.variables === false} onClick={() => createPortal.mutate(false)}>Show family link</Button>
-          <Button variant="secondary" disabled={!clientId} loading={createPortal.isPending && createPortal.variables === true} onClick={() => { if (window.confirm("Replace this client's family link? The old link stops working and the family needs the new one.")) createPortal.mutate(true); }}>Replace link</Button>
-          <Button variant="secondary" disabled={!clientId} loading={revokePortals.isPending} onClick={() => revokePortals.mutate()}>Revoke this client's links</Button>
-        </div>
-        {portalNote ? <p role="status" className="mt-3 text-sm text-slate-700">{portalNote}</p> : null}
-        {revokePortals.isSuccess ? <p role="status" className="mt-3 text-sm text-slate-700">{revokePortals.data.revoked} link(s) revoked. Old links no longer work; use Show family link to make a new one.</p> : null}
-        {revokePortals.isError ? <p role="alert" className="mt-3 text-sm text-red-700">{revokePortals.error instanceof Error ? revokePortals.error.message : "Links were not revoked. Try again."}</p> : null}
-        {createPortal.isError ? <p role="alert" className="mt-3 text-sm text-red-700">{createPortal.error instanceof Error ? createPortal.error.message : "The link was not created. Try again."}</p> : null}
-        {portalLink ? <div className="mt-3 flex items-center gap-2"><input readOnly aria-label="Family link" value={portalLink} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm" /><Button variant="secondary" onClick={() => void navigator.clipboard.writeText(portalLink)}>Copy</Button></div> : null}
-      </SummarySection>
-
-      <SummarySection title="New-request alerts" summary={staff.data ? `${staffRows.length} ${staffRows.length === 1 ? "person" : "people"} alerted` : undefined}>
-        <p className="text-sm text-slate-800">Everyone with Owner, Administrator, Manager or Scheduler access is alerted automatically about new and cancelled requests, and can see and act on them. Nothing needs to be selected.</p>
-        {staffRows.length > 0 ? <ul className="mt-2 flex flex-wrap gap-x-4 text-sm text-slate-900" aria-label="People alerted">{staffRows.map((p) => <li key={p.userId}>{p.displayName}</li>)}</ul> : null}
-      </SummarySection>
     </section>
   );
 }

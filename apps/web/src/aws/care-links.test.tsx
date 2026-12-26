@@ -12,6 +12,7 @@ let grants: string[] | "all" = "all";
 vi.mock("@/providers/organization-provider", () => ({ useOrganization: () => ({ activeOrganizationId: "aaaaaaaa-0000-4000-8000-000000000001", hasPermission: (key: string) => grants === "all" || grants.includes(key) }) }));
 vi.mock("./readiness/matching-panel", () => ({ MatchingPanel: () => null }));   // opening a request renders the matcher, which needs the full app provider
 import { CareRequestsPage } from "./care-requests-page";
+import { FamilyLinkSection } from "./family-link-section";
 
 const TOKEN = "cd".repeat(32);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -189,10 +190,7 @@ describe("staff care-request page link handling", () => {
       return json({});
     });
     const api = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl });
-    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
-    const select = await screen.findByDisplayValue("Select client");
-    await screen.findByRole("option", { name: "TEST-C01" });
-    fireEvent.change(select, { target: { value: "c1" } });
+    renderAt("/clients/c1", <FamilyLinkSection api={api} clientId="c1" />, "/clients/c1");
     fireEvent.click(screen.getByRole("button", { name: "Show family link" }));
     await waitFor(() => expect(screen.getByDisplayValue(window.location.origin + "/family#" + TOKEN)).toBeInTheDocument());
     const asked = h.calls.find((c) => c.url.pathname === "/v1/care-portals" && c.init.method === "POST")!;
@@ -219,20 +217,14 @@ describe("staff: the family link is permanent", () => {
   };
   it("an existing link is shown again with a plain explanation, and a legacy link says it must be replaced once", async () => {
     const { api } = staffApi({ portalId: "p1", token: TOKEN, created: false, needsReplace: false }, []);
-    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
-    const select = await screen.findByDisplayValue("Select client");
-    await screen.findByRole("option", { name: "TEST-C01" });
-    fireEvent.change(select, { target: { value: "c1" } });
+    renderAt("/clients/c1", <FamilyLinkSection api={api} clientId="c1" />, "/clients/c1");
     fireEvent.click(screen.getByRole("button", { name: "Show family link" }));
     expect(await screen.findByText(/already has a family link/)).toBeInTheDocument();
     expect(screen.getByDisplayValue(window.location.origin + "/family#" + TOKEN)).toBeInTheDocument();
   });
   it("a link made before permanent links cannot be shown and says to replace it", async () => {
     const { api } = staffApi({ portalId: "p1", token: null, created: false, needsReplace: true }, []);
-    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
-    const select = await screen.findByDisplayValue("Select client");
-    await screen.findByRole("option", { name: "TEST-C01" });
-    fireEvent.change(select, { target: { value: "c1" } });
+    renderAt("/clients/c1", <FamilyLinkSection api={api} clientId="c1" />, "/clients/c1");
     fireEvent.click(screen.getByRole("button", { name: "Show family link" }));
     expect(await screen.findByText(/Replace it once/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Family link")).toBeNull();
@@ -240,10 +232,7 @@ describe("staff: the family link is permanent", () => {
   it("Replace sends replace: true only after the administrator confirms", async () => {
     const { api, h } = staffApi({ portalId: "p2", token: TOKEN, created: true, needsReplace: false }, []);
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
-    renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
-    const select = await screen.findByDisplayValue("Select client");
-    await screen.findByRole("option", { name: "TEST-C01" });
-    fireEvent.change(select, { target: { value: "c1" } });
+    renderAt("/clients/c1", <FamilyLinkSection api={api} clientId="c1" />, "/clients/c1");
     fireEvent.click(screen.getByRole("button", { name: "Replace link" }));
     expect(h.calls.some((c) => c.url.pathname === "/v1/care-portals" && c.init.method === "POST")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Replace link" }));
@@ -366,23 +355,20 @@ describe("staff: every request status is shown and can be filtered", () => {
 });
 
 describe("staff: new-request alerts follow the role", () => {
-  it("says everyone with Owner, Administrator, Manager or Scheduler access is alerted automatically, lists them, and offers nothing to select or save", async () => {
+  it("the alert recipients are explained in a tooltip, not listed on the page; nothing to select or save", async () => {
     const h = harness((url) => {
       if (url.pathname === "/v1/care-requests") return json({ requests: [] });
       if (url.pathname === "/v1/care-notifications") return json({ notifications: [] });
-      if (url.pathname === "/v1/care-alert-staff") return json({ staff: [{ userId: "u1", displayName: "Oge", selected: true }, { userId: "u2", displayName: "Sam Scheduler", selected: false }] });
-      if (url.pathname === "/v1/care-portals/clients") return json({ clients: [] });
       return json({});
     });
     const api = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: async () => "synthetic", fetch: h.fetchImpl });
     renderAt("/care-requests", <CareRequestsPage api={api} />, "/care-requests");
-    fireEvent.click(await screen.findByText(/New-request alerts/));
-    expect(await screen.findByText(/alerted automatically/)).toBeInTheDocument();
-    expect(screen.getByText(/2 people alerted/)).toBeInTheDocument();
-    const list = screen.getByRole("list", { name: "People alerted" });
-    expect(list).toHaveTextContent("Oge"); expect(list).toHaveTextContent("Sam Scheduler");
+    expect(await screen.findByRole("heading", { name: /Care requests/ })).toBeInTheDocument();
+    expect(screen.queryByText(/New-request alerts/)).toBeNull();
+    expect(screen.queryByRole("list", { name: "People alerted" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Save alert recipients" })).toBeNull();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Show family link" })).toBeNull();   // the family link is on the client's profile
   });
 });
 

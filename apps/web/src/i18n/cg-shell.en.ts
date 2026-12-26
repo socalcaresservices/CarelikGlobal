@@ -374,7 +374,7 @@ export const cgShellEn = {
   "cg.sig.label": "Client or guardian signature",
   "cg.sig.clear": "Clear signature",
   "cg.hours.leftLabel": "Left to record",
-  "cg.hours.base": "Left to record counts confirmed time only (Billable, Rounding and visits waiting for review): the room used when a visit is confirmed.",
+  "cg.hours.base": "Left to record counts confirmed time only (Billable, Billing adjustments and visits waiting for review): the room used when a visit is confirmed.",
   "cg.hours.noBal": "The office Hours left also deducts time that is Pending and Reserved for scheduled visits, so it can be lower.",
   "cg.hours.same": "The office Hours left is the same today: nothing is Pending or Reserved.",
   "cg.hours.lower": "The office Hours left is lower by {parts}.",

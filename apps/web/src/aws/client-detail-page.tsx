@@ -33,6 +33,7 @@ import { InfoTip } from "./ui/info-tip";
 import { ClientOfficeControl } from "./offices";
 import { ServiceLocationCard } from "./service-location";
 import { FamilyAccessCard, FamilyAccessShortcut } from "./family-access-card";
+import { FamilyLinkSection } from "./family-link-section";
 import { useServiceLocation } from "./service-location-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -492,6 +493,7 @@ function AuthorizationsCard({ clientId }: { clientId: string }) {
 export function ClientDetailPage() {
   const { clientId } = useParams<{ clientId: string }>();
   const { hasPermission } = useOrganization();
+  const api = useAwsApi();
   const clients = useClients();
   const serviceLocationAvailable = useServiceLocation(clientId ?? "").available;   // 0118 (a hook: it stays above every early return)
   if (!hasPermission("clients.names.read")) return <p className="text-sm text-slate-600">You do not have access to client records.</p>;
@@ -522,6 +524,7 @@ export function ClientDetailPage() {
       <DetailsCard c={c} canManage={canManage} />
       {canManage ? <ServiceLocationCard clientId={c.clientId} /> : null}
       <FamilyAccessCard key={`family-${c.clientId}`} clientId={c.clientId} />
+      {canManage ? <FamilyLinkSection key={`link-${c.clientId}`} api={api} clientId={c.clientId} /> : null}
       {hasPermission("matching.read") ? <ClientExperience clientId={c.clientId} /> : null}
       {hasPermission("matching.manage") && !serviceLocationAvailable ? <MatchingLocation clientId={c.clientId} /> : null}
       {canManage ? <><StatusCard c={c} /><ClientQrCard key={c.clientId} clientId={c.clientId} /><HomeLabelsPanel key={`labels-${c.clientId}`} clientId={c.clientId} /></> : null}

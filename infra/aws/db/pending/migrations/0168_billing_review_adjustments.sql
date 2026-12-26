@@ -148,6 +148,9 @@ begin
   if v_res.r_minutes > greatest(coalesce(v_visit.worked_minutes, 0), coalesce(v_res.r_sched_minutes, 0)) then
     raise exception 'Billing time cannot be more than the worked time or the scheduled duration' using errcode = 'OGV22';
   end if;
+  if v_res.r_minutes > coalesce(v_res.r_sched_minutes, v_visit.worked_minutes, 0) and not ogevia.has_permission(v_visit.organization_id, 'overrides.manage') then
+    raise exception 'Billing more than the scheduled duration needs a management override' using errcode = 'OGA03';
+  end if;
   update ogevia.visit_billing_proposals set superseded_at = now() where visit_id = v_visit.id and superseded_at is null;
   insert into ogevia.visit_billing_proposals (organization_id, visit_id, proposed_minutes, proposed_time_in, proposed_time_out, basis, reason, created_by)
   values (v_visit.organization_id, v_visit.id, v_res.r_minutes, v_res.r_in, v_res.r_out, p_basis, v_reason, v_actor) returning id into v_id;
@@ -176,7 +179,7 @@ declare
   v_prior jsonb; v_res record; v_late integer; v_limit integer; v_review_ok boolean;
   v_lineage uuid; v_cap integer; v_room bigint; v_rate integer; v_approved integer; v_delta integer; v_id uuid; v_adj uuid;
   v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
-  v_short boolean; v_over boolean; v_before jsonb; v_after jsonb;
+  v_short boolean; v_over boolean; v_override boolean; v_before jsonb; v_after jsonb;
 begin
   select * into v_visit from ogevia.service_visits v where v.id = p_visit_id for update;
   if v_visit.id is null or not ogevia.is_active_member(v_visit.organization_id) then raise exception 'Visit not found' using errcode = 'OGN04'; end if;
@@ -206,9 +209,14 @@ begin
   if v_res.r_minutes > greatest(coalesce(v_visit.worked_minutes, 0), coalesce(v_res.r_sched_minutes, 0)) then
     raise exception 'Billing time cannot be more than the worked time or the scheduled duration' using errcode = 'OGV22';
   end if;
+  -- The assigned shift duration is the normal limit (the worked time when there is no shift). More needs the management override permission, a reason and authorization room.
+  v_override := v_res.r_minutes > coalesce(v_res.r_sched_minutes, v_visit.worked_minutes, 0);
+  if v_override and not ogevia.has_permission(v_visit.organization_id, 'overrides.manage') then
+    raise exception 'Billing more than the scheduled duration needs a management override' using errcode = 'OGA03';
+  end if;
   v_short := coalesce(v_visit.worked_minutes, 0) < ogevia.short_visit_minutes();
   v_over := v_res.r_sched_minutes is not null and coalesce(v_visit.worked_minutes, 0) > v_res.r_sched_minutes;
-  if (v_res.r_minutes <> v_limit or v_short or v_over) and (v_reason is null or length(v_reason) < 3) then
+  if (v_res.r_minutes <> v_limit or v_short or v_over or v_override) and (v_reason is null or length(v_reason) < 3) then
     raise exception 'Give the reason for this billing time (at least 3 characters). It is required when the billing time differs from the eligible time, the visit is short, or it ran longer than scheduled.' using errcode = 'OGV22';
   end if;
 
@@ -234,7 +242,7 @@ begin
             'workedMinutes', v_visit.worked_minutes, 'billableMinutes', v_visit.billable_minutes, 'serviceAuthorizationId', v_visit.service_authorization_id,
             'reviewAccepted', v_review_ok, 'lateAcceptedMinutes', v_late,
             'scheduledStart', v_res.r_sched_start, 'scheduledEnd', v_res.r_sched_end, 'scheduledMinutes', v_res.r_sched_minutes,
-            'billingStart', v_res.r_in, 'billingEnd', v_res.r_out, 'billingMinutes', v_res.r_minutes, 'basis', p_basis, 'shortVisit', v_short, 'exceedsScheduled', v_over))
+            'billingStart', v_res.r_in, 'billingEnd', v_res.r_out, 'billingMinutes', v_res.r_minutes, 'basis', p_basis, 'shortVisit', v_short, 'exceedsScheduled', v_over, 'override', v_override))
   returning id into v_id;
 
   if v_delta > 0 then
@@ -252,7 +260,7 @@ begin
   v_before := jsonb_build_object('scheduledStart', v_res.r_sched_start, 'scheduledEnd', v_res.r_sched_end, 'scheduledMinutes', v_res.r_sched_minutes,
     'evvTimeIn', v_visit.time_in, 'evvTimeOut', v_visit.time_out, 'workedMinutes', v_visit.worked_minutes, 'eligibleMinutes', v_limit);
   v_after := jsonb_build_object('billing_approval_id', v_id, 'visit_id', v_visit.id, 'approved_minutes', v_approved, 'adjustment_minutes', v_delta,
-    'billed_minutes', v_res.r_minutes, 'billingStart', v_res.r_in, 'billingEnd', v_res.r_out, 'basis', p_basis, 'shortVisit', v_short, 'exceedsScheduled', v_over);
+    'billed_minutes', v_res.r_minutes, 'billingStart', v_res.r_in, 'billingEnd', v_res.r_out, 'basis', p_basis, 'shortVisit', v_short, 'exceedsScheduled', v_over, 'override', v_override);
   perform ogevia.write_audit(v_visit.organization_id, 'billing.approved', 'billing_approvals', v_id, v_before, v_after, v_reason);
   update ogevia.visit_billing_proposals set superseded_at = now() where visit_id = v_visit.id and superseded_at is null;
   perform ogevia.idempotency_finish('approve_billing', p_idempotency_key, v_visit.organization_id, v_fp, jsonb_build_object('billing_approval_id', v_id));

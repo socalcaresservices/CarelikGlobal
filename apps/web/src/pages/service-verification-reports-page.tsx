@@ -2089,7 +2089,7 @@ export function ServiceVerificationReportsPage() {
                         "Worked",
                         "Confirmed",
                         "Billable",
-                        "Rounding",
+                        "Billing adjustments",
                         "Pending",
                         "Reserved",
                         "Hours left or Over limit",
@@ -2270,7 +2270,7 @@ export function ServiceVerificationReportsPage() {
                         "Verified",
                         "Billable (eligible)",
                         ...(showApproved ? ["Approved (human)", "Approved rounding adjustment"] : []),
-                        "Rounding",
+                        "Billing adjustments",
                         "Pending",
                         "Reserved",
                         "Hours left or Over limit",
@@ -2334,7 +2334,7 @@ export function ServiceVerificationReportsPage() {
                     <SortTh sort={monthlySort} column="verified" kind="number" className="pb-2 pr-3 font-medium">Verified</SortTh>
                     <SortTh sort={monthlySort} column="billable" kind="number" className="pb-2 pr-3 font-medium">Billable (eligible)</SortTh>
                     {showApproved ? <SortTh sort={monthlySort} column="approved" kind="number" className="pb-2 pr-3 font-medium">Approved</SortTh> : null}
-                    <SortTh sort={monthlySort} column="rounding" kind="number" className="pb-2 pr-3 font-medium">Rounding</SortTh>
+                    <SortTh sort={monthlySort} column="rounding" kind="number" className="pb-2 pr-3 font-medium">Billing adjustments</SortTh>
                     <SortTh sort={monthlySort} column="pending" kind="number" className="pb-2 pr-3 font-medium">Pending</SortTh>
                     <SortTh sort={monthlySort} column="reserved" kind="number" className="pb-2 pr-3 font-medium">Reserved</SortTh>
                     <SortTh sort={monthlySort} column="left" kind="number" className="pb-2 pr-3 font-medium">Hours left</SortTh>
