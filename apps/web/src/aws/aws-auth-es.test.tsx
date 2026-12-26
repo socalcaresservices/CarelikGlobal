@@ -32,6 +32,12 @@ describe("sign-in page language", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(screen.getByText("Your session expired. Sign in again.")).toBeInTheDocument();
   });
+  it("tells a person who never finished first sign-in to use the invitation, in both languages", () => {
+    page();
+    expect(screen.getByText(/First time signing in\?.*not "Forgot password".*Ask your office to resend it/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Español" }));
+    expect(screen.getByText(/¿Es tu primera vez\?.*contraseña temporal.*Pide a tu oficina/)).toBeInTheDocument();
+  });
   it("the visitor can choose Spanish; the page, the expired notice and a connection failure are Spanish", async () => {
     page();
     fireEvent.click(screen.getByRole("radio", { name: "Español" }));
