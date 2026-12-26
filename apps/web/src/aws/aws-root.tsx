@@ -39,6 +39,7 @@ import { BillingReviewPage } from "./billing-review-page";
 import { VisitReviewPage } from "./visit-review-page";
 import { BillingRoundingSettingsPage } from "./billing-rounding";
 import { VisitRulesPage } from "./visit-rules-page";
+import { SettingsHubPage } from "./settings-hub-page";
 import { BusinessCompliancePage } from "./business-compliance-page";
 import { AccountsPage } from "./accounts-page";
 import { ParentPortalPage } from "./parent-portal-page";
@@ -144,6 +145,7 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/l" element={<LabelPunchPage />} />
                     <Route path="/verify-signin-email" element={<VerifySigninEmailPage />} />
                     <Route path="/coverage-readiness" element={<CoverageReadinessPage />} />
+                    <Route path="/settings" element={<SettingsHubPage />} />
                     <Route path="/settings/coverage-report" element={<CoverageDailyReportPage />} />
                     <Route path="/settings/action-needed" element={<ActionNeededSettingsPage />} />
                     <Route path="/settings/family-signing" element={<FamilySigningSettings />} />

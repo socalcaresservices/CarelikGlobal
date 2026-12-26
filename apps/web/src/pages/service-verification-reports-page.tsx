@@ -2327,25 +2327,31 @@ export function ServiceVerificationReportsPage() {
               No client/service authorizations match this month and filter.
             </p>
           ) : (
-            <div className="mt-2 overflow-x-auto">
+            <div
+              className="mt-2 overflow-x-auto"
+              data-testid="monthly-scroll"
+              style={{
+                background: "linear-gradient(to right, #fff 30%, rgba(255,255,255,0)) 0 0 / 40px 100% no-repeat local, linear-gradient(to left, #fff 30%, rgba(255,255,255,0)) 100% 0 / 40px 100% no-repeat local, linear-gradient(to right, rgba(15,23,42,.18), rgba(15,23,42,0)) 0 0 / 12px 100% no-repeat scroll, linear-gradient(to left, rgba(15,23,42,.18), rgba(15,23,42,0)) 100% 0 / 12px 100% no-repeat scroll",
+              }}
+            >
               <table className="w-full text-left text-sm" aria-label="Monthly hours and billing reconciliation">
                 <thead>
                   <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                     <th className="w-10 pb-2 pr-3 text-right font-medium">No.</th>
                     <SortTh sort={monthlySort} column="client" className="sticky left-0 z-10 bg-white pb-2 pr-3 font-medium">Client</SortTh>
-                    <SortTh sort={monthlySort} column="service" className="pb-2 pr-3 font-medium">Service</SortTh>
-                    <SortTh sort={monthlySort} column="authorized" kind="number" className="pb-2 pr-3 font-medium">Authorized</SortTh>
-                    <SortTh sort={monthlySort} column="worked" kind="number" className="pb-2 pr-3 font-medium">Worked</SortTh>
-                    <SortTh sort={monthlySort} column="verified" kind="number" className="pb-2 pr-3 font-medium">Verified</SortTh>
-                    <SortTh sort={monthlySort} column="billable" kind="number" className="pb-2 pr-3 font-medium">Billable (eligible)</SortTh>
-                    {showApproved ? <SortTh sort={monthlySort} column="approved" kind="number" className="pb-2 pr-3 font-medium">Approved</SortTh> : null}
-                    <SortTh sort={monthlySort} column="rounding" kind="number" className="pb-2 pr-3 font-medium">Billing adjustments</SortTh>
-                    <SortTh sort={monthlySort} column="pending" kind="number" className="pb-2 pr-3 font-medium">Pending</SortTh>
-                    <SortTh sort={monthlySort} column="reserved" kind="number" className="pb-2 pr-3 font-medium">Reserved</SortTh>
-                    <SortTh sort={monthlySort} column="left" kind="number" className="pb-2 pr-3 font-medium">Hours left</SortTh>
-                    <SortTh sort={monthlySort} column="status" className="pb-2 pr-3 font-medium">Authorization status</SortTh>
-                    <SortTh sort={monthlySort} column="review" kind="number" className="pb-2 pr-3 font-medium">Needs review</SortTh>
-                    <SortTh sort={monthlySort} column="difference" kind="number" className="pb-2 pr-3 font-medium">Difference</SortTh>
+                    <SortTh sort={monthlySort} column="service" className="pb-2 pr-2 font-medium">Service</SortTh>
+                    <SortTh sort={monthlySort} column="authorized" kind="number" className="pb-2 pr-2 font-medium">Authorized</SortTh>
+                    <SortTh sort={monthlySort} column="billable" kind="number" className="pb-2 pr-2 font-medium">Billable (eligible)</SortTh>
+                    {showApproved ? <SortTh sort={monthlySort} column="approved" kind="number" className="pb-2 pr-2 font-medium">Approved</SortTh> : null}
+                    <SortTh sort={monthlySort} column="rounding" kind="number" className="pb-2 pr-2 font-medium">Billing adjustments</SortTh>
+                    <SortTh sort={monthlySort} column="left" kind="number" className="pb-2 pr-2 font-medium">Hours left</SortTh>
+                    <SortTh sort={monthlySort} column="status" className="pb-2 pr-2 font-medium">Authorization status</SortTh>
+                    <SortTh sort={monthlySort} column="pending" kind="number" className="pb-2 pr-2 font-medium">Pending</SortTh>
+                    <SortTh sort={monthlySort} column="reserved" kind="number" className="pb-2 pr-2 font-medium">Reserved</SortTh>
+                    <SortTh sort={monthlySort} column="worked" kind="number" className="pb-2 pr-2 font-medium">Worked</SortTh>
+                    <SortTh sort={monthlySort} column="verified" kind="number" className="pb-2 pr-2 font-medium">Verified</SortTh>
+                    <SortTh sort={monthlySort} column="review" kind="number" className="pb-2 pr-2 font-medium">Needs review</SortTh>
+                    <SortTh sort={monthlySort} column="difference" kind="number" className="pb-2 pr-2 font-medium">Difference</SortTh>
                     <th className="pb-2 font-medium">Hours accounting</th>
                   </tr>
                 </thead>
@@ -2362,12 +2368,10 @@ export function ServiceVerificationReportsPage() {
                             {formatDateOnly(row.authorizationPeriodStart)}–{formatDateOnly(row.authorizationPeriodEnd)}
                           </p>
                         </td>
-                        <td className="py-1 pr-3">{formatDuration(row.authorizedMinutes)}</td>
-                        <td className="py-1 pr-3">{formatDuration(row.workedMinutes)}</td>
-                        <td className="py-1 pr-3">{formatDuration(row.verifiedMinutes)}</td>
-                        <td className="py-1 pr-3 font-medium">{formatDuration(row.billableMinutes)}</td>
+                        <td className="whitespace-nowrap py-1 pr-2">{formatDuration(row.authorizedMinutes)}</td>
+                        <td className="whitespace-nowrap py-1 pr-2 font-medium">{formatDuration(row.billableMinutes)}</td>
                         {showApproved ? (
-                          <td className="py-1 pr-3">
+                          <td className="whitespace-nowrap py-1 pr-2">
                             {monthlyApprovalSummaryQuery.isError ? (
                               "Unable to load"
                             ) : monthlyApprovalSummaryQuery.isLoading ? (
@@ -2384,13 +2388,15 @@ export function ServiceVerificationReportsPage() {
                             )}
                           </td>
                         ) : null}
-                        <td className="py-1 pr-3">{formatSignedDuration(row.hoursRoundingMinutes ?? row.adjustmentMinutes ?? 0)}</td>
-                        <td className="py-1 pr-3">{formatDuration(row.hoursPendingMinutes ?? 0)}</td>
-                        <td className="py-1 pr-3">{formatDuration(row.hoursReservedMinutes ?? row.reservedMinutes ?? 0)}</td>
-                        <td className={`py-2 pr-3 ${(row.hoursLeftMinutes ?? row.remainingMinutes) < 0 ? "font-semibold text-red-700" : ""}`}>{hoursLeftText(row.hoursLeftMinutes ?? row.remainingMinutes)}</td>
-                        <td className="py-1 pr-3" data-testid="authorization-status">{authorizationStatus(row)}</td>
-                        <td className="py-1 pr-3">{formatDuration(row.reviewMinutes)}</td>
-                        <td className="py-1 pr-3">
+                        <td className="whitespace-nowrap py-1 pr-2">{formatSignedDuration(row.hoursRoundingMinutes ?? row.adjustmentMinutes ?? 0)}</td>
+                        <td className={`whitespace-nowrap py-1 pr-2 ${(row.hoursLeftMinutes ?? row.remainingMinutes) < 0 ? "font-semibold text-red-700" : ""}`}>{hoursLeftText(row.hoursLeftMinutes ?? row.remainingMinutes)}</td>
+                        <td className="py-1 pr-2" data-testid="authorization-status">{authorizationStatus(row)}</td>
+                        <td className="whitespace-nowrap py-1 pr-2">{formatDuration(row.hoursPendingMinutes ?? 0)}</td>
+                        <td className="whitespace-nowrap py-1 pr-2">{formatDuration(row.hoursReservedMinutes ?? row.reservedMinutes ?? 0)}</td>
+                        <td className="whitespace-nowrap py-1 pr-2">{formatDuration(row.workedMinutes)}</td>
+                        <td className="whitespace-nowrap py-1 pr-2">{formatDuration(row.verifiedMinutes)}</td>
+                        <td className="whitespace-nowrap py-1 pr-2">{formatDuration(row.reviewMinutes)}</td>
+                        <td className="py-1 pr-2">
                           {difference > 0 ? (
                             <StatusBadge
                               label={`${formatDuration(difference)} worked not billable`}
@@ -2400,6 +2406,7 @@ export function ServiceVerificationReportsPage() {
                             <StatusBadge label="Matched" tone="success" />
                           )}
                         </td>
+                        
                         <td className="py-1"><HoursBreakdown row={row} /></td>
                       </tr>
                     );
