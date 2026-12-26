@@ -790,6 +790,12 @@ describe("ServiceVerificationReportsPage", () => {
     expect(cells[headers.indexOf("Billable (eligible)")]).toBe("10 min");
     await waitFor(() => expect(within(within(table).getAllByRole("row")[1]!).getAllByRole("cell")[headers.indexOf("Approved")]).toHaveTextContent("5 min"));
     expect(headers).not.toContain("Submitted");
+    // Layout: the decision columns come first and the supporting columns after them, and every header has its cell.
+    expect(cells.length).toBe(headers.length);
+    const at = (name: string) => headers.findIndex((h) => h?.startsWith(name));
+    expect(at("Hours left")).toBeLessThan(at("Worked")); expect(at("Authorization status")).toBeLessThan(at("Worked")); expect(at("Billing adjustments")).toBeLessThan(at("Hours left"));
+    expect(cells[at("Worked")]).toBe("10 min"); expect(cells[at("Verified")]).toBe("10 min");
+    expect(screen.getByTestId("monthly-scroll")).toContainElement(table);
     expect(screen.getByText(/Approval is not submission/)).toBeInTheDocument();
     expect(within(row).getByText("10/01/2026–12/31/2026")).toBeInTheDocument();
   });
