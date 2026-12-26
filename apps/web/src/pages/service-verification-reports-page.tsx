@@ -2363,7 +2363,7 @@ export function ServiceVerificationReportsPage() {
                         <td className="w-10 py-1 pr-3 text-right tabular-nums text-slate-600" data-testid="row-no">{index + 1}</td>
                         <td className="sticky left-0 z-10 min-w-[9rem] bg-white py-1 pr-3"><ClientCell name={row.clientName} code={row.clientCode} duplicate={row.clientNameDuplicate} /></td>
                         <td className="py-1 pr-3">
-                          <p className="font-medium text-slate-800">{row.serviceCode} · {row.serviceName}</p>
+                          <p className="whitespace-nowrap font-medium text-slate-800" title={row.serviceName}>{row.serviceCode}</p>
                           <p className="whitespace-nowrap text-xs text-slate-500">
                             {formatDateOnly(row.authorizationPeriodStart)}–{formatDateOnly(row.authorizationPeriodEnd)}
                           </p>

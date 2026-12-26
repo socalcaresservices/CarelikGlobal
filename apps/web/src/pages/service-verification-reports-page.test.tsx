@@ -796,6 +796,9 @@ describe("ServiceVerificationReportsPage", () => {
     expect(at("Hours left")).toBeLessThan(at("Worked")); expect(at("Authorization status")).toBeLessThan(at("Worked")); expect(at("Billing adjustments")).toBeLessThan(at("Hours left"));
     expect(cells[at("Worked")]).toBe("10 min"); expect(cells[at("Verified")]).toBe("10 min");
     expect(screen.getByTestId("monthly-scroll")).toContainElement(table);
+    // The Service cell shows the short code only (the full name is a tooltip), so long names never make rows tall.
+    expect(within(row).getByText("RSP")).toHaveAttribute("title", "Respite");
+    expect(within(row).queryByText(/RSP · Respite/)).toBeNull();
     expect(screen.getByText(/Approval is not submission/)).toBeInTheDocument();
     expect(within(row).getByText("10/01/2026–12/31/2026")).toBeInTheDocument();
   });
