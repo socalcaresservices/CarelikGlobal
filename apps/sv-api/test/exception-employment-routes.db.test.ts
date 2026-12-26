@@ -68,4 +68,38 @@ describe("exception management and employment over HTTP", () => {
     expect((await call("GET /v1/caregiver-employment", w.caregiverA1, { query: { organizationId: w.orgA } })).status).toBeGreaterThanOrEqual(403);
     expect((await call("GET /v1/caregiver-employment", w.managerB, { query: { organizationId: w.orgB } })).body.employment.some((e: any) => e.caregiverRecordId === rec)).toBe(false);
   });
+
+  it("0167 data management over HTTP: bulk cancel and archive, restore, history, client closure; a caregiver and another agency are refused; bad shapes are 400", async () => {
+    const fx = await freshClient(db, w, w.caregiverA1, 100000, w.orgA, { before: 40, after: 60 });
+    const shift = async (days: number) => (await db.admin.query(`insert into ogevia.shifts (organization_id, client_id, service_id, starts_at, ends_at, status)
+      values ($1,$2,$3,(now() + make_interval(days => $4))::date + interval '9 hours',(now() + make_interval(days => $4))::date + interval '11 hours','scheduled') returning id`, [w.orgA, fx.client, fx.service, days])).rows[0].id as string;
+    const [a, b] = [await shift(40), await shift(41)];
+    const body = (extra: object) => ({ organizationId: w.orgA, ...extra });
+    expect((await call("POST /v1/shift-actions/bulk-cancel", w.caregiverA1, { body: body({ shiftIds: [a], reason: "Synthetic: no", archive: true }) })).status).toBeGreaterThanOrEqual(403);
+    expect((await call("POST /v1/shift-actions/bulk-cancel", w.managerB, { body: body({ shiftIds: [a], reason: "Synthetic: cross", archive: true }) })).body.result).toBeUndefined();
+    expect((await call("POST /v1/shift-actions/bulk-cancel", w.ownerA, { body: body({ shiftIds: [], reason: "Synthetic", archive: true }) })).status).toBe(400);
+    expect((await call("POST /v1/shift-actions/bulk-cancel", w.ownerA, { body: body({ shiftIds: ["x"], reason: "Synthetic", archive: true }) })).status).toBe(400);
+    expect((await call("POST /v1/shift-actions/bulk-cancel", w.ownerA, { body: body({ shiftIds: [a], reason: "", archive: true }) })).status).toBe(400);
+    const done = await call("POST /v1/shift-actions/bulk-cancel", w.ownerA, { body: body({ shiftIds: [a, b], reason: "Synthetic: obsolete", archive: true }) });
+    expect(done.status).toBe(200); expect(done.body.result).toMatchObject({ cancelled: 2, archived: 2, skipped: 0 });
+    const from = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), to = new Date(Date.now() + 50 * 864e5).toISOString().slice(0, 10);
+    const hist = await call("GET /v1/records-history", w.ownerA, { query: { organizationId: w.orgA, kind: "shifts", from, to } });
+    expect(hist.body.records.filter((r: any) => [a, b].includes(r.id)).length).toBe(2);
+    expect((await call("GET /v1/records-history", w.caregiverA1, { query: { organizationId: w.orgA, kind: "shifts", from, to } })).status).toBeGreaterThanOrEqual(403);
+    expect((await call("GET /v1/records-history", w.ownerA, { query: { organizationId: w.orgA, kind: "nonsense", from, to } })).status).toBe(400);
+    const back = await call("POST /v1/shift-actions/restore", w.ownerA, { body: body({ shiftIds: [a], reason: "Synthetic: needed" }) });
+    expect(back.body.result).toMatchObject({ restored: 1, skipped: 0 });
+    const imp = await call("GET /v1/clients/{clientId}/closure-impact", w.ownerA, { path: { clientId: fx.client }, query: { organizationId: w.orgA } });
+    expect(imp.status).toBe(200); expect(imp.body.impact).toHaveProperty("futureShifts");
+    expect((await call("GET /v1/clients/{clientId}/closure-impact", w.managerB, { path: { clientId: fx.client }, query: { organizationId: w.orgB } })).status).toBe(404);
+    expect((await call("POST /v1/clients/{clientId}/close-service", w.ownerA, { path: { clientId: fx.client }, body: body({ status: "active", reason: "Synthetic" }) })).status).toBe(400);
+    const closed = await call("POST /v1/clients/{clientId}/close-service", w.ownerA, { path: { clientId: fx.client }, body: body({ status: "inactive", reason: "Synthetic: service ended", endFutureWork: true }) });
+    expect(closed.status).toBe(200); expect(closed.body.result).toHaveProperty("shiftsCancelled");
+    const auth = (await db.admin.query("select id from ogevia.client_authorizations where client_id = $1 and deleted_at is null limit 1", [fx.client])).rows[0]?.id;
+    if (auth) {
+      expect((await call("POST /v1/authorizations/{authorizationId}/void", w.caregiverA1, { path: { authorizationId: auth }, body: body({ reason: "Synthetic: no" }) })).status).toBeGreaterThanOrEqual(403);
+      expect((await call("POST /v1/authorizations/{authorizationId}/void", w.ownerA, { path: { authorizationId: auth }, body: body({ reason: "Synthetic: entered in error" }) })).status).toBe(200);
+      expect((await call("POST /v1/authorizations/{authorizationId}/restore", w.ownerA, { path: { authorizationId: auth }, body: body({ reason: "Synthetic: it was right" }) })).status).toBe(200);
+    }
+  });
 });

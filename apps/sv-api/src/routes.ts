@@ -359,6 +359,11 @@ function exportFilename(report: ReportKey, p: ExportParams): string {
 }
 
 const p = (event: HttpApiEvent) => event.pathParameters ?? {};
+/** 0167: a list of shift ids for the bulk actions (1 to 200; the database checks the count again). */
+const shiftIdList = (value: unknown) => {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 200) throw new ApiError(400, "bad_request", "Choose between 1 and 200 shifts.");
+  return value.map((x) => uuid(x, "shiftIds"));
+};
 const orgParam = (event: HttpApiEvent) => uuid(q(event).organizationId, "organizationId");
 /**
  * Release Train 2 (open-shift alerts): when ON (CDK sets COVER_ALERT_ADDRESS_RULES=on together with the notifications switch) a client's service address must have BOTH a city and a
@@ -5570,6 +5575,72 @@ export const ROUTES: Record<string, Route> = {
   },
 
   // 0165: close many eligible exceptions at once (one reason, at most 200). Ineligible or already closed ones are skipped and counted, never changed.
+  // 0167: permanent data management. One pattern: a reason, an impact shown by the screen first, an audit entry, the existing cancel / void functions, archive instead of delete, restore.
+  "POST /v1/shift-actions/bulk-cancel": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const ids = shiftIdList(body.shiftIds);
+      const [result] = await tx((db) => rows(db, "select * from ogevia_api.bulk_cancel_shifts($1,$2::uuid[],$3,$4)", [uuid(body.organizationId, "organizationId"), ids, text(body.reason, "reason", 500, { required: true }), body.archive === undefined ? false : booleanValue(body.archive, "archive")]));
+      return { result };
+    },
+  },
+  "POST /v1/shift-actions/archive": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const [result] = await tx((db) => rows(db, "select * from ogevia_api.archive_shifts($1,$2::uuid[],$3)", [uuid(body.organizationId, "organizationId"), shiftIdList(body.shiftIds), text(body.reason, "reason", 500, { required: true })]));
+      return { result };
+    },
+  },
+  "POST /v1/shift-actions/restore": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const [result] = await tx((db) => rows(db, "select * from ogevia_api.restore_shifts($1,$2::uuid[],$3)", [uuid(body.organizationId, "organizationId"), shiftIdList(body.shiftIds), text(body.reason, "reason", 500, { required: true })]));
+      return { result };
+    },
+  },
+  "POST /v1/authorizations/{authorizationId}/void": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      await tx((db) => db.query("select ogevia_api.void_client_authorization($1,$2,$3)", [uuid(body.organizationId, "organizationId"), uuid(p(event).authorizationId, "authorizationId"), text(body.reason, "reason", 500, { required: true })]));
+      return { ok: true };
+    },
+  },
+  "POST /v1/authorizations/{authorizationId}/restore": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      await tx((db) => db.query("select ogevia_api.restore_client_authorization($1,$2,$3)", [uuid(body.organizationId, "organizationId"), uuid(p(event).authorizationId, "authorizationId"), text(body.reason, "reason", 500, { required: true })]));
+      return { ok: true };
+    },
+  },
+  "GET /v1/clients/{clientId}/closure-impact": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const [r] = await tx((db) => rows(db, "select ogevia_api.client_closure_impact($1,$2) as impact", [orgParam(event), uuid(p(event).clientId, "clientId")]));
+      return { impact: (r as { impact: unknown }).impact };
+    },
+  },
+  "POST /v1/clients/{clientId}/close-service": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const status = oneOf(body.status, "status", ["inactive", "discharged"] as const);
+      const [result] = await tx((db) => rows(db, "select * from ogevia_api.close_client_service($1,$2,$3::ogevia.client_status,$4,$5)", [uuid(body.organizationId, "organizationId"), uuid(p(event).clientId, "clientId"), status, text(body.reason, "reason", 500, { required: true }), body.endFutureWork === undefined ? true : booleanValue(body.endFutureWork, "endFutureWork")]));
+      return { result };
+    },
+  },
+  "GET /v1/records-history": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const query = q(event);
+      const [r] = await tx((db) => rows(db, "select ogevia_api.list_records_history($1,$2,$3,$4,$5,$6) as h", [orgParam(event), oneOf(query.kind, "kind", ["shifts", "authorizations", "clients", "caregivers", "exceptions"] as const), date(query.from, "from"), date(query.to, "to"), optionalUuid(query.clientId, "clientId"), optionalUuid(query.caregiverRecordId, "caregiverRecordId")]));
+      return (r as { h: unknown }).h;
+    },
+  },
   "POST /v1/visit-exceptions/bulk-resolve": {
     mutating: true,
     handle: async ({ event, tx }) => {

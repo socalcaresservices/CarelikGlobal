@@ -300,6 +300,7 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "status" && route === "GET /v1/availability/requests") return "pending";
   // 0124: well-formed values so every probe reaches the database check
   if (name === "kind" && /service-locations/.test(route)) return "home";
+  if (name === "kind" && route === "GET /v1/records-history") return "clients";   // 0167
   if (name === "kind" && /visit-exceptions/.test(route)) return undefined;
   if (name === "locationId") return undefined;
   if (name === "report" && /verification-reports/.test(route)) return "billing_review";
@@ -335,7 +336,8 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "kind") return route === "GET /v1/readiness/flags" ? "service" : "weekly";
   if (name === "pairs") return [{ caregiverRecordId: ids.caregiverRecordId, serviceId: ids.serviceId }];
   if (name === "userIds") return [ids.userId];
-  if (name === "exceptionIds") return [randomUUID()];   // 0165: bulk close takes a list; an id of another agency (or none) is skipped, never closed
+  if (name === "exceptionIds") return [randomUUID()];
+  if (name === "shiftIds") return [randomUUID()];   // 0167: the shift bulk actions take a list; an id of another agency is skipped   // 0165: bulk close takes a list; an id of another agency (or none) is skipped, never closed
   if (name === "intervals") return [{ startsAt: new Date(Date.now() + 86_400_000).toISOString(), endsAt: new Date(Date.now() + 90_000_000).toISOString() }];
   if (name === "from" || name === "dateFrom") return dayPlus(-1);
   if (name === "to" || name === "dateTo") return dayPlus(7);
@@ -572,7 +574,7 @@ describe("role sweep inside org A: a caregiver, a scheduler and a manager are re
     // Release Train 2 (0113): her own notification centre and preferences, and "Notify caregivers" for a shift (shifts.manage; it only creates notifications, assigns no one).
     expect(got).toEqual([
       "POST /v1/authorization-impacts/{impactId}/acknowledge", "POST /v1/care-alert-staff", "POST /v1/care-notifications/read", "POST /v1/care-portals", "POST /v1/care-portals/revoke", "POST /v1/care-requests/{requestId}/offers", "POST /v1/clients/{clientId}/family-access",
-      "POST /v1/coverage-readiness/scan", "POST /v1/family-access/entitlements/{entitlementId}/details", "POST /v1/family-access/entitlements/{entitlementId}/hours", "POST /v1/family-access/entitlements/{entitlementId}/revoke", "POST /v1/hour-limits", "POST /v1/matching/candidates", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/readiness/evaluate", "POST /v1/shift-pickups/{requestId}/decline",
+      "POST /v1/coverage-readiness/scan", "POST /v1/family-access/entitlements/{entitlementId}/details", "POST /v1/family-access/entitlements/{entitlementId}/hours", "POST /v1/family-access/entitlements/{entitlementId}/revoke", "POST /v1/hour-limits", "POST /v1/matching/candidates", "POST /v1/my-sms", "POST /v1/notification-center/mark", "POST /v1/notification-preferences", "POST /v1/notifications/read", "POST /v1/readiness/evaluate", "POST /v1/shift-actions/archive", "POST /v1/shift-actions/bulk-cancel", "POST /v1/shift-actions/restore", "POST /v1/shift-pickups/{requestId}/decline",
       "POST /v1/shift-series/{seriesId}/end", "POST /v1/shifts/{shiftId}/cancel", "POST /v1/shifts/{shiftId}/notify-cover"]);
     // billing reads: the scheduler holds no billing permission, so they are the stranger's (empty) answer
     for (const route of ["GET /v1/billing-approvals", "GET /v1/billing-review", "GET /v1/billing-rounding/policies", "GET /v1/billing-rounding/preview", "GET /v1/accounts", "GET /v1/continuity/status"]) {

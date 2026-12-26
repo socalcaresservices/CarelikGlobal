@@ -12,6 +12,7 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { useCoverageReadiness } from "./coverage-readiness-data";
+import { ShiftCleanup } from "./records-management";
 import { useCaregivers } from "./care-team-admin";
 import { clientName, useClients, useServices } from "./client-admin";
 import { formatDuration } from "@/lib/service-verification";
@@ -645,6 +646,7 @@ export function SchedulePage() {
           <TierLine scope="Agency-wide, any date (the same counts as the Dashboard)" />
           <p className="text-xs text-og-sub" data-testid="schedule-scope">Below: unfilled shifts for the {unit} shown (Upcoming), and every past shift awaiting review (Historical backlog). The counts above are agency-wide and open the full list, each row with the client's calendar.</p>
           {canManage ? <div id="pickups"><PickupRequestsPanel onDone={showNotice} /></div> : null}
+          {canManage ? <ShiftCleanup shifts={shifts.data ?? []} onDone={showNotice} /> : null}
           <section aria-labelledby="upcoming-heading" className="space-y-1">
             <div className="flex flex-wrap items-baseline gap-x-3">
               <h2 id="upcoming-heading" className="text-sm font-semibold text-slate-950">Needs coverage ({uncovered.length})</h2>

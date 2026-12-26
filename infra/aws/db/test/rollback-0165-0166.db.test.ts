@@ -1,4 +1,4 @@
-// Rollbacks of 0166 and 0165 apply cleanly in reverse order, remove what they added, restore the earlier exception functions, and the migrations re-apply. SYNTHETIC data only.
+// Rollbacks of 0167, 0166 and 0165 apply cleanly in reverse order, remove what they added, restore the earlier exception functions, and the migrations re-apply. SYNTHETIC data only.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, seedWorld, type TestDb } from "./harness.js";
@@ -18,6 +18,11 @@ afterAll(async () => db?.drop());
 const colExists = async (t: string, c: string) => (await db.admin.query("select count(*)::int n from information_schema.columns where table_schema || '.' || table_name = $1 and column_name = $2", [t, c])).rows[0].n > 0;
 describe("rollback 0165 / 0166", () => {
   it("0166 then 0165 roll back cleanly and remove their objects; the old exception list still answers", async () => {
+    await down("0167");
+    expect(await fnExists("ogevia_api.bulk_cancel_shifts")).toBe(false);
+    expect(await fnExists("ogevia_api.list_records_history")).toBe(false);
+    expect(await colExists("ogevia.shifts", "archived_at")).toBe(false);
+    expect(await fnExists("ogevia_api.list_shifts")).toBe(true);                      // the 0075 definition is back
     await down("0166");
     expect(await has("ogevia.caregiver_employment_history")).toBe(false);
     expect(await colExists("ogevia.caregiver_records", "employment_status")).toBe(false);
@@ -32,7 +37,9 @@ describe("rollback 0165 / 0166", () => {
     expect(await fnExists("ogevia_api.flag_overdue_visits")).toBe(true);
   });
   it("the migrations apply again after a rollback", async () => {
-    await up("0165"); await up("0166");
+    await up("0165"); await up("0166"); await up("0167");
+    expect(await colExists("ogevia.shifts", "archived_at")).toBe(true);
+    expect(await fnExists("ogevia_api.list_records_history")).toBe(true);
     expect(await colExists("ogevia.visit_exceptions", "resolution_code")).toBe(true);
     expect(await has("ogevia.caregiver_employment_history")).toBe(true);
     expect(await fnExists("ogevia_api.set_caregiver_employment_status")).toBe(true);
