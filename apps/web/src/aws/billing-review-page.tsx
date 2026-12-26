@@ -9,6 +9,7 @@ import { APPROVAL_STATUS_CLASS, APPROVAL_STATUS_LABEL, APPROVAL_STATUS_NOTE, app
 import { activeFilterCount, applyBillingFilters, filterOptions, NO_FILTERS, type BillingFilters } from "./billing-filters";
 import { Button, Card } from "@carelik/ui";
 import { InfoTip } from "./ui/info-tip";
+import { clockText, minutesBetween, reasonRequired, timeInputValue, zonedToIso } from "./billing-adjust";
 import { CompactAlert } from "./ui/compact-alert";
 import { confirmationMethodLabel, formatHours } from "@/lib/service-verification";
 import { useIsNarrow } from "@/lib/use-is-narrow";
@@ -32,7 +33,7 @@ const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: 
 
 /** One open form at a time. The idempotency key is fixed when the form opens, so a retry cannot approve twice. */
 type Pending =
-  | { kind: "approve"; row: BillingReviewRow; minutes: string; notes: string; key: string; busy: boolean; error: string | null }
+  | { kind: "approve"; row: BillingReviewRow; minutes: string; start: string; end: string; basis: "manual" | "scheduled_duration"; reason: string; saved: boolean; key: string; busy: boolean; error: string | null }
   | { kind: "void"; approval: BillingApprovalRow; reason: string; key: string; busy: boolean; error: string | null };
 
 /**
@@ -69,19 +70,42 @@ export function BillingReviewPage() {
   const activeApproval = new Map<string, BillingApprovalRow>();
   for (const a of approvalsQuery.data ?? []) if (!a.voidedAt) activeApproval.set(a.visitId, a);
 
-  async function submitPending() {
+  async function submitPending(saveOnly = false) {
     if (!pending || pending.busy) return;
     if (pending.kind === "approve") {
-      const minutes = Number(pending.minutes);
-      const max = approvableMinutes(pending.row);
-      if (!Number.isInteger(minutes) || minutes < 0 || minutes > max) {
-        setPending({ ...pending, error: `Enter whole minutes from 0 to ${max}.` });
+      const row = pending.row;
+      const eligible = approvableMinutes(row);
+      const windowMinutes = pending.start && pending.end ? minutesBetween(row.serviceDate, pending.start, pending.end, tz) : null;
+      const minutes = windowMinutes ?? Number(pending.minutes);
+      const ceiling = Math.max(row.workedMinutes ?? 0, row.scheduledMinutes ?? 0);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > ceiling) {
+        setPending({ ...pending, error: `Enter whole minutes from 1 to ${ceiling} (the longer of the worked time and the scheduled duration).` });
+        return;
+      }
+      const reason = pending.reason.trim();
+      if ((saveOnly || reasonRequired(minutes, eligible, !!row.shortVisit, !!row.exceedsScheduled)) && reason.length < 3) {
+        setPending({ ...pending, error: saveOnly ? "Give the reason for this billing time." : row.shortVisit ? "This is a short visit. Give the reason it is billable, or cancel and review it." : "Give the reason for this billing time." });
         return;
       }
       setPending({ ...pending, busy: true, error: null });
       try {
-        await backend.approveVisitForBilling!({ visitId: pending.row.visitId, approvedMinutes: minutes, notes: pending.notes.trim() || null, idempotencyKey: pending.key });
-        setNotice(`Visit ${pending.row.visitNumber ?? ""} is Approved for Billing (${formatHours(minutes)} h). It has not been submitted or paid.`);
+        const plain = !saveOnly && pending.basis === "manual" && windowMinutes === null && !reasonRequired(minutes, eligible, !!row.shortVisit, !!row.exceedsScheduled);
+        if (plain || !backend.reviewVisitBilling) {
+          await backend.approveVisitForBilling!({ visitId: row.visitId, approvedMinutes: minutes, notes: reason || null, idempotencyKey: pending.key });
+        } else {
+          await backend.reviewVisitBilling({
+            visitId: row.visitId, basis: pending.basis, proposedMinutes: windowMinutes === null && pending.basis === "manual" ? minutes : null,
+            proposedStart: windowMinutes !== null ? zonedToIso(row.serviceDate, pending.start, tz) : null,
+            proposedEnd: windowMinutes !== null ? new Date(new Date(zonedToIso(row.serviceDate, pending.start, tz)).getTime() + windowMinutes * 60000).toISOString() : null,
+            reason: reason || null, saveOnly, idempotencyKey: saveOnly ? newIdempotencyKey() : pending.key,
+          });
+        }
+        if (saveOnly) {
+          setPending({ ...pending, busy: false, saved: true, error: null });
+          await queryClient.invalidateQueries({ queryKey: ["aws-billing-review"] });
+          return;
+        }
+        setNotice(`Visit ${row.visitNumber ?? ""} is Approved for Billing (${formatHours(minutes)} h). It has not been submitted or paid.`);
         setPending(null);
       } catch (cause) {
         setPending({ ...pending, busy: false, error: cause instanceof Error ? cause.message : "Approval failed. Nothing was approved; try again." });
@@ -128,7 +152,9 @@ export function BillingReviewPage() {
                       if (a) {
                         return (
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <p className="font-medium text-emerald-800">Approved {formatHours(a.approvedMinutes)} h <span className="text-xs font-normal text-slate-500">by {a.approvedByName}</span></p>
+                            <p className="font-medium text-emerald-800">Approved {formatHours(a.approvedMinutes + (r.adjustmentMinutes ?? 0))} h <span className="text-xs font-normal text-slate-500">by {a.approvedByName}</span></p>
+                            {r.adjustmentMinutes ? <span className="text-xs text-slate-700" title={r.adjustmentReason ?? undefined}>includes +{r.adjustmentMinutes} min adjustment</span> : null}
+                            {r.approvalInvalid ? <span role="alert" className="text-xs font-medium text-red-700" data-testid="approval-invalid">Approval no longer valid: the visit now has fewer billable minutes. Void it and review the visit.</span> : null}
                             {canApprove ? (
                               <button type="button" className="text-xs text-slate-600 underline" onClick={() => { setNotice(null); setPending({ kind: "void", approval: a, reason: "", key: newIdempotencyKey(), busy: false, error: null }); }}>
                                 Void approval
@@ -161,7 +187,10 @@ export function BillingReviewPage() {
                               Approval voided{r.lastVoidAt ? ` ${formatUsDate(r.lastVoidAt)}` : ""}{r.lastVoidedByName ? ` by ${r.lastVoidedByName}` : ""}{r.lastVoidReason ? `: ${r.lastVoidReason}` : ""}
                             </p>
                           ) : null}
-                        <Button type="button" className="min-h-[28px] whitespace-nowrap px-3 py-0.5 text-xs [@media(pointer:coarse)]:min-h-[44px]" onClick={() => { setNotice(null); setPending({ kind: "approve", row: r, minutes: String(approvableMinutes(r)), notes: "", key: newIdempotencyKey(), busy: false, error: null }); }}>
+                        {r.shortVisit ? <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-900 ring-1 ring-amber-600" data-testid="short-visit-chip">Short visit: review</span> : null}
+                        {r.exceedsScheduled ? <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-900 ring-1 ring-amber-600">Longer than scheduled</span> : null}
+                        {r.proposalMinutes ? <span className="text-xs text-slate-700">Saved: {r.proposalMinutes} min</span> : null}
+                        <Button type="button" className="min-h-[28px] whitespace-nowrap px-3 py-0.5 text-xs [@media(pointer:coarse)]:min-h-[44px]" onClick={() => { setNotice(null); setPending({ kind: "approve", row: r, minutes: String(r.proposalMinutes ?? approvableMinutes(r)), start: r.proposalTimeIn ? timeInputValue(r.proposalTimeIn, tz) : "", end: r.proposalTimeOut ? timeInputValue(r.proposalTimeOut, tz) : "", basis: r.proposalBasis ?? "manual", reason: r.proposalReason ?? "", saved: false, key: newIdempotencyKey(), busy: false, error: null }); }}>
                           Approve
                         </Button>
                         </div>
@@ -358,21 +387,7 @@ export function BillingReviewPage() {
           <VisitContext row={pending.kind === "approve" ? pending.row : loaded.find((x) => x.visitId === pending.approval.visitId) ?? null} approvals={(approvalsQuery.data ?? []).filter((a) => a.visitId === (pending.kind === "approve" ? pending.row.visitId : pending.approval.visitId))} canSeeMoney={canSeeMoney} when={whenText} service={serviceText} />
           <form onSubmit={(e) => { e.preventDefault(); void submitPending(); }} className="space-y-3">
             {pending.kind === "approve" ? (
-              <>
-                <p className="text-sm font-medium text-slate-900">Approve visit {pending.row.visitNumber ?? ""} for billing</p>
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-                  <span>{pending.row.reviewDecision === "accept_late_confirmation" ? "Late confirmation accepted" : "Billable"}: {approvableMinutes(pending.row)} min ({formatHours(approvableMinutes(pending.row))} h)</span>
-                  <InfoTip label="About approved minutes">You can approve fewer minutes than the billable total. Approval records your name and the time.</InfoTip>
-                </div>
-                <label className="block text-xs font-medium text-slate-600">
-                  Approved minutes
-                  <input inputMode="numeric" value={pending.minutes} onChange={(e) => setPending({ ...pending, minutes: e.target.value, error: null })} className="mt-1 block w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-                </label>
-                <label className="block text-xs font-medium text-slate-600">
-                  Note (optional)
-                  <input value={pending.notes} maxLength={1000} onChange={(e) => setPending({ ...pending, notes: e.target.value })} className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-                </label>
-              </>
+              <BillingTimePanel pending={pending} tz={tz} onChange={(patch) => setPending({ ...pending, ...patch, error: null, saved: false })} />
             ) : (
               <>
                 <p className="text-sm font-medium text-slate-900">Void the billing approval for visit {pending.approval.visitNumber ?? ""}</p>
@@ -387,8 +402,9 @@ export function BillingReviewPage() {
             {pending.error ? <p role="alert" className="text-sm text-red-700">{pending.error}</p> : null}
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={pending.busy}>
-                {pending.busy ? "Saving…" : pending.kind === "approve" ? "Approve for billing" : "Void approval"}
+                {pending.busy ? "Saving…" : pending.kind === "approve" ? "Approve billing" : "Void approval"}
               </Button>
+              {pending.kind === "approve" ? <Button type="button" variant="secondary" disabled={pending.busy} onClick={() => void submitPending(true)}>Save changes</Button> : null}
               <Button type="button" variant="secondary" disabled={pending.busy} onClick={() => setPending(null)}>Cancel</Button>
             </div>
           </form>
@@ -433,6 +449,51 @@ function VisitContext({ row, approvals, canSeeMoney, when, service }: { row: Bil
           <ul className="mt-1 space-y-1 text-xs text-slate-700">{sorted.map((a) => <li key={a.billingApprovalId}>Approved {formatDuration(a.approvedMinutes)} by {a.approvedByName}{a.voidedAt ? `; voided by ${a.voidedByName ?? "someone"}${a.voidReason ? `: ${a.voidReason}` : ""}` : ""}</li>)}</ul></div>
       ) : null}
       <p className="font-mono text-[11px] text-slate-500">Visit {row.visitNumber ?? "—"} (audit reference)</p>
+    </div>
+  );
+}
+
+type ApprovePending = Extract<Pending, { kind: "approve" }>;
+
+/** The review panel: scheduled time, actual EVV time and the proposed billing time, one reason. Billing time never changes the EVV punches, the worked time or payroll. */
+function BillingTimePanel({ pending, tz, onChange }: { pending: ApprovePending; tz: string; onChange: (patch: Partial<ApprovePending>) => void }) {
+  const r = pending.row;
+  const eligible = approvableMinutes(r);
+  const window = pending.start && pending.end ? minutesBetween(r.serviceDate, pending.start, pending.end, tz) : null;
+  const shown = window ?? (Number(pending.minutes) || 0);
+  const needReason = reasonRequired(shown, eligible, !!r.shortVisit, !!r.exceedsScheduled);
+  const field = "mt-1 block rounded-lg border border-slate-200 px-3 py-2 text-sm";
+  return (
+    <div className="space-y-3" data-testid="billing-time-panel">
+      <p className="text-sm font-medium text-slate-900">Approve visit {r.visitNumber ?? ""} for billing</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        <dt className="text-slate-600">Scheduled</dt>
+        <dd data-testid="scheduled-time">{r.scheduledStartsAt ? `${clockText(r.scheduledStartsAt, tz)} – ${clockText(r.scheduledEndsAt, tz)} · ${formatDuration(r.scheduledMinutes ?? 0)}` : "Not scheduled"}</dd>
+        <dt className="text-slate-600">Actual (EVV)</dt>
+        <dd data-testid="evv-time">{r.timeIn ? `${clockText(r.timeIn, tz)} – ${clockText(r.timeOut, tz)} · ${formatDuration(r.workedMinutes ?? 0)} worked` : `${formatDuration(r.workedMinutes ?? 0)} worked`}</dd>
+        <dt className="text-slate-600">Eligible</dt>
+        <dd>{formatDuration(eligible)}</dd>
+      </dl>
+      {r.shortVisit ? <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="short-visit-flag">Short visit ({formatDuration(r.workedMinutes ?? 0)}). It may be incomplete or entered by mistake. Confirm care was delivered and give a reason before approving.</p> : null}
+      {r.exceedsScheduled ? <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="long-visit-flag">Ran {formatDuration((r.workedMinutes ?? 0) - (r.scheduledMinutes ?? 0))} longer than scheduled. Choose the time to bill; the worked time is kept.</p> : null}
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-slate-900">Billing time</legend>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-xs font-medium text-slate-600">Billing start<input type="time" value={pending.start} onChange={(e) => onChange({ start: e.target.value, basis: "manual" })} className={field} /></label>
+          <label className="text-xs font-medium text-slate-600">Billing end<input type="time" value={pending.end} onChange={(e) => onChange({ end: e.target.value, basis: "manual" })} className={field} /></label>
+          <label className="text-xs font-medium text-slate-600">Total minutes<input inputMode="numeric" aria-label="Billing minutes" value={window !== null ? String(window) : pending.minutes} disabled={window !== null} onChange={(e) => onChange({ minutes: e.target.value, basis: "manual" })} className={`${field} w-28`} /></label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {r.scheduledMinutes ? <Button type="button" variant="secondary" onClick={() => onChange({ minutes: String(r.scheduledMinutes), start: "", end: "", basis: "scheduled_duration" })}>Use scheduled duration</Button> : null}
+          <Button type="button" variant="secondary" onClick={() => onChange({ minutes: String(eligible), start: "", end: "", basis: "manual" })}>Use eligible time</Button>
+          {pending.start || pending.end ? <Button type="button" variant="secondary" onClick={() => onChange({ start: "", end: "" })}>Clear times</Button> : null}
+        </div>
+      </fieldset>
+      <label className="block text-xs font-medium text-slate-600">
+        {needReason ? "Reason (required)" : "Reason (optional)"}
+        <input value={pending.reason} maxLength={1000} onChange={(e) => onChange({ reason: e.target.value })} className={`${field} w-full`} />
+      </label>
+      {pending.saved ? <p role="status" className="text-sm text-emerald-800">Saved. Approve billing when you are ready.</p> : null}
     </div>
   );
 }

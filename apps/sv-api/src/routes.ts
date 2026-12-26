@@ -3196,7 +3196,11 @@ export const ROUTES: Record<string, Route> = {
       const from = date(query.dateFrom, "dateFrom");
       const to = date(query.dateTo, "dateTo");
       if (from > to) throw new ApiError(400, "bad_request", "dateFrom must not be after dateTo.");
-      return { visits: await tx((db) => rows(db, "select * from ogevia_api.list_billing_review_visits($1, $2, $3)", [org, from, to])) };
+      // 0168: scheduled time, short/long flags, the saved proposal and any manual adjustment, beside each visit (older databases without it return the plain list).
+      return {
+        visits: await tx((db) => rows(db, "select * from ogevia_api.list_billing_review_visits($1, $2, $3)", [org, from, to])),
+        adjustments: await tx((db) => rows(db, "select * from ogevia_api.list_billing_adjustment_context($1, $2, $3)", [org, from, to])).catch((error: { code?: string }) => { if (error?.code === "42883") return []; throw error; }),
+      };
     },
   },
 
@@ -3384,6 +3388,27 @@ export const ROUTES: Record<string, Route> = {
       const visit = uuid(p(event).visitId, "visitId");
       const body = parseBody(event.body, event.isBase64Encoded);
       const key = idempotencyKey(event.headers);
+      // 0168: a reviewed billing time. `basis` selects the adjusted path; without it the request is the plain approval of whole minutes, as before.
+      if (body.basis !== undefined && body.basis !== null) {
+        const basis = body.basis;
+        if (basis !== "manual" && basis !== "scheduled_duration") throw new ApiError(400, "bad_request", "basis must be manual or scheduled_duration.");
+        const optMinutes = body.proposedMinutes === undefined || body.proposedMinutes === null ? null : body.proposedMinutes;
+        if (optMinutes !== null && (typeof optMinutes !== "number" || !Number.isInteger(optMinutes) || optMinutes < 1 || optMinutes > 1440)) {
+          throw new ApiError(400, "bad_request", "proposedMinutes must be a whole number of minutes from 1 to 1440.");
+        }
+        const start = body.proposedStart ? timestamp(body.proposedStart, "proposedStart") : null;
+        const end = body.proposedEnd ? timestamp(body.proposedEnd, "proposedEnd") : null;
+        if ((start === null) !== (end === null)) throw new ApiError(400, "bad_request", "Give both the billing start and the billing end, or neither.");
+        const reason = text(body.reason, "reason", 1000);
+        const saveOnly = body.saveOnly === true;
+        const id = await tx(async (db) => {
+          const r = saveOnly
+            ? await db.query("select ogevia_api.save_visit_billing_proposal($1,$2,$3::timestamptz,$4::timestamptz,$5,$6,$7) as id", [visit, optMinutes, start, end, basis, reason, key])
+            : await db.query("select ogevia_api.approve_visit_billing_adjusted($1,$2,$3::timestamptz,$4::timestamptz,$5,$6,$7) as id", [visit, optMinutes, start, end, basis, reason, key]);
+          return (r.rows[0] as { id: string }).id;
+        });
+        return saveOnly ? { proposalId: id } : { billingApprovalId: id };
+      }
       const minutes = body.approvedMinutes;
       if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
         throw new ApiError(400, "bad_request", "approvedMinutes must be a whole number of minutes.");

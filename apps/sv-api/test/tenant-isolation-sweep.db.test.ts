@@ -303,6 +303,11 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "kind" && route === "GET /v1/records-history") return "clients";   // 0167
   if (name === "kind" && /visit-exceptions/.test(route)) return undefined;
   if (name === "locationId") return undefined;
+  // 0168: the billing-approval route's reviewed-billing-time fields, well-formed so the probe reaches the database check
+  if (name === "basis" && /billing-approval/.test(route)) return "manual";
+  if (name === "proposedMinutes") return 30;
+  if (name === "proposedStart" || name === "proposedEnd") return undefined;
+  if (name === "saveOnly") return false;
   if (name === "report" && /verification-reports/.test(route)) return "billing_review";
   if (name === "labelCode" || name === "newLabelCode") return "OGL-ABCDEFGH";
   if (name === "token" && /label-punch/.test(route)) return "f".repeat(64);

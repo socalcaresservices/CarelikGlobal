@@ -308,8 +308,9 @@ export function createAwsServiceVerificationBackend(
       return corrections.map((row) => ({ ...row, clientName: names.get(row.clientId) ?? null, clientNameDuplicate: duplicateClients.has(row.clientId) }));
     },
     async listBillingReview(organizationId, dateFrom, dateTo) {
-      const { visits } = await api.get<{ visits: BillingReviewRow[] }>("/v1/billing-review", { organizationId, dateFrom, dateTo });
-      return visits;
+      const { visits, adjustments } = await api.get<{ visits: BillingReviewRow[]; adjustments?: Array<{ visitId: string } & Partial<BillingReviewRow>> }>("/v1/billing-review", { organizationId, dateFrom, dateTo });
+      const byVisit = new Map((adjustments ?? []).map((a) => [a.visitId, a]));
+      return visits.map((v) => { const extra: Record<string, unknown> = { ...(byVisit.get(v.visitId) ?? {}) }; delete extra["visitId"]; return { ...v, ...extra }; });
     },
     async listBillingApprovals(organizationId, dateFrom, dateTo) {
       const { approvals } = await api.get<{ approvals: BillingApprovalRow[] }>("/v1/billing-approvals", { organizationId, dateFrom, dateTo });
@@ -322,6 +323,14 @@ export function createAwsServiceVerificationBackend(
         { idempotencyKey },
       );
       return billingApprovalId;
+    },
+    async reviewVisitBilling({ visitId, basis, proposedMinutes, proposedStart, proposedEnd, reason, saveOnly, idempotencyKey }) {
+      const r = await api.post<{ billingApprovalId?: string; proposalId?: string }>(
+        `/v1/visits/${enc(visitId)}/billing-approval`,
+        { basis, proposedMinutes, proposedStart, proposedEnd, reason, saveOnly },
+        { idempotencyKey },
+      );
+      return (saveOnly ? r.proposalId : r.billingApprovalId) ?? "";
     },
     async voidBillingApproval({ billingApprovalId, reason, idempotencyKey }) {
       await api.post(`/v1/billing-approvals/${enc(billingApprovalId)}/void`, { reason }, { idempotencyKey });
