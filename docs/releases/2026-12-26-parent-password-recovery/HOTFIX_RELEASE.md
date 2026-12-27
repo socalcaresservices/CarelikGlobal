@@ -1,9 +1,9 @@
 # Production web hotfix: sign-in handshake 10 -> 75 minutes
 
-Branch `claude/hotfix-signin-handshake` = what is live (`66e20303`, confirmed from the app.ogevia.com bundle) plus this fix and its release pin.
-**Do not merge this branch into main**; main gets the same fix through PR 179.
+Branch `claude/hotfix-signin-handshake` = production as of 2026-12-26 (`1e23169d`, confirmed from the app.ogevia.com bundle) plus the sign-in page hint, the working Español switch (PR 180) and their release pin.
+**Do not merge this branch into main**; main has the same changes through PR 180.
 
-Status: checks passed locally. NOT deployed. NOT run on TEST. These commands have NOT been run.
+Status: see the PR 180 demo check for the change itself. This branch is NOT deployed.
 
 Web files only: no database, API, IAM or Cognito change. The web step's safety gate still asks for a manual database snapshot under 24 hours old (step 2 creates one).
 
@@ -18,7 +18,7 @@ SNAP=ogevia-prd-hotfix-$(date -u +%Y%m%d%H%M); aws rds create-db-snapshot --db-i
 ```
 
 ```bash
-export REPO=/tmp/hf WORK=/tmp/prdwork/signin-hotfix OGEVIA_RELEASE_COMMIT=$(git -C /tmp/hf rev-parse HEAD) OGEVIA_DEPLOY_APPROVAL=OWNER-GO-PRD-SIGNIN-HOTFIX
+export REPO=/tmp/hf WORK=/tmp/prdwork/signin-page OGEVIA_RELEASE_COMMIT=$(git -C /tmp/hf rev-parse HEAD) OGEVIA_DEPLOY_APPROVAL=OWNER-GO-PRD-SIGNIN-PAGE
 ```
 
 ```bash
@@ -33,4 +33,4 @@ Rollback (same tab):
 bash infra/aws/scripts/production-r2-release.sh rollback-web
 ```
 
-Check after publishing: sign in, wait 11 minutes on the sign-in pages before finishing; no "link has expired".
+Check after publishing: the sign-in page shows the first-time hint, Español changes it, and sign-in works.
