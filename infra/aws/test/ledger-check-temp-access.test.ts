@@ -44,6 +44,8 @@ async function run(args: string[], opts: { env?: Record<string, string>; input?:
     let out = "";
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (out += d));
+    // A refusal can exit before it reads stdin, so writing to it fails with EPIPE. That is expected; any other stdin error still fails the test.
+    p.stdin.on("error", (e: NodeJS.ErrnoException) => { if (e.code !== "EPIPE") throw e; });
     p.stdin.end(opts.input ?? "OPEN-5432-WINDOW\n");
     let killed = false;
     const timer = opts.killWhen ? setInterval(() => { if (!killed && opts.killWhen!()) { killed = true; process.kill(-p.pid!, "SIGTERM"); /* the whole foreground group, as Ctrl+C or a closed terminal does */ } }, 50) : null;
