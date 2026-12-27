@@ -30,7 +30,11 @@ On the same device: open `https://app.ogevia.com`, Sign in, Forgot password, req
 ## Still open
 Caregiver, staff and Spanish reset tests; phone tests; live Cognito settings and logs not reviewed.
 
-## Follow-up: sign-in page (implemented and tested locally, NOT deployed)
+## Follow-up: sign-in page (on demo and production, 2026-12-27 UTC)
 - A short English and Spanish hint for people who never finished first sign-in (application commit `18da9099`).
 - Fixed: the Español switch on the real sign-in page did nothing, because the signed-out routes had no language provider.
-- The Spanish hint quotes "¿Olvidó su contraseña?"; that label on the hosted page has not been checked.
+- The Spanish hint quotes "¿Olvidó su contraseña?"; the owner confirmed on demo that the hosted page uses those words.
+- Merged in PR 180. Demo: sign-in confirmed by the owner.
+- Production: published by the owner (web only) from `02894157` on `claude/hotfix-signin-handshake`, after snapshot `ogevia-prd-hotfix-202612270045`. Read from the assistant's session: app.ogevia.com serves `02894157`, production pool, 75-minute limit, hint shown, Español switches. The owner confirmed sign-in works on production.
+- Previous web files: `ogevia-production-release/signin-page/web-before.tgz` in the CDK assets bucket.
+- `main` also holds work that was deliberately left off production (Settings hub and layout changes, Records history "By" column with migration 0169).
