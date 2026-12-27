@@ -398,6 +398,7 @@ export const cgShellEn = {
   "cg.auth.tagline": "Care operations",
   "cg.auth.intro": "Sign in with the account your administrator created for you.",
   "cg.auth.signIn": "Sign in",
+  "cg.auth.firstTime": "First time signing in? Use the temporary password from your invitation email, not \"Forgot password\". No email, or it no longer works? Ask your office to resend it.",
   "cg.auth.opening": "Opening sign-in…",
   "cg.auth.startFail": "Sign-in did not start. Check your connection and try again.",
   "cg.auth.expired": "Your session expired. Sign in again.",

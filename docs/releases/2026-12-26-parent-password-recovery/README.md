@@ -6,7 +6,7 @@
 - Rollback used; previous files also at `s3://cdk-hnb659fds-assets-300094796789-us-west-2/ogevia-production-release/signin-hotfix/web-before.tgz`.
 - Demo serves the fix.
 - **Republished by the owner** (`1e23169d`, rollback copy under `signin-hotfix2`). Production has the fix again. A signed-in check is open.
-- **Until PR 179 is merged, a web release built from `main` would bring back the 10-minute limit.**
+- PR 179 is merged into `main`, so later releases keep the 75-minute limit.
 
 The parent got in after "Sign in" a second time (owner-reported). Accounts on "Force change password" receive no code from "Forgot password"; the sections below were written before that was seen.
 
@@ -28,4 +28,9 @@ Run `DIAGNOSE_RESET.sh` in CloudShell. It checks both pools, the account state a
 On the same device: open `https://app.ogevia.com`, Sign in, Forgot password, request **one** new code, use the newest email, enter it straight away, keep the page open. Do not delete or re-invite the account.
 
 ## Still open
-Caregiver, staff and Spanish reset tests; phone tests; a sign-in hint for people who never finished first sign-in (not built); live Cognito settings and logs not reviewed.
+Caregiver, staff and Spanish reset tests; phone tests; live Cognito settings and logs not reviewed.
+
+## Follow-up: sign-in page (implemented and tested locally, NOT deployed)
+- A short English and Spanish hint for people who never finished first sign-in (application commit `18da9099`).
+- Fixed: the Español switch on the real sign-in page did nothing, because the signed-out routes had no language provider.
+- The Spanish hint quotes "¿Olvidó su contraseña?"; that label on the hosted page has not been checked.
