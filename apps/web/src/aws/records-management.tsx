@@ -152,7 +152,8 @@ export function RecordsHistoryPage() {
   const clients = useQuery({
     queryKey: ["records-history-clients", activeOrganizationId],
     enabled: !!activeOrganizationId,
-    queryFn: async () => (await api.get<{ clients: Array<{ clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean }> }>("/v1/clients", { organizationId: activeOrganizationId })).clients,
+    queryFn: async () => (await api.get<{ clients: Array<{ clientId: string; clientCode: string; legalFirstName?: string | null; legalLastName?: string | null; duplicateName?: boolean }> }>("/v1/clients", { organizationId: activeOrganizationId })).clients
+      .map((c) => ({ ...c, clientName: [c.legalFirstName, c.legalLastName].filter(Boolean).join(" ") || null })),     // the server sends the two name parts, and only to a role that may read names
   });
   const list = useQuery({
     queryKey: ["records-history", activeOrganizationId, kind, from, to, clientId],

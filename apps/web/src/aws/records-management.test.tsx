@@ -58,7 +58,7 @@ describe("Records history names", () => {
     ];
     renderAws("/records-history", OWNER, {
       "GET /v1/records-history": () => json(200, { records: rows }),
-      "GET /v1/clients": () => json(200, { clients: [{ clientId: CLIENT, clientCode: "CL-1", clientName: "Ann Synthetic" }] }),
+      "GET /v1/clients": () => json(200, { clients: [{ clientId: CLIENT, clientCode: "CL-1", legalFirstName: "Ann", legalLastName: "Synthetic" }] }),   // the shape the server really sends
     });
     const table = await screen.findByRole("table", { name: "Records history" }, T);
     await waitFor(() => expect(within(table).getAllByText(/Ann Synthetic · Respite/).length).toBe(2));
