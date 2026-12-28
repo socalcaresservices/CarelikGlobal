@@ -1,4 +1,4 @@
-// People > Staff, Settings > Staff Types and Roles & Permissions (0086), against an in-memory fake of the AWS API. SYNTHETIC data only.
+// Setup > People (mockups S1 and S3), Staff Types and Roles and access (0086), against an in-memory fake of the AWS API. SYNTHETIC data only.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CognitoAuthProvider, type CognitoAuthClient } from "@carelik/auth";
@@ -110,39 +110,66 @@ function renderAt(path: string, role: Role) {
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const rowOf = async (name: string) => (await within(await screen.findByRole("table", { name: "Staff" })).findByText(name)).closest("tr")!;
+const rowOf = async (name: string) => (await within(await screen.findByRole("table", { name: "People" })).findByText(name)).closest("tr")!;
+/** Opens a person's actions (the name for staff; the next-step button for a caregiver, whose name opens the caregiver page) and returns them. */
+const manage = async (name: string) => {
+  const row = within(await rowOf(name));
+  const already = screen.queryByRole("region", { name: `Manage ${name}` });
+  if (already) return within(already);
+  fireEvent.click(row.queryByRole("button", { name }) ?? row.getByRole("button", { name: new RegExp(`^(Manage|Invite|Resend link): ${name}$`) }));
+  return within(await screen.findByRole("region", { name: `Manage ${name}` }));
+};
+const nameIn = (row: HTMLElement) => row.querySelector("th a, th button")?.textContent;
 const lastPost = (api: ReturnType<typeof fakeApi>, path: string) => api.calls.filter((c) => c.method === "POST" && c.path === path).at(-1);
 
 describe("Staff", () => {
-  it("lists every kind of staff once, numbered 1..n in list order, with type, role and access in plain words", async () => {
+  it("lists every person once with the S1 columns, role, sign-in and next step in plain words; contact details open with the person", async () => {
     renderAt("/staff", "organization_owner");
-    const table = await screen.findByRole("table", { name: "Staff" });
-    expect(within(table).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["No.", "Name", "Staff Type", "Role", "Sign-in status", "Staff record", "Contact email", "Phone", "Actions"]);
-    expect(within(table).getAllByTestId("row-no").map((c) => c.textContent)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+    const table = await screen.findByRole("table", { name: "People" });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("People");
+    expect(within(table).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Name", "Role", "Offices", "Sign-in", "Work status", "Next step"]);
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(7);
     expect(await rowOf("Nia NoAccess")).toHaveTextContent("Office Assistant");
-    expect(await rowOf("Nia NoAccess")).toHaveTextContent("No sign-in");
+    expect(await rowOf("Nia NoAccess")).toHaveTextContent("Not invited");
     expect(await rowOf("Abe Active")).toHaveTextContent("Scheduler");
     expect(await rowOf("Pia Pending")).toHaveTextContent("Invited");
+    expect(await rowOf("Dee Disabled")).toHaveTextContent("Off");
     expect(await rowOf("Synthetic Admin")).toHaveTextContent("Owner");
-    expect(await rowOf("Nia NoAccess")).toHaveTextContent("nia.contact@example.test");   // the contact email, never the sign-in email
-    expect(await rowOf("Nia NoAccess")).toHaveTextContent("555 0101");
-    expect(await rowOf("Dee Disabled")).toHaveTextContent("Disabled");
+    expect(await rowOf("Synthetic Admin")).toHaveTextContent("All offices");
     expect(await rowOf("Synthetic Admin")).toHaveTextContent("you");
+    const nia = await manage("Nia NoAccess");
+    expect(nia.getByText(/nia\.contact@example\.test/)).toBeInTheDocument();   // the contact email, never the sign-in email
+    expect(nia.getByText(/555 0101/)).toBeInTheDocument();
     // a caregiver is read from the Care Team: a link there, no second profile to edit
-    const cara = await rowOf("Cara Caregiver");
-    expect(within(cara).getByRole("link", { name: "Cara Caregiver" }).getAttribute("href")).toBe("/care-team/eeeeeeee-0000-4000-8000-000000000001");
-    expect(within(cara).queryByRole("button", { name: /^Edit/ })).toBeNull();
+    expect(within(await rowOf("Cara Caregiver")).getByRole("link", { name: "Cara Caregiver" }).getAttribute("href")).toBe("/care-team/eeeeeeee-0000-4000-8000-000000000001");
+    const cara = await manage("Cara Caregiver");
+    expect(cara.queryByRole("button", { name: /^Edit/ })).toBeNull();
     expect(document.body.textContent).not.toMatch(/cognito|password/i);
+  });
+
+  it("the filter chips carry counts and narrow the list", async () => {
+    renderAt("/staff", "organization_owner");
+    await screen.findByRole("table", { name: "People" });
+    const chips = within(screen.getByRole("group", { name: "Show" })).getAllByRole("button");
+    expect(chips.map((c) => c.textContent)).toEqual(["All 7", "Needs a step 3", "Office staff 6", "Caregivers 1", "Sign-in off 1"]);
+    const names = () => within(screen.getByRole("table", { name: "People" })).getAllByRole("row").slice(1).map(nameIn);
+    fireEvent.click(chips[1]!);
+    expect(names()).toEqual(["Nia NoAccess", "Pia Pending", "Cara Caregiver"]);
+    fireEvent.click(chips[3]!);
+    expect(names()).toEqual(["Cara Caregiver"]);
+    fireEvent.click(chips[4]!);
+    expect(names()).toEqual(["Dee Disabled"]);
+    expect(chips[4]).toHaveAttribute("aria-pressed", "true");
   });
 
   it("phone: a Sort by control sorts the same list by the same columns as the headings, and reverses it", async () => {
     renderAt("/staff", "organization_owner");
-    const table = await screen.findByRole("table", { name: "Staff" });
+    const table = await screen.findByRole("table", { name: "People" });
     const control = screen.getByTestId("mobile-sort");
     const select = within(control).getByRole("combobox", { name: "Sort by" });
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a column", "Name", "Staff type", "Role", "Sign-in status", "Staff record", "Contact email", "Phone"]);
     fireEvent.change(select, { target: { value: "name" } });
-    expect(within(table).getAllByTestId("row-no")).toHaveLength(7);
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(7);
     expect(within(table).getByRole("columnheader", { name: /Name/ })).toHaveAttribute("aria-sort", "ascending");
     expect(await rowOf("Abe Active")).toBe(within(table).getAllByRole("row")[1]);
     fireEvent.click(within(control).getByRole("button", { name: /Tap to reverse/ }));
@@ -152,7 +179,9 @@ describe("Staff", () => {
 
   it("an administrator adds staff with a contact email that is separate from the sign-in email", async () => {
     const api = renderAt("/staff", "organization_owner");
-    fireEvent.click(await screen.findByRole("button", { name: "Add office staff" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add person" }));
+    expect(screen.getByRole("link", { name: "Add caregiver" }).getAttribute("href")).toBe("/care-team?add=1");
+    fireEvent.click(screen.getByRole("button", { name: "Add office staff" }));
     const form = await screen.findByRole("form", { name: "Add office staff" });
     expect(within(form).getAllByRole("option").map((o) => o.textContent)).toEqual(["Manager", "Office Assistant"]);   // inactive types cannot be chosen for someone new
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "  Quinn Newhire " } });
@@ -166,13 +195,13 @@ describe("Staff", () => {
 
   it("setting a person who has a sign-in inactive warns that it also ends their access (0087); a person without a sign-in gets no such warning", async () => {
     renderAt("/staff", "organization_owner");
-    fireEvent.click(within(await rowOf("Abe Active")).getByRole("button", { name: "Edit: Abe Active" }));
+    fireEvent.click((await manage("Abe Active")).getByRole("button", { name: "Edit: Abe Active" }));
     let edit = await screen.findByRole("form", { name: "Edit staff" });
     expect(within(edit).queryByText(/also stops their access/)).toBeNull();
     fireEvent.change(within(edit).getByLabelText("Status"), { target: { value: "inactive" } });
     expect(within(edit).getByText(/also stops their access to this organization.*Accounts > Enable/)).toBeInTheDocument();
     fireEvent.click(within(edit).getByRole("button", { name: "Cancel" }));
-    fireEvent.click(within(await rowOf("Nia NoAccess")).getByRole("button", { name: "Edit: Nia NoAccess" }));
+    fireEvent.click((await manage("Nia NoAccess")).getByRole("button", { name: "Edit: Nia NoAccess" }));
     edit = await screen.findByRole("form", { name: "Edit staff" });
     fireEvent.change(within(edit).getByLabelText("Status"), { target: { value: "inactive" } });
     expect(within(edit).queryByText(/also stops their access/)).toBeNull();
@@ -180,7 +209,7 @@ describe("Staff", () => {
 
   it("edit keeps an inactive current type selectable and posts the change; invite offers only the supported roles", async () => {
     const api = renderAt("/staff", "organization_owner");
-    fireEvent.click(within(await rowOf("Nia NoAccess")).getByRole("button", { name: "Edit: Nia NoAccess" }));
+    fireEvent.click((await manage("Nia NoAccess")).getByRole("button", { name: "Edit: Nia NoAccess" }));
     const edit = await screen.findByRole("form", { name: "Edit staff" });
     expect(within(edit).getByLabelText("Contact email")).toHaveValue("nia.contact@example.test");
     fireEvent.change(within(edit).getByLabelText("Status"), { target: { value: "inactive" } });
@@ -199,7 +228,7 @@ describe("Staff", () => {
 
   it("a person who has not signed in yet can be sent the invitation again", async () => {
     const api = renderAt("/staff", "organization_owner");
-    fireEvent.click(within(await rowOf("Pia Pending")).getByRole("button", { name: "Resend invite: Pia Pending" }));
+    fireEvent.click(within(await rowOf("Pia Pending")).getByRole("button", { name: "Resend link: Pia Pending" }));
     fireEvent.click(await screen.findByRole("button", { name: "Resend invitation" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Invitation sent again.");
     expect(lastPost(api, `/v1/staff/${PROFILE_PENDING}/invitation/resend`)?.body).toEqual({ organizationId: ORG });
@@ -207,8 +236,8 @@ describe("Staff", () => {
 
   it("changing a role needs a different role and a reason; yourself and the Owner cannot be changed; a refusal from the server is shown", async () => {
     const api = renderAt("/staff", "organization_owner");
-    expect(within(await rowOf("Synthetic Admin")).queryByRole("button", { name: /Change role/ })).toBeNull();   // yourself / the Owner role
-    fireEvent.click(within(await rowOf("Synthetic Manager")).getByRole("button", { name: "Change role: Synthetic Manager" }));
+    expect((await manage("Synthetic Admin")).queryByRole("button", { name: /Change role/ })).toBeNull();   // yourself / the Owner role
+    fireEvent.click((await manage("Synthetic Manager")).getByRole("button", { name: "Change role: Synthetic Manager" }));
     const form = await screen.findByRole("form", { name: "Change role" });
     const submit = within(form).getByRole("button", { name: "Change role" });
     expect(submit).toBeDisabled();   // same role, no reason
@@ -225,7 +254,7 @@ describe("Staff", () => {
 
   it("disable access reuses the accounts rule: a reason is required", async () => {
     renderAt("/staff", "organization_owner");
-    fireEvent.click(within(await rowOf("Abe Active")).getByRole("button", { name: "Disable access: Abe Active" }));
+    fireEvent.click((await manage("Abe Active")).getByRole("button", { name: "Disable access: Abe Active" }));
     const form = await screen.findByRole("form", { name: "Disable access" });
     expect(within(form).getByRole("button", { name: "Disable access" })).toBeDisabled();
     fireEvent.change(within(form).getByLabelText("Reason"), { target: { value: "ok" } });
@@ -234,67 +263,70 @@ describe("Staff", () => {
 
   it("history shows what was done, by whom and why", async () => {
     renderAt("/staff", "organization_owner");
-    fireEvent.click(within(await rowOf("Abe Active")).getByRole("button", { name: "History: Abe Active" }));
+    fireEvent.click((await manage("Abe Active")).getByRole("button", { name: "History: Abe Active" }));
     const history = await screen.findByRole("region", { name: "History of Abe Active" });
     expect(await within(history).findByText("Role changed")).toBeInTheDocument();
     expect(history).toHaveTextContent("by Synthetic Admin");
     expect(history).toHaveTextContent("New duties");
   });
 
-  it("someone without staff.read sees a refusal, and the menu shows no Staff tab", async () => {
+  it("someone without staff.read sees a refusal, and the menu shows no People item", async () => {
     const api = renderAt("/staff", "manager");
     expect(await screen.findByText("Only an administrator can manage staff.")).toBeInTheDocument();
     expect(api.calls.some((c) => c.path === "/v1/staff")).toBe(false);   // nothing is even requested
     const nav = screen.getByRole("navigation", { name: "Main" });
     fireEvent.click(within(nav).getByRole("button", { name: /^Caregivers/ }));
     expect(within(nav).getByRole("link", { name: "Caregivers" })).toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "Staff" })).toBeNull();
-    expect(within(nav).queryByRole("link", { name: "Staff Types" })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "People" })).toBeNull();
   });
 
-  it("the owner's menu has Staff and Staff Types beside Caregivers, Roles & Permissions and Agency Settings under Settings, and Accounts as a tab of Roles & Permissions", async () => {
+  it("the owner's Setup menu has the mockup's labels in order; Roles and access, Staff Types and Accounts belong to People", async () => {
     renderAt("/staff", "organization_owner");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(nav).getByRole("link", { name: "Staff" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: "Staff Types" }).getAttribute("href")).toBe("/settings/staff-types");
-    expect(within(nav).getByRole("link", { name: "Roles & Permissions" }).getAttribute("href")).toBe("/settings/roles");
-    expect(within(nav).getByRole("link", { name: "Agency Settings" }).getAttribute("href")).toBe("/settings/branding");
+    expect(within(nav).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Agency and offices" }).getAttribute("href")).toBe("/settings/offices");
+    for (const gone of ["Staff", "Staff Types", "Roles & Permissions", "Agency Settings", "Accounts"]) expect(within(nav).queryByRole("link", { name: gone })).toBeNull();
+    const tabs = screen.getByRole("navigation", { name: "People pages" });
+    expect(within(tabs).getByRole("link", { name: "Roles and access" }).getAttribute("href")).toBe("/settings/roles");
+    await screen.findByRole("table", { name: "People" });
+    expect(screen.getByRole("link", { name: "Staff types" }).getAttribute("href")).toBe("/settings/staff-types");
+    expect(screen.getByRole("link", { name: "Sign-in accounts" }).getAttribute("href")).toBe("/accounts");
     cleanup();
     renderAt("/settings/roles", "organization_owner");
     const settingsNav = await screen.findByRole("navigation", { name: "Main" });
-    expect(screen.queryByRole("navigation", { name: "Section tabs" })).toBeNull();
-    expect(within(settingsNav).getByRole("link", { name: "Accounts" }).getAttribute("href")).toBe("/accounts");
+    expect(within(settingsNav).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("search and the Staff Type, Role and Status filters narrow the list; the numbers follow the filter; Clear Filters brings everyone back", async () => {
+  it("search and the Staff Type, Role and Status filters narrow the list; Clear Filters brings everyone back", async () => {
     renderAt("/staff", "organization_owner");
-    await screen.findByRole("table", { name: "Staff" });
-    const names = () => within(screen.getByRole("table", { name: "Staff" })).getAllByRole("rowheader").map((c) => c.textContent?.replace(/· you/, "").trim());
-    const numbers = () => within(screen.getByRole("table", { name: "Staff" })).getAllByTestId("row-no").map((c) => c.textContent);
+    await screen.findByRole("table", { name: "People" });
+    const names = () => within(screen.getByRole("table", { name: "People" })).getAllByRole("row").slice(1).map(nameIn);
+    const clear = () => fireEvent.click(screen.getByRole("button", { name: "Clear Filters" }));
     expect(names()).toHaveLength(7);
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "nia.contact" } });   // the contact email is searchable
     expect(names()).toEqual(["Nia NoAccess"]);
-    expect(numbers()).toEqual(["1"]);
-    fireEvent.click(screen.getByRole("button", { name: "Clear Filters" }));
+    clear();
     expect(names()).toHaveLength(7);
     fireEvent.change(screen.getByLabelText("Staff type"), { target: { value: T_OFFICE } });
     expect(names()).toEqual(["Nia NoAccess", "Pia Pending", "Dee Disabled"]);
-    expect(numbers()).toEqual(["1", "2", "3"]);
     fireEvent.change(screen.getByLabelText("Sign-in status"), { target: { value: "Invited" } });
     expect(names()).toEqual(["Pia Pending"]);
-    fireEvent.click(screen.getByRole("button", { name: "Clear Filters" }));
+    clear();
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "manager" } });
     expect(names()).toEqual(["Synthetic Manager"]);
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "zzz" } });
     expect(await screen.findByText(/No staff match/)).toBeInTheDocument();
   });
 
-  it("each row offers only the actions that are true for it: Invite, Invite again, Disable or Enable, never both Disable and Enable", async () => {
+  it("each person offers only the actions that are true for them: Invite, Resend link, Turn on; never both Disable and Enable", async () => {
     renderAt("/staff", "organization_owner");
-    const has = async (who: string, name: RegExp) => within(await rowOf(who)).queryByRole("button", { name }) !== null;
-    expect(await has("Nia NoAccess", /^Invite:/)).toBe(true);
+    const step = async (who: string) => within(await rowOf(who)).getAllByRole("button").at(-1)!.textContent;
+    expect(await step("Nia NoAccess")).toBe("Invite");
+    expect(await step("Pia Pending")).toBe("Resend link");
+    expect(await step("Dee Disabled")).toBe("Turn on");
+    expect(await step("Abe Active")).toBe("Manage");
+    const has = async (who: string, name: RegExp) => (await manage(who)).queryByRole("button", { name }) !== null;
     expect(await has("Nia NoAccess", /^Disable|^Enable/)).toBe(false);      // no account yet
-    expect(await has("Pia Pending", /^Invite again|^Resend invite/)).toBe(true);
     expect(await has("Abe Active", /^Disable access/)).toBe(true);
     expect(await has("Abe Active", /^Enable access/)).toBe(false);
     expect(await has("Dee Disabled", /^Enable access/)).toBe(true);
@@ -330,17 +362,19 @@ describe("Staff Types", () => {
   });
 });
 
-describe("Roles & Permissions", () => {
-  it("shows each role with its description and users assigned, then a read-only permission matrix: granted and not granted, no permission keys", async () => {
+describe("Roles and access", () => {
+  it("summarises each role (only the Owner can override) and reveals the read-only permission grid on request: no permission keys", async () => {
     renderAt("/settings/roles", "organization_owner");
     const roles = await screen.findByRole("table", { name: "Roles" });
-    expect(within(roles).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Role", "Description", "Users Assigned"]);
-    const row = (name: string) => within(roles).getByText(name).closest("tr")!;
-    expect(row("Owner")).toHaveTextContent("Full system administration");
-    expect(within(row("Owner")).getAllByRole("cell").at(-1)).toHaveTextContent("1");
-    expect(row("Manager")).toHaveTextContent("Clients, caregivers, scheduling, visits and billing approval");
-    expect(row("Caregiver")).toHaveTextContent("No permissions granted");   // from the data: a role with no permissions says so
-    expect(within(row("Caregiver")).getAllByRole("cell").at(-1)).toHaveTextContent("3");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("People");
+    expect(within(roles).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Role", "Can do", "Sees", "Can override a block", "People"]);
+    const row = (name: string) => within(roles).getByText(name, { selector: "th" }).closest("tr")!;
+    const cells = (name: string) => within(row(name)).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells("Owner")).toEqual(["Everything, including settings, sign-ins and billing rates", "Every office", "Yes", "1"]);
+    expect(cells("Manager")).toEqual(["Clients, caregivers, scheduling, visits and billing approval", "Every office", "No", "1"]);
+    expect(cells("Caregiver")).toEqual(["No permissions granted", "—", "No", "3"]);   // from the data: a role with no permissions says so
+    expect(screen.queryByRole("table", { name: "Permissions by role" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "See every permission" }));
     const matrix = screen.getByRole("table", { name: "Permissions by role" });
     expect(within(matrix.querySelector("thead")!).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Permission", "Owner", "Manager", "Caregiver"]);
     const perm = (text: string) => within(matrix).getByText(text).closest("tr")!;

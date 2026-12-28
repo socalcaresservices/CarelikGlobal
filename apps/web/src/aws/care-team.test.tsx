@@ -364,6 +364,7 @@ describe("Services", () => {
 
   it("Administrator adds a service; deactivating one in use shows the server's reason", async () => {
     const api = renderAt("/services", "organization_owner");
+    fireEvent.click(await screen.findByRole("button", { name: "Add service" }));
     fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "bad code!" } });
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Synthetic Respite" } });
     fireEvent.click(screen.getByRole("button", { name: "Add service" }));
@@ -372,6 +373,7 @@ describe("Services", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add service" }));
     expect(await screen.findByText("Service added.")).toBeInTheDocument();
     expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/services")!.body).toMatchObject({ code: "RSP", name: "Synthetic Respite" });
+    fireEvent.click(screen.getByRole("button", { name: /^Edit Personal care/ }));
     fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
     fireEvent.change(screen.getByLabelText("Reason to deactivate PCS"), { target: { value: "No longer offered" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Deactivate" }).at(-1)!);

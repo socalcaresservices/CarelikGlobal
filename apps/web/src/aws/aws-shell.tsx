@@ -36,7 +36,6 @@ import { AppearanceApplier } from "./appearance/use-appearance";
 import { useAttentionCounts, useBranding, useLogo, useMyDisplayName, viewKind } from "./aws-workspace";
 import { EnvironmentBanner } from "./environment-marker";
 import { AUTHORIZATIONS_PATH, currentLink, isCalendarView, isExceptionsView, isReportView, isSidebarCurrent, isVisitListView, landingOf, linkKey, REPORTS_PATH, SERVICES_PATH, SHIFT_REQUESTS_PATH, tabsOf, visibleGroups, type NavGroup, type NavLinkDef } from "./nav-model";
-import { useOffices } from "./offices-data";
 import { useHomeLabelsAvailable, useServiceDeliveryAvailable } from "./home-labels-data";
 import { useWorklistAvailable } from "./authorization-worklist-data";
 import { useCoverageReadiness } from "./coverage-readiness-data";
@@ -151,7 +150,6 @@ export function AwsShell({ children }: PropsWithChildren) {
 
   const opsReadiness = useOperationsReadinessAvailable(!loading && !!activeOrganizationId && (hasPermission("visits.read") || hasPermission("shifts.manage")));   // the link appears only where the switch is on
   const center = useNotificationCenter(!loading && !!activeOrganizationId);   // the Notifications link appears only where the notifications switch is on
-  const { available: officesOn } = useOffices(!loading && !!activeOrganizationId && hasPermission("organization.update"));   // the Offices link appears only where the offices switch is on (hook order: before the early returns)
   const { available: verificationOn } = useHomeLabelsAvailable(!loading && !!activeOrganizationId && hasPermission("visits.read"));   // 0124: the Visit verification link appears only where the homeLabels switch is on
   const { available: serviceDeliveryOn } = useServiceDeliveryAvailable(!loading && !!activeOrganizationId && hasPermission("visits.read"));   // 0145-0154: Planned usage and Service delivery appear only where the serviceDelivery switch is on (homeLabels alone is not enough)
   const { available: worklistOn } = useWorklistAvailable(!loading && !!activeOrganizationId && hasPermission("authorizations.read"));   // 0125: the Authorization Worklist link appears only where its switch is on
@@ -187,7 +185,8 @@ export function AwsShell({ children }: PropsWithChildren) {
   const caregiverBar = isCaregiver && isMobile;
   const canServices = hasPermission("authorizations.read");
   const canContinuity = hasPermission("continuity.export");
-  const agencyTo = canSettings ? "/settings/branding" : canServices ? SERVICES_PATH : "/continuity";
+  // The sidebar item a settings page is highlighted under: the first Setup page of this person's that holds agency settings.
+  const settingsUnder = canSettings ? "Agency and offices" : canServices ? "Services" : "Outage backup";
   const links: NavLinkDef[] = [
     // Dashboard: the home page and what needs action today.
     { to: "/", label: "Dashboard", group: "Dashboard", show: staff },
@@ -227,23 +226,22 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/service-delivery", label: "Service delivery", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
     { to: "/reports/client-schedule", label: "Client schedule", group: "Reports", show: hasPermission("shifts.manage") || canReadVisits },
     // Setup: administration, pinned to the bottom of the menu.
-    { to: "/staff", label: "Staff", group: "Setup", show: staff && hasPermission("staff.read") },
-    { to: "/settings/staff-types", label: "Staff Types", group: "Setup", show: staff && hasPermission("staff.read") },
-    { to: "/settings/roles", label: "Roles & Permissions", group: "Setup", show: staff && hasPermission("staff.read") },
-    // Agency Settings opens the first agency page the person may use (branding, then services, then continuity); the others are its tabs.
-    { to: agencyTo, label: "Agency Settings", group: "Setup", show: staff && (canSettings || canServices || canContinuity) },
+    { to: "/staff", label: "People", group: "Setup", show: staff && hasPermission("staff.read") },
+    { to: "/settings/roles", label: "Roles and access", group: "Setup", tabOnly: true, under: "People", show: staff && hasPermission("staff.read") },
+    { to: "/settings/staff-types", label: "Staff Types", group: "Setup", tabOnly: true, under: "People", show: staff && hasPermission("staff.read") },
+    { to: "/accounts", label: "Accounts", group: "Setup", tabOnly: true, under: "People", show: staff && hasPermission("accounts.manage") },
+    // Offices, agency details and the letterhead preview are one page; Branding is where the details are edited.
+    { to: "/settings/offices", label: "Agency and offices", group: "Setup", show: staff && canSettings },
+    { to: "/settings/branding", label: "Branding", group: "Setup", tabOnly: true, under: "Agency and offices", show: staff && canSettings },
+    { to: SERVICES_PATH, label: "Services", group: "Setup", show: staff && canServices },
     { to: "/business-compliance", label: "Business Compliance", group: "Setup", show: staff && hasPermission("accounts.manage") },
-    { to: "/accounts", label: "Accounts", group: "Setup", show: staff && hasPermission("accounts.manage") },
-    { to: "/settings/offices", label: "Offices", group: "Setup", show: staff && canSettings && officesOn },
-    { to: "/settings/branding", label: "Branding", group: "Setup", show: staff && canSettings && agencyTo !== "/settings/branding" },
-    { to: SERVICES_PATH, label: "Services", group: "Setup", show: staff && canServices && agencyTo !== SERVICES_PATH },
-    { to: "/continuity", label: "Continuity", group: "Setup", show: staff && canContinuity && agencyTo !== "/continuity" },
+    { to: "/continuity", label: "Outage backup", group: "Setup", show: staff && canContinuity },
     // Appearance and chart settings are for staff and management; a caregiver does not see them (owner correction 2026-12-23). It is also in the menu footer next to Profile.
-    { to: "/settings", label: "All settings", group: "Setup", tabOnly: true, under: "Agency Settings", show: staff },
-    { to: "/settings/appearance", label: "Appearance", group: "Setup", tabOnly: true, under: "Agency Settings", show: staff },
-    { to: "/settings/action-needed", label: "Action Needed settings", group: "Setup", tabOnly: true, under: "Agency Settings", show: staff },
-    { to: "/settings/family-signing", label: "Family signature reminders", group: "Setup", tabOnly: true, under: "Agency Settings", show: staff && hasPermission("visits.manage") },
-    { to: "/settings/coverage-report", label: "Daily coverage report", group: "Setup", tabOnly: true, under: "Agency Settings", show: staff && hasPermission("shifts.manage") },
+    { to: "/settings", label: "All settings", group: "Setup", tabOnly: true, under: settingsUnder, show: staff },
+    { to: "/settings/appearance", label: "Appearance", group: "Setup", tabOnly: true, under: settingsUnder, show: staff },
+    { to: "/settings/action-needed", label: "Action Needed settings", group: "Setup", tabOnly: true, under: settingsUnder, show: staff },
+    { to: "/settings/family-signing", label: "Family signature reminders", group: "Setup", tabOnly: true, under: settingsUnder, show: staff && hasPermission("visits.manage") },
+    { to: "/settings/coverage-report", label: "Daily coverage report", group: "Setup", tabOnly: true, under: settingsUnder, show: staff && hasPermission("shifts.manage") },
     // The caregiver's own day. There is no separate tasks page: verifying a visit is the caregiver's task.
     { to: "/my-shifts", label: ct("cg.shell.nav.mySchedule"), group: "My Work", show: hasCaregiverAccess },
     { to: "/service-verification", label: ct("cg.shell.nav.verifyVisit"), group: "My Work", show: hasCaregiverAccess },

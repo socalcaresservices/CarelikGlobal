@@ -252,7 +252,7 @@ describe("AWS build: manager review and billing-review data", () => {
     expect(screen.queryByText("Unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText(/Caregiver cost and margin$/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Setup/ }));
-    expect(screen.getByRole("link", { name: "Agency Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Agency and offices" })).toBeInTheDocument();
   });
 
   it("a missing name is shown explicitly with a way to add it, never replaced by the email", async () => {

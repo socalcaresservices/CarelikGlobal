@@ -63,18 +63,19 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 describe("Settings > Offices", () => {
   it("lists offices with their client counts, marks a retired one, and adds an office", async () => {
     const { posts } = renderAt("/settings/offices", { perms: ["organization.update", "visits.read"], offices: "on" });
-    const list = await screen.findByRole("list", { name: "Offices" }, { timeout: 15000 });
+    const list = await screen.findByRole("table", { name: "Offices" }, { timeout: 15000 });
     expect(within(list).getByText("North Office")).toBeInTheDocument();
     expect(within(list).getByText("Retired")).toBeInTheDocument();
-    expect(within(list).getByText("1 client · 0 caregivers")).toBeInTheDocument();
+    expect(within(within(list).getByText("North Office").closest("tr")!).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Not added yet", "Not added yet", "0", "1", "Edit"]);   // address, county, caregivers, clients, action
+    fireEvent.click(screen.getByRole("button", { name: "Add office" }));
     fireEvent.change(screen.getByLabelText("New office"), { target: { value: "East Office" } });
     fireEvent.click(screen.getByRole("button", { name: "Add office" }));
     await waitFor(() => expect(posts).toContainEqual({ path: "/v1/offices", body: { organizationId: ORG, name: "East Office" } }));
   });
   it("edits an office's address and county on the same record (name, address, city, ZIP, county) and shows the saved address", async () => {
     const { posts } = renderAt("/settings/offices", { perms: ["organization.update", "visits.read"], offices: "on" });
-    const list = await screen.findByRole("list", { name: "Offices" }, { timeout: 15000 });
-    fireEvent.click(within(list).getByRole("button", { name: "Edit" }));
+    const list = await screen.findByRole("table", { name: "Offices" }, { timeout: 15000 });
+    fireEvent.click(within(list).getByRole("button", { name: "Edit North Office" }));
     fireEvent.change(within(list).getByLabelText("Address"), { target: { value: "1 Test Way" } });
     fireEvent.change(within(list).getByLabelText("City"), { target: { value: "Temecula" } });
     fireEvent.change(within(list).getByLabelText("ZIP"), { target: { value: "92590" } });
@@ -84,13 +85,14 @@ describe("Settings > Offices", () => {
   });
   it("a retired office can be reactivated", async () => {
     const { posts } = renderAt("/settings/offices", { perms: ["organization.update", "visits.read"], offices: "on" });
-    const list = await screen.findByRole("list", { name: "Offices" }, { timeout: 15000 });
-    fireEvent.click(within(list).getByRole("button", { name: "Reactivate" }));
+    const list = await screen.findByRole("table", { name: "Offices" }, { timeout: 15000 });
+    fireEvent.click(within(list).getByRole("button", { name: "Reactivate South Office" }));
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/offices/${SOUTH}/reactivate`, body: { organizationId: ORG } }));
   });
   it("retiring needs a reason, then posts it", async () => {
     const { posts } = renderAt("/settings/offices", { perms: ["organization.update", "visits.read"], offices: "on" });
-    const list = await screen.findByRole("list", { name: "Offices" }, { timeout: 15000 });
+    const list = await screen.findByRole("table", { name: "Offices" }, { timeout: 15000 });
+    fireEvent.click(within(list).getByRole("button", { name: "Edit North Office" }));
     fireEvent.click(within(list).getByRole("button", { name: "Retire" }));
     fireEvent.click(screen.getByRole("button", { name: "Retire office" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A reason is required.");

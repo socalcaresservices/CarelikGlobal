@@ -129,20 +129,20 @@ describe("sidebar: expanded", () => {
     // Nothing is open on the Dashboard until a group is opened.
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Dashboard", "Action Needed"]);
     openAll(nav);
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Action Needed", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Agency Settings", "Continuity"]);
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent?.replace(/\d+$/, ""))).toEqual(["Dashboard", "Action Needed", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Services", "Outage backup"]);
     expect(hrefs(nav)).toEqual({
       "Dashboard": "/", "Action Needed": "/action-needed", "Clients": "/clients", "Authorization changes": "/authorization-impacts", "Caregivers": "/care-team", "Schedule": "/schedule",
-      "Overview": "/service-verification/reports?view=overview", "Billing": "/billing-review", "Agency Settings": "/settings/services",
+      "Overview": "/service-verification/reports?view=overview", "Billing": "/billing-review", "Services": "/settings/services",
       "Recruiting": "/care-team/recruiting", "Documents": "/documents", "Calendar": "/service-verification/reports?view=calendar", "Requests": "/schedule/shift-requests",
-      "Visits": "/service-verification/reports", "Client schedule": "/reports/client-schedule", "All reports": "/reports", "Visits & EVV": "/service-verification/reports?view=exceptions", "Outage records": "/outage-visits", "Records history": "/records-history", "Continuity": "/continuity",
+      "Visits": "/service-verification/reports", "Client schedule": "/reports/client-schedule", "All reports": "/reports", "Visits & EVV": "/service-verification/reports?view=exceptions", "Outage records": "/outage-visits", "Records history": "/records-history", "Outage backup": "/continuity",
     });
   });
 
-  it("owner: Agency Settings opens branding; the footer shows the view, name, email, Profile, Appearance and Sign out", async () => {
+  it("owner: Agency and offices opens the offices page; the footer shows the view, name, email, Profile, Appearance and Sign out", async () => {
     renderAt("/", "organization_owner");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     openAll(nav);
-    expect(within(nav).getByRole("link", { name: "Agency Settings" }).getAttribute("href")).toBe("/settings/branding");
+    expect(within(nav).getByRole("link", { name: "Agency and offices" }).getAttribute("href")).toBe("/settings/offices");
     expect(await screen.findByText("OWNER VIEW")).toBeInTheDocument();
     expect(screen.getByText("Synthetic Person")).toBeInTheDocument();
     expect(screen.getByText("person@example.test")).toBeInTheDocument();

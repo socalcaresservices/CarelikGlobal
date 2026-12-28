@@ -73,10 +73,10 @@ describe("main menu: one current item", () => {
     ["/service-verification/reports", "Visits"],
     ["/service-verification/reports?view=exceptions", "Visits & EVV"],
     ["/outage-visits", "Outage records"],
-    ["/services", "Agency Settings"],
-    ["/settings/services", "Agency Settings"],
-    ["/continuity", "Continuity"],
-    ["/settings/appearance", "Agency Settings"],
+    ["/services", "Services"],
+    ["/settings/services", "Services"],
+    ["/continuity", "Outage backup"],
+    ["/settings/appearance", "Services"],
   ])("manager on %s: %s is the one current menu item, and there is no strip of tabs", async (path, item) => {
     renderAt(path, "manager");
     await waitFor(async () => expect(await currentItems()).toEqual([item]));
@@ -129,7 +129,7 @@ describe("main menu structure", () => {
     for (const s of sections) fireEvent.click(s);
     expect(Array.from(nav.querySelectorAll('[data-nav-level="section"]')).every((s) => s.getAttribute("aria-expanded") === "true")).toBe(true);
     const children = Array.from(nav.querySelectorAll<HTMLElement>('[data-nav-level="child"]'));
-    expect(children.map((c) => c.textContent?.replace(/\d+$/, "").trim())).toEqual(["Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Agency Settings", "Continuity"]);
+    expect(children.map((c) => c.textContent?.replace(/\d+$/, "").trim())).toEqual(["Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Services", "Outage backup"]);
     for (const c of children) { expect(c.querySelector("svg")).toBeNull(); expect(c.closest("li")?.querySelectorAll("a").length).toBe(1); }
     expect(new Set(children.map((c) => c.className.match(/min-h-\[30px\]/)?.[0])).size).toBe(1);
   });
@@ -178,12 +178,12 @@ describe("main menu structure", () => {
     expect(within(nav).getByRole("link", { name: "Schedule" })).not.toHaveAttribute("aria-current");
   });
 
-  it("Staff and Staff Types, Roles & Permissions are for the people allowed to use them; Agency Settings and Continuity are sidebar items", async () => {
+  it("People is for the people allowed to use it; Services and Outage backup are sidebar items", async () => {
     renderAt("/settings/services", "manager");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     expect(screen.queryByRole("navigation", { name: "Section tabs" })).toBeNull();
-    expect(within(nav).getByRole("link", { name: "Agency Settings" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: "Continuity" })).toBeInTheDocument();
-    for (const name of ["Staff", "Staff Types", "Roles & Permissions"]) expect(within(nav).queryByRole("link", { name })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Services" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Outage backup" })).toBeInTheDocument();
+    for (const name of ["People", "Agency and offices"]) expect(within(nav).queryByRole("link", { name })).toBeNull();
   });
 });

@@ -13,6 +13,8 @@ const base = (allowed: boolean, extra: Record<string, () => Response> = {}) => (
 describe("Services: two caregivers at once", () => {
   it("shows Not allowed by default; turning it on needs a reason and posts allowed=true once", async () => {
     const { calls } = renderAws("/services", ["authorizations.read", "services.manage"], base(false, { [`POST /v1/services/${SVC}/concurrent-care`]: () => json(200, { saved: true }) }), "organization_owner");
+    expect(await screen.findByText("Not allowed", {}, { timeout: 15000 })).toBeInTheDocument();   // the table column
+    fireEvent.click(screen.getByRole("button", { name: "Edit Respite" }));
     const box = await screen.findByTestId("concurrent-care", {}, { timeout: 15000 });
     expect(box).toHaveTextContent("Not allowed");
     fireEvent.click(within(box).getByRole("button", { name: "Turn on" }));
@@ -28,10 +30,12 @@ describe("Services: two caregivers at once", () => {
   it("a person who cannot manage services, or an agency without the feature, sees no control", async () => {
     renderAws("/services", ["authorizations.read"], base(true), "manager");
     await screen.findByText("Respite", {}, { timeout: 15000 });
+    expect(screen.queryByRole("button", { name: "Edit Respite" })).toBeNull();
     expect(screen.queryByTestId("concurrent-care")).toBeNull();
     cleanup();
     renderAws("/services", ["authorizations.read", "services.manage"], { ...base(true), "GET /v1/verification-settings": () => json(403, { error: { code: "forbidden", message: "no" } }) }, "organization_owner");
     await screen.findByText("Respite", {}, { timeout: 15000 });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Respite" }));
     expect(screen.queryByTestId("concurrent-care")).toBeNull();
   }, 40000);
 });
