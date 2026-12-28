@@ -84,7 +84,7 @@ export function AssignmentChecks({ input, onReady, outcome, note }: { input: Ass
           <span className={tone}>
             {o.messages.join(" ")}
             {o.state === "would_block" && ev.outcome === "warning" ? <span className="block text-xs text-slate-600">{g.key === "documents" ? "Report-only: this does NOT meet the requirement for current, verified CPR and TB." : "Not blocking yet."}</span> : null}
-            {o.state === "overridden" ? <span className="block text-xs text-slate-600">Approved by an administrator for this assignment only.</span> : null}
+            {o.state === "overridden" && !o.messages.some((m) => m.includes("Owner exception")) ? <span className="block text-xs text-slate-600">Approved by an administrator for this assignment only.</span> : null}
           </span>
         )}
       </li>

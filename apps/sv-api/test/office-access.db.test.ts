@@ -141,3 +141,18 @@ describe("a scheduler with North only", () => {
     expect((await call("POST /v1/shifts", w.schedulerA, { body: { ...org(), clientId: cS, serviceId: w.serviceA, date: "2027-02-01", startTime: "10:00", endTime: "11:00" } })).status).toBe(404);
   });
 });
+
+describe("one-shift exception routes (0173)", () => {
+  const route = "/v1/caregivers/{caregiverRecordId}/shift-exceptions";
+  it("another office's caregiver or shift is not found for a limited person, their own is Owner only, and the Owner reaches both", async () => {
+    const body = (shiftId: string) => ({ ...org(), shiftId, reason: "Synthetic reason", covers: ["cpr:missing"] });
+    expect((await call(`GET ${route}`, w.managerA, { path: { caregiverRecordId: cgS }, query: org() })).status).toBe(404);
+    expect((await call(`POST ${route}`, w.managerA, { path: { caregiverRecordId: cgS }, body: body(shiftN) })).status).toBe(404);
+    expect((await call(`POST ${route}`, w.managerA, { path: { caregiverRecordId: cgN }, body: body(shiftS) })).status).toBe(404);
+    expect((await call(`GET ${route}`, w.managerA, { path: { caregiverRecordId: cgN }, query: org() })).status).toBe(403);
+    expect((await call(`POST ${route}`, w.managerA, { path: { caregiverRecordId: cgN }, body: body(shiftN) })).status).toBe(403);
+    const own = await call(`GET ${route}`, w.ownerA, { path: { caregiverRecordId: cgS }, query: org() });
+    expect(own.status).toBe(200);
+    expect(own.body.shiftExceptions).toMatchObject({ eligible: expect.any(Array), history: [] });
+  });
+});
