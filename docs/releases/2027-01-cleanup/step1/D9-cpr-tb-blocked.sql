@@ -42,5 +42,5 @@ LEFT JOIN ogevia.shifts s ON s.organization_id = x.organization_id AND s.status 
      AND coalesce((SELECT e.event_type <> 'called_out' FROM ogevia.shift_coverage_events e WHERE e.shift_id = s.id ORDER BY e.created_at DESC LIMIT 1), true)
 LEFT JOIN ogevia.clients c ON c.id = s.client_id
 LEFT JOIN ogevia.services sv ON sv.id = s.service_id
-WHERE x.status NOT IN ('ok','awaiting_review') AND (x.extended_to IS NULL OR x.extended_to < x.today)
+WHERE x.status <> 'ok' AND (x.extended_to IS NULL OR x.extended_to < x.today)
 ORDER BY x.caregiver_code, x.requirement, s.starts_at;

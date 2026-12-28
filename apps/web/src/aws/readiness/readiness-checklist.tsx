@@ -299,7 +299,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
           panel={approve.error ? <p role="alert" className="text-sm text-red-700">{approve.error}</p> : null} />
       </ul>
       {r.items.some((i) => (i.state === "pending" || i.state === "overdue") && i.kind === "flexible") ? (
-        <p className="text-xs text-slate-600">{newRules ? "CPR or TB that is missing, expired or rejected blocks new shifts, unless it is marked received or extended." : `CPR and TB are due ${r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.`}</p>
+        <p className="text-xs text-slate-600">{newRules ? "CPR or TB that is missing, expired or rejected blocks new shifts until it is verified, unless the date is extended. Marked received or uploaded does not lift the block." : `CPR and TB are due ${r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.`}</p>
       ) : null}
     </section>
   );

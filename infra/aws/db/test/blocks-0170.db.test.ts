@@ -82,21 +82,20 @@ beforeAll(async () => {
 afterAll(async () => db?.drop());
 
 describe("CPR and TB (D2), with the enforcement switch off", () => {
-  it("missing on the first day blocks a new shift; Mark received lifts it; a rejected upload brings it back", async () => {
+  it("missing on the first day blocks a new shift; Mark received does not lift it, because nothing is verified", async () => {
     expect((await q("select ogevia.readiness_enforced($1,'cpr','shift') as on", [w.orgA]))[0].on).toBe(false);
     const rec = await newHire("Received");
     await expectPgError(schedule(rec), "OGR30", /CPR/);
-    await received(rec, "cpr");
-    await expectPgError(schedule(rec), "OGR30", /TB/);
-    await received(rec, "tb");
-    expect(await outcome(schedule(rec))).toBe("allowed");
-    await documentFor(rec, cpr, "rejected", -1, 300);
-    await expectPgError(schedule(rec), "OGR30", /CPR/);
+    await received(rec, "cpr"); await received(rec, "tb");
+    await expectPgError(schedule(rec), "OGR30", /received, upload needed/);
   });
-  it("uploaded and waiting for review does not block; verified does not; expired does", async () => {
+  it("uploaded and waiting for review still blocks; verified does not; expired does", async () => {
     const rec = await newHire("Waiting");
     await upload(rec, cpr); await upload(rec, tb);
-    expect(await outcome(schedule(rec))).toBe("allowed");
+    await expectPgError(schedule(rec), "OGR30", /needs verification/);
+    const ok = await newHire("Verified");
+    await documentFor(ok, cpr, "verified", -1, 300); await documentFor(ok, tb, "verified", -1, 300);
+    expect(await outcome(schedule(ok))).toBe("allowed");
     const other = await newHire("Expired");
     await documentFor(other, cpr, "verified", -400, -2);
     await documentFor(other, tb, "verified", -1, 300);
@@ -118,7 +117,7 @@ describe("CPR and TB (D2), with the enforcement switch off", () => {
   });
   it("a shift written without the readiness gate is still refused", async () => {
     const rec = await newHire("Backstop");
-    const ok = await newHire("BackstopOk"); await received(ok, "cpr"); await received(ok, "tb");
+    const ok = await newHire("BackstopOk"); await documentFor(ok, cpr, "verified", -1, 300); await documentFor(ok, tb, "verified", -1, 300);
     const shift = (await schedule(ok))[0].shift_id as string;
     expect(await outcome(q("update ogevia.shifts set caregiver_record_id=$2, caregiver_user_id=(select linked_user_id from ogevia.caregiver_records where id=$2) where id=$1", [shift, rec]))).toBe("refused:OGR30");
   });
@@ -131,8 +130,8 @@ describe("CPR and TB (D2), with the enforcement switch off", () => {
 });
 
 describe("background check (D3, D8)", () => {
-  it("not approved blocks a shift with the switch off, even with documents received", async () => {
-    const rec = await newHire("Background"); await received(rec, "cpr"); await received(rec, "tb");
+  it("not approved blocks a shift with the switch off, even with verified documents", async () => {
+    const rec = await newHire("Background"); await documentFor(rec, cpr, "verified", -1, 300); await documentFor(rec, tb, "verified", -1, 300);
     await call(w.ownerA, "select ogevia_api.verify_background_check($1,$2,'not_approved','Synthetic result',null)", [w.orgA, rec]);
     await expectPgError(schedule(rec), "OGR30", /[Bb]ackground/);
   });
@@ -144,6 +143,9 @@ describe("background check (D3, D8)", () => {
     await evaluate(rec);
     expect(await openHold(rec)).toBe(1);
     await received(rec, "cpr"); await received(rec, "tb");
+    expect(await openHold(rec)).toBe(1);
+    await documentFor(rec, cpr, "verified", -1, 300); await documentFor(rec, tb, "verified", -1, 300);
+    await evaluate(rec);
     expect(await openHold(rec)).toBe(0);
   });
 });

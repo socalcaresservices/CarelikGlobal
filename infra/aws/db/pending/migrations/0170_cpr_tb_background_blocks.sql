@@ -38,7 +38,8 @@ language sql stable set search_path = ogevia, pg_temp as $$
     order by (r.service_id is null) limit 1), '') <> 'not_required';
 $$;
 
--- Why a CPR/TB issue does not block work on p_on: 'received' (marked, and no upload since), 'extended' (date not passed), 'awaiting_review' (the newest upload), or null.
+-- Where a CPR/TB issue stands on p_on: 'extended' (date not passed; the only one that lifts the block), 'awaiting_review' (the newest upload) or
+-- 'received' (marked, and no upload since). Received and uploaded-but-unreviewed are NOT verified, so they still block (owner decision 2026-12-28).
 create function ogevia.cpr_tb_waiver(p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text, p_on date) returns text
 language sql stable set search_path = ogevia, pg_temp as $$
   with versions as (
@@ -49,13 +50,13 @@ language sql stable set search_path = ogevia, pg_temp as $$
     where t.organization_id = p_organization_id and t.work_requirement = p_requirement and t.is_active and d.caregiver_record_id = p_caregiver_record_id
   )
   select case
+    when exists (select 1 from ogevia.caregiver_cpr_tb_extensions e
+                  where e.organization_id = p_organization_id and e.caregiver_record_id = p_caregiver_record_id and e.requirement = p_requirement
+                    and e.new_due_date >= p_on) then 'extended'
     when (select x.review_status from versions x order by x.version_number desc limit 1) = 'awaiting_review' then 'awaiting_review'
     when exists (select 1 from ogevia.caregiver_document_receipts r
                   where r.organization_id = p_organization_id and r.caregiver_record_id = p_caregiver_record_id and r.requirement = p_requirement
                     and not exists (select 1 from versions x where x.uploaded_at > r.received_at)) then 'received'
-    when exists (select 1 from ogevia.caregiver_cpr_tb_extensions e
-                  where e.organization_id = p_organization_id and e.caregiver_record_id = p_caregiver_record_id and e.requirement = p_requirement
-                    and e.new_due_date >= p_on) then 'extended'
   end;
 $$;
 
@@ -199,15 +200,15 @@ begin
         continue;
       end if;
     end if;
-    -- 0170 (D2): for scheduling, CPR/TB that is missing, rejected or expired blocks from the first day, without the enforcement switch.
+    -- 0170 (D2): for scheduling, CPR/TB that is missing, rejected, expired or not yet verified blocks from the first day, without the enforcement switch.
     if v_scheduling and d.status in ('missing', 'awaiting_review', 'rejected', 'expired', 'expires_during') then
       v_on := ogevia.organization_local_date(p_organization_id, coalesce(p_starts, now()));
       v_waiver := ogevia.cpr_tb_waiver(p_organization_id, p_caregiver_record_id, d.requirement, v_on);
-      if v_waiver is not null or d.status = 'awaiting_review' then
-        v_waiver := coalesce(v_waiver, 'awaiting_review');
+      if v_waiver = 'extended' then
         return query select d.requirement, 'pending'::text, d.status, ogevia.cpr_tb_waiver_message(d.requirement, v_waiver), false;
       else
-        return query select d.requirement, 'blocked'::text, d.status, ogevia.readiness_message(d.requirement, d.status),
+        return query select d.requirement, 'blocked'::text, d.status,
+                            case when v_waiver is null then ogevia.readiness_message(d.requirement, d.status) else ogevia.cpr_tb_waiver_message(d.requirement, v_waiver) end,
                             ogevia.cpr_tb_applies(p_organization_id, d.requirement, p_service_id);
       end if;
       continue;
@@ -329,10 +330,13 @@ begin
     -- 0170: the hold answers the same question as scheduling (D1).
     if c.status in ('missing', 'awaiting_review', 'rejected', 'expired', 'expires_during') then
       v_waiver := ogevia.cpr_tb_waiver(p_organization_id, p_caregiver_record_id, r, ogevia.organization_local_date(p_organization_id, p_as_of));
-      if v_waiver is null and c.status = 'awaiting_review' then v_waiver := 'awaiting_review'; end if;
-      if v_waiver is not null then
-        return query select r, c.status || '_' || case v_waiver when 'awaiting_review' then 'pending' else v_waiver end,
-                            ogevia.cpr_tb_waiver_message(r, v_waiver), false, g.due_date;
+      v_applies := ogevia.cpr_tb_applies(p_organization_id, r, null);
+      if v_waiver = 'extended' then
+        return query select r, c.status || '_extended', ogevia.cpr_tb_waiver_message(r, v_waiver), false, g.due_date;
+        continue;
+      elsif v_waiver is not null or c.status = 'awaiting_review' then
+        return query select r, c.status || case v_waiver when 'received' then '_received' else '_pending' end,
+                            ogevia.cpr_tb_waiver_message(r, coalesce(v_waiver, 'awaiting_review')), v_applies, g.due_date;
         continue;
       end if;
     end if;
