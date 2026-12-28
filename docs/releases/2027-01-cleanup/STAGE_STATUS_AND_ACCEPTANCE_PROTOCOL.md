@@ -80,6 +80,7 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 - **2026-12-28, #16 (chat):** "Keep sign in waiver." Recorded as OD-1228-08; tracker rows D2, D4, E2, E4, E5, E7, G5, G9, I6 updated with build `2001d8b7` evidence (no status change).
 - **2026-12-28, #17 (chat):** "Keep caregivers only." The Offices column stays "Caregivers" (OD-1228-09).
 - **2026-12-28, #18 (chat):** Owner ran the override query on TEST (ledger 0169): no caregiver-wide or client-wide override records; one running CPR date extension (reason "test"). D5 answered and PASS. Nothing changed on TEST.
+- **2026-12-28, stage report (`b419dc0c`, local tests):** unsaved-changes notice, leave warning and save-failure wording on the caregiver name, contact email, hire date, hire type, home location and travel forms (B2, B5, B7 stay IN PROGRESS). web 2053, typecheck, lint, build, release pin 11 pass. Pending: other edit screens, combined save bar (C8), real-browser and mockup comparison, organization-switch and sign-out warnings untested.
 
 ## Current handoff (update in place)
 
