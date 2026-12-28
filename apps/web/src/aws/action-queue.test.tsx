@@ -62,6 +62,12 @@ describe("Dashboard and Action needed", () => {
     expect(links).toHaveLength(1);
     expect(links[0]!.getAttribute("href")).toMatch(/^\/schedule\?client=c9&at=/);
   }, 40000);
+  it("the Schedule does not say agency-wide to someone limited to their offices", async () => {
+    renderAws("/schedule", PERMS, { "GET /v1/action-issues": () => json(200, list(backlog)), "GET /v1/office-access": () => json(200, { access: { enforced: true, limited: true, canManage: false, canSwitch: false, offices: [], grantable: [], people: [] } }) });
+    await waitFor(() => expect(screen.getByTestId("queue-tiers-scope")).toHaveTextContent(/Your offices/), { timeout: 15000 });
+    expect(screen.getByTestId("schedule-scope")).toHaveTextContent(/counts above are for your offices/);
+    expect(screen.queryByText(/agency-wide/i)).toBeNull();
+  });
   it("the Schedule says its tier counts are agency-wide and its list is for the visible period", async () => {
     renderAws("/schedule", PERMS, { "GET /v1/action-issues": () => json(200, list(backlog)) });
     expect(await screen.findByTestId("queue-tiers-scope", {}, { timeout: 15000 })).toHaveTextContent(/Agency-wide/);

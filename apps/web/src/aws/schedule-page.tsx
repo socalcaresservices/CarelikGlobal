@@ -1,6 +1,7 @@
 import { useServiceDeliveryAvailable } from "./home-labels-data";
 import { ReviewOverridePanel } from "./operational-overrides-panel";
 import { TierLine } from "./queue-tier-line";
+import { useHeaderOffice, useOfficeAccess } from "./office-access-data";
 import { hybridClientIds } from "./visit-kind";
 import { VisitKindChips } from "./visit-kind-chips";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -544,6 +545,8 @@ function ShiftList({ shifts, canManage, onDone, focusShift, autoAssign, withDate
 
 /** Staff schedule: a day, a week (the default) or a month. Two counted groups come first: upcoming shifts that need coverage, and past shifts that need review. Links from Action needed arrive with ?shift=, ?at=, ?client=, ?coverage=1, ?pickups=1 or ?reconcile=1. */
 export function SchedulePage() {
+  const headerOffice = useHeaderOffice();
+  const officeLimited = useOfficeAccess()?.limited === true;
   const api = useAwsApi();
   const { activeOrganizationId, hasPermission } = useOrganization();
   const { today, dayLabel, tz } = useAgencyClock();
@@ -611,6 +614,8 @@ export function SchedulePage() {
   const coverageOnly = params.get("coverage") === "1";
   const exceptionCount = uncovered.length + pastCount + notSignedIn.length;
   const exceptionsUnavailable = shifts.isError || past.isError;
+  // The counts follow the office scope the server applies, so the words must too.
+  const countScope = headerOffice ? "Selected office" : officeLimited ? "Your offices" : "Agency-wide";
   return (
     <AdjustmentsProvider value={adjustments}>
     <div className="max-w-5xl space-y-3">
@@ -644,8 +649,8 @@ export function SchedulePage() {
           {!exceptionsUnavailable && exceptionCount > 0 ? <span className="font-normal text-og-sub">{uncovered.length} unfilled (upcoming) · {pastCount} past {pastCount === 1 ? "shift" : "shifts"} to review (historical backlog, the same items the Dashboard lists under Historical backlog){notSignedIn.length > 0 ? ` · ${notSignedIn.length} not signed in` : ""}</span> : null}
         </summary>
         <div className="space-y-3 border-t border-amber-300 bg-og-card px-3 py-2">
-          <TierLine scope="Agency-wide, any date (the same counts as the Dashboard)" />
-          <p className="text-xs text-og-sub" data-testid="schedule-scope">Below: unfilled shifts for the {unit} shown (Upcoming), and every past shift awaiting review (Historical backlog). The counts above are agency-wide and open the full list, each row with the client's calendar.</p>
+          <TierLine scope={`${countScope}, any date (the same counts as the Dashboard)`} />
+          <p className="text-xs text-og-sub" data-testid="schedule-scope">Below: unfilled shifts for the {unit} shown (Upcoming), and every past shift awaiting review (Historical backlog). The counts above are {countScope === "Agency-wide" ? "agency-wide" : countScope === "Selected office" ? "for the selected office" : "for your offices"} and open the full list, each row with the client's calendar.</p>
           {canManage ? <div id="pickups"><PickupRequestsPanel onDone={showNotice} /></div> : null}
           <section aria-labelledby="upcoming-heading" className="space-y-1">
             <div className="flex flex-wrap items-baseline gap-x-3">

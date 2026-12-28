@@ -41,6 +41,8 @@ import { EmploymentStatusRow } from "./caregiver-employment";
 import { EMPLOYMENT_BADGE, EMPLOYMENT_LABEL, useEmploymentSummaries, type EmploymentStatus } from "./caregiver-employment-data";
 import { assignOfficeAfterCreate, countyMatches, officeMatches, useOffices, usePeopleFacets } from "./offices-data";
 
+/** Phone: the four columns do not fit 390px, so each row wraps and the offices sit under the name. */
+const PHONE_ROW = "max-sm:grid max-sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] max-sm:items-center";
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 const WORK_STATUSES: readonly WorkStatus[] = ["not_ready", "approved", "active", "inactive"];
@@ -204,16 +206,16 @@ export function CareTeamPage() {
         <div className="rounded-lg border border-slate-200 bg-og-card">
           <table className="w-full text-left text-sm" aria-label="Caregivers">
             <thead>
-              <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-600">
+              <tr className={`border-b border-slate-200 text-xs uppercase tracking-wide text-slate-600 ${PHONE_ROW}`}>
                 <th scope="col" className="w-10 px-3 py-1 text-right font-semibold">No.</th>
                 <SortTh sort={cgSort} column="caregiver" className="px-3 py-0.5">Caregiver</SortTh>
                 <SortTh sort={cgSort} column="status" className="px-3 py-0.5">Status</SortTh>
-                {peopleReady ? <th scope="col" className="px-3 py-1 font-semibold">Offices</th> : null}
+                {peopleReady ? <th scope="col" className="px-3 py-1 font-semibold max-sm:hidden">Offices</th> : null}
               </tr>
             </thead>
             <tbody>
               {sortedCaregivers.map((c, i) => (
-                <tr key={c.caregiverRecordId} className="border-b border-slate-100 last:border-0">
+                <tr key={c.caregiverRecordId} className={`border-b border-slate-100 last:border-0 ${PHONE_ROW}`}>
                   <td className="w-10 px-3 py-1 text-right align-middle tabular-nums text-slate-600" data-testid="row-no">{i + 1}</td>
                   <th scope="row" className="px-3 py-1 font-normal">
                     <Link to={`/care-team/${c.caregiverRecordId}`} className="inline-flex min-h-[44px] flex-wrap items-baseline gap-x-3 gap-y-0 py-0.5 md:min-h-[30px]">
@@ -233,7 +235,7 @@ export function CareTeamPage() {
                     {c.workStatus === "not_ready" && c.readinessTotal ? <span className="ml-2 text-xs text-slate-700">{c.readinessMet ?? 0} of {c.readinessTotal} done</span> : null}
                     {!c.signedIn && c.workStatus !== "inactive" ? <SendSignInLink caregiverRecordId={c.caregiverRecordId} hasContact={!!c.hasContact} canManage={canManage} lastSentAt={c.invitationLastSentAt ?? null} /> : null}
                   </td>
-                  {peopleReady ? <td className="px-3 py-1 align-middle text-slate-800"><OfficeNames ids={facets.caregiverOffices.get(c.caregiverRecordId)} offices={offices} />{(facets.caregiverCounties.get(c.caregiverRecordId) ?? []).length > 0 ? <span className="block text-xs text-slate-600">{(facets.caregiverCounties.get(c.caregiverRecordId) ?? []).join(", ")}</span> : null}</td> : null}
+                  {peopleReady ? <td className="px-3 py-1 align-middle text-slate-800 max-sm:col-start-2 max-sm:col-span-2 max-sm:pt-0"><OfficeNames ids={facets.caregiverOffices.get(c.caregiverRecordId)} offices={offices} />{(facets.caregiverCounties.get(c.caregiverRecordId) ?? []).length > 0 ? <span className="block text-xs text-slate-600">{(facets.caregiverCounties.get(c.caregiverRecordId) ?? []).join(", ")}</span> : null}</td> : null}
                 </tr>
               ))}
             </tbody>
