@@ -1,0 +1,405 @@
+-- ROLLBACK 0170 | CLASS: BACKUP REQUIRED (drops ogevia.caregiver_document_receipts and its rows).
+-- Restores the previous definitions of the replaced functions. Holds opened while 0170 was live stay recorded and are re-evaluated by the normal sweep.
+
+create or replace function ogevia.readiness_checks(p_organization_id uuid, p_caregiver_record_id uuid, p_service_id uuid, p_starts timestamp with time zone, p_ends timestamp with time zone, p_context text DEFAULT 'shift'::text, p_exclude_shift uuid DEFAULT NULL::uuid, p_client_id uuid DEFAULT NULL::uuid, p_with_conflict boolean DEFAULT false)
+ RETURNS TABLE(check_name text, status text, code text, message text, enforced boolean)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'ogevia', 'pg_temp'
+AS $function$
+declare
+  v_rec ogevia.caregiver_records%rowtype;
+  v_st text;
+  d record;
+  i record;
+  v_ov boolean;
+  v_bg text;
+  g record;
+  v_rov uuid;
+begin
+  select * into v_rec from ogevia.caregiver_records r
+  where r.id = p_caregiver_record_id and r.organization_id = p_organization_id and r.deleted_at is null;
+  if p_context = 'assignment' then
+    -- A standing assignment may be prepared for a caregiver who is not Ready yet; it grants nothing until they are.
+    null;
+  elsif v_rec.id is null or v_rec.status not in ('ready', 'active') then
+    return query select 'caregiver'::text, 'blocked'::text, 'caregiver_not_active'::text, ogevia.readiness_message('caregiver', null), true;
+  else
+    return query select 'caregiver'::text, 'ok'::text, null::text, null::text, true;
+  end if;
+
+  if p_context <> 'visit_start' and v_rec.id is not null and v_rec.onboarding_required then
+    declare v_open text[];
+    begin
+      v_open := ogevia.onboarding_outstanding(p_organization_id, v_rec.id, false);
+      if cardinality(v_open) > 0 then
+        return query select 'onboarding'::text, 'blocked'::text, 'onboarding_incomplete'::text,
+          ('Onboarding incomplete: ' || array_to_string(v_open, ', ') || '.')::text, true;
+      else
+        return query select 'onboarding'::text, 'ok'::text, null::text, null::text, true;
+      end if;
+    end;
+  end if;
+
+  -- Background-check clearance (0055): only a VERIFIED APPROVED result qualifies. "Completed" alone never does.
+  v_bg := ogevia.background_clearance_state(p_organization_id, p_caregiver_record_id);
+  if v_bg = 'approved' then
+    return query select 'background'::text, 'ok'::text, null::text, null::text, ogevia.readiness_enforced(p_organization_id, 'background', p_context, p_service_id);
+  else
+    return query select 'background'::text, 'blocked'::text, 'background_' || v_bg, ogevia.readiness_message('background', 'background_' || v_bg),
+                        ogevia.readiness_enforced(p_organization_id, 'background', p_context, p_service_id);
+  end if;
+
+  if p_service_id is null then
+    return query select 'service'::text, 'not_checked'::text, null::text, null::text, false;
+  else
+    v_st := ogevia.service_approval_status(p_organization_id, p_caregiver_record_id, p_service_id, p_starts, p_ends);
+    return query select 'service'::text, case when v_st = 'approved' then 'ok' else 'blocked' end,
+                        case when v_st = 'approved' then null else 'service_' || v_st end,
+                        case when v_st = 'approved' then null else ogevia.readiness_message('service', 'service_' || v_st) end,
+                        ogevia.readiness_enforced(p_organization_id, 'service', p_context);
+  end if;
+
+  -- CPR / TB (0081, owner correction): ONLY a VERIFIED, CURRENT document qualifies. A document that is missing, uploaded but still awaiting review, rejected, expired,
+  -- expiring before the work ends, without an expiry date, or whose agency rule/type is not set up all produce the same result: status 'blocked' (Blocked when
+  -- enforcement is active, a Warning while the agency is report-only). The 14-day period from the hire date (0055) no longer lets work go ahead; it still governs only
+  -- when an automatic compliance HOLD is opened (ogevia.compliance_blockers, unchanged). The period is no longer read here.
+  for d in select * from ogevia.document_readiness(p_organization_id, p_caregiver_record_id, p_starts, p_ends) loop
+    -- 0088 (owner decision 2026-10-30): a MISSING or only-uploaded CPR/TB is a warning until its due date (hire date + the agency's days, or the
+    -- administrator's extension). After that date it is blocked (a Warning while the agency is report-only). Rejected, expired, expiring before the
+    -- work ends, or a rule that is not set up still block at once.
+    -- 0122 (owner decision 2026-11-27): a document TYPE the agency has not set up is an agency setup gap. For a caregiver with a RECORDED admin work approval it is shown
+    -- ("Document type not set up") but it does not block scheduling by itself. Everything else below is unchanged: configured documents, missing or expired credentials,
+    -- a rule that is not set up (policy_not_set), and every other check still block as before, and enforcement stays as configured.
+    if d.status = 'type_not_set' and ogevia.caregiver_has_work_approval(p_organization_id, p_caregiver_record_id) then
+      return query select d.requirement, 'pending'::text, d.status, 'Document type not set up'::text, false;
+      continue;
+    end if;
+    -- 0123: an ADMIN OVERRIDE of this exact issue (this caregiver, this requirement, this document version and expiry) lifts only this block. The document keeps its status
+    -- (still Expired, Missing, Rejected or waiting for review); the override is shown, never turned into a verification. A different document or a later expiry has a different issue key.
+    if d.status in ('missing', 'awaiting_review', 'rejected', 'expired', 'expiry_missing', 'expires_during') then
+      v_rov := ogevia.readiness_override_for(p_organization_id, p_caregiver_record_id, d.requirement, d.status, d.document_id, d.version_id, d.valid_until);
+      if v_rov is not null then
+        return query select d.requirement, 'overridden'::text, d.status, (ogevia.readiness_issue_label(d.status) || ': approved by an administrator')::text, false;
+        continue;
+      end if;
+    end if;
+    if d.status in ('missing', 'awaiting_review') then
+      select * into g from ogevia.compliance_grace_for(p_organization_id, p_caregiver_record_id, now(), d.requirement);
+      if g.in_grace then
+        return query select d.requirement, 'pending'::text, d.status,
+                            ogevia.readiness_message(d.requirement, d.status) || ' Due ' || to_char(g.due_date, 'YYYY-MM-DD') || '.',
+                            ogevia.readiness_enforced(p_organization_id, d.requirement, p_context, p_service_id);
+        continue;
+      end if;
+    end if;
+    return query select d.requirement, case when d.status = 'ok' then 'ok' else 'blocked' end,
+                        case when d.status = 'ok' then null else d.status end,
+                        case when d.status = 'ok' then null else ogevia.readiness_message(d.requirement, d.status) end,
+                        ogevia.readiness_enforced(p_organization_id, d.requirement, p_context, p_service_id);
+  end loop;
+
+  if p_context in ('shift', 'care_request', 'reschedule', 'series', 'visit_start') then
+    v_st := ogevia.availability_status(p_organization_id, p_caregiver_record_id, p_starts, p_ends);
+    if v_st = 'covered' then
+      return query select 'availability'::text, 'ok'::text, null::text, null::text, ogevia.readiness_enforced(p_organization_id, 'availability', p_context);
+    else
+      v_ov := ogevia.availability_override_for(p_organization_id, p_caregiver_record_id, p_starts, p_ends, p_context, p_client_id) is not null;
+      if v_ov then
+        return query select 'availability'::text, 'overridden'::text, 'availability_override'::text,
+                            ogevia.readiness_message('availability', 'availability_override'), ogevia.readiness_enforced(p_organization_id, 'availability', p_context);
+      else
+        return query select 'availability'::text, 'blocked'::text, 'availability_' || v_st,
+                            ogevia.readiness_message('availability', 'availability_' || v_st), ogevia.readiness_enforced(p_organization_id, 'availability', p_context);
+      end if;
+    end if;
+  end if;
+
+  if p_context in ('shift', 'care_request', 'reschedule', 'series') and v_rec.id is not null then
+    declare
+      v_lim ogevia.caregiver_hour_limits%rowtype;
+      v_issue text;
+      h record;
+      v_tz text;
+      v_date date;
+      v_min integer;
+    begin
+      v_lim := ogevia.effective_hour_limit(p_organization_id, p_caregiver_record_id);
+      if v_lim.id is not null then
+        select o.timezone into v_tz from ogevia.organizations o where o.id = p_organization_id;
+        v_date := (p_starts at time zone v_tz)::date;
+        v_min := floor(extract(epoch from (p_ends - p_starts)) / 60)::integer;
+        select * into h from ogevia.hour_limit_detail(p_organization_id, p_caregiver_record_id, p_starts, p_ends, p_exclude_shift);
+        v_issue := h.issue;
+        if v_issue is null then
+          return query select 'hours'::text, 'ok'::text, null::text, null::text, v_lim.mode = 'block';
+        elsif ogevia.override_active(p_organization_id, 'hours', 'hours_limit', 'caregiver', p_caregiver_record_id) then
+          return query select 'hours'::text, 'overridden'::text, v_issue || '_hour_limit', ogevia.hour_limit_message(h.issue, h.actual_minutes, h.allowed_minutes), false;
+        else
+          return query select 'hours'::text, 'blocked'::text, v_issue || '_hour_limit', ogevia.hour_limit_message(h.issue, h.actual_minutes, h.allowed_minutes), v_lim.mode = 'block';
+        end if;
+      end if;
+    end;
+  end if;
+
+  if p_with_conflict then
+    if exists (
+      select 1 from ogevia.shifts s
+      where s.organization_id = p_organization_id and s.id is distinct from p_exclude_shift
+        and (s.caregiver_record_id = p_caregiver_record_id or (v_rec.linked_user_id is not null and s.caregiver_user_id = v_rec.linked_user_id))
+        and s.status in ('scheduled', 'completed') and not ogevia.shift_is_called_out(s.id)
+        and s.starts_at < p_ends and s.ends_at > p_starts) then
+      return query select 'conflict'::text, case when ogevia.override_active(p_organization_id, 'schedule', 'caregiver_overlap', 'caregiver', p_caregiver_record_id) then 'overridden' else 'blocked' end,
+                          'already_booked'::text, ogevia.readiness_message('conflict', null), not ogevia.override_active(p_organization_id, 'schedule', 'caregiver_overlap', 'caregiver', p_caregiver_record_id);
+    else
+      return query select 'conflict'::text, 'ok'::text, null::text, null::text, true;
+    end if;
+  end if;
+
+  if p_client_id is not null then
+    for i in select * from ogevia.client_requirement_issues(p_organization_id, p_client_id, p_caregiver_record_id) loop
+      return query select 'client'::text, 'blocked'::text, i.code, coalesce(i.message, ogevia.readiness_message('client', null)),
+                          ogevia.readiness_enforced(p_organization_id, 'client', p_context) and not ogevia.override_active(p_organization_id, 'client_requirement', 'client_requirement', 'client_service', p_client_id);
+    end loop;
+  end if;
+end;
+$function$;
+
+create or replace function ogevia.compliance_blockers(p_organization_id uuid, p_caregiver_record_id uuid, p_as_of timestamptz default now())
+returns table (requirement text, code text, message text, blocking boolean, due_date date)
+language plpgsql
+stable
+set search_path = ogevia, pg_temp
+as $$
+declare
+  g record;
+  c record;
+  r text;
+  v_bg text;
+  v_base text;
+  v_days text := ogevia.compliance_grace_days(p_organization_id)::text || '-day';
+  v_rov uuid;
+begin
+  v_bg := ogevia.background_clearance_state(p_organization_id, p_caregiver_record_id);
+  if v_bg <> 'approved' then
+    return query select 'background'::text, 'background_' || v_bg, ogevia.readiness_message('background', 'background_' || v_bg), true, null::date;
+  end if;
+  for r in select x from unnest(array['cpr', 'tb']) as x loop
+    select * into c from ogevia.document_requirement_check(p_organization_id, p_caregiver_record_id, r, null, null);
+    select * into g from ogevia.compliance_grace_for(p_organization_id, p_caregiver_record_id, p_as_of, r);
+    if c.status = 'ok' then continue; end if;
+    -- 0123: an admin override of this exact issue keeps it OUT of the automatic compliance hold, and keeps it visible as a non-blocking row (reports and the follow-up queue still see it).
+    if c.status in ('missing', 'awaiting_review', 'rejected', 'expired', 'expiry_missing', 'expires_during') then
+      v_rov := ogevia.readiness_override_for(p_organization_id, p_caregiver_record_id, r, c.status, c.document_id, c.version_id, c.valid_until);
+      if v_rov is not null then
+        return query select r, 'overridden_' || c.status, (ogevia.readiness_issue_label(c.status) || ': approved by an administrator')::text, false, null::date;
+        continue;
+      end if;
+    end if;
+    if c.status in ('missing', 'awaiting_review') then
+      v_base := ogevia.readiness_message(r, c.status);
+      if g.in_grace then
+        return query select r, c.status || '_pending', v_base || ' Due ' || to_char(g.due_date, 'YYYY-MM-DD') || '.', false, g.due_date;
+      elsif g.hire_date is null then
+        return query select r, c.status || '_no_hire_date',
+          v_base || ' Hire date is not recorded, so the ' || v_days || ' period cannot be applied.', true, null::date;
+      elsif g.sticky then
+        return query select r, c.status || '_after_deadline',
+          v_base || ' A compliance hold is open for this caregiver. It is released only when this requirement is verified; entering or changing the hire date does not release it.', true, g.due_date;
+      else
+        return query select r, c.status || '_after_deadline',
+          v_base || ' The ' || v_days || ' period ended ' || to_char(g.due_date, 'YYYY-MM-DD') || '.', true, g.due_date;
+      end if;
+    elsif c.status = 'type_not_set' and ogevia.caregiver_has_work_approval(p_organization_id, p_caregiver_record_id) then
+      -- 0122: an unset document TYPE does not open a compliance hold for a caregiver with a recorded work approval; it is reported as a non-blocking setup gap.
+      return query select r, c.status, 'Document type not set up'::text, false, null::date;
+    else
+      -- rejected, expired, expires_during, expiry_missing, policy_not_set: unchanged strict behaviour (type_not_set too, when there is no recorded work approval)
+      return query select r, c.status, ogevia.readiness_message(r, c.status), true, null::date;
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function ogevia.compliance_evaluate(p_organization_id uuid, p_caregiver_record_id uuid, p_actor uuid default null, p_now timestamptz default now())
+returns text
+language plpgsql
+volatile
+set search_path = ogevia, pg_temp
+as $$
+declare
+  v_rec ogevia.caregiver_records%rowtype;
+  v_hold ogevia.caregiver_compliance_holds%rowtype;
+  v_reasons jsonb;
+  v_closed boolean;
+  v_impact jsonb;
+begin
+  if not ogevia.readiness_enforced(p_organization_id, 'background', 'visit_start') then return 'not_enforced'; end if;
+  perform ogevia.lock_caregiver(p_caregiver_record_id);
+  select * into v_rec from ogevia.caregiver_records r
+  where r.id = p_caregiver_record_id and r.organization_id = p_organization_id and r.deleted_at is null;
+  if v_rec.id is null or v_rec.status not in ('ready', 'active') then return 'not_applicable'; end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object('requirement', b.requirement, 'code', b.code, 'message', b.message, 'dueDate', b.due_date)
+                            order by b.requirement), '[]'::jsonb),
+         coalesce(bool_or(b.code like '%\_after\_deadline' or b.code like '%\_no\_hire\_date'), false)
+    into v_reasons, v_closed
+  from ogevia.compliance_blockers(p_organization_id, p_caregiver_record_id, p_now) b where b.blocking;
+
+  select * into v_hold from ogevia.caregiver_compliance_holds h where h.caregiver_record_id = p_caregiver_record_id and h.released_at is null for update;
+
+  if jsonb_array_length(v_reasons) > 0 then
+    if v_hold.id is null then
+      insert into ogevia.caregiver_compliance_holds (organization_id, caregiver_record_id, reasons, grace_closed, opened_at, opened_by)
+      values (p_organization_id, p_caregiver_record_id, v_reasons, v_closed, p_now, p_actor)
+      returning * into v_hold;
+      v_impact := ogevia.compliance_flag_impact(p_organization_id, p_caregiver_record_id, v_hold.id, v_reasons, p_actor);
+      perform ogevia.write_audit(p_organization_id, 'caregiver.compliance_hold_opened', 'caregiver_compliance_holds', v_hold.id, null,
+        jsonb_build_object('caregiver_record_id', p_caregiver_record_id, 'reasons', v_reasons, 'automatic', p_actor is null) || v_impact, null);
+      return 'opened';
+    end if;
+    -- A hold that was opened because the period ended, OR because no hire date was recorded, stays that way: a later hire date does not release it. It is
+    -- released only when every blocking requirement is VERIFIED (0064; the owner's rule: eligibility returns only after an authorized verification).
+    update ogevia.caregiver_compliance_holds h
+       set reasons = v_reasons, grace_closed = h.grace_closed or v_closed, updated_at = now()
+     where h.id = v_hold.id and (h.reasons is distinct from v_reasons or (v_closed and not h.grace_closed));
+    if found then
+      perform ogevia.write_audit(p_organization_id, 'caregiver.compliance_hold_updated', 'caregiver_compliance_holds', v_hold.id,
+        jsonb_build_object('reasons', v_hold.reasons), jsonb_build_object('reasons', v_reasons), null);
+    end if;
+    perform ogevia.compliance_flag_impact(p_organization_id, p_caregiver_record_id, v_hold.id, v_reasons, p_actor);
+    return 'updated';
+  end if;
+
+  if v_hold.id is not null then
+    update ogevia.caregiver_compliance_holds h
+       set released_at = p_now, released_by = p_actor, updated_at = now(),
+           release_note = 'Every blocking requirement is resolved. Shifts that were cancelled or reassigned while the hold was open were not restored.'
+     where h.id = v_hold.id;
+    update ogevia.shift_readiness_flags f
+       set resolved_at = now(), resolved_by = p_actor,
+           resolution = 'Compliance hold released: every blocking requirement is resolved. This shift was not changed.'
+     where f.caregiver_record_id = p_caregiver_record_id and f.kind = 'compliance' and f.resolved_at is null;
+    update ogevia.assignment_readiness_flags f
+       set resolved_at = now(), resolved_by = p_actor,
+           resolution = 'Compliance hold released: every blocking requirement is resolved.'
+     where f.caregiver_record_id = p_caregiver_record_id and f.kind = 'compliance' and f.resolved_at is null;
+    perform ogevia.write_audit(p_organization_id, 'caregiver.compliance_hold_released', 'caregiver_compliance_holds', v_hold.id,
+      jsonb_build_object('reasons', v_hold.reasons), jsonb_build_object('caregiver_record_id', p_caregiver_record_id, 'automatic', p_actor is null), null);
+    return 'released';
+  end if;
+  return 'none';
+end;
+$$;
+
+create or replace function ogevia.compliance_commit_guard()
+returns trigger
+language plpgsql
+set search_path = ogevia, pg_temp
+as $$
+declare v_rec uuid; v_status text;
+begin
+  if tg_table_name = 'shifts' then
+    if new.status <> 'scheduled' or new.ends_at <= now() then return new; end if;
+    if tg_op = 'UPDATE' then
+      if (new.caregiver_record_id, new.caregiver_user_id, new.starts_at, new.ends_at, new.status)
+        is not distinct from (old.caregiver_record_id, old.caregiver_user_id, old.starts_at, old.ends_at, old.status) then return new; end if;
+    end if;
+  else
+    if not new.is_active or new.effective_end < ogevia.organization_local_date(new.organization_id, now()) then return new; end if;
+    if tg_op = 'UPDATE' then
+      if (new.caregiver_record_id, new.caregiver_user_id, new.effective_start, new.effective_end, new.is_active)
+        is not distinct from (old.caregiver_record_id, old.caregiver_user_id, old.effective_start, old.effective_end, old.is_active) then return new; end if;
+    end if;
+  end if;
+  select r.id, r.status into v_rec, v_status from ogevia.caregiver_records r
+    where r.organization_id = new.organization_id and r.deleted_at is null
+      and (r.id = new.caregiver_record_id or (new.caregiver_record_id is null and r.linked_user_id = new.caregiver_user_id))
+    order by r.id limit 1;
+  -- Planned relationships do not grant access. Dated work is still gated.
+  if v_rec is not null and (tg_table_name = 'shifts' or v_status in ('ready', 'active')) then
+    perform ogevia.assert_compliance_for_commit(new.organization_id, v_rec);
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function ogevia_api.extend_cpr_tb_due_date(
+  p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text, p_new_due_date date, p_reason text, p_idempotency_key uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ogevia, pg_temp
+as $$
+declare
+  v_actor uuid := ogevia.require_actor();
+  v_reason text := btrim(coalesce(p_reason, ''));
+  v_fp text := concat_ws('|', p_organization_id, p_caregiver_record_id, p_requirement, p_new_due_date, v_reason);
+  v_prior jsonb;
+  v_rec ogevia.caregiver_records%rowtype;
+  g record;
+  v_doc text;
+  v_out jsonb;
+begin
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  if not ogevia.has_permission(p_organization_id, 'caregivers.compliance.manage') then
+    raise exception 'Only an administrator can extend a CPR or TB due date' using errcode = 'OGA03';
+  end if;
+  v_prior := ogevia.idempotency_begin('extend_cpr_tb_due_date', p_idempotency_key, p_organization_id, v_fp);
+  if v_prior is not null then return v_prior; end if;
+  if p_requirement is null or p_requirement not in ('cpr', 'tb') then raise exception 'Choose CPR or TB' using errcode = 'OGV22'; end if;
+  if length(v_reason) not between 3 and 500 then raise exception 'Enter a reason for the extension' using errcode = 'OGV22'; end if;
+  perform ogevia.lock_caregiver(p_caregiver_record_id);
+  select * into v_rec from ogevia.caregiver_records r
+  where r.id = p_caregiver_record_id and r.organization_id = p_organization_id and r.deleted_at is null for update;
+  if v_rec.id is null then raise exception 'Caregiver not found' using errcode = 'OGN04'; end if;
+  if v_rec.hire_date is null then raise exception 'Record the hire date before extending a due date' using errcode = 'OGC09'; end if;
+  select c.status into v_doc from ogevia.document_requirement_check(p_organization_id, v_rec.id, p_requirement, null, null) c;
+  if v_doc = 'ok' then raise exception 'This requirement is already verified' using errcode = 'OGC09'; end if;
+  select * into g from ogevia.compliance_grace_for(p_organization_id, v_rec.id, now(), p_requirement);
+  if p_new_due_date is null or p_new_due_date <= g.due_date then
+    raise exception 'Choose a date after the current due date (%)', to_char(g.due_date, 'YYYY-MM-DD') using errcode = 'OGV22';
+  end if;
+  if p_new_due_date > ogevia.organization_local_date(p_organization_id, now()) + 365 then
+    raise exception 'The new due date cannot be more than a year away' using errcode = 'OGV22';
+  end if;
+  insert into ogevia.caregiver_cpr_tb_extensions (organization_id, caregiver_record_id, requirement, old_due_date, new_due_date, reason, extended_by)
+  values (p_organization_id, v_rec.id, p_requirement, g.due_date, p_new_due_date, v_reason, v_actor);
+  perform ogevia.write_audit(p_organization_id, 'caregiver.cpr_tb_due_extended', 'caregiver_records', v_rec.id,
+    jsonb_build_object('requirement', p_requirement, 'due_date', g.due_date), jsonb_build_object('requirement', p_requirement, 'due_date', p_new_due_date), v_reason);
+  perform ogevia.compliance_evaluate(p_organization_id, v_rec.id, v_actor);
+  v_out := ogevia.caregiver_readiness_summary(p_organization_id, v_rec.id);
+  perform ogevia.idempotency_finish('extend_cpr_tb_due_date', p_idempotency_key, p_organization_id, v_fp, v_out);
+  return v_out;
+end;
+$$;
+
+create or replace function ogevia_api.set_worker_requirement_rule(p_organization_id uuid, p_requirement text, p_qualification_label text, p_jurisdiction text, p_service_id uuid, p_enforcement text, p_basis text) returns uuid language plpgsql security definer set search_path = ogevia, pg_temp as $$
+declare v_actor uuid := ogevia.require_actor(); v_id uuid;
+begin
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  if not ogevia.has_permission(p_organization_id, 'overrides.manage') then raise exception 'Only the Owner can set worker requirements' using errcode = 'OGA03'; end if;
+  if p_requirement is null or p_requirement not in ('background', 'cpr', 'tb', 'qualification') then raise exception 'Choose a requirement' using errcode = 'OGV22'; end if;
+  if p_enforcement is null or p_enforcement not in ('required_by_law', 'agency_policy', 'not_required') then raise exception 'Choose how this requirement applies' using errcode = 'OGV22'; end if;
+  if p_basis is null or length(btrim(p_basis)) < 5 or length(btrim(p_basis)) > 1000 then raise exception 'Enter the regulatory or policy basis' using errcode = 'OGV22'; end if;
+  if (p_requirement = 'qualification') <> (nullif(btrim(coalesce(p_qualification_label, '')), '') is not null) then raise exception 'Name the qualification (and only for a qualification)' using errcode = 'OGV22'; end if;
+  if p_service_id is not null and not exists (select 1 from ogevia.services s where s.id = p_service_id and s.organization_id = p_organization_id) then raise exception 'Service not found' using errcode = 'OGN04'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('ogevia.reqrule:' || p_organization_id::text, 0));
+  update ogevia.worker_requirement_rules set superseded_at = now() where organization_id = p_organization_id and requirement = p_requirement and coalesce(qualification_label, '') = coalesce(nullif(btrim(coalesce(p_qualification_label, '')), ''), '')
+     and service_id is not distinct from p_service_id and superseded_at is null;
+  insert into ogevia.worker_requirement_rules (organization_id, requirement, qualification_label, jurisdiction, service_id, enforcement, regulatory_basis, set_by)
+    values (p_organization_id, p_requirement, nullif(btrim(coalesce(p_qualification_label, '')), ''), nullif(btrim(coalesce(p_jurisdiction, '')), ''), p_service_id, p_enforcement, btrim(p_basis), v_actor) returning id into v_id;
+  perform ogevia.write_audit(p_organization_id, 'worker_requirement.set', 'worker_requirement_rules', v_id, null, jsonb_build_object('requirement', p_requirement, 'enforcement', p_enforcement, 'service_id', p_service_id), btrim(p_basis));
+  return v_id;
+end $$;
+
+drop function ogevia_api.mark_cpr_tb_received(uuid, uuid, text, text, uuid);
+drop function ogevia.assert_shift_hard_rules(uuid, uuid, uuid, timestamptz, timestamptz);
+drop function ogevia.cpr_tb_waiver(uuid, uuid, text, date);
+drop function ogevia.cpr_tb_waiver_message(text, text);
+drop function ogevia.cpr_tb_applies(uuid, text, uuid);
+drop table ogevia.caregiver_document_receipts;
+drop function ogevia.caregiver_document_receipts_guard();
+delete from ogevia.role_permissions where permission_key = 'caregivers.compliance.extend';
+delete from ogevia.permissions where key = 'caregivers.compliance.extend';

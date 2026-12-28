@@ -33,6 +33,7 @@ export const SWITCHED_PATHS: readonly RegExp[] = [
   /^\/v1\/family-office\/.*$/,   // 0157 (Owner/Management Parent Portal lists; behind parentPortalOffice)
   /^\/v1\/me\/language$/,   // 0144 (language switch)
   /^\/v1\/caregivers\/[^/]+\/readiness-override$/, /^\/v1\/readiness-overrides(\/[^/]+\/revoke)?$/,
+  /^\/v1\/caregivers\/[^/]+\/cpr-tb\/received$/,
   /^\/v1\/office-branding$/, /^\/v1\/operations-readiness$/, /^\/v1\/offices\/[^/]+\/branding$/,
   /^\/v1\/staff\/duplicates$/, /^\/v1\/staff\/merge-preview$/, /^\/v1\/staff-merges(\/[^/]+\/undo)?$/, /^\/v1\/staff\/[^/]+\/merge$/, /^\/v1\/imports(\/[^/]+(\/rollback)?)?$/,
   /^\/v1\/caregivers\/[^/]+\/signin-override$/, /^\/v1\/signin-overrides$/,

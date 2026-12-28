@@ -20,8 +20,8 @@ O Owner, A Administrator, M Manager, S Scheduler, C Coordinator. "Delegable" mea
 |---|---|---|---|
 | Background check not approved | None | Legal | No (your rule, D3) |
 | No authorization, or past authorized hours | Delegable | Payer | No (your rule, E7) |
-| CPR/TB missing, expired or rejected | O only; covers caregiver + document | Unsure: legal or payer | **Your decision.** Mockup C4 offers an override |
-| Not approved for the service | None (O approves the service) | Unsure: payer | **Your decision.** Mockup C4 offers an override |
+| CPR/TB missing, expired or rejected | O only; covers caregiver + document | Unsure: legal or payer | **Decided:** Owner can override, one shift, written reason |
+| Not approved for the service | None (O approves the service) | Unsure: payer | **Decided:** Owner can override, one shift, written reason |
 | Outside availability, or none given | O only; one shift, 30 minutes, single use | Operational | Yes |
 | Caregiver already has a shift then | Delegable; covers the caregiver | Unsure: payer or EVV | No |
 | Daily or weekly hour limit (block mode) | Delegable; covers the caregiver | Unsure: wage and hour | No |

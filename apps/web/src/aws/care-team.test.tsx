@@ -14,12 +14,13 @@ const SVC = "dddddddd-0000-4000-8000-000000000001";
 type Role = "caregiver" | "manager" | "organization_owner";
 type Call = { method: string; path: string; body: Record<string, unknown> | null; headers: Record<string, string> };
 
-function fakeApi(role: Role) {
+function fakeApi(role: Role, extra: string[] = []) {
   const calls: Call[] = [];
   const permissions =
     role === "manager" ? ["authorizations.read", "caregivers.manage", "visits.manage", "visits.read"]
     : role === "organization_owner" ? ["authorizations.read", "caregivers.manage", "caregivers.compliance.manage", "readiness.read", "services.manage", "visits.manage", "visits.read", "organization.update"]
     : ["availability.manage_own", "documents.manage_own"];
+  permissions.push(...extra);
   let status = "active";
   let invited: { email: string; at: string; count: number } | null = null;
   let contact: string | null = null;
@@ -82,6 +83,8 @@ function fakeApi(role: Role) {
       case `POST /v1/caregivers/${NEW}/cpr-tb/extend`:
         extended = String(body?.newDueDate);
         return json(200, { readiness: readinessFor(NEW) });
+      case `POST /v1/caregivers/${NEW}/cpr-tb/received`:
+        return json(200, { receipt: { receiptId: "r1" } });
       case `POST /v1/caregivers/${NEW}/background-check/verify`:
         return json(200, { compliance: {} });
       case "POST /v1/caregivers":
@@ -117,8 +120,8 @@ function fakeApi(role: Role) {
   return { calls, fetchImpl };
 }
 
-function renderAt(path: string, role: Role) {
-  const api = fakeApi(role);
+function renderAt(path: string, role: Role, extra: string[] = []) {
+  const api = fakeApi(role, extra);
   const auth = {
     subscribe: vi.fn(() => () => {}),
     getSession: vi.fn(async () => ({ user: { id: "11111111-2222-4333-8444-555555555555", email: "person@example.test", emailVerified: true }, access_token: "t", expires_at: 4_000_000_000 })),
@@ -325,6 +328,20 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
     await waitFor(() => expect(api.calls.some((c) => c.path.endsWith("/cpr-tb/extend"))).toBe(true));
     expect(api.calls.find((c) => c.path.endsWith("/cpr-tb/extend"))!.body).toEqual({ organizationId: ORG, requirement: "cpr", newDueDate: "2026-11-15", reason: "Clinic booked (synthetic)" });
     await waitFor(() => expect(cprRow).toHaveTextContent(/due .*11\/15\/2026|due .*Nov.*15/i));
+  });
+
+  it("after 0170 a manager can mark CPR received and extend; without the new permission the button is not offered", async () => {
+    renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "organization_owner");
+    await within(await screen.findByTestId("readiness-checklist")).findByText("CPR");
+    expect(screen.queryByRole("button", { name: "Mark received" })).not.toBeInTheDocument();
+    cleanup();
+
+    const api = renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "manager", ["caregivers.compliance.extend"]);
+    const cprRow = (await within(await screen.findByTestId("readiness-checklist")).findByText("CPR")).closest("li")!;
+    expect(within(cprRow).getByRole("button", { name: "Extend" })).toBeInTheDocument();
+    fireEvent.click(within(cprRow).getByRole("button", { name: "Mark received" }));
+    await waitFor(() => expect(api.calls.some((c) => c.path.endsWith("/cpr-tb/received"))).toBe(true));
+    expect(api.calls.find((c) => c.path.endsWith("/cpr-tb/received"))!.body).toEqual({ organizationId: ORG, requirement: "cpr" });
   });
 
   it("every action button is at least 44px high on a phone and the checklist is one column", async () => {

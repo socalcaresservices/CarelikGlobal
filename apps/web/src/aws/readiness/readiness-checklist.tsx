@@ -49,8 +49,8 @@ function line(i: ReadinessItem): string {
 
 type Panel = null | "verify" | "training" | "contact" | "extend" | "override" | "details";
 
-function Row({ item, caregiverRecordId, canManage, canCompliance, hasContact, canOverride = false, backgroundClear = false, children }: {
-  item: ReadinessItem; caregiverRecordId: string; canManage: boolean; canCompliance: boolean; hasContact: boolean; canOverride?: boolean; backgroundClear?: boolean; children?: ReactNode;
+function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = false, newRules = false, hasContact, canOverride = false, backgroundClear = false, children }: {
+  item: ReadinessItem; caregiverRecordId: string; canManage: boolean; canCompliance: boolean; canExtend?: boolean; newRules?: boolean; hasContact: boolean; canOverride?: boolean; backgroundClear?: boolean; children?: ReactNode;
 }) {
   const api = useAwsApi();
   const refresh = useRefreshReadiness();
@@ -102,8 +102,10 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, hasContact, ca
   // R7: an agency setup gap is fixed once, in the header ("Set up CPR and TB"), not per row. Uploading cannot fix it, so no Upload or Extend here.
   if (!setupGap && (item.requirement === "cpr" || item.requirement === "tb") && item.state !== "met") {
     actions.push(<Link key="u" to="/documents" className={btn}>Upload</Link>);
-    // Extend moves the grace period of a document that is missing or waiting for review; it does nothing for an expired, rejected or expiry-less one, so it is not offered there
-    if (canCompliance && (!item.extra.issueStatus || item.extra.issueStatus === "missing" || item.extra.issueStatus === "awaiting_review")) actions.push(<button key="x" type="button" className={btn} aria-expanded={panel === "extend"} onClick={() => toggle("extend")}>Extend</button>);
+    // Before 0170, Extend only moved the grace period of a missing or waiting document. With 0170 it also covers an expired or rejected one.
+    const extendable = ["missing", "awaiting_review", ...(newRules ? ["rejected", "expired", "expires_during"] : [])];
+    if (newRules && item.extra.issueStatus !== "awaiting_review") actions.push(<button key="r" type="button" className={btn} disabled={state.busy} onClick={() => void run(() => api.post(`${base}/cpr-tb/received`, { organizationId: activeOrganizationId, requirement: item.requirement }, { idempotencyKey: key.current }), "Marked received. Upload is still needed.", "Not marked received.")}>Mark received</button>);
+    if (canExtend && (!item.extra.issueStatus || extendable.includes(item.extra.issueStatus))) actions.push(<button key="x" type="button" className={btn} aria-expanded={panel === "extend"} onClick={() => toggle("extend")}>Extend</button>);
   }
 
   // 0123: ONE short row for a document issue: CPR | Expired Doc | Blocked | Approve, or CPR | Expired Doc | Admin Approved | Details.
@@ -211,6 +213,8 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
   const api = useAwsApi();
   const refresh = useRefreshReadiness();
   const canCompliance = hasPermission("caregivers.compliance.manage");
+  // caregivers.compliance.extend exists only once migration 0170 is applied, so it also says which CPR/TB rules the server is running.
+  const newRules = hasPermission("caregivers.compliance.extend");
   const canRead = canManage || canCompliance || hasPermission("readiness.read");
   const q = useCaregiverReadiness(caregiverRecordId, canRead);
   // The server's own compliance read: whether the caregiver can be scheduled and, if not, why. A failed read only hides the extra reasons; it never shows or hides a hold by guess.
@@ -280,7 +284,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
         </div>
       ) : null}
       <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-og-card" aria-label="Requirements">
-        {r.items.map((i) => <Row key={i.requirement} item={i} caregiverRecordId={caregiverRecordId} canManage={canManage} canCompliance={canCompliance} hasContact={hasContact}
+        {r.items.map((i) => <Row key={i.requirement} item={i} caregiverRecordId={caregiverRecordId} canManage={canManage} canCompliance={canCompliance} canExtend={newRules || canCompliance} newRules={newRules} hasContact={hasContact}
           canOverride={hasPermission("caregivers.signin_override")} backgroundClear={r.items.find((x) => x.requirement === "background")?.state === "met"} />)}
         <ProfileRow requirement="approve" label="Work approval"
           status={<StatusChip tone={isApproved ? "ok" : "neutral"}>{isApproved ? "Approved" : "Not approved"}</StatusChip>}
@@ -295,7 +299,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
           panel={approve.error ? <p role="alert" className="text-sm text-red-700">{approve.error}</p> : null} />
       </ul>
       {r.items.some((i) => (i.state === "pending" || i.state === "overdue") && i.kind === "flexible") ? (
-        <p className="text-xs text-slate-600">CPR and TB are due {r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.</p>
+        <p className="text-xs text-slate-600">{newRules ? "CPR or TB that is missing, expired or rejected blocks new shifts, unless it is marked received or extended." : `CPR and TB are due ${r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.`}</p>
       ) : null}
     </section>
   );

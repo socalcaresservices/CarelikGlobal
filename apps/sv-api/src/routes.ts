@@ -2458,6 +2458,20 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0170: a CPR or TB document came in but is not uploaded yet. OFF unless features.cprTbReceived (needs migration 0170).
+  "POST /v1/caregivers/{caregiverRecordId}/cpr-tb/received": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      return {
+        receipt: await tx(async (db) => (await first(db, "select ogevia_api.mark_cpr_tb_received($1,$2,$3,$4,$5) as r", [
+          uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),
+          oneOf(body.requirement, "requirement", ["cpr", "tb"] as const), text(body.note, "note", 500), key])).r),
+      };
+    },
+  },
+
   "GET /v1/caregivers/{caregiverRecordId}/cpr-tb/extensions": {
     mutating: false,
     handle: async ({ event, tx }) => ({
