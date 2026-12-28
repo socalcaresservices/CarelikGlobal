@@ -135,6 +135,7 @@ export function WorkforceTab() {
   const failed = [d.roster.isError && "caregivers", d.approvals.isError && "service approvals", d.load.isError && "scheduled hours", d.policy.isError && "the hour policy", d.holds.isError && "compliance holds", d.docs.isError && "required documents"].filter(Boolean) as string[];
   const docsUnavailable = !d.canSeeDocs || d.docs.isError;
   const checks = d.readiness.data?.serviceChecks;
+  const assignBlocked = !!checks && (checks.alwaysBlocksAssignment === true || checks.state === "On");
   const field2 = field;
   return (
     <Card className="space-y-3 p-3" data-testid="workforce-tab">
@@ -149,9 +150,9 @@ export function WorkforceTab() {
       </section>
       {scope.blocked ? <p data-testid="workforce-blocked" className="text-sm font-semibold text-red-700">Unavailable. {scope.reason} The caregiver counts, the table and the unfilled shifts are not shown, and this is not zero.</p> : null}
       {checks || d.readiness.isError || !hasPermission("readiness.read") ? (
-        <p className={`rounded-md border p-2 text-xs ${checks?.state === "On" ? "border-emerald-300 bg-emerald-50 text-emerald-950" : "border-amber-300 bg-amber-50 text-amber-950"}`} data-testid="service-check-state">
-          Service-approval check when assigning: <strong>{checks ? checks.state : "Unknown"}</strong>.{" "}
-          {checks?.state === "On" ? "The server refuses to assign a caregiver who is not approved for the shift's service." : checks ? "The server does NOT block assigning a caregiver without a service approval. Approvals here are information only until the check is turned on (an owner decision in Readiness)." : d.readiness.isError ? "It could not be read, so do not rely on approvals as a block." : "Your role cannot read this setting, so do not assume approvals block assignment."}
+        <p className={`rounded-md border p-2 text-xs ${assignBlocked ? "border-emerald-300 bg-emerald-50 text-emerald-950" : "border-amber-300 bg-amber-50 text-amber-950"}`} data-testid="service-check-state">
+          Service-approval check when assigning: <strong>{checks ? (assignBlocked ? "On" : checks.state) : "Unknown"}</strong>.{" "}
+          {assignBlocked ? "The server refuses to assign a caregiver who is not approved for the shift's service." : checks ? "The server does NOT block assigning a caregiver without a service approval. Approvals here are information only until the check is turned on (an owner decision in Readiness)." : d.readiness.isError ? "It could not be read, so do not rely on approvals as a block." : "Your role cannot read this setting, so do not assume approvals block assignment."}
         </p>
       ) : null}
       {!scope.blocked ? <>

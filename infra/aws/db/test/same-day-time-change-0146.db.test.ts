@@ -3,7 +3,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { asActor, createHelperShift, createTestDb, expectPgError, freshClient, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, asActor, createHelperShift, createTestDb, expectPgError, freshClient, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const DOWN = new URL("../pending/rollback/0146_same_day_time_change.down.sql", import.meta.url);
@@ -64,6 +64,8 @@ const visitFor = async (shift: string) => (await db.admin.query("select * from o
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 1460);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
   // These scenarios place shifts a few hours either side of "now" and need them on the SAME agency-local day. That depends on the local time of day CI starts, so the
   // test org's calendar is pinned (harness: a fixed-offset zone, local time of day 09:00-15:00, preferring noon): -3h .. +5h always stays on the same local day.

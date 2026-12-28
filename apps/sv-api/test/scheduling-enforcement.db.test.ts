@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestDb, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { approveForService, createTestDb, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createHandler } from "../src/handler";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { MemoryIdentityAdmin } from "../src/identity";
@@ -22,6 +22,8 @@ beforeAll(async () => {
   vi.stubEnv("OGEVIA_QR_ENCRYPTION_KEY", "d".repeat(64));
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 2200);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
   today = await orgToday(db);
   const dir = new URL("../../../infra/aws/db/pending/migrations/", import.meta.url);
   const c = await db.admin.connect();

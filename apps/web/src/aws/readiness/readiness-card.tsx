@@ -16,7 +16,7 @@ import { useSortedRows } from "../ui/table-sort";
 
 export interface ReadinessStatus {
   enforcementActive: boolean;
-  serviceChecks: { label: string; state: "On" | "Off"; enabled: boolean; offHeadline: string | null; offMessage: string | null; action: string };
+  serviceChecks: { label: string; state: "On" | "Off"; enabled: boolean; offHeadline: string | null; offMessage: string | null; action: string; alwaysBlocksAssignment?: boolean };
   setupGaps: { code: string; requirement: "cpr" | "tb"; gap: "type_not_set" | "policy_not_set" }[];
   setupComplete: boolean;
   caregivers: { readyOrActive: number; withDocumentGaps: number; availabilityNotProvided: number; servicePairsToReview: number };
@@ -263,7 +263,7 @@ export function ReadinessCard() {
 
       <section aria-label="Checks status" className="space-y-2">
         {!s.enforcementActive ? (
-          <CompactAlert summary="Report-only. Readiness checks are NOT active.">Nothing is blocked yet. Caregivers can still be assigned and can still start visits.</CompactAlert>
+          <CompactAlert summary="Report-only. Readiness checks are NOT active.">{sc.alwaysBlocksAssignment ? "Assigning is still blocked without a service approval, and by background, CPR and TB holds. The other checks do not block yet." : "Nothing is blocked yet. Caregivers can still be assigned and can still start visits."}</CompactAlert>
         ) : null}
         <div>
           <ReadinessIssues rows={issueRows} nodes={issueNodes} />

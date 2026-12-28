@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, freshClient, orgToday, seedWorld, testDbUrl, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, ageVisit, api, asActor, createTestDb, freshClient, orgToday, seedWorld, testDbUrl, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const SQL = fileURLToPath(new URL("../../../../docs/releases/2026-12-25-scheduling-reset/SCHED_RESET.sql", import.meta.url));
@@ -35,6 +35,7 @@ const counts = async (org: string) => (await q(`select
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 2000);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
   today = await orgToday(db);
   recA = (await q("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA1.userId]))[0].id;

@@ -117,7 +117,7 @@ function ServiceTable({ caregiverRecordId }: { caregiverRecordId: string }) {
   const { hasPermission } = useOrganization();
   const q = useServiceApprovals(caregiverRecordId);
   const services = useServices();
-  const agency = useReadiness();   // whether a missing approval blocks is the server's setting: checks activated AND Service checks On
+  const agency = useReadiness();   // whether a missing approval blocks is the server's answer: always (0170), else checks activated AND Service checks On
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -125,8 +125,8 @@ function ServiceTable({ caregiverRecordId }: { caregiverRecordId: string }) {
   const canApprove = hasPermission("caregiver_services.approve");
   const refresh = () => void qc.invalidateQueries({ queryKey: ["caregiver-services"] });
   const list = q.data ?? [];
-  // What a missing approval really does: it blocks only when the agency's readiness checks are activated and service checks are on.
-  const missing = !agency.data ? null : !agency.data.serviceChecks.enabled ? "Not blocked: service checks are off" : !agency.data.enforcementActive ? "Not blocked: readiness checks are not switched on" : "";
+  // What a missing approval really does. A server with 0170 always refuses the assignment; an older one only when the checks are activated and Service checks are on.
+  const missing = !agency.data ? null : agency.data.serviceChecks.alwaysBlocksAssignment ? "" : !agency.data.serviceChecks.enabled ? "Not blocked: service checks are off" : !agency.data.enforcementActive ? "Not blocked: readiness checks are not switched on" : "";
   const rows = new Map<string, { id: string; name: string; code: string }>();
   for (const s of services.data ?? []) if (s.isActive) rows.set(s.serviceId, { id: s.serviceId, name: s.name, code: s.code });
   for (const a of list) if (!rows.has(a.serviceId)) rows.set(a.serviceId, { id: a.serviceId, name: a.serviceName, code: a.serviceCode });

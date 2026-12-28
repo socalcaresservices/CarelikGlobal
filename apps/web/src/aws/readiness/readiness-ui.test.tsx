@@ -256,6 +256,18 @@ describe("Approved services and Documents", () => {
     expect(revoked).not.toHaveTextContent("No restriction");
     await waitFor(() => expect(revoked).toHaveTextContent(/Not blocked: |Blocks shifts/));
   });
+
+  const off = { label: "Service checks", state: "Off", enabled: false, offHeadline: "Service checks: Off", offMessage: "x", action: "Review services" };
+  it("a missing approval reads 'Blocks shifts' when the server always blocks it, even with the switches off", async () => {
+    renderAt(`/care-team/${CG}?tab=readiness`, { role: "manager", approvals, readiness: { serviceChecks: { ...off, alwaysBlocksAssignment: true } } });
+    await waitFor(async () => expect(await screen.findByTestId("service-s2")).toHaveTextContent("Blocks shifts"));
+    expect(screen.getByTestId("service-s2")).not.toHaveTextContent("Not blocked");
+  });
+
+  it("on a server without 0170 it still says it is not blocked while service checks are off", async () => {
+    renderAt(`/care-team/${CG}?tab=readiness`, { role: "manager", approvals, readiness: { serviceChecks: off } });
+    await waitFor(async () => expect(await screen.findByTestId("service-s2")).toHaveTextContent("Not blocked: service checks are off"));
+  });
 });
 
 describe("Review services (the move to approved services)", () => {

@@ -849,10 +849,241 @@ drop function ogevia_api.list_caregivers_on_hold(uuid);
 drop function ogevia.caregiver_shift_blocks(uuid, uuid);
 drop function ogevia_api.mark_cpr_tb_received(uuid, uuid, text, text, uuid);
 drop function ogevia.assert_shift_hard_rules(uuid, uuid, uuid, timestamptz, timestamptz);
-drop function ogevia.cpr_tb_waiver(uuid, uuid, text, date);
+drop function ogevia.cpr_tb_waiver(uuid, uuid, text);
+drop function ogevia.can_extend_cpr_tb(uuid);
 drop function ogevia.cpr_tb_waiver_message(text, text);
 drop function ogevia.cpr_tb_applies(uuid, text, uuid);
 drop table ogevia.caregiver_document_receipts;
 drop function ogevia.caregiver_document_receipts_guard();
 delete from ogevia.role_permissions where permission_key = 'caregivers.compliance.extend';
 delete from ogevia.permissions where key = 'caregivers.compliance.extend';
+
+-- create_assignment and get_readiness_status as 0042 left them.
+create or replace function ogevia_api.create_assignment(
+  p_organization_id uuid, p_caregiver_record_id uuid, p_client_id uuid, p_service_id uuid,
+  p_effective_start date, p_effective_end date default null, p_idempotency_key uuid default null
+)
+returns table (assignment_id uuid, has_authorization boolean, grants_access boolean)
+language plpgsql
+security definer
+set search_path = ogevia, pg_temp
+as $$
+#variable_conflict use_column
+declare
+  v_actor uuid := ogevia.assignment_admin_guard(p_organization_id);
+  v_fp text := concat_ws('|', p_organization_id, p_caregiver_record_id, p_client_id, p_service_id, p_effective_start, p_effective_end);
+  v_prior jsonb;
+  v_rec ogevia.caregiver_records%rowtype;
+  v_user uuid;
+  v_id uuid := gen_random_uuid();
+  v_today date := ogevia.organization_local_date(p_organization_id, now());
+  v_covered boolean;
+begin
+  v_prior := ogevia.idempotency_begin('create_assignment', p_idempotency_key, p_organization_id, v_fp);
+  if v_prior is not null then
+    return query select (v_prior ->> 'assignment_id')::uuid, (v_prior ->> 'has_authorization')::boolean,
+                        coalesce((v_prior ->> 'grants_access')::boolean, true);
+    return;
+  end if;
+  if p_effective_start is null then raise exception 'Enter the start date' using errcode = 'OGV22'; end if;
+  if p_effective_end is not null and p_effective_end < p_effective_start then
+    raise exception 'The end date cannot be before the start date' using errcode = 'OGV22';
+  end if;
+  if p_effective_end is not null and p_effective_end < v_today then
+    raise exception 'An assignment that has already ended cannot be added' using errcode = 'OGV22';
+  end if;
+  select * into v_rec from ogevia.caregiver_records r
+  where r.id = p_caregiver_record_id and r.organization_id = p_organization_id and r.deleted_at is null;
+  if v_rec.id is null then raise exception 'Caregiver not found' using errcode = 'OGN04'; end if;
+  if v_rec.status = 'inactive' then
+    raise exception 'This caregiver is inactive; reactivate them before assigning' using errcode = 'OGV22';
+  end if;
+  v_user := case when v_rec.status in ('active', 'ready') then v_rec.linked_user_id end;
+  if not exists (select 1 from ogevia.clients c where c.id = p_client_id and c.organization_id = p_organization_id and c.deleted_at is null) then
+    raise exception 'Client not found' using errcode = 'OGN04';
+  end if;
+
+  -- Only an assignment that takes effect now (the caregiver is Ready or Active) is a commitment; a planned one
+  -- grants nothing yet. Each dated visit and shift is checked again when it is started or scheduled.
+  if v_user is not null then
+    perform ogevia.lock_caregiver(v_rec.id);
+    perform ogevia.assert_ready_for_assignment(p_organization_id, v_rec.id, p_service_id, greatest(p_effective_start, v_today));
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'assignment-record', p_organization_id, v_rec.id, p_client_id, p_service_id), 0));
+  if exists (
+    select 1 from ogevia.caregiver_assignments a
+    where a.organization_id = p_organization_id
+      and (a.caregiver_record_id = v_rec.id or (a.caregiver_record_id is null and v_rec.linked_user_id is not null and a.caregiver_user_id = v_rec.linked_user_id))
+      and a.client_id = p_client_id and a.service_id = p_service_id and a.is_active
+      and daterange(a.effective_start, a.effective_end, '[]') && daterange(p_effective_start, p_effective_end, '[]')) then
+    raise exception 'This caregiver is already assigned to this client and service for these dates' using errcode = 'OGC09';
+  end if;
+  insert into ogevia.caregiver_assignments (id, organization_id, caregiver_user_id, caregiver_record_id, client_id, service_id, effective_start, effective_end)
+  values (v_id, p_organization_id, v_user, v_rec.id, p_client_id, p_service_id, p_effective_start, p_effective_end);
+  v_covered := ogevia.authorization_covers(p_organization_id, p_client_id, p_service_id, greatest(p_effective_start, v_today), p_effective_end);
+  perform ogevia.write_audit(p_organization_id, 'assignment.created', 'caregiver_assignments', v_id, null,
+    jsonb_build_object('caregiver_record_id', p_caregiver_record_id, 'client_id', p_client_id, 'service_id', p_service_id,
+                       'effective_start', p_effective_start, 'effective_end', p_effective_end, 'has_authorization', v_covered,
+                       'grants_access', v_user is not null), null);
+  perform ogevia.idempotency_finish('create_assignment', p_idempotency_key, p_organization_id, v_fp,
+    jsonb_build_object('assignment_id', v_id, 'has_authorization', v_covered, 'grants_access', v_user is not null));
+  return query select v_id, v_covered, v_user is not null;
+end;
+$$;
+
+create or replace function ogevia_api.get_readiness_status(p_organization_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ogevia, pg_temp
+as $$
+declare
+  s ogevia.organization_readiness_settings%rowtype;
+  v_gaps jsonb;
+  v_doc_blocked integer := 0;
+  v_avail_missing integer := 0;
+  v_svc_pairs integer := 0;
+  v_care integer := 0;
+  v_shift_docs integer := 0;
+  v_shift_svc integer := 0;
+  v_shift_avail integer := 0;
+  v_shifts_total integer := 0;
+  v_assign_docs integer := 0;
+  v_assign_svc integer := 0;
+  r record;
+  sh record;
+  ca record;
+  c record;
+  v_flag_docs boolean;
+  v_flag_svc boolean;
+  v_flag_av boolean;
+  v_today date := ogevia.organization_local_date(p_organization_id, now());
+  v_tz text;
+begin
+  perform ogevia.readiness_read_guard(p_organization_id);
+  select * into s from ogevia.organization_readiness_settings x where x.organization_id = p_organization_id;
+  select o.timezone into v_tz from ogevia.organizations o where o.id = p_organization_id;
+  select coalesce(jsonb_agg(jsonb_build_object('code', g.req || '_' || coalesce(g.gap, ''), 'requirement', g.req, 'gap', g.gap) order by g.req), '[]'::jsonb)
+    into v_gaps
+  from (select r2.req,
+               case when t.id is null then 'type_not_set' when p.requirement is null then 'policy_not_set' end as gap
+        from unnest(array['cpr', 'tb']) as r2(req)
+        left join ogevia.document_types t on t.organization_id = p_organization_id and t.work_requirement = r2.req and t.is_active
+        left join ogevia.document_requirement_policies p on p.organization_id = p_organization_id and p.requirement = r2.req) g
+  where g.gap is not null;
+
+  for c in select cr.id from ogevia.caregiver_records cr
+           where cr.organization_id = p_organization_id and cr.deleted_at is null and cr.status in ('ready', 'active') loop
+    v_care := v_care + 1;
+    if exists (select 1 from ogevia.document_readiness(p_organization_id, c.id) d where d.status <> 'ok') then v_doc_blocked := v_doc_blocked + 1; end if;
+    if not exists (select 1 from ogevia.caregiver_availability_windows w where w.organization_id = p_organization_id and w.caregiver_record_id = c.id) then
+      v_avail_missing := v_avail_missing + 1;
+    end if;
+  end loop;
+
+  select count(*)::int into v_svc_pairs from ogevia_api.list_service_review_pairs(p_organization_id);
+
+  for sh in select x.id, x.caregiver_record_id, x.service_id, x.starts_at, x.ends_at from ogevia.shifts x
+            where x.organization_id = p_organization_id and x.status = 'scheduled' and x.starts_at > now()
+              and x.caregiver_record_id is not null and not ogevia.shift_is_called_out(x.id) loop
+    v_shifts_total := v_shifts_total + 1;
+    select coalesce(bool_or(k.check_name in ('cpr', 'tb') and k.status = 'blocked'), false),
+           coalesce(bool_or(k.check_name = 'service' and k.status = 'blocked'), false),
+           coalesce(bool_or(k.check_name = 'availability' and k.status = 'blocked'), false)
+      into v_flag_docs, v_flag_svc, v_flag_av
+    from ogevia.readiness_checks(p_organization_id, sh.caregiver_record_id, sh.service_id, sh.starts_at, sh.ends_at, 'shift') k;
+    if v_flag_docs then v_shift_docs := v_shift_docs + 1; end if;
+    if v_flag_svc then v_shift_svc := v_shift_svc + 1; end if;
+    if v_flag_av then v_shift_avail := v_shift_avail + 1; end if;
+  end loop;
+
+  for ca in select a.id, a.caregiver_record_id, a.service_id, a.effective_start, a.effective_end
+            from ogevia.caregiver_assignments a
+            where a.organization_id = p_organization_id and a.is_active and a.caregiver_record_id is not null
+              and (a.effective_end is null or a.effective_end >= v_today) loop
+    select coalesce(bool_or(k.check_name in ('cpr', 'tb') and k.status = 'blocked'), false),
+           coalesce(bool_or(k.check_name = 'service' and k.status = 'blocked'), false)
+      into v_flag_docs, v_flag_svc
+    from ogevia.readiness_checks(p_organization_id, ca.caregiver_record_id, ca.service_id,
+           greatest(ca.effective_start, v_today)::timestamp at time zone v_tz, (greatest(ca.effective_start, v_today) + 1)::timestamp at time zone v_tz, 'assignment') k;
+    if v_flag_docs then v_assign_docs := v_assign_docs + 1; end if;
+    if v_flag_svc then v_assign_svc := v_assign_svc + 1; end if;
+  end loop;
+
+  return jsonb_build_object(
+    'enforcementActive', s.enforcement_active_from is not null and s.enforcement_active_from <= now(),
+    'enforcementActiveFrom', s.enforcement_active_from,
+    'serviceChecks', jsonb_build_object(
+      'label', 'Service checks',
+      'state', case when coalesce(s.service_checks, false) then 'On' else 'Off' end,
+      'enabled', coalesce(s.service_checks, false),
+      'offMessage', case when coalesce(s.service_checks, false) then null else 'Caregivers can be assigned without service approval.' end,
+      'offHeadline', case when coalesce(s.service_checks, false) then null else 'Service checks: Off' end,
+      'action', 'Review services'),
+    'setupGaps', v_gaps,
+    'setupComplete', jsonb_array_length(v_gaps) = 0,
+    'caregivers', jsonb_build_object('readyOrActive', v_care, 'withDocumentGaps', v_doc_blocked, 'availabilityNotProvided', v_avail_missing,
+                                     'servicePairsToReview', v_svc_pairs),
+    'futureWork', jsonb_build_object('scheduledShifts', v_shifts_total, 'shiftsNeedingDocuments', v_shift_docs, 'shiftsNeedingServiceApproval', v_shift_svc,
+                                     'shiftsOutsideApprovedHours', v_shift_avail,
+                                     'standingAssignmentsNeedingDocuments', v_assign_docs, 'standingAssignmentsNeedingServiceApproval', v_assign_svc),
+    'affectedShiftsCount', (select count(distinct sh2.id) from ogevia.shifts sh2
+        where sh2.organization_id = p_organization_id and sh2.status = 'scheduled' and sh2.starts_at > now() and sh2.caregiver_record_id is not null
+          and not ogevia.shift_is_called_out(sh2.id)
+          and exists (select 1 from ogevia.readiness_checks(p_organization_id, sh2.caregiver_record_id, sh2.service_id, sh2.starts_at, sh2.ends_at, 'shift') k2
+                      where k2.status = 'blocked' and k2.check_name <> 'service')));
+end;
+$$;
+
+-- approve_readiness_override as 0123 left it.
+create or replace function ogevia_api.approve_readiness_override(
+  p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text, p_issue_key text, p_reason text, p_idempotency_key uuid default null
+)
+returns jsonb language plpgsql security definer set search_path = ogevia, pg_temp as $$
+declare
+  v_actor uuid := ogevia.require_actor();
+  v_reason text := btrim(coalesce(p_reason, ''));
+  v_fp text := concat_ws('|', p_organization_id, p_caregiver_record_id, p_requirement, p_issue_key, v_reason);
+  v_prior jsonb;
+  v_rec ogevia.caregiver_records%rowtype;
+  c record;
+  v_key text;
+  v_id uuid;
+  v_out jsonb;
+begin
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  if not ogevia.has_permission(p_organization_id, 'caregivers.compliance.manage') then
+    raise exception 'Only an administrator can approve a readiness override' using errcode = 'OGA03';
+  end if;
+  v_prior := ogevia.idempotency_begin('approve_readiness_override', p_idempotency_key, p_organization_id, v_fp);
+  if v_prior is not null then return v_prior; end if;
+  if p_requirement is null or p_requirement not in ('cpr', 'tb') then raise exception 'Choose CPR or TB' using errcode = 'OGV22'; end if;
+  if length(v_reason) not between 5 and 500 then raise exception 'Enter the reason for this override (at least 5 characters)' using errcode = 'OGV22'; end if;
+  perform ogevia.lock_caregiver(p_caregiver_record_id);
+  select * into v_rec from ogevia.caregiver_records r where r.id = p_caregiver_record_id and r.organization_id = p_organization_id and r.deleted_at is null for update;
+  if v_rec.id is null then raise exception 'Caregiver not found' using errcode = 'OGN04'; end if;
+  select * into c from ogevia.document_requirement_check(p_organization_id, v_rec.id, p_requirement, null, null);
+  if c.status = 'ok' then raise exception 'This requirement is already verified. There is nothing to override.' using errcode = 'OGC09'; end if;
+  if c.status in ('type_not_set', 'policy_not_set') then
+    raise exception 'The agency has not finished the CPR and TB setup. Finish the setup; there is no document issue to override.' using errcode = 'OGC09';
+  end if;
+  v_key := ogevia.readiness_issue_key(c.status, c.document_id, c.version_id, c.valid_until);
+  -- the decision is about the issue the admin REVIEWED: if it changed since (new upload, new expiry, verified), nothing is approved
+  if p_issue_key is distinct from v_key then
+    raise exception 'This issue changed since you opened it. Reload the profile and review the current issue.' using errcode = 'OGC09';
+  end if;
+  select o.id into v_id from ogevia.caregiver_readiness_overrides o
+   where o.caregiver_record_id = v_rec.id and o.requirement = p_requirement and o.issue_key = v_key and o.revoked_at is null;
+  if v_id is null then
+    insert into ogevia.caregiver_readiness_overrides (organization_id, caregiver_record_id, requirement, issue_status, issue_key, document_id, version_id, document_valid_until, reason, approved_by)
+    values (p_organization_id, v_rec.id, p_requirement, c.status, v_key, c.document_id, c.version_id, c.valid_until, v_reason, v_actor) returning id into v_id;
+    perform ogevia.write_audit(p_organization_id, 'caregiver.readiness_override_approved', 'caregiver_readiness_overrides', v_id, null,
+      jsonb_build_object('caregiver_record_id', v_rec.id, 'requirement', p_requirement, 'issue_status', c.status, 'issue_key', v_key, 'document_valid_until', c.valid_until), v_reason);
+    perform ogevia.compliance_evaluate(p_organization_id, v_rec.id, v_actor);
+  end if;
+  v_out := jsonb_build_object('id', v_id, 'requirement', p_requirement, 'issueStatus', c.status, 'issueKey', v_key, 'active', true);
+  perform ogevia.idempotency_finish('approve_readiness_override', p_idempotency_key, p_organization_id, v_fp, v_out);
+  return v_out;
+end;
+$$;

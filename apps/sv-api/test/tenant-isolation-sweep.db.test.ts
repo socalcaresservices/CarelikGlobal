@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ageVisit, api, asActor, freshClient, seedWorld, signedVisit, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { approveForService, ageVisit, api, asActor, freshClient, seedWorld, signedVisit, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createTestDbWithPending } from "../../../infra/aws/db/test/pending";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { createHandler } from "../src/handler";
@@ -60,6 +60,9 @@ beforeAll(async () => {
     }
   } finally { adm.release(); }
   w = await seedWorld(db, 600);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
+  await approveForService(db, w, w.caregiverA3, w.serviceA);
   const evidence = new MemoryEvidenceStore();
   handler = createHandler({ config: CONFIG, db: { connect: () => db.admin.connect() }, evidence, identity: new MemoryIdentityAdmin(), email: { send: async () => ({ ok: true, messageId: "synthetic" }), appOrigin: "https://app.example.test" }, log: () => {} });
   const A = w.orgA;
@@ -139,7 +142,8 @@ beforeAll(async () => {
   const firstId = (o: any, keys: string[]): string | undefined => { for (const v of Object.values(o ?? {})) { if (Array.isArray(v) && v[0]) { for (const k of keys) if (v[0][k]) return v[0][k]; } } return undefined; };
   real("pickupRequestId", firstId(pk.body, ["requestId", "id"]));
   const csa = await make(w.ownerA, "POST /v1/caregiver-services", { caregiverRecordId: rec, serviceId: f.service });
-  real("caregiverServiceApprovalId", csa.body.approvalId ?? csa.body.id);
+  real("caregiverServiceApprovalId", csa.body.approvalId ?? csa.body.id
+    ?? (await db.admin.query("select id from ogevia.caregiver_service_approvals where organization_id = $1 and caregiver_record_id = $2 limit 1", [A, rec])).rows[0]?.id);
   // 0123 readiness override: a real org A override, so the revoke route reaches the database check (a missing CPR on org A's caregiver, approved by org A's owner)
   real("overrideId", (await db.admin.query("insert into ogevia.caregiver_readiness_overrides (organization_id, caregiver_record_id, requirement, issue_status, issue_key, reason, approved_by) values ($1,$2,'cpr','missing','missing:none:','Synthetic override for the isolation sweep',$3) returning id", [A, rec, w.ownerA.userId])).rows[0].id);
   // staff management (pending migration 0086): a real staff type and a real staff profile of org A

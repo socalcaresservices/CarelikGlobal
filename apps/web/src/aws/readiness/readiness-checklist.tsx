@@ -102,13 +102,15 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
     // Before 0170, Extend only moved the grace period of a missing or waiting document. With 0170 it also covers an expired or rejected one.
     const extendable = ["missing", "awaiting_review", ...(newRules ? ["rejected", "expired", "expires_during"] : [])];
     if (newRules && item.extra.issueStatus !== "awaiting_review" && waiver !== "received") actions.push(<button key="r" type="button" className={btn} disabled={state.busy} onClick={() => void run(() => api.post(`${base}/cpr-tb/received`, { organizationId: activeOrganizationId, requirement: item.requirement }, { idempotencyKey: key.current }), "Marked received. Upload is still needed.", "Not marked received.")}>Mark received</button>);
-    if (canExtend && (!item.extra.issueStatus || extendable.includes(item.extra.issueStatus))) actions.push(<button key="x" type="button" className={btn} aria-expanded={panel === "extend"} onClick={() => toggle("extend")}>Extend</button>);
+    // With 0170 the server says whether this person may move the date (a Manager only with the Owner's delegation).
+    if (canExtend && item.extra.canExtend !== false && (!item.extra.issueStatus || extendable.includes(item.extra.issueStatus))) actions.push(<button key="x" type="button" className={btn} aria-expanded={panel === "extend"} onClick={() => toggle("extend")}>Extend</button>);
   }
 
   // 0123: a document issue that blocks offers the Owner exception; once allowed the row reads Expired Doc, Owner exception, with Details.
   const issue = isDoc && item.extra.issueKey ? item.extra.issueLabel ?? "Document issue" : null;
   const ovr = item.extra.override && typeof item.extra.override === "object" ? item.extra.override : null;
-  if (issue && !ovr && item.blocksShifts && canCompliance && overrides.available) actions.push(<button key="approve" type="button" className={btn} onClick={() => setApproving(true)}>Allow shifts (Owner exception)</button>);
+  // With 0170 an exception of this kind releases nothing, so it is not offered.
+  if (issue && !ovr && item.blocksShifts && canCompliance && overrides.available && !newRules) actions.push(<button key="approve" type="button" className={btn} onClick={() => setApproving(true)}>Allow shifts (Owner exception)</button>);
   if (issue && ovr) actions.unshift(<button key="details" type="button" className={btn} aria-expanded={panel === "details"} onClick={() => toggle("details")}>Details</button>);
   // Approving a document happens where the document is reviewed; it is not the date extension and not the shift exception.
   if (isDoc && waiver === "awaiting_review" && hasPermission("documents.manage")) actions.unshift(<Link key="review" to="/documents" className={btn}>Review document</Link>);
@@ -147,7 +149,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
       action={actions.length > 0 ? <div className="flex flex-wrap gap-x-3">{actions}</div> : null}
       panel={panel || approving || state.error || state.done ? <>
       {panel === "view" ? <p className="text-sm text-og-ink">{item.detail ?? "Verified"}{item.metOn ? ` on ${formatDateOnly(item.metOn)}` : ""}{item.actorName ? ` by ${item.actorName}` : ""}. There is no override for the background check.</p> : null}
-      {panel === "details" && ovr ? <OverrideDetails caregiverRecordId={caregiverRecordId} item={item} canRevoke={canCompliance && overrides.available} /> : null}
+      {panel === "details" && ovr ? <OverrideDetails caregiverRecordId={caregiverRecordId} item={item} canRevoke={canCompliance && overrides.available} releases={!newRules} /> : null}
       {approving ? <ApproveOverrideDialog caregiverRecordId={caregiverRecordId} item={item} onClose={() => setApproving(false)} /> : null}
       {panel === "verify" ? (
         <form className="mt-2 grid gap-2 sm:grid-cols-[auto_1fr_auto] sm:items-end" onSubmit={(e) => {
@@ -210,7 +212,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
           if (!f.date) return setState({ busy: false, error: "Choose the new due date.", done: null });
           if (f.reason.trim().length < 3) return setState({ busy: false, error: "Give a reason for the extension.", done: null });
           void run(() => api.post(`${base}/cpr-tb/extend`, { organizationId: activeOrganizationId, requirement: item.requirement, newDueDate: f.date, reason: f.reason.trim() }, { idempotencyKey: key.current }),
-            newRules ? "Date recorded in the audit history. The document still needs to be verified." : "Due date extended. The change is in the audit history.", "Not extended.");
+            newRules ? "Due date extended. New shifts stay blocked until the document is verified." : "Due date extended. The change is in the audit history.", "Not extended.");
         }}>
           <div><label htmlFor={`ex-date-${item.requirement}`} className="block text-xs font-medium text-slate-700">New due date</label><input id={`ex-date-${item.requirement}`} type="date" value={f.date} min={item.dueDate ?? undefined} onChange={(e) => set("date")(e.target.value)} className={inputClass} /></div>
           <div><label htmlFor={`ex-reason-${item.requirement}`} className="block text-xs font-medium text-slate-700">Reason (required)</label><input id={`ex-reason-${item.requirement}`} value={f.reason} maxLength={500} onChange={(e) => set("reason")(e.target.value)} className={inputClass} /></div>
