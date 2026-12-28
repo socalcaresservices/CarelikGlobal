@@ -65,6 +65,7 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 - **2026-12-28, #4:** Fix the "Ready" status on People, then the Office selector.
 - **2026-12-28, #5:** Office selector only when more than one office; Owner/Admin grant office access; All Offices limited to authorized offices, server-enforced; block and report service-approval violations without changing records; view/edit/eligibility separate. Full text: `OWNER-REQUIREMENTS-2026-12-28-OFFICES-ELIGIBILITY.md`.
 - **2026-12-28, #6:** Show the Owner the Office selector when it is ready.
+- **2026-12-28, #7:** Show the Office selector. Preview sent from local commit `1b1c5eb6` (not integrated, not verified).
 
 ## Current handoff (update in place)
 
@@ -79,4 +80,5 @@ _Last updated 2026-12-28, after integration._
 - **Progress (84-row tracker):** per-row statuses not yet updated for this work; counts last recorded PASS 3, IN PROGRESS 13, BLOCKED 2, NOT STARTED 66. 71-item reconciliation open (`pack_1` not received).
 - **Office access and selector (#5):** being built on a separate local branch `claude/january-office-access` (migration 0171, server-enforced, off until the Owner turns it on). Not integrated or verified.
 - **Service approval (#5):** today a missing approval blocks only when the agency switches service checks on. A trial making it always block failed 39 database tests in 11 files, so it was not kept. Needs test fixtures updated and the violations list (`step1/E1-not-approved.sql`, read-only) reviewed against TEST before it is applied. Existing assignments are never changed.
+- **Office selector preview findings:** two Office pickers on Caregivers (header and page filter); with limits on, a one-office scheduler sees "could not be loaded" on Schedule and "Notifications unavailable"; visits, billing, reports and some other pages are closed to anyone without every office. Scheduler has no client or caregiver list today, with limits on or off.
 - **Next:** Office selector with server enforcement; travel radius and coverage (local migration only); update tracker rows.
