@@ -655,6 +655,27 @@ begin
 end;
 $function$;
 
+create or replace function ogevia_api.set_override_delegation(p_organization_id uuid, p_family text, p_role text, p_enabled boolean, p_reason text) returns void language plpgsql security definer set search_path = ogevia, pg_temp as $$
+declare v_actor uuid := ogevia.require_actor();
+begin
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  if not ogevia.has_permission(p_organization_id, 'overrides.manage') then raise exception 'Only the Owner can delegate override decisions' using errcode = 'OGA03'; end if;
+  if p_reason is null or length(btrim(p_reason)) < 3 or length(btrim(p_reason)) > 1000 then raise exception 'Enter the reason' using errcode = 'OGV22'; end if;
+  if p_family is null or p_family not in ('schedule', 'hours', 'authorization_shortfall', 'client_requirement', 'concurrent_care', 'worker_documentation') then raise exception 'Choose a decision area' using errcode = 'OGV22'; end if;
+  if p_role is null or p_role not in ('organization_admin', 'manager', 'scheduler', 'coordinator') then raise exception 'Choose a role' using errcode = 'OGV22'; end if;
+  if p_enabled then
+    insert into ogevia.override_delegations (organization_id, family, role, granted_by, reason) values (p_organization_id, p_family, p_role::ogevia.system_role, v_actor, btrim(p_reason)) on conflict do nothing;
+  else
+    update ogevia.override_delegations set revoked_at = now(), revoked_by = v_actor where organization_id = p_organization_id and family = p_family and role = p_role::ogevia.system_role and revoked_at is null;
+  end if;
+  perform ogevia.write_audit(p_organization_id, case when p_enabled then 'override.delegated' else 'override.delegation_removed' end, 'override_delegations', p_organization_id, null, jsonb_build_object('family', p_family, 'role', p_role), btrim(p_reason));
+end $$;
+
+-- NOT VALID keeps any authorizations already recorded.
+alter table ogevia.override_delegations drop constraint override_delegations_family_check;
+alter table ogevia.override_delegations add constraint override_delegations_family_check check (family in ('schedule', 'hours', 'authorization_shortfall', 'client_requirement', 'concurrent_care', 'worker_documentation')) not valid;
+drop function ogevia.owner_authorized(uuid, text);
+
 drop function ogevia_api.mark_cpr_tb_received(uuid, uuid, text, text, uuid);
 drop function ogevia.assert_shift_hard_rules(uuid, uuid, uuid, timestamptz, timestamptz);
 drop function ogevia.cpr_tb_waiver(uuid, uuid, text, date);

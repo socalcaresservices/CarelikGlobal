@@ -480,6 +480,37 @@ begin
 end;
 $$;
 
+-- Separate authorizations the Owner can give an Administrator or a Manager (never a Scheduler or Coordinator).
+alter table ogevia.override_delegations drop constraint override_delegations_family_check;
+alter table ogevia.override_delegations add constraint override_delegations_family_check check (family in ('schedule', 'hours', 'authorization_shortfall', 'client_requirement', 'concurrent_care', 'worker_documentation', 'background_check', 'cpr_tb_extension'));
+
+create function ogevia.owner_authorized(p_organization_id uuid, p_family text) returns boolean language sql stable security definer set search_path = ogevia, pg_temp as $$
+  select exists (select 1 from ogevia.organization_memberships m join ogevia.override_delegations d
+                   on d.organization_id = m.organization_id and d.family = p_family and d.revoked_at is null
+                  and d.role in (m.role, m.caregiver_office_role) and d.role in ('organization_admin', 'manager')
+                  where m.organization_id = p_organization_id and m.user_id = ogevia.current_user_id() and m.status = 'active');
+$$;
+revoke all on function ogevia.owner_authorized(uuid, text) from public;
+
+create or replace function ogevia_api.set_override_delegation(p_organization_id uuid, p_family text, p_role text, p_enabled boolean, p_reason text) returns void language plpgsql security definer set search_path = ogevia, pg_temp as $$
+declare v_actor uuid := ogevia.require_actor();
+begin
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  if not ogevia.has_permission(p_organization_id, 'overrides.manage') then raise exception 'Only the Owner can delegate override decisions' using errcode = 'OGA03'; end if;
+  if p_reason is null or length(btrim(p_reason)) < 3 or length(btrim(p_reason)) > 1000 then raise exception 'Enter the reason' using errcode = 'OGV22'; end if;
+  if p_family is null or p_family not in ('schedule', 'hours', 'authorization_shortfall', 'client_requirement', 'concurrent_care', 'worker_documentation', 'background_check', 'cpr_tb_extension') then raise exception 'Choose a decision area' using errcode = 'OGV22'; end if;
+  if p_role is null or p_role not in ('organization_admin', 'manager', 'scheduler', 'coordinator') then raise exception 'Choose a role' using errcode = 'OGV22'; end if;
+  if p_family in ('background_check', 'cpr_tb_extension') and p_role not in ('organization_admin', 'manager') then
+    raise exception 'Only an Administrator or a Manager can be authorized for this' using errcode = 'OGV22';
+  end if;
+  if p_enabled then
+    insert into ogevia.override_delegations (organization_id, family, role, granted_by, reason) values (p_organization_id, p_family, p_role::ogevia.system_role, v_actor, btrim(p_reason)) on conflict do nothing;
+  else
+    update ogevia.override_delegations set revoked_at = now(), revoked_by = v_actor where organization_id = p_organization_id and family = p_family and role = p_role::ogevia.system_role and revoked_at is null;
+  end if;
+  perform ogevia.write_audit(p_organization_id, case when p_enabled then 'override.delegated' else 'override.delegation_removed' end, 'override_delegations', p_organization_id, null, jsonb_build_object('family', p_family, 'role', p_role), btrim(p_reason));
+end $$;
+
 create or replace function ogevia_api.extend_cpr_tb_due_date(
   p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text, p_new_due_date date, p_reason text, p_idempotency_key uuid default null
 )
@@ -501,6 +532,12 @@ begin
   if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
   if not ogevia.has_permission(p_organization_id, 'caregivers.compliance.extend') then
     raise exception 'Only an Owner, Administrator or Manager can extend a CPR or TB date' using errcode = 'OGA03';
+  end if;
+  if not (ogevia.has_permission(p_organization_id, 'caregivers.compliance.manage')
+          or exists (select 1 from ogevia.organization_memberships m where m.organization_id = p_organization_id and m.user_id = v_actor and m.status = 'active'
+                      and 'organization_admin' in (m.role, m.caregiver_office_role))
+          or ogevia.owner_authorized(p_organization_id, 'cpr_tb_extension')) then
+    raise exception 'A Manager needs the Owner''s authorization to extend a CPR or TB date' using errcode = 'OGA03';
   end if;
   v_prior := ogevia.idempotency_begin('extend_cpr_tb_due_date', p_idempotency_key, p_organization_id, v_fp);
   if v_prior is not null then return v_prior; end if;
@@ -764,8 +801,8 @@ begin
   return new;
 end $$;
 
--- Recording background clearance: the Owner, or an Administrator or Manager the Owner has explicitly authorized (the "worker documentation"
--- delegation). A delegation to a Scheduler or Coordinator no longer allows it (owner requirements 2026-12-28, section 3).
+-- Recording background clearance: the Owner, or an Administrator or Manager the Owner has explicitly authorized for it. It is its own
+-- authorization ('background_check'), separate from scheduling overrides and from date extensions (owner requirements 2026-12-28, section 3).
 create or replace function ogevia_api.verify_background_check(p_organization_id uuid, p_caregiver_record_id uuid, p_result text, p_evidence_note text, p_idempotency_key uuid DEFAULT NULL::uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -782,11 +819,7 @@ declare
   v_out jsonb;
 begin
   if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
-  if not (ogevia.has_permission(p_organization_id, 'caregivers.compliance.manage') or exists (
-      select 1 from ogevia.organization_memberships m
-      join ogevia.override_delegations d on d.organization_id = m.organization_id and d.family = 'worker_documentation' and d.revoked_at is null
-       and d.role in (m.role, m.caregiver_office_role) and d.role in ('organization_admin', 'manager')
-      where m.organization_id = p_organization_id and m.user_id = v_actor and m.status = 'active')) then
+  if not (ogevia.has_permission(p_organization_id, 'caregivers.compliance.manage') or ogevia.owner_authorized(p_organization_id, 'background_check')) then
     raise exception 'Only the Owner, or an Administrator or Manager the Owner has authorized, can verify background-check clearance' using errcode = 'OGA03';
   end if;
   v_prior := ogevia.idempotency_begin('verify_background_check', p_idempotency_key, p_organization_id, v_fp);

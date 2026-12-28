@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, Card } from "@carelik/ui";
 import { isSwitchedOff } from "./home-labels-data";
+import { useOrganization } from "@/providers/organization-provider";
 import { FAMILY_LABEL, FLAG_LABEL, REASON_LABEL, REVIEW_LABEL, useOperationalOverrides, useOverrideCommand, type OverrideFamily, type SubjectType } from "./operational-overrides-data";
 
 const field = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
@@ -90,18 +91,24 @@ export function OperationalExceptionsSection({ enabled }: { enabled: boolean }) 
 
 const ROLES = ["organization_admin", "manager", "scheduler", "coordinator"] as const;
 const FAMILIES = Object.keys(FAMILY_LABEL) as OverrideFamily[];
+// Record authorizations (migration 0170), separate from scheduling overrides. They exist once the server has 0170.
+const AUTHORIZATIONS = [
+  { family: "background_check", label: "Approve background checks", roles: ["organization_admin", "manager"] },
+  { family: "cpr_tb_extension", label: "Extend CPR/TB dates", roles: ["manager"] },
+] as const;
 
 /** Owner only: who may decide each kind of override, the agency's work-hour limits, and worker requirements that are missing or only missing paperwork. */
 export function OverrideSettingsSection({ enabled }: { enabled: boolean }) {
   const q = useOperationalOverrides(enabled);
   const run = useOverrideCommand();
+  const newRules = useOrganization().hasPermission("caregivers.compliance.extend"); // true for the Owner once migration 0170 is applied
   const [mode, setMode] = useState<"off" | "warn" | "block">("warn");
   const [daily, setDaily] = useState("8"); const [weekly, setWeekly] = useState("40"); const [basis, setBasis] = useState("");
   const [error, setError] = useState<string | null>(null); const [msg, setMsg] = useState<string | null>(null);
   if (!enabled || !q.data || !q.data.families.includes("worker_documentation")) return null;
   const d = q.data;
   const act = async (body: Record<string, unknown>, ok: string) => { setError(null); setMsg(null); try { await run(body); setMsg(ok); } catch (c) { setError(err(c, "Not saved. Try again.")); } };
-  const has = (f: OverrideFamily, r: string) => d.delegations.some((x) => x.family === f && x.role === r);
+  const has = (f: string, r: string) => d.delegations.some((x) => x.family === f && x.role === r);
   return (
     <Card data-testid="override-settings" className="space-y-3 p-4">
       <h2 className="text-base font-semibold text-slate-900">Who can decide, and work-hour limits</h2>
@@ -109,6 +116,9 @@ export function OverrideSettingsSection({ enabled }: { enabled: boolean }) {
       <fieldset className="space-y-1"><legend className="text-sm font-medium">Managers who may record decisions</legend>
         {FAMILIES.map((f) => <div key={f} className="flex flex-wrap items-center gap-3 text-sm"><span className="w-48">{FAMILY_LABEL[f]}</span>{ROLES.map((r) => <label key={r} className="flex items-center gap-1"><input type="checkbox" checked={has(f, r)} onChange={(e) => void act({ action: "set_delegation", family: f, role: r, enabled: e.target.checked, reason: "Changed in settings" }, "Saved.")} />{r.replace("organization_", "").replace("_", " ")}</label>)}</div>)}
       </fieldset>
+      {newRules ? <fieldset className="space-y-1"><legend className="text-sm font-medium">Who may approve records (besides you)</legend>
+        {AUTHORIZATIONS.map((a) => <div key={a.family} className="flex flex-wrap items-center gap-3 text-sm"><span className="w-48">{a.label}</span>{a.roles.map((r) => <label key={r} className="flex items-center gap-1"><input type="checkbox" checked={has(a.family, r)} onChange={(e) => void act({ action: "set_delegation", family: a.family, role: r, enabled: e.target.checked, reason: "Changed in settings" }, "Saved.")} />{r.replace("organization_", "").replace("_", " ")}</label>)}</div>)}
+      </fieldset> : null}
       <form className="grid gap-2 sm:grid-cols-4" onSubmit={(e) => { e.preventDefault(); void act({ action: "set_work_hour_policy", mode, maxDailyMinutes: Math.round(Number(daily) * 60), maxWeeklyMinutes: Math.round(Number(weekly) * 60), basis }, "Work-hour policy saved."); }}>
         <label className={lab}>Limits<select className={field} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}><option value="off">Off</option><option value="warn">Warn</option><option value="block">Block unless decided</option></select></label>
         <label className={lab}>Hours per day<input className={field} inputMode="decimal" value={daily} onChange={(e) => setDaily(e.target.value)} /></label>

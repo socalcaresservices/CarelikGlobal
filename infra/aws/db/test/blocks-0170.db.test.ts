@@ -101,6 +101,12 @@ describe("CPR and TB (D2), with the enforcement switch off", () => {
     await documentFor(other, tb, "verified", -1, 300);
     await expectPgError(schedule(other), "OGR30", /CPR/);
   });
+  it("a Manager needs the Owner's authorization to record an extension", async () => {
+    const rec = await newHire("Unauthorized");
+    expect(await outcome(extend(rec, "cpr", 40))).toBe("refused:OGA03");
+    await call(w.ownerA, "select ogevia_api.set_override_delegation($1,'cpr_tb_extension','manager',true,'Synthetic: managers extend')", [w.orgA]);
+    expect(await outcome(extend(rec, "cpr", 40))).toBe("allowed");
+  });
   it("Manager extensions are recorded but do not lift the block; the Owner's does, up to its date; a Scheduler can do neither", async () => {
     const rec = await newHire("Extended");
     expect(await outcome(extend(rec, "cpr", 40, w.schedulerA))).toBe("refused:OGA03");
@@ -137,12 +143,12 @@ describe("background check (D3, D8)", () => {
     await call(w.ownerA, "select ogevia_api.verify_background_check($1,$2,'not_approved','Synthetic result',null)", [w.orgA, rec]);
     await expectPgError(schedule(rec), "OGR30", /[Bb]ackground/);
   });
-  it("Owner, or a Manager the Owner has authorized, can record it; a Scheduler cannot even with a delegation", async () => {
+  it("Owner, or a Manager the Owner has authorized, can record it; a Scheduler cannot be authorized", async () => {
     const rec = await newHire("Delegated");
-    const delegate = (role: string, on: boolean) => call(w.ownerA, "select ogevia_api.set_override_delegation($1,'worker_documentation',$2,$3,'Synthetic delegation')", [w.orgA, role, on]);
+    const delegate = (role: string, on: boolean) => call(w.ownerA, "select ogevia_api.set_override_delegation($1,'background_check',$2,$3,'Synthetic delegation')", [w.orgA, role, on]);
     const verify = (a: Actor) => outcome(call(a, "select ogevia_api.verify_background_check($1,$2,'approved','Synthetic evidence',null)", [w.orgA, rec]));
     expect(await verify(w.managerA)).toBe("refused:OGA03");
-    await delegate("scheduler", true);
+    expect(await outcome(delegate("scheduler", true))).toBe("refused:OGV22");
     expect(await verify(w.schedulerA)).toBe("refused:OGA03");
     await delegate("manager", true);
     expect(await verify(w.managerA)).toBe("allowed");

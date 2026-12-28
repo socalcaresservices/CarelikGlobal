@@ -5263,7 +5263,7 @@ export const ROUTES: Record<string, Route> = {
             await db.query("select ogevia_api.revoke_operational_override($1,$2)", [uuid(body.decisionId, "decisionId"), text(body.reason, "reason", 1000, { required: true })]);
             return { saved: true };
           case "set_delegation":
-            await db.query("select ogevia_api.set_override_delegation($1,$2,$3,$4,$5)", [org, oneOf(body.family, "family", families), oneOf(body.role, "role", ["organization_admin", "manager", "scheduler", "coordinator"] as const), booleanValue(body.enabled, "enabled"), text(body.reason, "reason", 1000, { required: true })]);
+            await db.query("select ogevia_api.set_override_delegation($1,$2,$3,$4,$5)", [org, oneOf(body.family, "family", [...families, "background_check", "cpr_tb_extension"] as const), oneOf(body.role, "role", ["organization_admin", "manager", "scheduler", "coordinator"] as const), booleanValue(body.enabled, "enabled"), text(body.reason, "reason", 1000, { required: true })]);
             return { saved: true };
           case "set_work_hour_policy": {
             const v = (await first(db, "select ogevia_api.set_work_hour_policy($1,$2,$3,$4,$5) as v", [org, oneOf(body.mode, "mode", ["off", "warn", "block"] as const), wholeNumber(body.maxDailyMinutes, "maxDailyMinutes", 60, 1440), wholeNumber(body.maxWeeklyMinutes, "maxWeeklyMinutes", 60, 10080), text(body.basis, "basis", 1000, { required: true })])).v;

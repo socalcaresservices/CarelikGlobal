@@ -119,7 +119,7 @@ describe("worker requirements: configurable, legal items stay hard, clearance is
     }
     expect(await outcome(q(w.caregiverA1, "select ogevia_api.list_worker_requirement_gaps($1)", [w.orgA]))).toBe("refused:OGA03");
     expect(await outcome(q(w.managerA, "select ogevia_api.verify_background_check($1,$2,'approved','Synthetic: letter received',$3)", [w.orgA, recA1, randomUUID()]))).toBe("refused:OGA03");   // not delegated yet
-    await q(w.ownerA, "select ogevia_api.set_override_delegation($1,'worker_documentation','manager',true,'Synthetic: managers verify documentation')", [w.orgA]);
+    await q(w.ownerA, "select ogevia_api.set_override_delegation($1,'background_check','manager',true,'Synthetic: managers verify documentation')", [w.orgA]);
     expect(await outcome(q(w.managerA, "select ogevia_api.verify_background_check($1,$2,'approved','Synthetic: letter received',$3)", [w.orgA, recA1, randomUUID()]))).toBe("allowed");
     expect((await db.admin.query("select ogevia.background_clearance_state($1,$2) s", [w.orgA, recA1])).rows[0].s).toBe("approved");
   });
