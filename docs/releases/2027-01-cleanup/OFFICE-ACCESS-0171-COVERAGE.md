@@ -6,7 +6,16 @@ Rules: only the Owner turns limits on; Owner or Admin grant view/edit per office
 Records with no office are visible only to the Owner and people with every active office. A Scheduler gets read-only client and caregiver records while limits apply.
 Caregiver work eligibility (service and office approval) is a separate rule and is not part of this change.
 
-## Not enforced or not verified
+## Changes with pending migration 0175 (office gaps)
+Status: implemented and tested locally. NOT applied, NOT deployed. The route lists below describe 0171 alone; with 0175 the following differs.
+
+- 19 writes move from REFUSED to ENFORCED (record checked, existing role permissions unchanged): assignments (create, end, family relationship), documents (request, cancel, upload version, review), client document review, client service hold release, billing rounding adjustments (create, void), billing approval void, visit review decision revoke, visit confirmation request (revoke, paper), late confirmation review, caregiver services (approve, revoke, bulk approve). The list is `OFFICE_ACTION_ROUTES` in `apps/sv-api/src/office-access.ts`. Without 0175 in the database they stay refused.
+- `POST /v1/office-profile` and `POST /v1/services/{serviceId}/offices` (0172) stay Owner-only: their permissions belong to no other role.
+- Office eligibility: with limits on, a new caregiver and client pairing is refused (shift, series, pickup, care request, standing assignment) when the caregiver is not assigned to the client's office or the service is not offered there. It applies to the Owner too. Existing assignments stay; `step1/E2-office-eligibility.sql` lists them. A client or caregiver with no office is not blocked by assignment. Travel radius, counties and coverage never block.
+- Staff alerts (cover, availability request, concurrent care about a client, care request, daily coverage digest) reach only staff who may view the record's office, falling back to the Owner and Administrators.
+- Still not office-filtered: caregiver cover alerts (they can reach a caregiver who would be refused), SMS on-call numbers (already set per office), and the other items below.
+
+## Not enforced or not verified (0171 alone)
 - Emails, SMS, cover alerts, daily digests and other background jobs are not office-filtered.
 - Staff names and profiles, and office on-call and notification settings, are not row-scoped.
 - A row whose client, shift and caregiver are all empty stays visible to limited staff.

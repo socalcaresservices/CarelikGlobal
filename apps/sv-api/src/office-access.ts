@@ -26,6 +26,9 @@ export const OFFICE_NEUTRAL_ROUTES: ReadonlySet<string> = new Set([
   "GET /v1/document-requirements", "GET /v1/onboarding/requirements", "GET /v1/work-hour-policy",
   "GET /v1/notification-preferences", "POST /v1/notification-preferences", "GET /v1/my-sms", "POST /v1/my-sms",
   "GET /v1/office-access", "POST /v1/office-access/grants", "POST /v1/office-access/enforcement", "GET /v1/office-access/history",
+  // 0172 agency-wide settings (starting radius, main office, where a service is offered): their permissions (organization.update, services.manage) belong to the Owner only,
+  // who is never office-limited. The database permission check answers everyone else. GET /v1/office-profile stays a scoped read; the two caregiver routes are record routes.
+  "POST /v1/office-profile", "POST /v1/services/{serviceId}/offices",
 ]);
 
 /** Reads that stay closed to limited staff: they list people from account and staff tables that carry no office. */
@@ -42,6 +45,34 @@ export const OFFICE_BODY_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/shift-actions/bulk-cancel", "POST /v1/shift-actions/archive", "POST /v1/shift-actions/restore", "POST /v1/visit-exceptions/bulk-resolve",
 ]);
 
+interface Target { readonly from: "path" | "body"; readonly field: string; readonly kind: string; readonly write?: boolean; /** body field holding a list of objects that carry `field` */ readonly list?: string; readonly optional?: boolean }
+const path = (field: string, kind: string): Target => ({ from: "path", field, kind });
+const body = (field: string, kind: string, extra: Partial<Target> = {}): Target => ({ from: "body", field, kind, ...extra });
+/** Kinds office_record_gate (0171) knows; every other kind goes to office_target_gate (0175). */
+const RECORD_GATE_KINDS: ReadonlySet<string> = new Set(["client", "caregiver", "visit"]);
+/** Actions 0175 opens to office-limited staff: every record named must be in an office they can change (a caregiver being assigned needs view only, as for shifts).
+ *  The action's own permission check is unchanged. A database without 0175 keeps them closed. */
+export const OFFICE_ACTION_ROUTES: Readonly<Record<string, readonly Target[]>> = {
+  "POST /v1/assignments": [body("clientId", "client"), body("caregiverRecordId", "caregiver", { write: false })],
+  "POST /v1/assignments/{assignmentId}/end": [path("assignmentId", "assignment")],
+  "POST /v1/assignments/{assignmentId}/family-relationship": [path("assignmentId", "assignment")],
+  "POST /v1/documents/requests": [body("caregiverRecordId", "caregiver")],
+  "POST /v1/documents/{documentId}/cancel": [path("documentId", "staff_document")],
+  "POST /v1/documents/{documentId}/versions": [path("documentId", "staff_document")],
+  "POST /v1/document-versions/{versionId}/review": [path("versionId", "staff_document_version")],
+  "POST /v1/client-document-versions/{versionId}/review": [path("versionId", "client_document_version")],
+  "POST /v1/client-service-holds/{holdId}/release": [path("holdId", "service_hold")],
+  "POST /v1/billing-rounding/adjustments": [body("visitId", "visit", { optional: true }), body("authorizationLineageId", "authorization_lineage", { optional: true })],
+  "POST /v1/billing-rounding/adjustments/{adjustmentId}/void": [path("adjustmentId", "billing_adjustment")],
+  "POST /v1/billing-approvals/{approvalId}/void": [path("approvalId", "billing_approval")],
+  "POST /v1/visit-review-decisions/{decisionId}/revoke": [path("decisionId", "review_decision")],
+  "POST /v1/visit-confirmation-requests/{requestId}/revoke": [path("requestId", "confirmation_request")],
+  "POST /v1/visit-confirmation-requests/{requestId}/paper": [path("requestId", "confirmation_request")],
+  "POST /v1/late-confirmations/{lateConfirmationId}/review": [path("lateConfirmationId", "late_confirmation")],
+  "POST /v1/caregiver-services": [body("caregiverRecordId", "caregiver")],
+  "POST /v1/caregiver-services/{approvalId}/revoke": [path("approvalId", "service_approval")],
+  "POST /v1/caregiver-services/bulk-approve": [body("caregiverRecordId", "caregiver", { list: "pairs" })],
+};
 export type RecordKind = "client" | "caregiver" | "shift" | "visit" | "authorization" | "care_request" | "series" | "pickup" | "exception" | "punch_correction" | "availability_request" | "representative";
 const ENTITY: ReadonlyArray<readonly [string, RecordKind]> = [["clientId", "client"], ["caregiverRecordId", "caregiver"], ["shiftId", "shift"]];
 /** Path ids of WRITE routes. Reads by these ids need no gate: the row scope already hides the record. */
@@ -58,7 +89,7 @@ const NAMED: ReadonlyArray<readonly [string, RecordKind, boolean]> = [
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type OfficeRule =
-  | { readonly rule: "neutral" | "filtered" | "scoped" | "body" | "closed" }
+  | { readonly rule: "neutral" | "filtered" | "scoped" | "body" | "closed" | "action" }
   | { readonly rule: "record"; readonly kind: RecordKind; readonly param: string };
 
 /** How a route is protected. */
@@ -67,6 +98,7 @@ export function officeRule(routeKey: string): OfficeRule {
   if (OFFICE_FILTERED_ROUTES.has(routeKey)) return { rule: "filtered" };
   if (routeKey.includes("/v1/public/")) return { rule: "closed" };
   if (routeKey.includes("/v1/family/")) return { rule: "closed" };
+  if (OFFICE_ACTION_ROUTES[routeKey]) return { rule: "action" };
   const write = !routeKey.startsWith("GET ");
   for (const [param, kind] of ENTITY) if (routeKey.includes(`{${param}}`)) return { rule: "record", kind, param };
   if (OFFICE_READ_POSTS.has(routeKey)) return { rule: "scoped" };
@@ -96,6 +128,26 @@ async function gateNamed(db: Queryable, from: Record<string, unknown>, write: bo
   return seen;
 }
 
+/** Every record an action names, checked one by one; an action that names none it can check falls back to the closed rule. */
+async function gateAction(db: Queryable, targets: readonly Target[], event: HttpApiEvent): Promise<void> {
+  const sent = bodyOf(event);
+  let seen = 0;
+  let missing = false;
+  for (const target of targets) {
+    const list = target.list ? sent[target.list] : undefined;
+    const values: unknown[] = target.from === "path" ? [event.pathParameters?.[target.field]]
+      : !target.list ? [sent[target.field]]
+        : Array.isArray(list) && list.length > 0 && list.length <= 200 ? list.map((x) => (x as Record<string, unknown> | null)?.[target.field]) : [undefined];
+    for (const id of values) {
+      if (typeof id !== "string" || !UUID.test(id)) { missing ||= !target.optional; continue; }
+      seen += 1;
+      if (RECORD_GATE_KINDS.has(target.kind)) await db.query("select ogevia_api.office_record_gate($1, $2, $3)", [target.kind, id, target.write !== false]);
+      else await db.query("select ogevia_api.office_target_gate($1, $2)", [target.kind, id]);
+    }
+  }
+  if (seen === 0 || missing) await db.query("select ogevia_api.office_route_gate($1)", [true]);
+}
+
 /** Runs at the start of every signed-in transaction, before the route's own work. A database without 0171 is left exactly as it was. */
 export async function applyOfficeAccess(db: Queryable, routeKey: string, event: HttpApiEvent): Promise<void> {
   const applied = ((await db.query("select to_regprocedure('ogevia_api.office_route_gate(boolean)') is not null as ok")).rows[0] as { ok?: boolean } | undefined)?.ok === true;
@@ -112,6 +164,12 @@ export async function applyOfficeAccess(db: Queryable, routeKey: string, event: 
 
   const rule = officeRule(routeKey);
   if (rule.rule === "neutral") return;
+  if (rule.rule === "action") {
+    const gaps = ((await db.query("select to_regprocedure('ogevia_api.office_target_gate(text,uuid)') is not null as ok")).rows[0] as { ok?: boolean } | undefined)?.ok === true;
+    if (!gaps) await db.query("select ogevia_api.office_route_gate($1)", [true]);
+    else await gateAction(db, OFFICE_ACTION_ROUTES[routeKey]!, event);
+    return;
+  }
   const read = routeKey.startsWith("GET ") || OFFICE_READ_POSTS.has(routeKey);
   if (rule.rule === "closed") await db.query("select ogevia_api.office_route_gate($1)", [!read]);
   else if (rule.rule === "record") {
