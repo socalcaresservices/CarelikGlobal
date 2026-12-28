@@ -52,9 +52,15 @@ describe("care reports over HTTP", () => {
 
 describe("override decisions over HTTP", () => {
   it("only the Owner decides; a scheduling override cannot be delegated; the decision keeps the warning; an invalid family is a validation error, not a server error", async () => {
-    const body = (extra: Record<string, unknown> = {}) => ({ organizationId: w.orgA, action: "record_override", family: "schedule", issueKey: "caregiver_overlap", subjectType: "caregiver", subjectId: randomUUID(), originalWarning: { code: "already_booked", message: "Synthetic" }, reason: "Synthetic: care must go ahead", idempotencyKey: randomUUID(), ...extra });
+    // 0174: a decision names one existing shift; overlapping care is never overridable
+    const fx = await freshClient(db, w, w.caregiverA1, 1000, w.orgA, { before: 40, after: 60 });
+    const date = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    const shift = (await call("POST /v1/shifts", w.managerA, { body: { organizationId: w.orgA, clientId: fx.client, serviceId: fx.service, date, startTime: "09:00", endTime: "10:00", caregiverRecordId: null } })).body.shift.shiftId as string;
+    const body = (extra: Record<string, unknown> = {}) => ({ organizationId: w.orgA, action: "record_override", family: "hours", issueKey: "hours_limit", subjectType: "shift", subjectId: shift, originalWarning: { code: "daily_hour_limit", message: "Synthetic" }, reason: "Synthetic: care must go ahead", idempotencyKey: randomUUID(), ...extra });
     expect((await call("POST /v1/operational-overrides/commands", w.managerA, { body: body() })).status).toBe(403);
     expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: body() })).status).toBe(200);
+    expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: body({ family: "schedule", issueKey: "caregiver_overlap" }) })).status).not.toBe(200);
+    expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: body({ subjectType: "caregiver", subjectId: randomUUID() }) })).status).toBe(422);
     expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: body({ originalWarning: "text" }) })).status).toBe(400);
     expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: body({ family: "nonsense" }) })).status).toBe(400);
     // 0170 (owner requirements 2026-12-28): scheduling overrides are the Owner's alone.
