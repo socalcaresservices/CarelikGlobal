@@ -1,5 +1,6 @@
 // Authorization Worklist and dashboard (0125). One list of every client service whose authorization needs attention, with authorized, used, scheduled and remaining hours for a chosen
 // month; filter by client, office, program, status and date; export CSV or Excel; print. Read only: nothing here changes an authorization or an hour.
+import { useHeaderOfficeOnly } from "./office-access-data";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -21,6 +22,7 @@ export function AuthorizationWorklistPage() {
   const canRead = hasPermission("authorizations.read");
   const { available } = useWorklistAvailable(canRead);
   const { offices, available: officesOn } = useOffices(canRead);
+  const headerOnly = useHeaderOfficeOnly();
   const [month, setMonth] = useState(""); const [status, setStatus] = useState(""); const [office, setOffice] = useState(""); const [program, setProgram] = useState("");
   const [client, setClient] = useState(""); const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [days, setDays] = useState("30");
   const query = { organizationId: activeOrganizationId, month: month ? `${month}-01` : null, status: status || null, officeId: office || null, program: program || null, from: from || null, to: to || null, expiringDays: days || null };
@@ -71,7 +73,7 @@ export function AuthorizationWorklistPage() {
         <label className="text-sm font-medium">Month<input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={input} /></label>
         <label className="text-sm font-medium">Status<select value={status} onChange={(e) => setStatus(e.target.value)} className={input}><option value="">All</option><option value="attention">Needs attention</option>{WORKLIST_STATUSES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
         <label className="text-sm font-medium">Client<select value={client} onChange={(e) => setClient(e.target.value)} className={input}><option value="">All clients</option>{clients.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
-        {officesOn ? <label className="text-sm font-medium">Office<select value={office} onChange={(e) => setOffice(e.target.value)} className={input}><option value="">All offices</option>{offices.filter((o) => o.isActive).map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}</select></label> : null}
+        {officesOn && !headerOnly ? <label className="text-sm font-medium">Office<select value={office} onChange={(e) => setOffice(e.target.value)} className={input}><option value="">All offices</option>{offices.filter((o) => o.isActive).map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}</select></label> : null}
         <label className="text-sm font-medium">Program<select value={program} onChange={(e) => setProgram(e.target.value)} className={input}><option value="">All programs</option>{programs.map((p) => <option key={p} value={p}>{p}</option>)}</select></label>
         <label className="text-sm font-medium">Runs on or after<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={input} /></label>
         <label className="text-sm font-medium">Starts on or before<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={input} /></label>

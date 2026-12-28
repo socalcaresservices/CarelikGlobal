@@ -4373,6 +4373,40 @@ export const ROUTES: Record<string, Route> = {
   },
 
   // 0110 (pending, behind the offices release switch): offices and a client's responsible office. Administrators manage offices; managers assign clients; office roles read.
+  // 0171 (pending, officeAccess switch): which offices each staff member may view and edit. Owner and Administrator grant; only the Owner turns the limits on. Every rule is in PostgreSQL.
+  "GET /v1/office-access": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      return tx(async (db) => {
+        const has = ((await db.query("select to_regprocedure('ogevia_api.get_office_access(uuid)') is not null as ok")).rows[0] as { ok: boolean }).ok;
+        return has ? { access: (await first(db, "select ogevia_api.get_office_access($1) as a", [org])).a } : { access: null };
+      });
+    },
+  },
+  "POST /v1/office-access/grants": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_office_access($1,$2,$3,$4) as r", [
+        uuid(body.organizationId, "organizationId"), uuid(body.userId, "userId"), uuid(body.officeId, "officeId"), oneOf(body.level, "level", ["none", "view", "edit"] as const)])).r) };
+    },
+  },
+  "POST /v1/office-access/enforcement": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_office_access_enforcement($1,$2) as r", [uuid(body.organizationId, "organizationId"), booleanValue(body.enforced, "enforced")])).r) };
+    },
+  },
+  "GET /v1/office-access/history": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const user = optionalUuid(q(event).userId, "userId");
+      return { events: await tx((db) => rows(db, "select * from ogevia_api.list_office_access_history($1,$2)", [orgParam(event), user])) };
+    },
+  },
+
   "GET /v1/offices": {
     mutating: false,
     handle: async ({ event, tx }) => ({

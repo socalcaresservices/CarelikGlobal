@@ -1,5 +1,6 @@
 // The Utilisation tab: ONE scope bar (range, county, client primary office, service, client status, programme) feeding the KPI cards, the client table and the exports.
 // Scope lives in the address (?range=&from=&to=&county=&primaryOffice=&service=&status=&programme=) so a view can be shared and reloaded.
+import { useHeaderOfficeOnly } from "./office-access-data";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useOrganization } from "@/providers/organization-provider";
@@ -16,7 +17,8 @@ const label = "text-xs font-semibold text-og-sub";
 export function UtilisationTab({ current }: { current: string }) {
   const { hasPermission } = useOrganization();
   const [params, setParams] = useSearchParams();
-  const scope = useMemo(() => scopeFromParams(params), [params]);
+  const headerOnly = useHeaderOfficeOnly();   // the header box is then the only office control: an office left in the address is ignored
+  const scope = useMemo(() => { const s = scopeFromParams(params); return headerOnly ? { ...s, office: "" } : s; }, [params, headerOnly]);
   const months = useMemo(() => rangeMonths(scope, current), [scope, current]);
   // The current month is always read too, so "Currently available" never depends on the chosen range.
   const fetchMonths = useMemo(() => [...new Set([...months, current])].sort(), [months, current]);
@@ -49,7 +51,7 @@ export function UtilisationTab({ current }: { current: string }) {
         {customBad ? <p className="text-sm text-red-700" data-testid="range-invalid">Choose both a From and a To month.</p> : null}
         <div className="flex flex-wrap items-end gap-2">
           {data.ready ? <label className={label}>County<select value={scope.county} onChange={(e) => set({ county: e.target.value })} className={field} data-testid="scope-county"><option value="">All counties</option>{counties.map((c) => <option key={c} value={c}>{c}</option>)}<option value="none">No county set</option></select></label> : null}
-          {offices.length > 0 ? <label className={label}>Client primary office<select value={scope.office} onChange={(e) => set({ office: e.target.value })} className={field} data-testid="scope-office"><option value="">All offices</option>{offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}<option value="none">Unassigned</option></select></label> : null}
+          {!headerOnly && offices.length > 0 ? <label className={label}>Client primary office<select value={scope.office} onChange={(e) => set({ office: e.target.value })} className={field} data-testid="scope-office"><option value="">All offices</option>{offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}<option value="none">Unassigned</option></select></label> : null}
           <label className={label}>Service<select value={scope.service} onChange={(e) => set({ service: e.target.value })} className={field} data-testid="scope-service"><option value="all">All services</option>{services.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
           {data.clientsLoaded ? <label className={label}>Client status<select value={scope.status} onChange={(e) => set({ status: e.target.value })} className={field} data-testid="scope-status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="discharged">Discharged</option></select></label> : null}
           {data.programAvailable || scope.programme ? <label className={label}>Payer<select value={scope.programme} onChange={(e) => set({ programme: e.target.value })} className={field} data-testid="scope-programme"><option value="">All payers</option>{programmes.filter((p) => p !== MULTIPLE).map((p) => <option key={p} value={p}>{p}</option>)}<option value={MULTIPLE}>Multiple payers</option><option value={UNASSIGNED}>Not recorded</option></select></label> : <p className="text-xs text-og-sub" data-testid="programme-unavailable">Payer filter: not available in this environment yet (the payer comes from the authorization, via the authorization worklist). Nothing is guessed from client type.</p>}

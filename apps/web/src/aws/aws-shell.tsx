@@ -28,6 +28,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { EXCEPTIONS_ROUTE } from "./action-needed";
 import { NotificationsBell } from "./notifications-bell";
 import { AwsGlobalSearch } from "./global-search";
+import { OfficeSelector } from "./office-access";
 import { useNotificationCenter } from "./notification-center-data";
 import { useOperationsReadinessAvailable } from "./operations-readiness-data";
 import { PageHelpButton, PageHelpProvider } from "./ui/page-help";
@@ -201,7 +202,7 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: AUTHORIZATIONS_PATH, label: "Authorization changes", group: "Clients", show: hasPermission("authorizations.update") || hasPermission("shifts.manage") },
     { to: "/home-stickers", label: "Home stickers", group: "Clients", show: staff && hasPermission("clients.manage") && verificationOn },
     // Caregivers: finding, onboarding, clearing and keeping caregivers.
-    { to: "/care-team", label: "Caregivers", group: "Caregivers", show: hasPermission("caregivers.manage") || canManageVisits },
+    { to: "/care-team", label: "Caregivers", group: "Caregivers", show: hasPermission("caregivers.manage") || hasPermission("caregivers.read") || canManageVisits },
     { to: "/care-team/recruiting", label: "Recruiting", group: "Caregivers", show: hasPermission("caregivers.manage") },
     { to: "/documents", label: "Documents", group: "Caregivers", show: staff && hasPermission("documents.read") },
     // Compliance: caregivers on a hold AND the admin-approved exceptions (0123). Always listed for people who may read compliance, so it can be opened even when the action queue is empty.
@@ -550,6 +551,7 @@ export function AwsShell({ children }: PropsWithChildren) {
         <header className="border-b border-og-line bg-og-card print:hidden" style={{ borderTop: `4px solid ${accent}` }}>
           <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 md:px-6">
             {!isCaregiver ? <AwsGlobalSearch /> : null}
+            {!isCaregiver ? <OfficeSelector /> : null}
             {canSeeAttention ? <NotificationsBell /> : null}
             <PageHelpButton />
             {/* A user who belongs to more than one organization switches here (unchanged behaviour). */}

@@ -9,6 +9,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { ImportButton } from "./import-drawer";
+import { OfficeAccessSwitch, PersonOfficeAccess } from "./office-access";
 import { PossibleDuplicates } from "./staff-duplicates";
 import { PageHeader } from "./ui/page-header";
 import { useCaregivers, type Caregiver } from "./care-team-admin";
@@ -236,6 +237,7 @@ export function StaffPage() {
     <div className="space-y-3.5">
       <PeopleHeader tab="people" onDone={finish} onAddStaff={() => { setPanel({ kind: "add" }); setDone(null); }} />
       {done ? <p role="status" className="rounded-md bg-emerald-50 px-3 py-1.5 text-sm text-emerald-900">{done}</p> : null}
+      <OfficeAccessSwitch />
       {adding ? <div className={`${setupCard} p-3.5`}><ProfileForm title="Add office staff" types={activeTypes} onDone={async (t) => { closeAdd(); await finish(t); }} onCancel={closeAdd} /></div> : null}
       {all.length > 0 ? (
         <div role="group" aria-label="Show" className="flex flex-wrap gap-3">
@@ -407,6 +409,7 @@ function ManagePanel({ row, caregiver, canManage, canAccounts, canCaregivers, ty
       </div>
       {!isProfile && row.caregiverRecordId && notSignedIn
         ? <SendSignInLink caregiverRecordId={row.caregiverRecordId} hasContact={caregiver?.hasContact ?? !!row.contactEmail} canManage={canCaregivers} lastSentAt={caregiver?.invitationLastSentAt ?? null} /> : null}
+      {row.userId ? <PersonOfficeAccess userId={row.userId} personName={row.displayName} /> : null}
     </section>
   );
 }

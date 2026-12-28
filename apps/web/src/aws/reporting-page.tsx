@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useHeaderOfficeOnly } from "./office-access-data";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
@@ -71,7 +72,8 @@ export function ReportingPage() {
   // "All locations" (the agency's offices, 0110): one rule shared with every other Office filter. Offices only identify and filter; they never restrict who may read the agency's reports.
   const { offices, available: officesOn } = useOffices(true);
   const { byClientCode: officeByCode, ready: officeReady } = useClientOffices(officesOn);
-  const office = search.get("office") ?? "";
+  const headerOnly = useHeaderOfficeOnly();
+  const office = headerOnly ? "" : search.get("office") ?? "";
   const rowsLink = (metric: SourceMetric) => { const n = new URLSearchParams(search); n.set("tab", "hours"); n.set("rows", metric); return `?${n.toString()}`; };
   const chooseOffice = (v: string) => { const next = new URLSearchParams(search); if (v) next.set("office", v); else next.delete("office"); setSearch(next, { replace: true }); };
   const allRows = chain.data ?? [];
@@ -96,7 +98,7 @@ export function ReportingPage() {
     <div className="max-w-4xl space-y-3">
       <PageHeader title="Reporting & billing" lead={<>Billing, hours, performance, exports and audit. Visit lists, the calendar and the review queues are under <Link className="underline" to="/service-verification/reports?view=overview">Reports</Link>.</>}
         action={<div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Month<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="block min-h-[44px] md:min-h-[32px] rounded-md border border-og-line bg-og-card px-3 text-sm text-og-ink" /></label>
-          {officesOn && officeReady && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
+          {!headerOnly && officesOn && officeReady && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
             <select value={office} onChange={(e) => chooseOffice(e.target.value)} className="block min-h-[44px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[32px]" data-testid="report-location">
               <option value="">All locations</option>
               {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}

@@ -1,4 +1,5 @@
 import { HoursBreakdown } from "@/components/hours-breakdown";
+import { useHeaderOffice, useHeaderOfficeOnly } from "@/aws/office-access-data";
 import { MissingScheduledVisits } from "@/components/missing-scheduled-visits";
 import { ExceptionsSection } from "@/aws/verification-reports-page";
 import { VisitsEvvBar } from "@/aws/visits-evv-tabs";
@@ -440,8 +441,12 @@ export function ServiceVerificationReportsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [correctedByFilter, setCorrectedByFilter] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
-  const [officeFilter, setOfficeFilter] = useState("");   // 0110: an office id, "none" = clients with no office
+  const [pageOffice, setOfficeFilter] = useState("");   // 0110: an office id, "none" = clients with no office
   const { offices: officeList, available: officesOn } = useOffices();
+  // Where office access exists the header Office box is the only office control; these records are narrowed by its choice.
+  const headerOnly = useHeaderOfficeOnly();
+  const headerOffice = useHeaderOffice();
+  const officeFilter = headerOnly ? headerOffice : pageOffice;
   const { byClientId: officeByClient, ready: officeMapReady } = useClientOffices(officesOn);
   // Caregiver Color (0111): when the chart is grouped by caregiver each slice/bar uses that caregiver's saved colour; a caregiver with none keeps the dashboard palette.
   const caregiverColorByUser = usePeopleFacets(officesOn).caregiverColorByUser;
@@ -1662,7 +1667,7 @@ export function ServiceVerificationReportsPage() {
               </select>
             </div>
             ) : null}
-            {filterApplies("location") && officesOn && officeMapReady && officeList.length > 0 ? (
+            {!headerOnly && filterApplies("location") && officesOn && officeMapReady && officeList.length > 0 ? (
             <div>
               <label htmlFor="report-office" className="block text-xs font-medium text-slate-600">
                 Office
