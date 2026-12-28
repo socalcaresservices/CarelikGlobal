@@ -101,13 +101,15 @@ describe("CPR and TB (D2), with the enforcement switch off", () => {
     await documentFor(other, tb, "verified", -1, 300);
     await expectPgError(schedule(other), "OGR30", /CPR/);
   });
-  it("Owner, Administrator or Manager can extend; the extension covers shifts up to its date only; a Scheduler cannot extend or mark received", async () => {
+  it("Manager extensions are recorded but do not lift the block; the Owner's does, up to its date; a Scheduler can do neither", async () => {
     const rec = await newHire("Extended");
     expect(await outcome(extend(rec, "cpr", 40, w.schedulerA))).toBe("refused:OGA03");
     expect(await outcome(received(rec, "cpr", w.schedulerA))).toBe("refused:OGA03");
-    await extend(rec, "cpr", 40); await extend(rec, "tb", 40, w.ownerA);
+    await extend(rec, "cpr", 40); await extend(rec, "tb", 40);
+    await expectPgError(schedule(rec, "09:00", "10:00", await add(10)), "OGR30", /CPR/);
+    await extend(rec, "cpr", 50, w.ownerA); await extend(rec, "tb", 50, w.ownerA);
     expect(await outcome(schedule(rec, "09:00", "10:00", await add(10)))).toBe("allowed");
-    await expectPgError(schedule(rec, "09:00", "10:00", await add(41)), "OGR30", /CPR/);
+    await expectPgError(schedule(rec, "09:00", "10:00", await add(51)), "OGR30", /CPR/);
   });
   it("received history cannot be changed or deleted, and another agency cannot mark it", async () => {
     const rec = await newHire("History");

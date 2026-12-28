@@ -38,7 +38,7 @@ language sql stable set search_path = ogevia, pg_temp as $$
     order by (r.service_id is null) limit 1), '') <> 'not_required';
 $$;
 
--- Where a CPR/TB issue stands on p_on: 'extended' (date not passed; the only one that lifts the block), 'awaiting_review' (the newest upload) or
+-- Where a CPR/TB issue stands on p_on: 'extended' (the Owner's extension, date not passed; the only one that lifts the block), 'awaiting_review' (the newest upload) or
 -- 'received' (marked, and no upload since). Received and uploaded-but-unreviewed are NOT verified, so they still block (owner decision 2026-12-28).
 create function ogevia.cpr_tb_waiver(p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text, p_on date) returns text
 language sql stable set search_path = ogevia, pg_temp as $$
@@ -52,7 +52,9 @@ language sql stable set search_path = ogevia, pg_temp as $$
   select case
     when exists (select 1 from ogevia.caregiver_cpr_tb_extensions e
                   where e.organization_id = p_organization_id and e.caregiver_record_id = p_caregiver_record_id and e.requirement = p_requirement
-                    and e.new_due_date >= p_on) then 'extended'
+                    and e.new_due_date >= p_on
+                    and exists (select 1 from ogevia.organization_memberships m
+                                 where m.organization_id = e.organization_id and m.user_id = e.extended_by and m.role = 'organization_owner')) then 'extended'
     when (select x.review_status from versions x order by x.version_number desc limit 1) = 'awaiting_review' then 'awaiting_review'
     when exists (select 1 from ogevia.caregiver_document_receipts r
                   where r.organization_id = p_organization_id and r.caregiver_record_id = p_caregiver_record_id and r.requirement = p_requirement

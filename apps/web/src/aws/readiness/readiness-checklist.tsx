@@ -193,7 +193,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
           if (!f.date) return setState({ busy: false, error: "Choose the new due date.", done: null });
           if (f.reason.trim().length < 3) return setState({ busy: false, error: "Give a reason for the extension.", done: null });
           void run(() => api.post(`${base}/cpr-tb/extend`, { organizationId: activeOrganizationId, requirement: item.requirement, newDueDate: f.date, reason: f.reason.trim() }, { idempotencyKey: key.current }),
-            "Due date extended. The change is in the audit history.", "Not extended.");
+            newRules && !canCompliance ? "Date recorded. It does not lift the block on new shifts; only an extension by the Owner does." : "Due date extended. The change is in the audit history.", "Not extended.");
         }}>
           <div><label htmlFor={`ex-date-${item.requirement}`} className="block text-xs font-medium text-slate-700">New due date</label><input id={`ex-date-${item.requirement}`} type="date" value={f.date} min={item.dueDate ?? undefined} onChange={(e) => set("date")(e.target.value)} className={inputClass} /></div>
           <div><label htmlFor={`ex-reason-${item.requirement}`} className="block text-xs font-medium text-slate-700">Reason (required)</label><input id={`ex-reason-${item.requirement}`} value={f.reason} maxLength={500} onChange={(e) => set("reason")(e.target.value)} className={inputClass} /></div>
@@ -299,7 +299,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
           panel={approve.error ? <p role="alert" className="text-sm text-red-700">{approve.error}</p> : null} />
       </ul>
       {r.items.some((i) => (i.state === "pending" || i.state === "overdue") && i.kind === "flexible") ? (
-        <p className="text-xs text-slate-600">{newRules ? "CPR or TB that is missing, expired or rejected blocks new shifts until it is verified, unless the date is extended. Marked received or uploaded does not lift the block." : `CPR and TB are due ${r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.`}</p>
+        <p className="text-xs text-slate-600">{newRules ? "CPR or TB that is missing, expired or rejected blocks new shifts until it is verified, unless the Owner extends the date. Marked received or uploaded does not lift the block." : `CPR and TB are due ${r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.`}</p>
       ) : null}
     </section>
   );

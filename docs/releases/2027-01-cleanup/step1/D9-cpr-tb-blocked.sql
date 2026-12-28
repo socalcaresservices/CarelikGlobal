@@ -29,7 +29,8 @@ base AS (
   FROM calc
 ), ext AS (
   SELECT st.*, (SELECT max(e.new_due_date) FROM ogevia.caregiver_cpr_tb_extensions e
-                WHERE e.organization_id = st.organization_id AND e.caregiver_record_id = st.id AND e.requirement = st.requirement) AS extended_to
+                WHERE e.organization_id = st.organization_id AND e.caregiver_record_id = st.id AND e.requirement = st.requirement
+                  AND EXISTS (SELECT 1 FROM ogevia.organization_memberships m WHERE m.organization_id = e.organization_id AND m.user_id = e.extended_by AND m.role = 'organization_owner')) AS extended_to
   FROM st
 )
 SELECT x.caregiver_code, x.cg_status, x.requirement, x.status, x.valid_until, x.extended_to,
