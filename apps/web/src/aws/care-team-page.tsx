@@ -11,7 +11,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { AssignmentsCard } from "./assignments-card";
 import { useAwsApi } from "./aws-workspace";
 import {
-  CAREGIVER_STATUS_LABEL, WORK_STATUS_BADGE, WORK_STATUS_LABEL, caregiverName, signInLabel, useCaregivers,
+  CAREGIVER_STATUS_LABEL, PIPELINE_STAGES, WORK_STATUS_BADGE, WORK_STATUS_LABEL, caregiverName, signInLabel, useCaregivers,
   type Caregiver, type CaregiverStatus, type WorkStatus,
 } from "./care-team-admin";
 import { formatDateOnly, formatDateTime } from "@/lib/service-verification";
@@ -29,7 +29,12 @@ import { ColorSwatch } from "./caregiver-color";
 import { AssignmentHistory, CaregiverColorControl, CaregiverServiceCountiesControl, NewRecordOffice, OfficeAssignmentsControl, OfficeCountyFilters, OfficeNames } from "./office-assignments";
 import { ContactEmailEditor, SigninManager } from "./caregiver-signin-admin";
 import { useSigninSummary } from "./caregiver-signin-data";
-import { EditableRow, ProfileBlock, ProfileRow, ProfileTabs, StatusChip, rowButton, type Tone } from "./profile-ui";
+import { EditableRow, Field, FieldRows, ProfileBlock, ProfileRow, ProfileTabs, StatusChip, cardClass, linkButton, rowButton, type Tone } from "./profile-ui";
+import { caregiverColor } from "./caregiver-colors";
+import { useAssignments } from "./assignments-data";
+import { useMatchingLocation, useServiceApprovals } from "./readiness/queries";
+import { useSchedulingHold } from "./readiness/readiness-holds";
+import { chipFor } from "./readiness/readiness-chip";
 import { documentStatusLabel } from "./readiness/format";
 import { ExportMenu } from "./export-menu";
 import { EmploymentStatusRow } from "./caregiver-employment";
@@ -305,14 +310,12 @@ function CaregiverDetails({ c }: { c: Caregiver }) {
     }
   }
   return (
-    <SummarySection title="Name" summary={caregiverName(c)}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="grid gap-2 sm:grid-cols-2">
         <NameFields v={v} set={set} idPrefix="edit-cg" />
         {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
         {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">Saved. The change is in the record's history.</p> : null}
         <div className="flex items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Save name"}</Button><InfoTip>Past visits keep the name they were recorded with.</InfoTip></div>
       </form>
-    </SummarySection>
   );
 }
 
@@ -426,10 +429,68 @@ function CaregiverFiles({ caregiverRecordId }: { caregiverRecordId: string }) {
   );
 }
 
-function CaregiverProfileSwatch({ caregiverRecordId }: { caregiverRecordId: string }) {
+/** Initials in the caregiver's identification color (named for assistive technology), or neutral when none is chosen. */
+function CaregiverAvatar({ c }: { c: Caregiver }) {
   const { available } = useOffices();
   const facets = usePeopleFacets(available);
-  return facets.ready ? <ColorSwatch color={facets.caregiverColor.get(caregiverRecordId)} /> : null;
+  const color = facets.ready ? caregiverColor(facets.caregiverColor.get(c.caregiverRecordId)) : null;
+  const dark = color && ["yellow", "orange", "green", "teal"].includes(color.key);
+  return (
+    <span {...(color ? { role: "img", "aria-label": `Caregiver Color: ${color.label}`, title: `Caregiver Color: ${color.label}`, "data-testid": "caregiver-swatch", "data-color": color.key } : { "aria-hidden": true })}
+      className={`grid h-12 w-12 flex-none place-items-center rounded-full text-base font-bold ${color ? (dark ? "text-slate-950" : "text-white") : "bg-og-side text-og-accent"}`} style={color ? { backgroundColor: color.fill } : undefined}>
+      {`${c.firstName.charAt(0)}${c.lastName.charAt(0)}`.toUpperCase()}
+    </span>
+  );
+}
+
+/** Profile header shared by every tab (mockup C1): name, employment status, hire type, offices and the four figures, each opening its tab. */
+function ProfileHeader({ c, onOpen }: { c: Caregiver; onOpen: (tab: ProfileTabId) => void }) {
+  const { hasPermission } = useOrganization();
+  const canRead = hasPermission("caregivers.manage") || hasPermission("caregivers.compliance.manage") || hasPermission("readiness.read");
+  const { readiness, reasons } = useSchedulingHold(c.caregiverRecordId, canRead);
+  const assignments = useAssignments({ caregiverRecordId: c.caregiverRecordId });
+  const approvals = useServiceApprovals(c.caregiverRecordId);
+  const employment = useEmploymentSummaries();
+  const overrides = useSigninOverrides();
+  const { offices, available } = useOffices();
+  const facets = usePeopleFacets(available);
+  const officeIds = available && facets.ready ? facets.caregiverOffices.get(c.caregiverRecordId) ?? [] : [];
+  const officeNames = officeIds.length > 1 ? officeIds.map((id) => offices.find((o) => o.officeId === id)?.name ?? "Office").join(", ") : null;
+  const candidate = (PIPELINE_STAGES as readonly string[]).includes(c.status);
+  const status: EmploymentStatus = employment.data?.get(c.caregiverRecordId)?.employmentStatus ?? (c.workStatus === "inactive" ? "inactive" : "active");
+  const figures: { label: string; value: string | number; tab: ProfileTabId; bad?: boolean }[] = [];
+  if (assignments.data) figures.push({ label: "Assigned clients", value: new Set(assignments.data.filter((a) => a.state === "current").map((a) => a.clientId)).size, tab: "assignments" });
+  if (hasPermission("caregiver_services.read") && approvals.data) figures.push({ label: "Approved services", value: new Set(approvals.data.filter((a) => a.state === "approved").map((a) => a.serviceId)).size, tab: "readiness" });
+  if (canRead && readiness.data) {
+    figures.push({ label: "Needs attention", value: readiness.data.items.filter((i) => i.state !== "met").length, tab: "readiness" });
+    figures.push({ label: "Compliance hold", value: reasons.length > 0 ? "On hold" : "No hold", tab: "readiness", bad: reasons.length > 0 });
+  }
+  return (
+    <header className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
+      <div className="flex min-w-0 items-center gap-3.5">
+        <CaregiverAvatar c={c} />
+        <div className="min-w-0">
+          <Link to="/care-team" className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-og-accent underline md:min-h-0">Caregivers</Link>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h1 className="text-[22px] font-bold leading-tight tracking-tight text-og-ink">{caregiverName(c)}</h1>
+            <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${candidate ? "bg-amber-100 text-amber-900" : EMPLOYMENT_BADGE[status]}`}>{candidate ? CAREGIVER_STATUS_LABEL[c.status] : status === "active" ? "Active employee" : EMPLOYMENT_LABEL[status]}</span>
+            {!c.hasSignIn && (overrides.data ?? []).some((o) => o.caregiverRecordId === c.caregiverRecordId) ? <OverrideBadge /> : null}
+          </div>
+          <p className="text-[13px] text-og-sub">{c.hireType ? HIRE_LABEL[c.hireType] : "Hire type not recorded"}{officeNames ? ` · ${officeNames}` : ""}</p>
+        </div>
+      </div>
+      {figures.length > 0 ? (
+        <div className="ml-auto flex max-[900px]:ml-0 max-[900px]:grid max-[900px]:w-full max-[900px]:grid-cols-2 max-[900px]:gap-y-2.5">
+          {figures.map((f) => (
+            <button key={f.label} type="button" onClick={() => onOpen(f.tab)} className="group flex min-h-[44px] flex-col justify-center border-l border-og-line px-5 py-0.5 text-left last:pr-0 max-[900px]:px-3 max-[900px]:odd:border-l-0 max-[900px]:odd:pl-0">
+              <span className="text-[13px] text-og-sub">{f.label}</span>
+              <b className={`text-base leading-snug group-hover:underline ${f.bad ? "text-red-800" : "text-og-ink"}`}>{f.value}</b>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </header>
+  );
 }
 
 /** Tabs of the caregiver profile (CG redesign). Each row shows the saved value; the editor opens only on Edit or Manage. */
@@ -442,11 +503,17 @@ const PROFILE_TABS = [
 type ProfileTabId = (typeof PROFILE_TABS)[number]["id"];
 const isProfileTab = (v: string | null): v is ProfileTabId => PROFILE_TABS.some((t) => t.id === v);
 
+const muted = (t: string) => <span className="font-medium text-og-sub">{t}</span>;
+const SUMMARY_AS_LINK = "[&_summary]:font-semibold [&_summary]:text-og-accent [&_summary]:underline [&_summary]:underline-offset-[3px]";
+
+/**
+ * Overview (mockup C1): saved values in three columns. Sign-in, employment status and primary office each open their own step from one link;
+ * every other editor opens with the one Edit profile button, and then the columns stack so each form has room.
+ */
 function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage: boolean; onManageSignIn: () => void }) {
-  const { hasPermission } = useOrganization();
+  const { hasPermission, activeOrganizationId } = useOrganization();
   const refreshCareTeam = useRefreshCareTeam();
   const api = useAwsApi();
-  const { activeOrganizationId } = useOrganization();
   const readiness = useCaregiverReadiness(c.caregiverRecordId, canManage || hasPermission("readiness.read"));
   const { offices, available } = useOffices();
   const facets = usePeopleFacets(available);
@@ -460,69 +527,81 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
   const contact = summary ? summary.contactEmail : roster.data?.staff.find((row) => row.caregiverRecordId === c.caregiverRecordId)?.contactEmail ?? null;
   const signInEmail = summary ? summary.signinEmail : c.invitationEmail ?? null;
   const differs = !!contact && !!signInEmail && contact.trim().toLowerCase() !== signInEmail.trim().toLowerCase();
-  const signInTone: Tone = c.hasSignIn && c.signInStatus === "active" ? (c.invitedAt && !c.firstSignedInAt ? "warn" : "ok") : "neutral";
+  const signInState = summary ? summary.signinState : c.hasSignIn && c.signInStatus === "active" ? (c.invitedAt && !c.firstSignedInAt ? "pending" : "active") : "other";
   const hire = readiness.data?.hireDate ?? null;
   const counties = facets.ready ? facets.caregiverCounties.get(c.caregiverRecordId) ?? [] : null;
+  const officeIds = available && facets.ready ? facets.caregiverOffices.get(c.caregiverRecordId) ?? [] : null;
+  const officeName = (id: string) => { const o = offices.find((x) => x.officeId === id); return o ? `${o.name}${o.isActive ? "" : " (retired)"}` : "Office"; };
+  const canLocate = hasPermission("matching.manage");
+  const location = useMatchingLocation(`/v1/caregivers/${c.caregiverRecordId}/zip`, canLocate);
+  const [editing, setEditing] = useState(false);
+  const [signIn, setSignIn] = useState(false);
+  const [office, setOffice] = useState(false);
+  const column = "min-w-0 border-og-line px-[18px] pb-[18px] pt-4 max-[900px]:p-3.5";
+  const columnTitle = "mb-1.5 text-[13px] font-bold text-og-accent";
   return (
-    <div className="space-y-3">
-      {canManage ? (
-        <ProfileBlock title="Contact and sign-in">
-          {summary ? (
-            <EditableRow testId="row-contact-email" label="Contact email" canEdit={canManage}
-              value={contact ?? <span className="text-slate-600">Not recorded</span>}
-              status={contact ? <StatusChip tone="saved">Saved</StatusChip> : <StatusChip tone="neutral">Not recorded</StatusChip>}>
-              <ContactEmailEditor key={c.caregiverRecordId} caregiverRecordId={c.caregiverRecordId} summary={summary} />
-            </EditableRow>
-          ) : (
-          <EditableRow testId="row-contact-email" label="Contact email" canEdit={canManage}
-            value={!hasPermission("staff.read") ? <span className="text-slate-600">Your role cannot view the saved contact.</span> : roster.isError ? <span role="alert" className="text-red-700">Saved contact could not be loaded.</span> : roster.isLoading ? "Loading…" : contact ?? <span className="text-slate-600">Not recorded</span>}
-            status={contact ? <StatusChip tone="saved">Saved</StatusChip> : roster.isSuccess ? <StatusChip tone="neutral">Not recorded</StatusChip> : null}>
-            <CaregiverContactEmail key={c.caregiverRecordId} c={c} />
-          </EditableRow>
-          )}
-          {summary ? (
-            <EditableRow testId="row-app-signin" label="App sign-in" canEdit={canManage} actionLabel="Manage"
-              value={<>{signInEmail ?? <span className="text-slate-600">{summary.signinState === "none" ? "No sign-in yet" : summary.signinState === "removed" ? "App access removed" : "Address held by the sign-in service"}</span>}{differs ? <span className="mt-0.5 block text-xs text-amber-900" data-testid="signin-differs">Different from the contact email. Shift alerts go to the contact email; the sign-in stays as it is.</span> : null}</>}
-              status={<StatusChip tone={summary.signinState === "active" ? "ok" : summary.signinState === "pending" ? "warn" : "neutral"}>{summary.signinState === "active" ? "Signed in" : summary.signinState === "pending" ? "Invited, not signed in yet" : summary.signinState === "removed" ? "App access removed" : "No sign-in"}</StatusChip>}>
-              <SigninManager caregiverRecordId={c.caregiverRecordId} summary={summary} onSendInvitation={onManageSignIn} />
-            </EditableRow>
-          ) : (
-          <ProfileRow testId="row-app-signin" label="App sign-in"
-            value={<>{signInEmail ?? (c.hasSignIn ? "Signed in" : <span className="text-slate-600">No sign-in yet</span>)}{differs ? <span className="mt-0.5 block text-xs text-amber-900" data-testid="signin-differs">Different from the contact email. Open-shift alerts go to the contact email; the sign-in stays as it is.</span> : null}</>}
-            status={<StatusChip tone={signInTone}>{signInLabel(c)}</StatusChip>}
-            action={<button type="button" className={rowButton} onClick={onManageSignIn} aria-label="Manage app sign-in">Manage sign-in</button>} />
-          )}
-        </ProfileBlock>
-      ) : null}
-      {canManage ? (
-        <ProfileBlock title="Employment">
-          <EmploymentStatusRow caregiverRecordId={c.caregiverRecordId} onChanged={refreshCareTeam} />
-          <EditableRow testId="row-hire-date" label="Hire date" canEdit value={hire ? formatDateOnlyLabel(hire) : <span className="text-slate-600">Not recorded</span>}
-            status={hire ? <StatusChip tone="saved">Saved</StatusChip> : <StatusChip tone="neutral">Not recorded</StatusChip>}><HireDateForm c={c} /></EditableRow>
-          <EditableRow testId="row-hire-type" label="Hire type" canEdit value={c.hireType ? HIRE_LABEL[c.hireType] : <span className="text-slate-600">Not recorded</span>}
-            status={c.hireType ? <StatusChip tone="saved">Saved</StatusChip> : <StatusChip tone="neutral">Not recorded</StatusChip>}><EmploymentCard c={c} canManage={canManage} /></EditableRow>
-          <EditableRow testId="row-scheduling-type" label="Scheduling type" canEdit value={c.schedulingMode === "flexible" ? "Flexible" : "Fixed"}
-            status={<StatusChip tone="saved">Saved</StatusChip>}><EmploymentCard c={c} canManage={canManage} /></EditableRow>
-        </ProfileBlock>
-      ) : null}
-      <ProfileBlock title="Offices and service area">
-        <EditableRow testId="row-offices" label="Assigned offices" canEdit={canManage} actionLabel="Manage"
-          value={available ? <OfficeNames ids={facets.caregiverOffices.get(c.caregiverRecordId)} offices={offices} /> : <span className="text-slate-600">Not available yet</span>}>
-          <OfficeAssignmentsControl kind="caregiver" subjectId={c.caregiverRecordId} />
-        </EditableRow>
-        <EditableRow testId="row-counties" label="Service counties" canEdit={canManage}
-          value={counties === null ? <span className="text-slate-600">Not available yet</span> : counties.length ? counties.join(", ") : <span className="text-slate-600">None chosen</span>}>
-          <CaregiverServiceCountiesControl caregiverRecordId={c.caregiverRecordId} />
-        </EditableRow>
-        {hasPermission("matching.manage") ? <li className="px-3 py-2" data-testid="row-location"><MatchingLocation caregiverRecordId={c.caregiverRecordId} /></li> : null}
-        {available ? <li className="px-3 py-2" data-testid="row-assignment-history"><AssignmentHistory kind="caregiver" subjectId={c.caregiverRecordId} /></li> : null}
-      </ProfileBlock>
-      {canManage ? (
-        <SummarySection title="Name and record" summary={`${caregiverName(c)} · ${c.hireType ? HIRE_LABEL[c.hireType] : "Hire type not recorded"}`}>
-          <div className="space-y-3"><CaregiverDetails c={c} /></div>
-        </SummarySection>
-      ) : null}
-    </div>
+    <section aria-label="Profile details" className={cardClass}>
+      <div className="flex min-h-[58px] flex-wrap items-center justify-between gap-2 border-b border-og-line px-[18px] py-2.5 max-[900px]:px-3.5">
+        <h2 className="text-[15px] font-bold">Profile details</h2>
+        {canManage ? <Button type="button" className="max-md:min-h-[44px]" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>{editing ? "Done editing" : "Edit profile"}</Button> : null}
+      </div>
+      <div className={`grid divide-og-line ${editing ? "grid-cols-1 divide-y" : `max-[900px]:grid-cols-1 max-[900px]:divide-y ${canManage ? "min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] min-[901px]:divide-x" : ""}`}`}>
+        {canManage ? (
+          <div className={column}>
+            <h3 className={columnTitle}>Contact and access</h3>
+            <Field label="Name" testId="row-name" panel={editing ? <CaregiverDetails c={c} /> : null}>{caregiverName(c)}</Field>
+            <Field label="Contact email" testId="row-contact-email" panel={editing ? (summary
+              ? <ContactEmailEditor key={c.caregiverRecordId} caregiverRecordId={c.caregiverRecordId} summary={summary} />
+              : <CaregiverContactEmail key={c.caregiverRecordId} c={c} />) : null}>
+              {summary ? contact ?? muted("Not recorded")
+                : !hasPermission("staff.read") ? muted("Your role cannot view the saved contact.") : roster.isError ? <span role="alert" className="text-red-700">Saved contact could not be loaded.</span> : roster.isLoading ? "Loading…" : contact ?? muted("Not recorded")}
+            </Field>
+            <div data-testid="row-app-signin">
+              <Field label="Sign-in email">
+                {signInEmail ?? muted(summary ? (summary.signinState === "none" ? "No sign-in yet" : summary.signinState === "removed" ? "App access removed" : "Address held by the sign-in service") : c.hasSignIn ? "Address held by the sign-in service" : "No sign-in yet")}
+                {differs ? <span className="block text-xs font-medium text-amber-900" data-testid="signin-differs">Different from the contact email. {summary ? "Shift alerts go to the contact email; the sign-in stays as it is." : "Open-shift alerts go to the contact email; the sign-in stays as it is."}</span> : null}
+              </Field>
+              <Field label="App access" panel={signIn && summary ? <SigninManager caregiverRecordId={c.caregiverRecordId} summary={summary} onSendInvitation={onManageSignIn} /> : null}>
+                <StatusChip tone={signInState === "active" ? "ok" : signInState === "pending" ? "warn" : "neutral"}>
+                  {signInState === "active" ? <><span aria-hidden="true">✓ </span>Signed in</> : signInState === "pending" ? "Invited, not signed in yet" : summary ? (signInState === "removed" ? "App access removed" : "No sign-in") : signInLabel(c)}
+                </StatusChip>
+                {admin.status === "loading" ? null : <button type="button" className={linkButton} {...(summary ? { "aria-expanded": signIn } : {})} onClick={() => (summary ? setSignIn((v) => !v) : onManageSignIn())}>Manage sign-in</button>}
+              </Field>
+            </div>
+          </div>
+        ) : null}
+        {canManage ? (
+          <div className={column}>
+            <h3 className={columnTitle}>Employment</h3>
+            <FieldRows names={{ "Employment status": "Status", "Manage employment status": "Change status" }}>
+              <EmploymentStatusRow caregiverRecordId={c.caregiverRecordId} onChanged={refreshCareTeam} />
+            </FieldRows>
+            <Field label="Hire date" testId="row-hire-date" panel={editing ? <HireDateForm c={c} /> : null}>{hire ? formatDateOnlyLabel(hire) : muted("Not recorded")}</Field>
+            <Field label="Hire type" testId="row-hire-type" panel={editing ? <EmploymentCard c={c} canManage={canManage} /> : null}>{c.hireType ? HIRE_LABEL[c.hireType] : muted("Not recorded")}</Field>
+            <Field label="Scheduling type" testId="row-scheduling-type">{c.schedulingMode === "flexible" ? "Flexible" : "Fixed"}</Field>
+          </div>
+        ) : null}
+        <div className={column}>
+          <h3 className={columnTitle}>Offices and travel</h3>
+          <div data-testid="row-offices">
+            <Field label="Primary office" panel={office ? <OfficeAssignmentsControl kind="caregiver" subjectId={c.caregiverRecordId} /> : null}>
+              {officeIds === null ? muted("Not available yet") : officeIds[0] ? officeName(officeIds[0]) : muted("Unassigned")}
+              {canManage && officeIds !== null ? <button type="button" className={linkButton} aria-expanded={office} onClick={() => setOffice((v) => !v)}>{office ? "Close" : "Change office"}</button> : null}
+            </Field>
+            <Field label="Additional offices">{officeIds === null ? muted("Not available yet") : officeIds.length > 1 ? officeIds.slice(1).map(officeName).join(", ") : muted("None")}</Field>
+          </div>
+          {canLocate ? (
+            <Field label="Home location" testId="row-location" panel={editing ? <MatchingLocation caregiverRecordId={c.caregiverRecordId} /> : null}>
+              {location.isError ? <span role="alert" className="text-red-700">Could not load.</span> : !location.data ? "Loading…" : location.data.zip ? [location.data.city, location.data.zip].filter(Boolean).join(" · ") : muted("Not provided")}
+            </Field>
+          ) : null}
+          <Field label="Preferred counties" testId="row-counties" panel={editing ? <CaregiverServiceCountiesControl caregiverRecordId={c.caregiverRecordId} /> : null}>
+            {counties === null ? muted("Not available yet") : counties.length ? counties.join(", ") : muted("None chosen")}
+          </Field>
+          {available ? <div className={SUMMARY_AS_LINK} data-testid="row-assignment-history"><AssignmentHistory kind="caregiver" subjectId={c.caregiverRecordId} /></div> : null}
+        </div>
+      </div>
+    </section>
   );
 }
 const formatDateOnlyLabel = (d: string) => formatDateOnly(d);
@@ -577,7 +656,9 @@ function DocumentsTab({ c }: { c: Caregiver }) {
         {(q.data ?? []).map((r) => {
           const s = documentStatusLabel(r.status, r.requirement);
           const tone: Tone = s.ok ? "ok" : s.label === "Setup incomplete" ? "warn" : s.label === "Needs review" ? "warn" : s.label === "Expired" || s.label === "Unverified" ? "bad" : "neutral";
-          const label = s.label === "Setup incomplete" ? "Document type not set up" : s.label === "Needs review" ? "Pending review" : s.label === "Missing" || s.label === "Not provided" ? "Not recorded" : s.label;
+          const item = ready.data?.items.find((i) => i.requirement === r.requirement);
+          // The same words as the Readiness tab, from the same server item, once it has loaded.
+          const label = s.label === "Setup incomplete" ? "Document type not set up" : item ? chipFor(item).label : s.label === "Needs review" ? "Needs verification" : s.label === "Missing" || s.label === "Not provided" ? "Not uploaded" : s.label;
           const date = r.validUntil && s.ok ? `Valid through ${formatDateOnlyLabel(r.validUntil)}` : due(r.requirement) ? `Due ${formatDateOnlyLabel(due(r.requirement)!)}` : "";
           return <ProfileRow key={r.requirement} testId={`doc-${r.requirement}`} label={r.requirement === "cpr" ? "CPR certificate" : "TB clearance"} status={<StatusChip tone={tone}>{label}</StatusChip>}
             value={date || <span className="text-slate-600">{s.detail ?? ""}</span>}
@@ -593,31 +674,19 @@ export function CaregiverDetailPage() {
   const { caregiverRecordId } = useParams<{ caregiverRecordId: string }>();
   const { hasPermission } = useOrganization();
   const caregivers = useCaregivers();
-  const overrides = useSigninOverrides();
   const [params, setParams] = useSearchParams();
   const rawTab = params.get("tab");
   const tab: ProfileTabId = isProfileTab(rawTab) ? rawTab : "overview";
   const setTab = (id: string) => { const next = new URLSearchParams(params); next.set("tab", id); setParams(next, { replace: true }); };
-  const { offices, available } = useOffices();
-  const facets = usePeopleFacets(available);
   if (!hasPermission("caregivers.manage") && !hasPermission("visits.manage")) return <p className="text-sm text-slate-600">You do not have access to the Care Team.</p>;
   if (caregivers.isLoading) return <p className="text-sm text-slate-500">Loading…</p>;
   if (caregivers.isError) return <p role="alert" className="text-sm text-red-700">{(caregivers.error as Error).message}</p>;
   const c = caregivers.data?.find((x) => x.caregiverRecordId === caregiverRecordId);
   if (!c) return <p className="text-sm text-slate-600">Caregiver not found. <Link to="/care-team" className="underline">Back to the Care Team</Link></p>;
   const canManage = hasPermission("caregivers.manage");
-  const primary = available ? facets.caregiverOffices.get(c.caregiverRecordId)?.[0] : undefined;
-  const primaryName = primary ? offices.find((o) => o.officeId === primary)?.name : undefined;
   return (
-    <div className="max-w-3xl space-y-3">
-      <div>
-        <Link to="/care-team" className="inline-flex min-h-[44px] items-center text-sm text-slate-700 underline md:min-h-0">← Care Team</Link>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-950"><CaregiverProfileSwatch caregiverRecordId={c.caregiverRecordId} />{caregiverName(c)}</h1>
-          {!c.hasSignIn && (overrides.data ?? []).some((o) => o.caregiverRecordId === c.caregiverRecordId) ? <OverrideBadge /> : null}
-        </div>
-        {primaryName ? <p className="text-sm text-slate-600">{primaryName} primary office</p> : null}
-      </div>
+    <div className="w-full space-y-3.5">
+      <ProfileHeader c={c} onOpen={setTab} />
       <ProfileTabs tabs={PROFILE_TABS} active={tab} onChange={setTab} />
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="max-md:[&_button]:min-h-[44px]">   {/* phone: every button in the profile is at least 44 px tall */}
         {tab === "overview" ? <OverviewTab c={c} canManage={canManage} onManageSignIn={() => setTab("readiness")} /> : null}
@@ -625,7 +694,6 @@ export function CaregiverDetailPage() {
         {tab === "assignments" ? <AssignmentsTab c={c} canManage={canManage} /> : null}
         {tab === "documents" ? <DocumentsTab c={c} /> : null}
       </div>
-      <Link to="/care-team" className="inline-block text-sm underline">Back to all caregivers</Link>
     </div>
   );
 }

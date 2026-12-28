@@ -55,6 +55,8 @@ describe("administrator matching inputs", () => {
 
   it("loads the saved ZIP but never implies it provides distance", async () => {
     const { calls } = renderAt(`/care-team/${CG}`, { role: "organization_owner" });
+    await waitFor(() => expect(screen.getByTestId("row-location")).toHaveTextContent("92592"));   // the saved value, before any editor opens
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     expect(await screen.findByText("ZIP: 92592")).toBeInTheDocument();
     expect(screen.getByText(/Approx\. distance unavailable/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit location" }));
@@ -235,7 +237,8 @@ describe("Approved services and Documents", () => {
 
   it("only an administrator approves or revokes; a revocation needs a reason and reports what was flagged", async () => {
     const { calls } = renderAt(`/care-team/${CG}?tab=readiness`, { role: "organization_owner", approvals });
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Manage Personal care" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
     const form = await screen.findByRole("form", { name: "Revoke approval" });
     expect(within(form).getByRole("button", { name: "Revoke approval" })).toBeDisabled();
     fireEvent.change(within(form).getByLabelText("Reason for revoking"), { target: { value: "Competency concern" } });
@@ -248,6 +251,10 @@ describe("Approved services and Documents", () => {
     expect(await screen.findByText("Personal care")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve a service" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
+    // an unapproved (here revoked) service never reads a bare "No restriction": it states whether the server actually blocks
+    const revoked = screen.getByTestId("service-s2");
+    expect(revoked).not.toHaveTextContent("No restriction");
+    await waitFor(() => expect(revoked).toHaveTextContent(/Not blocked: |Blocks shifts/));
   });
 });
 

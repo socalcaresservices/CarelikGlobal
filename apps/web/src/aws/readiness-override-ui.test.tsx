@@ -36,16 +36,16 @@ function setup(perms = ADMIN, role = "organization_owner", opts: { api?: boolean
   if (opts.api !== false) handlers["GET /v1/readiness-overrides"] = () => json(200, { overrides: state.approved || state.posts.length ? list() : [] });
   return { state, ...renderAws(`/care-team/${CG}?tab=readiness`, perms, handlers, role) };
 }
-const cprRow = async () => (await screen.findByText("CPR", { selector: "span" }, { timeout: 15000 })).closest("li")!;
+const cprRow = async () => (await screen.findByText("CPR", { selector: "th" }, { timeout: 15000 })).closest("tbody")!;
 
 describe("CPR | Expired Doc | Blocked | Approve", () => {
   it("an expired CPR that blocks scheduling shows short labels on one row: CPR, Expired Doc, Blocked and Approve; the document is not shown as current", async () => {
     setup();
     const row = await cprRow();
     expect(within(row).getByTestId("issue-label")).toHaveTextContent("Expired Doc");
-    expect(within(row).getByText("Blocked")).toHaveAttribute("data-tone", "bad");
-    expect(within(row).queryByText("Admin Approved")).not.toBeInTheDocument();
-    await waitFor(() => expect(within(row).getByRole("button", { name: "Approve" })).toBeInTheDocument());
+    expect(within(row).getByText("Blocks shifts")).toHaveAttribute("data-tone", "bad");
+    expect(within(row).queryByText("Owner exception")).not.toBeInTheDocument();
+    await waitFor(() => expect(within(row).getByRole("button", { name: "Allow shifts (Owner exception)" })).toBeInTheDocument());
     expect(within(row).queryByRole("button", { name: "Details" })).not.toBeInTheDocument();
     expect(row).toHaveTextContent("Expired");
   });
@@ -53,28 +53,28 @@ describe("CPR | Expired Doc | Blocked | Approve", () => {
   it("Approve opens a confirmation that names the specific block and requires a reason; the reason goes to the server with the issue the admin reviewed and an idempotency key", async () => {
     const { state, calls } = setup();
     const row = await cprRow();
-    fireEvent.click(await within(row).findByRole("button", { name: "Approve" }));
-    const dlg = await screen.findByRole("dialog", { name: "Approve override" });
+    fireEvent.click(await within(row).findByRole("button", { name: "Allow shifts (Owner exception)" }));
+    const dlg = await screen.findByRole("dialog", { name: "Owner scheduling exception" });
     expect(within(dlg).getByTestId("override-block")).toHaveTextContent(/CPR.*Expired Doc.*expired/);
     expect(dlg).toHaveTextContent(/not.*marked current or verified/);
-    fireEvent.click(within(dlg).getByRole("button", { name: "Approve override" }));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Allow shifts" }));
     expect(await within(dlg).findByRole("alert")).toHaveTextContent(/reason/i);
     expect(state.posts).toHaveLength(0);                                                    // nothing is sent without a reason
     fireEvent.change(within(dlg).getByLabelText(/Reason/), { target: { value: "Renewal booked for Friday" } });
-    fireEvent.click(within(dlg).getByRole("button", { name: "Approve override" }));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Allow shifts" }));
     await waitFor(() => expect(state.posts).toHaveLength(1));
     expect(state.posts[0]!.body).toMatchObject({ requirement: "cpr", issueKey: KEY, reason: "Renewal booked for Friday" });
     expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/readiness-override"))!.key).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("after approval the row keeps Expired Doc, reads Admin Approved with a Details action, and the document status text is unchanged", async () => {
+  it("after approval the row keeps Expired Doc, reads Owner exception with a Details action, and the document status text is unchanged", async () => {
     setup(ADMIN, "organization_owner", { startApproved: true });
     const row = await cprRow();
     expect(within(row).getByTestId("issue-label")).toHaveTextContent("Expired Doc");
-    expect(within(row).getByText("Admin Approved")).toHaveAttribute("data-tone", "override");
-    expect(within(row).queryByText("Blocked")).not.toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(within(row).getByText("Owner exception")).toHaveAttribute("data-tone", "override");
+    expect(within(row).queryByText("Blocks shifts")).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Allow shifts (Owner exception)" })).not.toBeInTheDocument();
     expect(row).toHaveTextContent("Expired");                                               // still expired, never "Verified"
     expect(within(row).queryByText("Verified")).not.toBeInTheDocument();
   });
@@ -87,7 +87,7 @@ describe("CPR | Expired Doc | Blocked | Approve", () => {
     expect(within(det).getByTestId("override-expiry")).toHaveTextContent(/11\/26\/2026|Nov(ember)? 26/);
     expect(det).toHaveTextContent("Olivia Owner");
     expect(det).toHaveTextContent("Renewal booked for Friday");
-    expect(det).toHaveTextContent(/Approved/);
+    expect(det).toHaveTextContent(/Allowed/);
     fireEvent.click(within(det).getByRole("button", { name: "Revoke" }));
     const dlg = await screen.findByRole("dialog", { name: "Revoke override" });
     fireEvent.click(within(dlg).getByRole("button", { name: "Revoke override" }));
@@ -96,14 +96,14 @@ describe("CPR | Expired Doc | Blocked | Approve", () => {
     fireEvent.click(within(dlg).getByRole("button", { name: "Revoke override" }));
     await waitFor(() => expect(state.posts.map((p) => p.path)).toEqual(["revoke"]));
     expect(state.posts[0]!.body).toMatchObject({ reason: "Renewal did not happen" });
-    await waitFor(() => expect(within(row).getByText("Blocked")).toBeInTheDocument());       // the block is back
+    await waitFor(() => expect(within(row).getByText("Blocks shifts")).toBeInTheDocument());       // the block is back
   });
 
   it("a user without compliance permission sees Details but cannot Approve or Revoke", async () => {
     setup(MANAGER, "manager");
     const row = await cprRow();
-    expect(within(row).getByText("Blocked")).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(within(row).getByText("Blocks shifts")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Allow shifts (Owner exception)" })).not.toBeInTheDocument();
     cleanup();
     setup(MANAGER, "manager", { startApproved: true });
     const row2 = await cprRow();
@@ -116,16 +116,16 @@ describe("CPR | Expired Doc | Blocked | Approve", () => {
   it("where the release switch is off the override routes do not exist: the row says Blocked and offers no Approve", async () => {
     setup(ADMIN, "organization_owner", { api: false });
     const row = await cprRow();
-    expect(within(row).getByText("Blocked")).toBeInTheDocument();
+    expect(within(row).getByText("Blocks shifts")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 300));
-    expect(within(row).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Allow shifts (Owner exception)" })).not.toBeInTheDocument();
   });
 
   it("an approved override for another issue (a different key) does not hide the block: no override object, so the row stays Blocked with Approve", async () => {
     setup();
     const row = await cprRow();
-    expect(within(row).getByText("Blocked")).toBeInTheDocument();
-    expect(within(row).queryByText("Admin Approved")).not.toBeInTheDocument();
+    expect(within(row).getByText("Blocks shifts")).toBeInTheDocument();
+    expect(within(row).queryByText("Owner exception")).not.toBeInTheDocument();
   });
 
   it("the compliance report lists the exception with who, why and when", async () => {

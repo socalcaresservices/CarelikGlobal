@@ -1,29 +1,22 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { formatDateOnly, formatDateTime } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "../aws-workspace";
-import { WORK_STATUS_BADGE, WORK_STATUS_LABEL } from "../care-team-admin";
-import { OVERRIDE_BADGE_TEXT, useCaregiverReadiness, type ReadinessItem } from "./readiness-data";
-import { ProfileRow, StatusChip, rowButton } from "../profile-ui";
+import { WORK_STATUS_LABEL } from "../care-team-admin";
+import { OVERRIDE_BADGE_TEXT, type ReadinessItem } from "./readiness-data";
+import { NoRestriction, RecordRow, RecordTable, StatusChip, cardClass, linkButton, rowButton } from "../profile-ui";
+import { useSchedulingHold } from "./readiness-holds";
 import { chipFor } from "./readiness-chip";
 import { ApproveOverrideDialog, OverrideDetails } from "./readiness-override";
 import { useReadinessOverrides } from "./readiness-overrides-data";
 
-interface ComplianceRead {
-  eligible: boolean;
-  background: { qualifies: boolean; state: string };
-  requirements: { requirement: string; blocking: boolean; message: string | null }[];
-  hold: { reasons: { requirement: string; message: string }[] } | null;
-}
-
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm";
-const btn = "inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50 md:min-h-[32px]";
+const btn = linkButton;
 
 function useRefreshReadiness() {
   const qc = useQueryClient();
@@ -32,29 +25,29 @@ function useRefreshReadiness() {
   };
 }
 
-/** What a row says on its second line. Dates come from the server as YYYY-MM-DD and are never passed through a time zone. */
-function line(i: ReadinessItem): string {
-  const by = i.actorName ? ` by ${i.actorName}` : "";
+/** The Date column. Dates come from the server as YYYY-MM-DD and are never passed through a time zone. For a verified CPR or TB the server's date is the expiry. */
+function dateLine(i: ReadinessItem): string {
   if (i.state === "met") {
-    if (i.requirement === "signin") return i.detail ?? "";
     const when = i.metOn ? formatDateOnly(i.metOn) : "";
-    const text = `${when}${by}`.trim();
-    return text || (i.requirement === "background" ? "Verified" : (i.detail ?? "Done"));
+    if (i.requirement === "cpr" || i.requirement === "tb") return when ? `Valid through ${when}` : "";
+    return [when, i.actorName].filter(Boolean).join(", ");
   }
-  if (i.requirement === "signin") return i.detail ?? "Not signed in";
-  if (i.state === "overdue") return `${i.detail ?? "Missing"} · overdue since ${i.dueDate ? formatDateOnly(i.dueDate) : "the due date"}`;
-  if (i.dueDate && (i.state === "pending" || i.state === "problem")) return `${i.detail ?? "Missing"} · due ${formatDateOnly(i.dueDate)}`;
-  return i.detail ?? "Not done";
+  if (i.extra.issueStatus === "expired" && i.extra.validUntil) return `Expired ${formatDateOnly(i.extra.validUntil)}`;
+  if (!i.dueDate) return "";
+  return i.state === "overdue" ? `Was due ${formatDateOnly(i.dueDate)}` : `Due ${formatDateOnly(i.dueDate)}`;
 }
+/** The server's own words, kept under the date when they say more than the status does. */
+const extraDetail = (i: ReadinessItem, chip: string) => (i.state !== "met" && i.detail && !["not uploaded", "not recorded", chip.toLowerCase()].includes(i.detail.toLowerCase()) ? i.detail : null);
+const Small = ({ children }: { children: ReactNode }) => <p className="text-xs font-normal text-og-sub">{children}</p>;
 
-type Panel = null | "verify" | "training" | "contact" | "extend" | "override" | "details";
+type Panel = null | "verify" | "training" | "contact" | "extend" | "override" | "details" | "view";
 
-function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = false, newRules = false, hasContact, canOverride = false, backgroundClear = false, children }: {
-  item: ReadinessItem; caregiverRecordId: string; canManage: boolean; canCompliance: boolean; canExtend?: boolean; newRules?: boolean; hasContact: boolean; canOverride?: boolean; backgroundClear?: boolean; children?: ReactNode;
+function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = false, newRules = false, hasContact, canOverride = false, backgroundClear = false, blocked = false, approvedForWork = false }: {
+  item: ReadinessItem; caregiverRecordId: string; canManage: boolean; canCompliance: boolean; canExtend?: boolean; newRules?: boolean; hasContact: boolean; canOverride?: boolean; backgroundClear?: boolean; blocked?: boolean; approvedForWork?: boolean;
 }) {
   const api = useAwsApi();
   const refresh = useRefreshReadiness();
-  const { activeOrganizationId } = useOrganization();
+  const { activeOrganizationId, hasPermission } = useOrganization();
   const [panel, setPanel] = useState<Panel>(null);
   const [approving, setApproving] = useState(false);
   const isDoc = item.requirement === "cpr" || item.requirement === "tb";
@@ -84,7 +77,9 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   const actions: ReactNode[] = [];
   if (item.requirement === "background") {
     if (a === "verify" && (canManage || canCompliance)) actions.push(<button key="v" type="button" className={btn} aria-expanded={panel === "verify"} onClick={() => toggle("verify")}>{canCompliance ? "Verify" : "Update status"}</button>);
+    if (item.state === "met") actions.push(<button key="w" type="button" className={btn} aria-expanded={panel === "view"} onClick={() => toggle("view")}>View</button>);
   }
+  if (isDoc && item.state === "met" && hasPermission("documents.read")) actions.push(<Link key="w" to="/documents" className={btn}>View</Link>);
   if (item.requirement === "training" && canManage) {
     actions.push(a === "reopen"
       ? <button key="t" type="button" className={btn} aria-expanded={panel === "training"} onClick={() => toggle("training")}>Reopen</button>
@@ -98,43 +93,55 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   if (item.requirement === "signin" && item.state !== "met" && canOverride && backgroundClear) {
     actions.push(<button key="o" type="button" className={btn} aria-expanded={panel === "override"} onClick={() => toggle("override")}>Approve by override</button>);
   }
+  const waiver = (item.extra as { waiver?: string | null }).waiver;
   const setupGap = (item.requirement === "cpr" || item.requirement === "tb") && /not set up/i.test(item.detail ?? "");
   // R7: an agency setup gap is fixed once, in the header ("Set up CPR and TB"), not per row. Uploading cannot fix it, so no Upload or Extend here.
   if (!setupGap && (item.requirement === "cpr" || item.requirement === "tb") && item.state !== "met") {
     actions.push(<Link key="u" to="/documents" className={btn}>Upload</Link>);
     // Before 0170, Extend only moved the grace period of a missing or waiting document. With 0170 it also covers an expired or rejected one.
     const extendable = ["missing", "awaiting_review", ...(newRules ? ["rejected", "expired", "expires_during"] : [])];
-    if (newRules && item.extra.issueStatus !== "awaiting_review") actions.push(<button key="r" type="button" className={btn} disabled={state.busy} onClick={() => void run(() => api.post(`${base}/cpr-tb/received`, { organizationId: activeOrganizationId, requirement: item.requirement }, { idempotencyKey: key.current }), "Marked received. Upload is still needed.", "Not marked received.")}>Mark received</button>);
+    if (newRules && item.extra.issueStatus !== "awaiting_review" && waiver !== "received") actions.push(<button key="r" type="button" className={btn} disabled={state.busy} onClick={() => void run(() => api.post(`${base}/cpr-tb/received`, { organizationId: activeOrganizationId, requirement: item.requirement }, { idempotencyKey: key.current }), "Marked received. Upload is still needed.", "Not marked received.")}>Mark received</button>);
     if (canExtend && (!item.extra.issueStatus || extendable.includes(item.extra.issueStatus))) actions.push(<button key="x" type="button" className={btn} aria-expanded={panel === "extend"} onClick={() => toggle("extend")}>Extend</button>);
   }
 
-  // 0123: ONE short row for a document issue: CPR | Expired Doc | Blocked | Approve, or CPR | Expired Doc | Admin Approved | Details.
+  // 0123: a document issue that blocks offers the Owner exception; once allowed the row reads Expired Doc, Owner exception, with Details.
   const issue = isDoc && item.extra.issueKey ? item.extra.issueLabel ?? "Document issue" : null;
   const ovr = item.extra.override && typeof item.extra.override === "object" ? item.extra.override : null;
-  if (issue && !ovr && item.blocksShifts && canCompliance && overrides.available) actions.unshift(<button key="approve" type="button" className={btn} onClick={() => setApproving(true)}>Approve</button>);
+  if (issue && !ovr && item.blocksShifts && canCompliance && overrides.available) actions.push(<button key="approve" type="button" className={btn} onClick={() => setApproving(true)}>Allow shifts (Owner exception)</button>);
   if (issue && ovr) actions.unshift(<button key="details" type="button" className={btn} aria-expanded={panel === "details"} onClick={() => toggle("details")}>Details</button>);
   const chip = chipFor(item);
-  const value = (
+  const name = isDoc ? (item.requirement === "cpr" ? "CPR" : "TB") : item.label;
+  const detail = extraDetail(item, chip.label);
+  const signin = item.requirement === "signin";
+  const status = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {issue && ovr ? <span className="text-[13px] font-semibold" data-testid="issue-label">{issue}</span> : null}
+      {issue && !ovr && !["missing", "awaiting_review"].includes(item.extra.issueStatus ?? "")
+        ? <StatusChip tone={chip.tone} testId="issue-label">{issue}</StatusChip>
+        : <StatusChip tone={chip.tone}>{chip.mark ? <span aria-hidden="true">{chip.mark} </span> : null}{chip.label}</StatusChip>}
+    </div>
+  );
+  const date = (
     <>
-      {issue ? <span className="font-medium" data-testid="issue-label">{issue}</span> : null}
-      <span className={issue ? "block text-xs text-slate-600" : undefined}>{line(item)}</span>
-      {item.requirement === "signin" && item.extra.override ? <span className="ml-2 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid="override-badge">{OVERRIDE_BADGE_TEXT}</span> : null}
-      {item.requirement === "signin" && item.state !== "met" && canOverride && !backgroundClear ? <p className="text-xs text-slate-600" data-testid="override-needs-background">An administrator can approve before the first sign-in once the background check is clear. There is no override for the background check.</p> : null}
-      {item.requirement === "signin" && item.extra.lastSentAt ? <p className="text-xs text-slate-600">Last sent {formatDateTime(item.extra.lastSentAt)}</p> : null}
-      {item.requirement === "signin" && item.state !== "met" ? <p className="text-xs text-slate-600">Confirm the caregiver's email, send the invitation, then ask them to sign in once. Resend if it expired; check spam before sending again.</p> : null}
-      {/* A server with 0170 sends extra.waiver and decides blocking itself; without it the agency's old switch still applies. */}
-      {"waiver" in item.extra
-        ? item.blocksShifts ? <p className="text-xs font-semibold text-red-800">Blocks new shift assignments</p>
-          : item.extra.waiver === "extended" ? <p className="text-xs text-slate-600">Extended by the Owner: does not block new shifts</p> : null
-        : item.state === "overdue" ? item.blocksShifts
-          ? <p className="text-xs font-semibold text-red-800">Blocks new shift assignments</p>
-          : <p className="text-xs text-slate-600">Flagged only; the agency has not switched enforcement on</p> : null}
+      {dateLine(item)}
+      {detail ? <Small>{detail}</Small> : null}
+      {signin && item.extra.override ? <span className="inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid="override-badge">{OVERRIDE_BADGE_TEXT}</span> : null}
+      {signin && item.state !== "met" && canOverride && !backgroundClear ? <p className="text-xs text-og-sub" data-testid="override-needs-background">An administrator can approve before the first sign-in once the background check is clear. There is no override for the background check.</p> : null}
+      {signin && item.extra.lastSentAt ? <Small>Last sent {formatDateTime(item.extra.lastSentAt)}</Small> : null}
+      {signin && item.state !== "met" ? <Small>Confirm the email, send the invitation, then ask them to sign in once. Resend if it expired; check spam first.</Small> : null}
     </>
   );
+  // The server says what blocks. A server with 0170 sends extra.waiver and decides blocking itself; without it the agency's old switch still applies.
+  const effect = blocked ? <StatusChip tone="bad">Blocks shifts</StatusChip>
+    : waiver === "extended" ? <><NoRestriction /><Small>Extended by the Owner: does not block new shifts</Small></>
+    : !("waiver" in item.extra) && item.state === "overdue" ? <><NoRestriction /><Small>Flagged only; the agency has not switched enforcement on</Small></>
+    : !approvedForWork && item.state !== "met" && (signin || item.requirement === "training") ? <span className="text-[13px] text-og-sub">Needed for work approval</span>
+    : <NoRestriction />;
   return (
-    <ProfileRow requirement={item.requirement} label={isDoc ? (item.requirement === "cpr" ? "CPR" : "TB") : item.label} status={<StatusChip tone={chip.tone}>{chip.label}</StatusChip>} value={value}
-      action={actions.length > 0 ? <>{actions}</> : null}
-      panel={<>
+    <RecordRow requirement={item.requirement} name={name} status={status} date={date} effect={effect}
+      action={actions.length > 0 ? <div className="flex flex-wrap gap-x-3">{actions}</div> : null}
+      panel={panel || approving || state.error || state.done ? <>
+      {panel === "view" ? <p className="text-sm text-og-ink">{item.detail ?? "Verified"}{item.metOn ? ` on ${formatDateOnly(item.metOn)}` : ""}{item.actorName ? ` by ${item.actorName}` : ""}. There is no override for the background check.</p> : null}
       {panel === "details" && ovr ? <OverrideDetails caregiverRecordId={caregiverRecordId} item={item} canRevoke={canCompliance && overrides.available} /> : null}
       {approving ? <ApproveOverrideDialog caregiverRecordId={caregiverRecordId} item={item} onClose={() => setApproving(false)} /> : null}
       {panel === "verify" ? (
@@ -207,12 +214,11 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
       ) : null}
       {state.error ? <p role="alert" className="mt-1 text-sm text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="mt-1 text-sm text-emerald-800">{state.done}</p> : null}
-      {children}
-      </>} />
+      </> : null} />
   );
 }
 
-/** The whole readiness story in one list: five requirements and the single Approve for work step. Replaces Onboarding, Compliance, Documents status and the status picker. */
+/** Readiness (mockup C3): the hold banner and one table of requirements, ending in the single Approve for work step. */
 export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }: { caregiverRecordId: string; canManage: boolean; hasContact: boolean }) {
   const { hasPermission, activeOrganizationId } = useOrganization();
   const api = useAwsApi();
@@ -221,14 +227,9 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
   // caregivers.compliance.extend exists only once migration 0170 is applied, so it also says which CPR/TB rules the server is running.
   const newRules = hasPermission("caregivers.compliance.extend");
   const canRead = canManage || canCompliance || hasPermission("readiness.read");
-  const q = useCaregiverReadiness(caregiverRecordId, canRead);
-  // The server's own compliance read: whether the caregiver can be scheduled and, if not, why. A failed read only hides the extra reasons; it never shows or hides a hold by guess.
-  const comp = useQuery({
-    queryKey: ["caregiver-compliance", activeOrganizationId, caregiverRecordId],
-    queryFn: async () => (await api.get<{ compliance: ComplianceRead }>(`/v1/caregivers/${encodeURIComponent(caregiverRecordId)}/compliance`, { organizationId: activeOrganizationId })).compliance,
-    enabled: !!activeOrganizationId && canRead, retry: false,
-  });
+  const { readiness: q, blocked, reasons } = useSchedulingHold(caregiverRecordId, canRead);
   const [approve, setApprove] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [viewApproval, setViewApproval] = useState(false);
   const inFlight = useRef(false);
   const approveKey = useRef(newIdempotencyKey());
   if (!canRead) return null;
@@ -253,33 +254,16 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
   const waiting = r.waitingOn.length > 0 ? `Waiting on: ${r.waitingOn.join(", ")}` : null;
   const canSetup = hasPermission("readiness.manage") || hasPermission("documents.requirements.manage");
   const setupGaps = r.items.filter((i) => (i.requirement === "cpr" || i.requirement === "tb") && /not set up/i.test(i.detail ?? ""));
-  // Scheduling holds are shown with the server's own reason. Work approval never implies "eligible to schedule": the two are shown side by side and only the server's holds decide.
-  const holdReasons: string[] = r.items.filter((i) => i.blocksShifts).map((h) => `${h.label}: ${h.detail ?? "Needs attention"}`);
-  const c = comp.data;
-  if (c && !c.eligible) {
-    const bg = r.items.find((x) => x.requirement === "background");
-    if (!c.background.qualifies) holdReasons.push(`Background check: ${bg?.detail ?? "No approved result is verified"}`);
-    for (const x of c.requirements) if (x.blocking && x.message) holdReasons.push(`${x.requirement === "cpr" ? "CPR certificate" : "TB clearance"}: ${x.message}`);
-    for (const x of c.hold?.reasons ?? []) if (x.message) holdReasons.push(x.message);
-  }
-  const holds = [...new Set(holdReasons)];
-  const attention = r.items.filter((i) => i.state !== "met").length;
+  // A met App sign-in needs no action here (it is managed on Overview); it stays in the table while something is open or it was approved by override.
+  const items = r.items.filter((i) => i.requirement !== "signin" || i.state !== "met" || !!i.extra.override);
+  const approvedText = r.approvalSource === "legacy_status" ? "Approved before this checklist existed" : `Approved ${r.approvedAt ? formatDateTime(r.approvedAt) : ""}${r.approvedByName ? ` by ${r.approvedByName}` : ""}`.trim();
+  const approvedShort = r.approvalSource === "legacy_status" ? approvedText : [r.approvedAt ? formatDateOnly(r.approvedAt) : "", r.approvedByName].filter(Boolean).join(", ");
   return (
-    <section aria-label="Readiness" data-testid="readiness-checklist" className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span data-testid="work-approval-chip" className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-semibold ${WORK_STATUS_BADGE[r.status]}`}>Work approval: {isApproved ? (r.status === "active" ? "Approved · Active" : "Approved") : WORK_STATUS_LABEL[r.status]}</span>
-        {attention > 0 ? <span className="inline-block rounded-md bg-red-50 px-2 py-0.5 text-sm font-semibold text-red-900">{attention} compliance item{attention === 1 ? "" : "s"} need{attention === 1 ? "s" : ""} attention</span> : null}
-        {!isApproved && !inactive ? <span className="text-sm font-semibold text-slate-900">{r.met} of {r.total} done</span> : null}
-        <span className="text-sm text-slate-700">
-          {r.hireDate ? `Hired ${formatDateOnly(r.hireDate)}` : "Hire date not recorded"}
-          {r.cprTbDueDate ? ` · CPR/TB due ${formatDateOnly(r.cprTbDueDate)}` : ""}
-        </span>
-      </div>
-      {holds.length > 0 ? (
-        <div role="status" data-testid="scheduling-hold" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
-          <p className="font-semibold">Scheduling hold</p>
-          <ul className="list-disc pl-5">{holds.map((h) => <li key={h}>{h}</li>)}</ul>
-          <p className="text-xs">Work approval is a separate step. These reasons come from the agency's scheduling rules.</p>
+    <section aria-label="Readiness" data-testid="readiness-checklist" className="space-y-3.5">
+      {reasons.length > 0 ? (
+        <div role="status" data-testid="scheduling-hold" className={`${cardClass} flex flex-wrap items-center gap-x-3 gap-y-2 px-[18px] py-[17px] text-sm max-[900px]:flex-col max-[900px]:items-start max-[900px]:px-3.5 max-[900px]:py-3`}>
+          <StatusChip tone="bad">On hold</StatusChip>
+          <p className="min-w-0 flex-1">New shifts are blocked: {reasons.join("; ")}.</p>
         </div>
       ) : null}
       {setupGaps.length > 0 ? (
@@ -288,23 +272,22 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
           <span className="text-xs text-slate-600">An agency setup step: it does not change this caregiver's work approval.</span>
         </div>
       ) : null}
-      <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-og-card" aria-label="Requirements">
-        {r.items.map((i) => <Row key={i.requirement} item={i} caregiverRecordId={caregiverRecordId} canManage={canManage} canCompliance={canCompliance} canExtend={newRules || canCompliance} newRules={newRules} hasContact={hasContact}
-          canOverride={hasPermission("caregivers.signin_override") && (!newRules || hasPermission("overrides.manage"))} backgroundClear={r.items.find((x) => x.requirement === "background")?.state === "met"} />)}
-        <ProfileRow requirement="approve" label="Work approval"
-          status={<StatusChip tone={isApproved ? "ok" : "neutral"}>{isApproved ? "Approved" : "Not approved"}</StatusChip>}
-          value={<span id="approve-reason">{isApproved
-            ? r.approvalSource === "legacy_status" ? "Approved before this checklist existed" : `Approved ${r.approvedAt ? formatDateTime(r.approvedAt) : ""}${r.approvedByName ? ` by ${r.approvedByName}` : ""}`.trim()
-            : inactive ? (waiting ?? "Inactive. Approve to reactivate.") : waiting ?? "Every required item is done"}</span>}
-          action={canManage && !isApproved ? (
-            <button type="button" className={btn} disabled={!r.canApprove || approve.busy} aria-describedby="approve-reason" onClick={() => void doApprove()}>
-              {approve.busy ? "Approving…" : inactive ? "Reactivate" : "Approve"}
-            </button>
-          ) : null}
-          panel={approve.error ? <p role="alert" className="text-sm text-red-700">{approve.error}</p> : null} />
-      </ul>
-      {r.items.some((i) => (i.state === "pending" || i.state === "overdue") && i.kind === "flexible") ? (
-        <p className="text-xs text-slate-600">{newRules ? "CPR or TB that is missing, expired or rejected blocks new shifts until it is verified, unless the Owner extends the date. Marked received or uploaded does not lift the block." : `CPR and TB are due ${r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.`}</p>
+      <div className={cardClass}>
+        <h2 className="border-b border-og-line px-[18px] py-[17px] text-[15px] font-bold max-[900px]:px-3.5">Requirements</h2>
+        <RecordTable label="Requirements" first="Requirement">
+          {items.map((i) => <Row key={i.requirement} item={i} caregiverRecordId={caregiverRecordId} canManage={canManage} canCompliance={canCompliance} canExtend={newRules || canCompliance} newRules={newRules} hasContact={hasContact} blocked={blocked.has(i.requirement)} approvedForWork={isApproved}
+            canOverride={hasPermission("caregivers.signin_override") && (!newRules || hasPermission("overrides.manage"))} backgroundClear={r.items.find((x) => x.requirement === "background")?.state === "met"} />)}
+          <RecordRow requirement="approve" name="Work approval"
+            status={<StatusChip tone={isApproved ? "ok" : "neutral"} testId="work-approval-chip">{isApproved ? <><span aria-hidden="true">✓ </span>Approved</> : inactive ? WORK_STATUS_LABEL[r.status] : "Not approved"}</StatusChip>}
+            date={<><span id="approve-reason">{isApproved ? approvedShort : inactive ? (waiting ?? "Inactive. Approve to reactivate.") : waiting ?? "Every required item is done"}</span>{!isApproved && !inactive ? <Small>{r.met} of {r.total} done</Small> : null}</>}
+            effect={isApproved ? <NoRestriction /> : <span className="text-og-sub">—</span>}
+            action={isApproved ? <button type="button" className={btn} aria-expanded={viewApproval} onClick={() => setViewApproval((v) => !v)}>View</button>
+              : canManage ? <button type="button" className={btn} disabled={!r.canApprove || approve.busy} aria-describedby="approve-reason" onClick={() => void doApprove()}>{approve.busy ? "Approving…" : inactive ? "Reactivate" : "Approve"}</button> : null}
+            panel={approve.error ? <p role="alert" className="text-sm text-red-700">{approve.error}</p> : viewApproval ? <p className="text-sm">{approvedText}. {r.hireDate ? `Hired ${formatDateOnly(r.hireDate)}.` : "Hire date not recorded."}</p> : null} />
+        </RecordTable>
+      </div>
+      {!newRules && r.items.some((i) => (i.state === "pending" || i.state === "overdue") && i.kind === "flexible") ? (
+        <p className="text-xs text-og-sub">{`CPR and TB are due ${r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.`}</p>
       ) : null}
     </section>
   );

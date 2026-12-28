@@ -36,3 +36,9 @@ export function useServiceApprovals(caregiverRecordId?: string) {
   });
 }
 
+/** The saved ZIP and city of a caregiver or client (the same read the location editor uses). */
+export function useMatchingLocation(path: string, enabled = true) {
+  const api = useAwsApi();
+  const { activeOrganizationId } = useOrganization();
+  return useQuery({ queryKey: ["matching-location", activeOrganizationId, path], queryFn: async () => (await api.get<{ location: { zip: string | null; city?: string | null } }>(path, { organizationId: activeOrganizationId })).location, enabled: !!activeOrganizationId && enabled });
+}
