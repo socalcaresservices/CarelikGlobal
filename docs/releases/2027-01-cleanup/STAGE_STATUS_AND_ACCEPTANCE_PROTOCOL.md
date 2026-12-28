@@ -77,6 +77,7 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 - **2026-12-28, #14 (chat):** Continue without delays: monitor CI, finish service eligibility and one-shift override rules, visual corrections and office-access gaps; state completed, tested, failed and pending. No TEST migration, staff restriction or Production deployment without approval.
 - **2026-12-28, #15 (chat):** Review all caregiver-wide and client-wide overrides: read-only TEST list, flags, risks, retirement plan; no new ones; revoke nothing until the Owner approves. See `override-review/`.
 - **2026-12-28, stage report, #14-15 (`2001d8b7` application, local tests):** typecheck, lint, build pass; web 2046, sv-api 163, shared 120, ui 73, auth 157, infra unit 1185; database suites infra 1987, sv-api 374. Completed: override rules (0174), office gaps (0175), visual corrections, override review query (local made-up data). Pending: TEST list (Owner runs it), screenshots of this build, tracker rows.
+- **2026-12-28, #16 (chat):** "Keep sign in waiver." Recorded as OD-1228-08; tracker rows D2, D4, E2, E4, E5, E7, G5, G9, I6 updated with build `2001d8b7` evidence (no status change).
 
 ## Current handoff (update in place)
 
@@ -84,10 +85,10 @@ _Last updated 2026-12-28, after instructions #14-15._
 
 - **Application:** `2001d8b7` on `claude/nice-lovelace-3yc8gj`, PR #185 draft: migrations 0170-0175 integrated. Nothing applied to TEST or production; not deployed.
 - **Progress (84 rows):** PASS 3 | IN PROGRESS 71 | FAIL 0 | BLOCKED 2 | NOT STARTED 8. No screen passes visual comparison.
-- **Open, overrides:** TEST list not read; earlier caregiver-wide records still release; first sign-in waiver is still caregiver-wide (Owner to decide); no screen records hours or client-requirement overrides; E3 unconfirmed.
+- **Open, overrides:** TEST list not read; earlier caregiver-wide records still release; first sign-in waiver stays caregiver-wide (OD-1228-08); no screen records hours or client-requirement overrides; E3 unconfirmed.
 - **Open, office:** eligibility blocks apply only while office limits are on; several actions stay closed to limited staff (manual visit and punch writes, family access, agency settings).
 - **Open, visual:** Help button, Sample data label, Offices "People" column.
-- **Next:** screenshots, tracker rows, 71-item crosswalk when `pack_1` arrives, preview after the Owner's AWS check.
+- **Next:** remaining visual differences, 71-item crosswalk when `pack_1` arrives, preview after the Owner's AWS check.
 
 ### Screens track handoff (claude/january-screens-2, 2026-12-28)
 

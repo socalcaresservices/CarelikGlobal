@@ -47,6 +47,7 @@ Source for every entry unless stated: Owner PR #185 comment of 2026-12-28, https
 | OD-1228-05 | RBAC and authorized offices, server-enforced everywhere; Schedulers read-only on client and caregiver records; one top-bar Office selector | - | G2 to G9, G13, A4 | 0171 (office branch), API wrapper, header control | Office branch; not integrated |
 | OD-1228-06 | New assignments need caregiver service and office approval on every path; existing ones are listed, not removed | - | E1, E2 | 0170 service gate | Service check on service-gate branch; office part open |
 | OD-1228-07 | Travel radius (40 miles to start), counties and coverage are preferences, not blocks | - | P4, P5 | 0172 (pending), switch `officeProfile` | Coded and tested locally |
+| OD-1228-08 | The first sign-in waiver stays. It is Owner only and applies to the whole caregiver, an exception to the one-shift rule. It lifts no CPR/TB, background or service block. Source: Owner chat, "Keep sign in waiver" | Question raised in `override-review/RETIREMENT-PLAN.md` | E5 | No code change | Decided |
 
 Screen wording chosen by the screens track to fit OD-1228-02 (not a new Owner decision): the holds report and chip that said "Admin Approved" now say "Owner exception".
 

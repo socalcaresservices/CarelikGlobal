@@ -45,4 +45,4 @@ Ending a record only stamps who, when and why. It changes no visit, schedule, pu
 
 Closing the "On TEST today" column means applying the pending migrations, which needs the Owner's approval.
 
-**Decision for the Owner:** the first sign-in waiver removes a work-approval step, not a shift block, but it is caregiver-wide. Recommendation: keep it (CPR, TB, background and service blocks still apply). If it counts as an override under the new rule, it will be turned off.
+**Owner decision (OD-1228-08):** keep the first sign-in waiver. CPR, TB, background and service blocks still apply. It is not part of the retirement; section A of the list is for information only.
