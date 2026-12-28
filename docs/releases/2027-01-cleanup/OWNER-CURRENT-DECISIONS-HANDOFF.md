@@ -30,3 +30,6 @@ Authority: Owner clarification, supersedes contradictory older tracker prose and
 
 ## IMMEDIATE NEXT STEP
 Read this file and cross-check every working branch's state. Fix the contradictory canonical D2/D4/D10/E4 texts, preserve corrected Owner-only policy, fix core Schedule/access/notification issues, then integrate and test. Do not ask which screen, environment, permission or priority to tackle next; all are settled above.
+
+## Dated updates
+- **2026-12-28:** Owner approved changing the code so that an Owner CPR/TB extension no longer lifts a block, and a Manager extends only with Owner delegation (rows D2, D4). Status: in progress, not verified. No deployment or migration approval.

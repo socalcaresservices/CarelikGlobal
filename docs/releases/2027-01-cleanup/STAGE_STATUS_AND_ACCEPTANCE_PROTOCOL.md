@@ -70,6 +70,7 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 - **2026-12-28, #9 (chat):** Confirmed: Schedulers view but do not edit client and caregiver records in their offices. Sequence: fix errors, verify permissions (Owner, Admin, Manager, Scheduler, Caregiver, Family), finish visuals, validate in TEST, Owner release decision. **Provide a dev URL after each change.** Status: no environment currently runs these changes; publishing one needs Owner approval. Until then, report screenshots and say there is no URL.
 - **2026-12-28, #10 (chat):** Plan a hosted clickable preview reusing AWS TEST, synthetic data, authenticated, no effect on TEST users or Production, costs first. No infrastructure, deployment or shared migration without approval of the specific plan. Keep building meanwhile. Plan: `PREVIEW-ENVIRONMENT-PLAN.md` (proposed; live AWS facts not checked).
 - **2026-12-28, #11 (chat and PR #185):** `OWNER-CURRENT-DECISIONS-HANDOFF.md` (`0f08388c`) is the one authoritative decision log. D2, D4, D10, E4 corrected in `cc0faa13`. A CPR/TB extension does not lift a block; Manager extends only if the Owner delegates. Code does not yet match either point. Do not re-ask answered questions.
+- **2026-12-28, #12 (chat):** Owner approved both code fixes: an Owner extension no longer lifts a CPR/TB block; a Manager extends only when delegated. In progress on the service-eligibility track; not verified. Not an approval to apply migrations or deploy.
 
 ## Current handoff (update in place)
 
