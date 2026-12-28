@@ -287,9 +287,9 @@ export function AssignmentHistory({ kind, subjectId }: { kind: "client" | "careg
   };
   return (
     <details className="text-sm" data-testid="assignment-history">
-      <summary className="min-h-[44px] cursor-pointer py-2 font-medium text-slate-700 md:min-h-0 md:py-0">Assignment history ({q.data.length})</summary>
+      <summary className="min-h-[44px] cursor-pointer py-2 font-medium text-slate-700 md:min-h-0 md:py-0">{kind === "caregiver" ? "Office history" : "Assignment history"} ({q.data.length})</summary>
       {q.data.length === 0 ? <p className="mt-1 text-slate-600">No changes recorded yet.</p> : (
-        <ul aria-label="Assignment history" className="mt-1 space-y-1">
+        <ul aria-label={kind === "caregiver" ? "Office history" : "Assignment history"} className="mt-1 space-y-1">
           {q.data.map((e, i) => (
             <li key={`${e.occurredAt}-${i}`} className="text-slate-800">
               <span className="text-xs text-slate-600">{formatDateTime(e.occurredAt)} · {e.actorName ?? "Someone"}</span><br />{describe(e)}

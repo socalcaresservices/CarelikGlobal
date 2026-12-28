@@ -25,7 +25,7 @@ const OFFICES = [
 ];
 const person = (id: string, first: string, workStatus: string) => ({ caregiverRecordId: id, caregiverCode: `CG-${id.slice(-4)}`, firstName: first, lastName: "Tester", preferredName: null, status: workStatus === "inactive" ? "inactive" : "active", workStatus, readinessMet: 5, readinessTotal: 5, signedIn: true, hasContact: true, hasSignIn: true, signInStatus: "active", activeAssignments: 0, openVisits: 0 });
 
-function renderAt(path: string, perms: string[]) {
+function renderAt(path: string, perms: string[], travel?: { radiusMiles: number | null; coverage: string | null; agencyDefaultRadiusMiles: number }) {
   const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
   const facets = {
     clientOffices: [], clientCounties: [],
@@ -44,6 +44,7 @@ function renderAt(path: string, perms: string[]) {
       if (url.pathname === "/v1/clients") return json(200, { client: { clientId: "cccccccc-0000-4000-8000-000000000001", clientCode: "CL-TEST000001" } });
       return json(200, { status: "ok" });
     }
+    if (travel && url.pathname.endsWith("/travel-preference")) return json(200, { preference: travel });
     switch (url.pathname) {
       case "/v1/assignment-history": return json(200, { events: url.searchParams.get("subjectId") === CG1 ? [
         { occurredAt: "2026-11-22T20:15:00Z", actorName: "Olivia Owner", action: "caregiver.color_set", beforeState: { color: null }, afterState: { color: "yellow" } },
@@ -155,12 +156,53 @@ describe("Caregiver profile", () => {
   });
 });
 
+describe("travel preference (mockup C1)", () => {
+  const profile = async (travel?: { radiusMiles: number | null; coverage: string | null; agencyDefaultRadiusMiles: number }, caregiver = CG1, perms = MANAGER) => {
+    const r = renderAt(`/care-team/${caregiver}`, perms, travel);
+    const row = await screen.findByTestId("row-travel-radius", undefined, { timeout: 15000 });
+    return { ...r, row };
+  };
+  it("shows the agency starting value when the caregiver has none of their own, and says so", async () => {
+    const { row } = await profile({ radiusMiles: null, coverage: null, agencyDefaultRadiusMiles: 40 });
+    await waitFor(() => expect(row).toHaveTextContent("40 miles Agency starting value"));
+    expect(screen.getByTestId("row-travel-coverage")).toHaveTextContent("Within approved areas");
+  });
+  it("shows the caregiver's own values, and warns when counties only has no county chosen", async () => {
+    const { row } = await profile({ radiusMiles: 25, coverage: "preferred_counties", agencyDefaultRadiusMiles: 40 }, CG2);
+    await waitFor(() => expect(row).toHaveTextContent("25 miles"));
+    expect(row).not.toHaveTextContent("Agency starting value");
+    const coverage = screen.getByTestId("row-travel-coverage");
+    await waitFor(() => expect(coverage).toHaveTextContent("Preferred counties onlyNo county chosen yet"));
+  });
+  it("saves from Edit profile, refuses a radius out of range without sending it, and offers no editor to a viewer", async () => {
+    const { posts, row } = await profile({ radiusMiles: null, coverage: null, agencyDefaultRadiusMiles: 40 });
+    await waitFor(() => expect(row).toHaveTextContent("40 miles"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    const form = await screen.findByRole("form", { name: "Travel preference" });
+    fireEvent.change(within(form).getByLabelText("Travel radius (miles)"), { target: { value: "500" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save travel" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("from 0 to 200 miles");
+    expect(posts).toEqual([]);
+    fireEvent.change(within(form).getByLabelText("Travel radius (miles)"), { target: { value: "30" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save travel" }));
+    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/travel-preference`, body: { organizationId: ORG, radiusMiles: 30, coverage: null } }));
+    cleanup();
+    await profile({ radiusMiles: 30, coverage: null, agencyDefaultRadiusMiles: 40 }, CG1, ["visits.manage", "visits.read"]);
+    expect(screen.queryByRole("button", { name: "Edit profile" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Travel preference" })).not.toBeInTheDocument();
+  });
+  it("says Not available yet where the release switch is off", async () => {
+    const { row } = await profile();
+    await waitFor(() => expect(row).toHaveTextContent("Not available yet"));
+  });
+});
+
 describe("who changed an assignment, and when", () => {
   it("the caregiver profile lists each change newest first with who, when, the new value and the old one", async () => {
     renderAt(`/care-team/${CG1}`, MANAGER);
-    const summary = await screen.findByText(/Assignment history \(2\)/, {}, { timeout: 15000 });
+    const summary = await screen.findByText(/Office history \(2\)/, {}, { timeout: 15000 });
     fireEvent.click(summary);
-    const list = await screen.findByRole("list", { name: "Assignment history" });
+    const list = await screen.findByRole("list", { name: "Office history" });
     const items = within(list).getAllByRole("listitem").map((li) => li.textContent ?? "");
     expect(items[0]).toContain("Olivia Owner"); expect(items[0]).toContain("Caregiver Color: Yellow (was: none)");
     expect(items[1]).toContain("Offices: Temecula Office (primary), Moreno Valley Office (was: Moreno Valley Office)");

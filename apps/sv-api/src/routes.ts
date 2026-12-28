@@ -475,6 +475,13 @@ function patternValue(value: unknown): string | null {
   return JSON.stringify(parsed);
 }
 
+/** A travel radius in whole miles, or null when not given (0172). The database checks the range too. */
+function travelRadius(value: unknown): number | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 200) throw new ApiError(400, "bad_request", "Enter a travel radius from 0 to 200 miles.");
+  return value;
+}
+
 const QR_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const qrDigest = (token: string) => createHash("sha256").update(token).digest("hex");
 function qrEncryptionKey() {
@@ -4660,6 +4667,54 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_caregiver_color($1,$2,$3) as r", [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), text(body.color, "color", 20)])).r) };
+    },
+  },
+
+  // 0172 (pending, behind the officeProfile release switch): travel preference, main office, services per office, service color positions and CPR/TB receipt details.
+  "GET /v1/office-profile": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const args = [orgParam(event)];
+      return { profile: await tx(async (db) => (await first(db, "select ogevia_api.get_office_profile($1) as r", args)).r) };
+    },
+  },
+  "POST /v1/office-profile": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const args = [uuid(body.organizationId, "organizationId"), travelRadius(body.defaultTravelRadiusMiles), optionalUuid(body.mainOfficeId, "mainOfficeId"), body.clearMainOffice === true];
+      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_office_settings($1,$2,$3,$4) as r", args)).r) };
+    },
+  },
+  "POST /v1/services/{serviceId}/offices": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      if (!Array.isArray(body.officeIds) || body.officeIds.length > 100) throw new ApiError(400, "bad_request", "officeIds must be a list of up to 100 offices.");
+      const args = [uuid(body.organizationId, "organizationId"), uuid(p(event).serviceId, "serviceId"), body.officeIds.map((id) => uuid(id, "officeIds"))];
+      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_service_offices($1,$2,$3::uuid[]) as r", args)).r) };
+    },
+  },
+  "GET /v1/caregivers/{caregiverRecordId}/travel-preference": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const args = [orgParam(event), uuid(p(event).caregiverRecordId, "caregiverRecordId")];
+      return { preference: await tx(async (db) => (await first(db, "select ogevia_api.get_caregiver_travel_preference($1,$2) as r", args)).r) };
+    },
+  },
+  "POST /v1/caregivers/{caregiverRecordId}/travel-preference": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const args = [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), travelRadius(body.radiusMiles), text(body.coverage, "coverage", 30)];
+      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_caregiver_travel_preference($1,$2,$3,$4) as r", args)).r) };
+    },
+  },
+  "GET /v1/caregivers/{caregiverRecordId}/cpr-tb/receipts": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const args = [orgParam(event), uuid(p(event).caregiverRecordId, "caregiverRecordId")];
+      return { receipts: await tx((db) => rows(db, "select * from ogevia_api.list_cpr_tb_receipts($1,$2)", args)) };
     },
   },
 
