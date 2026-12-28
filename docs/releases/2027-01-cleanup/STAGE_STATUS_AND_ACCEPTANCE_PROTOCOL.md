@@ -63,6 +63,7 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
   - *Verification:* real desktop and phone captures against mockups; test Save, persistence, permissions, office filtering and server behaviour; PASS only when functional and visual both pass; keep the tracker current and record remaining differences; integrate UI branches into PR #185 by controlled review.
   - *Reporting:* commit, branch, tests, screenshots, unresolved issues, next actions. No production deployment without Owner approval.
 - **2026-12-28, #4:** Fix the "Ready" status on People, then the Office selector.
+- **2026-12-28, #5:** Office selector only when more than one office; Owner/Admin grant office access; All Offices limited to authorized offices, server-enforced; block and report service-approval violations without changing records; view/edit/eligibility separate. Full text: `OWNER-REQUIREMENTS-2026-12-28-OFFICES-ELIGIBILITY.md`.
 
 ## Current handoff (update in place)
 
