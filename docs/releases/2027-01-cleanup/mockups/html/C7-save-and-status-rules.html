@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>C7-save-and-status-rules</title>
+<style>
+@font-face{font-family:'Plus Jakarta Sans';font-weight:400;src:url(fonts/plus-jakarta-sans-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Plus Jakarta Sans';font-weight:500;src:url(fonts/plus-jakarta-sans-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Plus Jakarta Sans';font-weight:600;src:url(fonts/plus-jakarta-sans-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Plus Jakarta Sans';font-weight:700;src:url(fonts/plus-jakarta-sans-latin-700-normal.woff2) format('woff2')}
+
+body{margin:0}
+a{color:#0B5E5B}a:hover{color:#06403E}
+.og,.og *{box-sizing:border-box}
+.og button,.og input,.og select{font:inherit;color:inherit}
+.og :focus-visible{outline:2px solid #0B5E5B;outline-offset:2px}
+.og .side{flex:none;width:232px;background:#E8F5F3;border-right:1px solid #D3E6E3;padding:18px 12px;display:flex;flex-direction:column;gap:2px}
+.og .side a{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 10px;border-radius:7px;color:#0F2430;text-decoration:none;font-weight:600}
+.og .side a.child{margin-left:28px;min-height:32px;font-weight:500;color:#3F5660;font-size:13px}
+.og .side a.on{background:#CFE6E3;color:#0B5E5B;font-weight:600}
+.og .main{flex:1 1 0;min-width:0}
+.og .top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 14px 8px 24px;background:#fff;border-bottom:1px solid #DCE5E8}
+.og .in.osel{width:150px;font-weight:600}.og .in.srch{width:auto;flex:1 1 160px;max-width:400px}.og .grow{flex:1}
+.og .pad{padding:16px 24px 24px;display:flex;flex-direction:column;gap:14px}
+.og .btn.menu{display:none}
+.og .btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 14px;border-radius:8px;border:1px solid #C3D1D5;background:#fff;font-weight:600;cursor:pointer;white-space:nowrap}
+.og .btn:hover{background:#F0F6F6}
+.og .pri{background:#0B5E5B;border-color:#0B5E5B;color:#fff}.og .pri:hover{background:#084B49}
+.og .btn:disabled{background:#E6ECEE;border-color:#E6ECEE;color:#5A6B73;cursor:default}
+.og .lnk{border:0;background:none;padding:0;min-height:32px;color:#0B5E5B;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.og .card{background:#fff;border:1px solid #DCE5E8;border-radius:10px;min-width:0}
+.og .chead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:58px;padding:10px 18px;border-bottom:1px solid #E4EBED}
+.og h1,.og h2,.og h3,.og p,.og dl,.og dd{margin:0}
+.og h2{font-size:15px;font-weight:700}
+.og h3{font-size:13px;font-weight:700;color:#0B5E5B;margin-bottom:6px}
+.og .sub{color:#4F6470;font-size:13px}
+.og .pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.og .ok{background:#DDF5E6;color:#14532D}.og .warn{background:#FFF0D2;color:#7A3B05}.og .bad{background:#FBE0DE;color:#8C1D18}.og .off{background:#E9EEF0;color:#3F5660}
+.og .stats{display:flex;flex-wrap:wrap;gap:0;margin-left:auto}
+.og .stat{border:0;border-left:1px solid #D5DFE2;background:none;padding:2px 20px;min-height:44px;text-align:left;cursor:pointer;display:flex;flex-direction:column;justify-content:center}
+.og .stat:last-child{padding-right:0}
+.og .stat b{font-size:16px;line-height:1.3}.og .stat:hover b{text-decoration:underline}
+.og .tabs{display:flex;gap:4px;border-bottom:1px solid #D5DFE2;overflow-x:auto}
+.og .tab{border:0;border-bottom:2px solid transparent;background:none;min-height:44px;padding:0 14px;font-weight:600;color:#3F5660;cursor:pointer;white-space:nowrap}
+.og .tab.on{color:#0B5E5B;border-color:#0B5E5B}
+.og .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr)}
+.og .col{padding:16px 18px 18px;border-left:1px solid #E4EBED;min-width:0}.og .col:first-child{border-left:0}
+.og .f{display:grid;grid-template-columns:128px minmax(0,1fr);gap:4px 12px;align-items:center;min-height:42px;padding:3px 0}
+.og .f>.k{color:#4F6470;font-size:13px}
+.og .f>.v{font-weight:600;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.og .in{width:100%;min-width:0;height:38px;border:1px solid #9FB2B9;border-radius:7px;background:#fff;padding:0 10px;font-weight:500}
+.og .chip{display:inline-flex;align-items:center;gap:2px;background:#E8F5F3;border-radius:6px;padding-left:9px;font-size:13px;font-weight:600}
+.og .chip button{border:0;background:none;width:28px;height:28px;cursor:pointer;color:#0B5E5B}
+.og .scroll{overflow-x:auto}
+.og .t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;text-align:left}
+.og .t th,.og .t td{padding:9px 18px;border-bottom:1px solid #E9EEF0;font-weight:500;vertical-align:middle}
+.og .t thead th{font-size:12px;font-weight:600;color:#4F6470;padding-block:8px}
+.og .t tbody th{font-weight:600}
+.og .t tbody tr:last-child th,.og .t tbody tr:last-child td{border-bottom:0}
+.og .sw{display:inline-block;width:11px;height:11px;border-radius:3px;flex:none}
+.og .two{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:14px;align-items:start}
+.og .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.og .day{display:grid;grid-template-columns:38px minmax(0,1fr) 104px;gap:12px;align-items:center;min-height:33px}
+@media(max-width:1320px) and (min-width:901px){.og .f{grid-template-columns:minmax(0,1fr);gap:0;padding:5px 0}}
+@media(max-width:900px){
+.og .side{display:none}.og .btn.menu{display:inline-flex}.og .top{padding:8px 14px}.og .olab,.og .grow{display:none}.og .in.osel{flex:1 1 130px}.og .in.srch{flex:1 1 100%;max-width:none;order:9}.og .tabs{scrollbar-width:none}
+.og .pad{padding:14px 14px 24px}
+.og .cols,.og .two,.og .three{grid-template-columns:minmax(0,1fr)}
+.og .col{border-left:0;border-top:1px solid #E4EBED;padding:14px}.og .col:first-child{border-top:0}
+.og .chead{padding:10px 14px}
+.og .stats{margin-left:0;width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 0}
+.og .stat{padding:2px 12px}.og .stat:nth-child(odd){border-left:0;padding-left:0}
+.og .btn,.og .in,.og .lnk{min-height:44px}.og .chip button{width:44px;height:44px}
+.og .t thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.og .t,.og .t tbody,.og .t tr{display:block}.og .t tr{padding:10px 14px;border-bottom:1px solid #DCE5E8}.og .t tbody tr:last-child{border-bottom:0}
+.og .t tbody th{display:block;padding:2px 0 4px;border:0;font-size:15px}.og .t td{display:grid;grid-template-columns:116px minmax(0,1fr);gap:10px;align-items:center;min-height:32px;padding:2px 0;border:0}.og .t td::before{content:attr(data-l);color:#4F6470;font-size:13px}
+}
+</style></head>
+<body>
+<div class="og" style="min-height: 100vh; background: #F4F7F7; color: #0F2430; font-family: 'Plus Jakarta Sans', Arial, sans-serif; font-size: 14px; line-height: 1.4; padding: 20px 32px"><h1 style="font-size: 24px; font-weight: 700; padding-bottom: 20px">Save and status rules</h1>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 32px; align-items: start"><section style="min-width: 0; display: flex; flex-direction: column; gap: 14px"><h2 style="font-size: 17px">One save bar on every edit screen</h2><div style="display: flex; flex-direction: column; gap: 5px"><span class="sub">No changes yet</span><div class="card" style="display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 18px"><h2>Edit profile</h2><span style="flex: 1; font-size: 13px; color: #4F6470"></span><button type="button" class="btn">Cancel</button><button type="button" class="btn pri" disabled="">Save changes</button></div></div><div style="display: flex; flex-direction: column; gap: 5px"><span class="sub">Something changed</span><div class="card" style="display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 18px"><h2>Edit profile</h2><span style="flex: 1; font-size: 13px; color: #4F6470">Unsaved changes</span><button type="button" class="btn">Cancel</button><button type="button" class="btn pri">Save changes</button></div></div><div style="display: flex; flex-direction: column; gap: 5px"><span class="sub">Waiting for the server</span><div class="card" style="display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 18px"><h2>Edit profile</h2><span style="flex: 1; font-size: 13px; color: #4F6470">Saving…</span><button type="button" class="btn" disabled="">Cancel</button><button type="button" class="btn pri" disabled="">Saving…</button></div></div><div style="display: flex; flex-direction: column; gap: 5px"><span class="sub">Server confirmed</span><div class="card" style="display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 18px"><h2>Profile details</h2><span style="flex: 1; font-size: 13px; color: #14532D">Changes saved</span><button type="button" class="btn pri">Edit profile</button></div></div><div style="display: flex; flex-direction: column; gap: 5px"><span class="sub">Nothing saved</span><div class="card" style="display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 18px"><h2>Edit profile</h2><span style="flex: 1; font-size: 13px; color: #8C1D18">Unable to save. Your entries are still here.</span><button type="button" class="btn">Cancel</button><button type="button" class="btn pri">Try again</button></div></div><div style="display: flex; flex-direction: column; gap: 5px"><span class="sub">Some of it saved</span><div class="card" style="display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 18px"><h2>Edit profile</h2><span style="flex: 1; font-size: 13px; color: #8C1D18">Contact and employment saved. Counties not saved.</span><button type="button" class="btn">Cancel</button><button type="button" class="btn pri">Try again</button></div></div></section>
+<section style="min-width: 0; display: flex; flex-direction: column; gap: 14px"><h2 style="font-size: 17px">Document and service wording</h2><div class="card"><div class="scroll"><table class="t" aria-label="Status wording"><thead><tr><th scope="col" style="width: 38%">Situation</th><th scope="col" style="width: 25%">Status shown</th><th scope="col" style="width: 37%">Effect on shifts</th></tr></thead><tbody><tr><th scope="row">Valid, far from expiry</th><td data-l="Status shown"><div><span class="pill ok">✓ Current</span></div></td><td data-l="Effect on shifts"><div>None</div></td></tr><tr><th scope="row">Valid, close to expiry</th><td data-l="Status shown"><div><span class="pill warn">! Due soon</span></div></td><td data-l="Effect on shifts"><div>Warning only</div></td></tr><tr><th scope="row">CPR or TB missing</th><td data-l="Status shown"><div><span class="pill warn">! Not uploaded</span></div></td><td data-l="Effect on shifts"><div><span class="pill bad">Blocks, can be overridden</span></div></td></tr><tr><th scope="row">CPR or TB received, not uploaded</th><td data-l="Status shown"><div><span class="pill warn">Received, upload needed</span></div></td><td data-l="Effect on shifts"><div>None</div></td></tr><tr><th scope="row">CPR or TB sent, not verified yet</th><td data-l="Status shown"><div><span class="pill warn">! Needs verification</span></div></td><td data-l="Effect on shifts"><div>None</div></td></tr><tr><th scope="row">CPR or TB expired or past due</th><td data-l="Status shown"><div><span class="pill warn">! Overdue</span></div></td><td data-l="Effect on shifts"><div><span class="pill bad">Blocks, can be overridden</span></div></td></tr><tr><th scope="row">CPR or TB date extended by a manager</th><td data-l="Status shown"><div><span class="pill warn">! Extended</span></div></td><td data-l="Effect on shifts"><div>None until the new date</div></td></tr><tr><th scope="row">No authorized hours left</th><td data-l="Status shown"><div><span class="pill off">Not billable</span></div></td><td data-l="Effect on shifts"><div><span class="pill bad">Blocks, no override</span></div></td></tr><tr><th scope="row">Background check not passed or confirmed</th><td data-l="Status shown"><div><span class="pill bad">Not cleared</span></div></td><td data-l="Effect on shifts"><div><span class="pill bad">Blocks all shifts, no override</span></div></td></tr><tr><th scope="row">Service not approved</th><td data-l="Status shown"><div><span class="pill off">Not approved</span></div></td><td data-l="Effect on shifts"><div><span class="pill bad">Blocks, can be overridden</span></div></td></tr></tbody></table></div></div><h2 style="font-size: 17px; padding-top: 10px">Seven separate questions</h2><div class="card"><div class="scroll"><table class="t" aria-label="What each status means"><thead><tr><th scope="col" style="width: 30%">Status</th><th scope="col" style="width: 70%">The one question it answers</th></tr></thead><tbody><tr><th scope="row">Employment status</th><td data-l="The one question it answers"><div>Does this person work here?</div></td></tr><tr><th scope="row">Work approval</th><td data-l="The one question it answers"><div>Has a manager approved them to start?</div></td></tr><tr><th scope="row">Requirement status</th><td data-l="The one question it answers"><div>Is the document on file and in date?</div></td></tr><tr><th scope="row">Warning or block</th><td data-l="The one question it answers"><div>Does this item warn or stop a shift?</div></td></tr><tr><th scope="row">Override</th><td data-l="The one question it answers"><div>Did an approved person allow this one shift, and why?</div></td></tr><tr><th scope="row">Compliance hold</th><td data-l="The one question it answers"><div>Does anything above stop new shifts now? Same answer on every tab.</div></td></tr><tr><th scope="row">Shift eligibility</th><td data-l="The one question it answers"><div>Can they take this shift? Checked per shift: time, client, overlap, hours.</div></td></tr></tbody></table></div></div></section></div></div>
+</body></html>
