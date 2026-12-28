@@ -122,8 +122,13 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
       {item.requirement === "signin" && item.state !== "met" && canOverride && !backgroundClear ? <p className="text-xs text-slate-600" data-testid="override-needs-background">An administrator can approve before the first sign-in once the background check is clear. There is no override for the background check.</p> : null}
       {item.requirement === "signin" && item.extra.lastSentAt ? <p className="text-xs text-slate-600">Last sent {formatDateTime(item.extra.lastSentAt)}</p> : null}
       {item.requirement === "signin" && item.state !== "met" ? <p className="text-xs text-slate-600">Confirm the caregiver's email, send the invitation, then ask them to sign in once. Resend if it expired; check spam before sending again.</p> : null}
-      {item.state === "overdue" && item.blocksShifts ? <p className="text-xs font-semibold text-red-800">Blocks new shift assignments</p> : null}
-      {item.state === "overdue" && !item.blocksShifts ? <p className="text-xs text-slate-600">Flagged only; the agency has not switched enforcement on</p> : null}
+      {/* A server with 0170 sends extra.waiver and decides blocking itself; without it the agency's old switch still applies. */}
+      {"waiver" in item.extra
+        ? item.blocksShifts ? <p className="text-xs font-semibold text-red-800">Blocks new shift assignments</p>
+          : item.extra.waiver === "extended" ? <p className="text-xs text-slate-600">Extended by the Owner: does not block new shifts</p> : null
+        : item.state === "overdue" ? item.blocksShifts
+          ? <p className="text-xs font-semibold text-red-800">Blocks new shift assignments</p>
+          : <p className="text-xs text-slate-600">Flagged only; the agency has not switched enforcement on</p> : null}
     </>
   );
   return (

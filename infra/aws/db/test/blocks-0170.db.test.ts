@@ -156,6 +156,22 @@ describe("background check (D3, D8)", () => {
     expect(await verify(w.managerA)).toBe("refused:OGA03");
     expect(await verify(w.ownerA)).toBe("allowed");
   });
+  it("the checklist's blocks-shifts answer matches the scheduling rules for every CPR/TB state", async () => {
+    const rec = await newHire("Checklist");
+    const item = async (req: string) => ((await call(w.ownerA, "select ogevia_api.get_caregiver_readiness($1,$2) r", [w.orgA, rec]))[0].r.items as any[]).find((i) => i.requirement === req);
+    const agrees = async (req: "cpr" | "tb", blocks: boolean, waiver: string | null) => {
+      const i = await item(req);
+      expect([i.blocksShifts, i.extra.waiver ?? null]).toEqual([blocks, waiver]);
+      const server = await q("select status from ogevia.readiness_checks($1,$2,null,now(),now()+interval '1 hour','shift') where check_name = $3 and enforced", [w.orgA, rec, req]);
+      expect(server.some((c) => c.status === "blocked")).toBe(blocks);
+    };
+    await agrees("cpr", true, null);                       // missing
+    await call(w.managerA, "select ogevia_api.mark_cpr_tb_received($1,$2,'cpr')", [w.orgA, rec]);
+    await agrees("cpr", true, "received");                 // received is not verified
+    await call(w.ownerA, "select ogevia_api.extend_cpr_tb_due_date($1,$2,'tb',$3::date,'Synthetic Owner extension')", [w.orgA, rec, await add(40)]);
+    await agrees("tb", false, "extended");
+    expect((await item("background")).blocksShifts).toBe(false);   // approved
+  });
   it("cannot be set to not required", async () => {
     expect(await outcome(call(w.ownerA, "select ogevia_api.set_worker_requirement_rule($1,'background',null,null,null,'not_required','Synthetic basis')", [w.orgA]))).toBe("refused:OGV22");
   });
