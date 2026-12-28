@@ -67,6 +67,7 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 - **2026-12-28, #6:** Show the Owner the Office selector when it is ready.
 - **2026-12-28, #7:** Show the Office selector. Preview sent from local commit `1b1c5eb6` (not integrated, not verified).
 - **2026-12-28, #8 (PR #185 comment 8154876282, account `socalcaresservices`, Owner):** work order: one Office selector; fix Schedule/notification errors and wrongly closed pages; server-enforced service eligibility; office-scoped RBAC with Schedulers read-only on client and caregiver records; then C1, C3, S4, S5, mobile checks; protect Sandata/EVV/visits/authorizations/billing/payroll/portals/audit. TEST verification before production; do not activate office limits for real staff or deploy without explicit approval.
+- **2026-12-28, #9 (chat):** Confirmed: Schedulers view but do not edit client and caregiver records in their offices. Sequence: fix errors, verify permissions (Owner, Admin, Manager, Scheduler, Caregiver, Family), finish visuals, validate in TEST, Owner release decision. **Provide a dev URL after each change.** Status: no environment currently runs these changes; publishing one needs Owner approval. Until then, report screenshots and say there is no URL.
 
 ## Current handoff (update in place)
 
