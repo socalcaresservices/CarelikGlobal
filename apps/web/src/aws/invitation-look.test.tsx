@@ -66,7 +66,7 @@ describe("invitation email look", () => {
   });
   it("is absent where the switch is off", async () => {
     renderOffices({ on: false });
-    await screen.findByText(/North Office/, {}, { timeout: 15000 });
+    await screen.findByRole("rowheader", { name: /North Office/ }, { timeout: 15000 });
     expect(screen.queryByText("Invitation email look")).not.toBeInTheDocument();
   });
 });

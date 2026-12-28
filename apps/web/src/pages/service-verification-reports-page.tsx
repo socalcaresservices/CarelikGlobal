@@ -444,7 +444,7 @@ export function ServiceVerificationReportsPage() {
   const { offices: officeList, available: officesOn } = useOffices();
   const { byClientId: officeByClient, ready: officeMapReady } = useClientOffices(officesOn);
   // Caregiver Color (0111): when the chart is grouped by caregiver each slice/bar uses that caregiver's saved colour; a caregiver with none keeps the dashboard palette.
-  const caregiverColorByUser = usePeopleFacets(officesOn).caregiverColorByUser;
+  const { caregiverColorByUser, clientOffices: officeIdsByClient } = usePeopleFacets(officesOn);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [datePreset, setDatePreset] = useState<DatePreset>("all");
@@ -1261,8 +1261,7 @@ export function ServiceVerificationReportsPage() {
 
   const letterhead = letterheadQuery.data;
   // A report for one client carries that client's office and its address (screen S4); every other report, and an office with no address, uses the agency's.
-  const clientOfficeIds = usePeopleFacets(officesOn && !!clientFilter).clientOffices.get(clientFilter);
-  const printOffice = officeList.find((o) => o.officeId === clientOfficeIds?.[0]);
+  const printOffice = officeList.find((o) => o.officeId === officeIdsByClient.get(clientFilter)?.[0]);
   const printOfficeAddress = printOffice ? officeAddressLine(printOffice) : "";
 
   // Running print header and page numbers: the browser repeats these on EVERY printed page (CSS page
