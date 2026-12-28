@@ -68,6 +68,10 @@ async function main() {
   for (const [i, row] of clients.entries()) {
     await asOwner("select ogevia_api.set_person_offices($1,'client',$2,$3,$4::uuid[])", [org, row.id, i % 3 === 2 ? sanDiego : temecula, []]);
   }
+  // 0172: the main office, one caregiver's own travel values, and where the services are offered.
+  await asOwner("select ogevia_api.set_office_settings($1,null,$2,false)", [org, temecula]);
+  await asOwner("select ogevia_api.set_caregiver_travel_preference($1,$2,25,'preferred_counties')", [org, long]);
+  await asOwner("select ogevia_api.set_service_offices($1,$2,$3::uuid[])", [org, respite, [temecula]]);
   console.log(JSON.stringify({ org, main, long, temecula, sanDiego, respite, personal }));
   await c.end();
 }
