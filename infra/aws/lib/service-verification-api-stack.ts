@@ -101,7 +101,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "parentPortalOffice" | "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery" | "cprTbReceived" | "officeAccess";
+  readonly feature?: "parentPortalOffice" | "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery" | "cprTbReceived" | "officeAccess" | "officeProfile";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -518,6 +518,13 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/clients/{clientId}/service-county", feature: "officeAssignments" },
   { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/service-counties", feature: "officeAssignments" },
   { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/color", feature: "officeAssignments" },
+  // 0172: travel preference, main office, services per office, receipt details. OFF unless features.officeProfile (needs migration 0172).
+  { method: apigw.HttpMethod.GET, path: "/v1/office-profile", feature: "officeProfile" },
+  { method: apigw.HttpMethod.POST, path: "/v1/office-profile", feature: "officeProfile" },
+  { method: apigw.HttpMethod.POST, path: "/v1/services/{serviceId}/offices", feature: "officeProfile" },
+  { method: apigw.HttpMethod.GET, path: "/v1/caregivers/{caregiverRecordId}/travel-preference", feature: "officeProfile" },
+  { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/travel-preference", feature: "officeProfile" },
+  { method: apigw.HttpMethod.GET, path: "/v1/caregivers/{caregiverRecordId}/cpr-tb/receipts", feature: "officeProfile" },
   { method: apigw.HttpMethod.GET, path: "/v1/availability/me" },
   { method: apigw.HttpMethod.POST, path: "/v1/availability/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/care-opportunities" },

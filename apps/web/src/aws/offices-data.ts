@@ -18,6 +18,9 @@ export interface PeopleFacets {
   caregiverColors: Array<{ caregiverRecordId: string; userId: string | null; color: string }>;
 }
 
+/** An office's own address as one line for letters and printed reports; "" when none is entered. */
+export const officeAddressLine = (o: Pick<OfficeRow, "addressLine1" | "city" | "postalCode">) => [o.addressLine1, o.city, o.postalCode].filter(Boolean).join(", ");
+
 /** One rule for every Office filter: no choice shows everything; "none" shows people with no office; otherwise ANY of the person's offices (primary or secondary) must be the chosen one. */
 export const officeMatches = (filter: string, offices: string | readonly string[] | undefined) => {
   const list = offices === undefined ? [] : typeof offices === "string" ? [offices] : offices;

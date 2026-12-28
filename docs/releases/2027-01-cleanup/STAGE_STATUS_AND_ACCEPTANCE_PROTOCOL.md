@@ -89,3 +89,11 @@ _Last updated 2026-12-28, after integration._
 - **Office selector preview findings:** two Office pickers on Caregivers (header and page filter); with limits on, a one-office scheduler sees "could not be loaded" on Schedule and "Notifications unavailable"; visits, billing, reports and some other pages are closed to anyone without every office. Scheduler has no client or caregiver list today, with limits on or off.
 - **In progress (#8):** office fixes and Scheduler read-only (`claude/january-office-access`); service eligibility (`claude/january-service-gate`).
 - **Next:** C1, C3, S4, S5, mobile checks, 84/71 tracker update; then Office selector with server enforcement; travel radius and coverage (local migration only); update tracker rows.
+
+### Screens track handoff (claude/january-screens-2, 2026-12-28)
+
+- C1, C3, S4 and S5 gaps built; local only; nothing pushed, applied or deployed. Migration 0172 is new and pending; switch `officeProfile` is off.
+- PASS 3 | IN PROGRESS 71 | FAIL 0 | BLOCKED 2 | NOT STARTED 8 | TOTAL 84. No row passes a visual gate. Details: `OGEVIA-CLEANUP.md`, section 5.
+- Before integration: merge with the office and service-gate branches (shared files), then regenerate the release pin (its one test fails on this branch).
+- The office branch must give the six 0172 routes a record rule or leave them refused to office-limited staff.
+

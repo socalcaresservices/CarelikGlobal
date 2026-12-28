@@ -70,7 +70,7 @@ Update this file as you work and commit it with the code. Use only these words:
 - A line is PASS only when all of it is done. If half is done, it is IN PROGRESS.
 - A line that shows a reference is not PASS until that screen matches.
 - If later work breaks a PASS, change it back to FAIL.
-- Never delete, reword or merge a line. Never mark one "not needed". Use BLOCKED and ask.
+- Never delete or merge a line. Never mark one "not needed". Use BLOCKED and ask. Reword a line only when a newer Owner decision supersedes it, and keep the old wording in the Decision history.
 
 **Every update to the owner looks like this:**
 
@@ -106,70 +106,70 @@ After two failed tries with the same approach, find the cause or change approach
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
-| A1 | Every screen in the Reference table matches its picture at 1440 x 900. Use the measurements, colors, type and wording from the matching HTML file. | all | NOT STARTED | |
-| A2 | Every screen with a phone picture matches it at 390 wide. Tables become stacked cards, so nothing is hidden to the side. | phone | NOT STARTED | |
-| A3 | Sidebar matches: agency name, menu groups, Profile, Appearance, Sign out, collapse button. All current menu items still exist unless a line below merges them. | all | NOT STARTED | |
-| A4 | Top bar matches: Office picker, Search, Notifications, Help. | all | NOT STARTED | |
-| A5 | In narrow windows, show the sidebar or the Menu button, never both. | phone | NOT STARTED | |
-| A6 | No "Saved" badges and no Edit button on every row, anywhere in these screens. | C1 | NOT STARTED | |
-| A7 | Service colors, caregiver color and status colors stay separate. Every color also has a text label. | C3, C5 | NOT STARTED | |
-| A8 | Wording matches the pictures. US spelling: "authorized". | all | NOT STARTED | |
-| A9 | Existing light, dark and Appearance choices still work. Match the pictures in the teal theme. | all | NOT STARTED | |
+| A1 | Every screen in the Reference table matches its picture at 1440 x 900. Use the measurements, colors, type and wording from the matching HTML file. | all | IN PROGRESS | C1, C3, S4, S5 compared at 1440 on this branch with differences left (Screen match table). Other screens not captured |
+| A2 | Every screen with a phone picture matches it at 390 wide. Tables become stacked cards, so nothing is hidden to the side. | phone | IN PROGRESS | 390 px captures of C1 (long, empty, edit), C3, S4, S5 show 0 px sideways scroll; long names and several counties wrap. Other screens not captured |
+| A3 | Sidebar matches: agency name, menu groups, Profile, Appearance, Sign out, collapse button. All current menu items still exist unless a line below merges them. | all | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: compare on every screen |
+| A4 | Top bar matches: Office picker, Search, Notifications, Help. | all | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Office picker: branch claude/january-office-access. Help shows only where a page has help text |
+| A5 | In narrow windows, show the sidebar or the Menu button, never both. | phone | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture narrow widths |
+| A6 | No "Saved" badges and no Edit button on every row, anywhere in these screens. | C1 | IN PROGRESS | No Saved badges on C1 or C3 captures; editors open from one Edit profile button. Left: check the other screens |
+| A7 | Service colors, caregiver color and status colors stay separate. Every color also has a text label. | C3, C5 | IN PROGRESS | Service color plus name on Services (S5). Caregiver color and status chips carry text. Left: swatches on the Readiness services table (service-approvals.tsx, service-gate track) and C5 |
+| A8 | Wording matches the pictures. US spelling: "authorized". | all | IN PROGRESS | Readiness, Offices and Services wording updated. Left: dates show MM/DD/YYYY where mockups show "Nov 23, 2026"; compare the other screens |
+| A9 | Existing light, dark and Appearance choices still work. Match the pictures in the teal theme. | all | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture light, dark and teal |
 
 ### B. Editing and saving
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
-| B1 | One Edit profile button edits all ordinary profile fields together. | C1, C2 | NOT STARTED | |
-| B2 | Save changes stays off until something changes. Then show "Unsaved changes". | C2, C8 | NOT STARTED | |
-| B3 | Show "Saving..." and block a second click while saving. | C7 | NOT STARTED | |
-| B4 | Show "Changes saved" only after the server confirms, then show the saved record from the server. | C7 | NOT STARTED | |
-| B5 | If saving fails, show "Unable to save. Your entries are still here." and keep every entry. | C7 | NOT STARTED | |
-| B6 | If only part saves, say which part saved and which did not. | C7 | NOT STARTED | |
-| B7 | Warn before leaving with unsaved changes: Keep editing or Discard changes. | C9 | NOT STARTED | |
-| B8 | If someone else changed the record first, do not overwrite it silently. | - | NOT STARTED | |
-| B9 | The same save behavior is used on every edit screen in this work. | C7, S2 | NOT STARTED | |
+| B1 | One Edit profile button edits all ordinary profile fields together. | C1, C2 | IN PROGRESS | One Edit profile button opens every editor, but each editor still saves on its own |
+| B2 | Save changes stays off until something changes. Then show "Unsaved changes". | C2, C8 | IN PROGRESS | Save is off until something changes on the travel and service-office forms only. No "Unsaved changes" line; other forms unchanged |
+| B3 | Show "Saving..." and block a second click while saving. | C7 | IN PROGRESS | New forms show "Saving..." and block a second click; not all edit screens checked |
+| B4 | Show "Changes saved" only after the server confirms, then show the saved record from the server. | C7 | IN PROGRESS | New forms show "Changes saved" only after the server answers and reload the saved record; other forms use their own messages |
+| B5 | If saving fails, show "Unable to save. Your entries are still here." and keep every entry. | C7 | IN PROGRESS | Entries are kept on failure; the required wording is not used everywhere |
+| B6 | If only part saves, say which part saved and which did not. | C7 | NOT STARTED | Not built (AUDIT-2026-12-28) |
+| B7 | Warn before leaving with unsaved changes: Keep editing or Discard changes. | C9 | NOT STARTED | Not built (AUDIT-2026-12-28) |
+| B8 | If someone else changed the record first, do not overwrite it silently. | - | NOT STARTED | Not built (AUDIT-2026-12-28) |
+| B9 | The same save behavior is used on every edit screen in this work. | C7, S2 | NOT STARTED | Each form still has its own state and messages |
 
 ### P. Caregiver profile
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
-| P1 | Header shows name, color, employment status, hire type, assigned clients, approved services, items needing attention and compliance hold. Offices show only when the caregiver has more than one. Counts come from real data and open the right tab. | C1 | NOT STARTED | |
-| P2 | Overview has three parts: Contact and access, Employment, Offices and travel. All visible at 1440 x 900 without scrolling. | C1 | NOT STARTED | |
-| P3 | Sign-in, employment status and primary office keep their existing separate steps, opened by one link each. | C1 | NOT STARTED | |
-| P4 | Several additional offices and several preferred counties, each with a search box. Counties are optional and never block an assignment. | C2 | NOT STARTED | |
-| P5 | Travel radius and Travel coverage. SoCal Care Services starts at 40 miles. These are preferences, not blocks. | C1, C2 | NOT STARTED | |
-| P6 | Office history opens on demand with effective dates. Nothing is lost from the current history. | C1 | NOT STARTED | |
-| P7 | Readiness has one table for requirements and one for services. Remove the copy on the Assignments tab. | C3 | NOT STARTED | |
-| P8 | Assignments shows clients, service, weekly schedule, next visit and total weekly hours across all services and offices. The Office column shows only when the caregiver has more than one office. | C5 | NOT STARTED | |
-| P9 | Weekly availability, availability requests, skills, preferences and identification color are visible without opening panels. | C5 | NOT STARTED | |
-| P10 | Documents and Readiness use the same data and always show the same status. Uploads, versions and history are kept. | C6 | NOT STARTED | |
+| P1 | Header shows name, color, employment status, hire type, assigned clients, approved services, items needing attention and compliance hold. Offices show only when the caregiver has more than one. Counts come from real data and open the right tab. | C1 | IN PROGRESS | Header shows name, color, status, hire type, offices and four figures (C1 capture). Left: offices only when more than one and each count opening its tab not checked |
+| P2 | Overview has three parts: Contact and access, Employment, Offices and travel. All visible at 1440 x 900 without scrolling. | C1 | IN PROGRESS | Three parts visible at 1440x900 (C1 capture) |
+| P3 | Sign-in, employment status and primary office keep their existing separate steps, opened by one link each. | C1 | IN PROGRESS | One link each for sign-in, status and primary office |
+| P4 | Several additional offices and several preferred counties, each with a search box. Counties are optional and never block an assignment. | C2 | IN PROGRESS | Several offices and counties with one profile; no search boxes (C2) |
+| P5 | Travel radius and Travel coverage. SoCal Care Services starts at 40 miles. These are preferences, not blocks. | C1, C2 | IN PROGRESS | Travel radius (agency starting value 40, changed on Agency and offices) and Travel coverage, preferences only; no matching or scheduling rule reads them. Migration 0172 (pending), switch officeProfile off. Left: C2 edit layout |
+| P6 | Office history opens on demand with effective dates. Nothing is lost from the current history. | C1 | IN PROGRESS | "Office history (n)" opens on demand with date and person; the list also holds county and color changes; newest 50 |
+| P7 | Readiness has one table for requirements and one for services. Remove the copy on the Assignments tab. | C3 | IN PROGRESS | One requirements table and one services table. Left: confirm the copy on the Assignments tab is gone |
+| P8 | Assignments shows clients, service, weekly schedule, next visit and total weekly hours across all services and offices. The Office column shows only when the caregiver has more than one office. | C5 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: C5 comparison |
+| P9 | Weekly availability, availability requests, skills, preferences and identification color are visible without opening panels. | C5 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: C5 comparison |
+| P10 | Documents and Readiness use the same data and always show the same status. Uploads, versions and history are kept. | C6 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. An upload waiting for review now links from Readiness to document review. Left: C6 comparison |
 
 ### D. Status and compliance rules
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
 | D1 | One server-side result decides "Compliance hold". Every tab and the schedule read it and show the same answer. | C1, C3 | IN PROGRESS | Migration 0170 (local tests): the server hold no longer waits for the enforcement switch and uses the same CPR/TB rule as scheduling. Left: every tab reads it, screens to mockups |
-| D2 | CPR or TB that is missing, received, uploaded and waiting for review, rejected, expired or otherwise not verified blocks new shifts, from the first day and on every path that assigns one, without depending on the enforcement switch. A due-date extension does not by itself lift the block. Only a verified document, or the Owner's one-shift exception (E4, E5), allows the assignment. Close to expiry is only a warning. | C3, C4, C7 | IN PROGRESS | Migration 0170 (local tests) blocks missing, rejected, expired and unverified, but still releases the block on an Owner extension. That no longer matches; change assigned to the service-gate track. Left: standing assignments, on-screen warnings, mockups, release |
-| D3 | Background check always blocks until authorized staff record it as passed or confirmed, with name and date. No role can override it, including the Owner. Enforced on the server on every path. | C7 | IN PROGRESS | Migration 0170 (local tests): a background check that is not approved blocks every new shift with the switch off. Left: standing assignments (unchanged), visit start (D7), release |
-| D4 | The Owner and an Administrator can extend a CPR or TB due date with a new date and a reason. A Manager can only when the Owner has delegated it. Scheduler and Coordinator cannot. An extension moves the due date only; it is not verification and does not lift a block. Every extension stays in history. | C3 | IN PROGRESS | Migration 0170, API and button (local tests) let any Manager extend without delegation. That no longer matches. Left: Owner delegation, Extend screen to mockup C3, release |
+| D2 | CPR or TB that is missing, received, uploaded and waiting for review, rejected, expired or otherwise not verified blocks new shifts, from the first day and on every path that assigns one, without depending on the enforcement switch. A due-date extension does not by itself lift the block. Only a verified document, or the Owner's one-shift exception (E4, E5), allows the assignment. Close to expiry is only a warning. | C3, C4, C7 | IN PROGRESS | Migration 0170 (local tests) blocks missing, rejected, expired, received and unverified. CODE STILL FOLLOWS THE OLD RULE: an Owner extension releases the block (cpr_tb_waiver). Change assigned to the service-gate track; not made at its commit 99dd6a11 |
+| D3 | Background check always blocks until the Owner, or an Administrator or Manager the Owner has delegated, verifies it with evidence and records it as passed or confirmed, with name and date. No role can override it, including the Owner. Enforced on the server on every path. | C7 | IN PROGRESS | Migration 0170 (local tests): a background check that is not approved blocks every new shift with the switch off. Left: standing assignments (unchanged), visit start (D7), release |
+| D4 | The Owner and an Administrator can extend a CPR or TB due date with a new date and a reason. A Manager can only when the Owner has delegated it. Scheduler and Coordinator cannot. An extension moves the due date only; it is not verification and does not lift a block. Every extension stays in history. | C3 | IN PROGRESS | Migration 0170, API and button (local tests): Owner and Administrator extend; a Manager only with the Owner's authorization; Manager and Administrator extensions do not lift the block. CODE STILL FOLLOWS THE OLD RULE for the Owner's own extension, which lifts it (see D2). Left: that change, Extend panel to mockup C3 |
 | D5 | Report where the CPR date 11/14/2027 came from. Do not change the record. | - | BLOCKED | Needs one read of the real TEST record; see STEP-1-REPORT.md (D5). Nothing changed |
-| D6 | Status words match the rules sheet: Current, Due soon, Not uploaded, Received upload needed, Needs verification, Extended, Overdue, Not cleared, Not approved, Not billable. | C7 | NOT STARTED | |
+| D6 | Status words match the rules sheet: Current, Due soon, Not uploaded, Received upload needed, Needs verification, Extended, Overdue, Not cleared, Not approved, Not billable. | C7 | IN PROGRESS | C3 words used on Readiness (Received upload needed, Needs verification, Extended, Overdue). "Not cleared" and the other screens not checked |
 | D7 | (new) A block stops assigning shifts. It never stops a caregiver from recording a visit that is already happening, and never changes a recorded visit. | - | IN PROGRESS | Migration 0170 (local tests): only an inactive profile or a background check not approved refuses a new live visit; other blocks are flagged. Missing authorization still refuses. Left: end-to-end start paths, release |
 | D8 | (new) The background check must be approved before a caregiver can work. This is always on: it does not depend on the enforcement switch, and nobody can set it to "not required" or mark it only received. | C7 | IN PROGRESS | Migration 0170 (local tests): the background rule cannot be set to "not required"; Mark received is CPR and TB only. Left: visit start (D7), standing assignments, screens |
 | D9 | (new) List every caregiver the CPR/TB rule would block and their future shifts. Do not cancel or change those shifts; show them as needing review. The Owner sees this list before the rule reaches production. | - | IN PROGRESS | Query `step1/D9-cpr-tb-blocked.sql` runs on synthetic data. Left: run on TEST, show the Owner the list, mark shifts as needing review |
-| D10 | Mark received: Owner, Administrator or Manager records that a CPR or TB document came in but is not uploaded yet. Save who and when. It does not count as verified and does not lift a block. Keep it in Action Needed until the document is uploaded and verified. | C3, C6 | IN PROGRESS | Migration 0170, API and button (local tests): who and when are saved, history cannot be edited, the block stays. Button works only with the API switch `cprTbReceived` on. Left: keep it in Action Needed, mockups C3 and C6 |
+| D10 | Mark received: Owner, Administrator or Manager records that a CPR or TB document came in but is not uploaded yet. Save who and when. It does not count as verified and does not lift a block. Keep it in Action Needed until the document is uploaded and verified. | C3, C6 | IN PROGRESS | Who and when saved and now shown on Readiness; received does not lift the block. Button needs switch cprTbReceived; name and date need officeProfile (0172). Left: keep it in Action Needed, C6 |
 
 ### E. Service check and override
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
-| E1 | List current and future shifts where the caregiver is not approved for the service. Do not cancel or change them. | - | IN PROGRESS | Query `step1/E1-not-approved.sql` runs on synthetic data. Left: run on TEST |
-| E2 | The server blocks assigning a caregiver who is not approved for the office, the service or the assignment, on every path: manual, pickup, replacement, recurring. | C4 | NOT STARTED | |
+| E1 | List current and future shifts where the caregiver is not approved for the service. Do not cancel or change them. | - | IN PROGRESS | Query step1/E1-not-approved.sql (service-gate branch extends it to standing assignments). Left: run on TEST |
+| E2 | The server blocks assigning a caregiver who is not approved for the office, the service or the assignment, on every path: manual, pickup, replacement, recurring. | C4 | IN PROGRESS | Coded at 99dd6a11, not integrated here and not verified by this update. Office approval on every path is not covered by it |
 | E3 | List every block in Ogevia today, who can override it now, and whether it is operational, legal or payer. If unsure, mark it not overridable. The Owner confirms the list. | - | BLOCKED | List written (STEP-1-REPORT.md, E3). Owner decided Dec 2026: CPR/TB and service approval can be overridden by the Owner, one shift, written reason. Needs confirmation of the other rows |
-| E4 | Only the Owner can override, and only an eligible operational restriction. The right cannot be delegated to any role. Background clearance, legal and payer restrictions, authorization and billable limits and overlapping care can never be overridden. Verifying a document is a separate permission. End any override delegation held now; keep past decisions and delegation history readable. | C4, S2, S3 | NOT STARTED | |
-| E5 | An override needs a written reason and covers one shift only. Save the person, date and time, the shift, every block it covered and the reason in history that cannot be edited or deleted. The server checks the role. Today some overrides cover a whole caregiver or client; new ones must name the shift. | C4 | NOT STARTED | |
-| E6 | An override never changes the caregiver's compliance status, approves a service, adds authorized hours, makes a visit billable, changes punches or history, or opens another agency's data. | - | NOT STARTED | |
+| E4 | Only the Owner can override, and only an eligible operational restriction. The right cannot be delegated to any role. Background clearance, legal and payer restrictions, authorization and billable limits and overlapping care can never be overridden. Verifying a document is a separate permission. End any override delegation held now; keep past decisions and delegation history readable. | C4, S2, S3 | IN PROGRESS | Migration 0170 (local tests): only the Owner overrides; delegating a scheduling override is refused and earlier delegations grant nothing. Left: S2 and S3 screens compared, release |
+| E5 | An override needs a written reason and covers one shift only. Save the person, date and time, the shift, every block it covered and the reason in history that cannot be edited or deleted. The server checks the role. Today some overrides cover a whole caregiver or client; new ones must name the shift. | C4 | IN PROGRESS | Reason, person and time are kept and cannot be edited. NOT ONE SHIFT: the CPR/TB exception still covers one document issue until revoked; other overrides are recorded against a caregiver or client |
+| E6 | An override never changes the caregiver's compliance status, approves a service, adds authorized hours, makes a visit billable, changes punches or history, or opens another agency's data. | - | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. No dedicated acceptance test |
 | E7 | If care cannot be billed, it is not scheduled. A shift with no authorization, or past the authorized hours, is refused and nobody can override it. List future shifts already saved this way; do not cancel them. Services that need no authorization work as they do today. Other legal and payer requirements cannot be overridden either. | C7 | IN PROGRESS | Only the list query (`step1/E7-unbillable-shifts.sql`). Left: the refusal rule and the TEST run |
 | E8 | List who can approve exceptions today: early sign-in, availability, training waivers and two caregivers at once. These stay with the roles that have them today, unless a Scheduler or Coordinator has one: report that and ask. | - | PASS | STEP-1-REPORT.md (E8); query result of `role_permissions` on the local database with all migrations. Scheduler question asked |
 
@@ -178,68 +178,183 @@ After two failed tries with the same approach, find the cause or change approach
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
 | F1 | Report why the same user shows as Owner in the sidebar and Administrator in Accounts. Fix it before F2. | - | PASS | STEP-1-REPORT.md (F1); test `account-status.test.ts` |
-| F2 | Staff, Accounts, Staff Types and Roles & Permissions become one People page. Old links redirect. | S1 | NOT STARTED | |
-| F3 | Each person appears once, with one next step. Filters and counts work and respect the Office picker. | S1 | NOT STARTED | |
-| F4 | Clicking a name opens one panel: role, job title, offices, overrides (Administrator and Manager only), office history, sign-in and language. | S2 | NOT STARTED | |
-| F5 | All records, sign-ins and history are kept. Possible duplicates are listed for the owner. Nothing merges automatically. | S1 | NOT STARTED | |
-| F6 | Staff type becomes a job title. It is a label and gives no access. | S2 | NOT STARTED | |
+| F2 | Staff, Accounts, Staff Types and Roles & Permissions become one People page. Old links redirect. | S1 | IN PROGRESS | One People page with People and Roles tabs (78de65e7). Staff Types and Accounts routes still exist; redirects not checked |
+| F3 | Each person appears once, with one next step. Filters and counts work and respect the Office picker. | S1 | IN PROGRESS | One row per person with one next step and filter chips; Office picker pending (office track) |
+| F4 | Clicking a name opens one panel: role, job title, offices, delegated document permissions (Administrator and Manager only; never scheduling overrides), office history, sign-in and language. | S2 | IN PROGRESS | One panel partly built (78de65e7). Delegated document permissions and office grants are not in it yet |
+| F5 | All records, sign-ins and history are kept. Possible duplicates are listed for the owner. Nothing merges automatically. | S1 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. |
+| F6 | Staff type becomes a job title. It is a label and gives no access. | S2 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. |
 | F7 | Roles tab shows six roles; Administrator stays. Before retiring Staff or Read-only, list who has them and which permissions differ. | S3 | IN PROGRESS | Roles compared and query written (`step1/F7-staff-readonly.sql`). Left: who holds them on TEST, and the Roles tab |
-| F8 | Family accounts move to the client's Family access. A parent or family member sees only their own client. | - | NOT STARTED | |
-| F9 | Import from a file, invite, resend link, turn sign-in on or off, and password or code reset still work. | S1, S2 | NOT STARTED | |
+| F8 | Family accounts move to the client's Family access. A parent or family member sees only their own client. | - | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: exercise in a running app |
+| F9 | Import from a file, invite, resend link, turn sign-in on or off, and password or code reset still work. | S1, S2 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: exercise in a running app |
 
 ### G. Offices and access
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
 | G1 | Before and after list: who gains or loses sight of each office. List staff with no office, clients with no office and clients with more than one. | - | IN PROGRESS | Query `step1/G1-offices.sql` runs on synthetic data. Left: run on TEST, and the gain/loss list |
-| G2 | One setting decides what staff see: the offices they are added to. Add a person to an office and they see it. Remove them and they stop seeing it right away. The Owner always sees every office. | S2, S3 | NOT STARTED | |
-| G3 | Only the Owner, or someone the Owner already lets manage staff, can add or remove offices for a person. Nobody can add an office to themselves. | S2 | NOT STARTED | |
-| G4 | A caregiver works across approved offices and services with one profile, and sees only their own assignments. Families see only their own client. | C1, C5, S3 | NOT STARTED | |
-| G5 | The server enforces office access on lists, search, reports, exports and direct links. Every office rule is checked on the server, not only hidden on screen. | - | NOT STARTED | |
-| G6 | One Office picker filters scheduling, clients, staff, reports and related pages. It lists only the offices the person is added to. All offices means all of theirs. A person with one office does not see the picker. | all | NOT STARTED | |
-| G7 | Agency Settings and Offices become one page. Each office has its own address. Letters use the client's office. | S4 | NOT STARTED | |
-| G8 | (new) Seeing an office and being approved to work in it are separate. A caregiver office means they may work there; it never opens office records to them. | S2 | NOT STARTED | |
-| G9 | (new) What staff can change follows their role, only inside the offices they see. The server refuses anything else. | S2 | NOT STARTED | |
-| G10 | (new) Every client has exactly one office. If a client has more than one today, list them and ask the Owner which one to keep; keep the history. A caregiver has one primary office and may have more, with one profile. | C1, C2 | NOT STARTED | |
-| G11 | (new) Schedules, clients, reports, billing and dashboards stay separated by office. Show the office on each record when All offices is chosen. | all | NOT STARTED | |
-| G12 | (new) Reports count each caregiver, client and hour once. Hours belong to the client's office. | S6 | NOT STARTED | |
-| G13 | (new) History of office access changes: who changed it, whose access, which office, added or removed, date and time. It cannot be edited. The panel shows the latest change and See all opens the full list. | S2 | NOT STARTED | |
+| G2 | One setting decides what staff see: the offices they are added to. Add a person to an office and they see it. Remove them and they stop seeing it right away. The Owner always sees every office. | S2, S3 | IN PROGRESS | Coded on branch claude/january-office-access (0171, not integrated here, not verified by this update). |
+| G3 | Only the Owner, or someone the Owner already lets manage staff, can add or remove offices for a person. Nobody can add an office to themselves. | S2 | IN PROGRESS | Coded on branch claude/january-office-access (0171, not integrated here, not verified by this update). |
+| G4 | A caregiver works across approved offices and services with one profile, and sees only their own assignments. Families see only their own client. | C1, C5, S3 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. |
+| G5 | The server enforces office access on lists, search, reports, exports and direct links. Every office rule is checked on the server, not only hidden on screen. | - | IN PROGRESS | Coded on branch claude/january-office-access (0171, not integrated here, not verified by this update). Gaps listed in OFFICE-ACCESS-0171-COVERAGE.md on that branch (background jobs, some reads) |
+| G6 | One Office picker filters scheduling, clients, staff, reports and related pages. It lists only the offices the person is added to. All offices means all of theirs. A person with one office does not see the picker. | all | IN PROGRESS | Coded on branch claude/january-office-access (0171, not integrated here, not verified by this update). This branch still shows page-level Office filters and no header selector |
+| G7 | Agency Settings and Offices become one page. Each office has its own address. Letters use the client's office. | S4 | IN PROGRESS | One Agency and offices page, main office, per-office letterhead preview; a printed report for one client carries that office's address. Left: other printed pages and reports covering several clients use the agency address |
+| G8 | (new) Seeing an office and being approved to work in it are separate. A caregiver office means they may work there; it never opens office records to them. | S2 | IN PROGRESS | Coded on branch claude/january-office-access (0171, not integrated here, not verified by this update). |
+| G9 | (new) What staff can change follows their role, only inside the offices they see. A Scheduler can view but not edit client and caregiver records in authorized offices, and keeps the existing schedule powers; exports follow the same rule. The server refuses anything else. | S2 | IN PROGRESS | Coded on branch claude/january-office-access (0171, not integrated here, not verified by this update). Includes read-only client and caregiver records for Schedulers |
+| G10 | (new) Every client has exactly one office. If a client has more than one today, list them and ask the Owner which one to keep; keep the history. A caregiver has one primary office and may have more, with one profile. | C1, C2 | NOT STARTED | Not built: a client can still have zero or several offices |
+| G11 | (new) Schedules, clients, reports, billing and dashboards stay separated by office. Show the office on each record when All offices is chosen. | all | IN PROGRESS | Optional page filters only; office not shown on every record |
+| G12 | (new) Reports count each caregiver, client and hour once. Hours belong to the client's office. | S6 | NOT STARTED | Office totals still count a two-office client twice (0132) |
+| G13 | (new) History of office access changes: who changed it, whose access, which office, added or removed, date and time. It cannot be edited. The panel shows the latest change and See all opens the full list. | S2 | IN PROGRESS | Coded on branch claude/january-office-access (0171, not integrated here, not verified by this update). |
 
 ### H. Services, Planned usage, Outage backup
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
-| H1 | Services shows one row per service: offices, approved caregivers, two caregivers at once, status. | S5 | NOT STARTED | |
-| H2 | Two-caregiver approvals keep their current rules and open from one button. | S5 | NOT STARTED | |
-| H3 | Planned usage lists clients with a target and shows one message for those without. Remove the empty chart. | S6 | NOT STARTED | |
-| H4 | Continuity becomes Outage backup. Old link redirects. Every current rule on that page is kept. | S7 | NOT STARTED | |
-| H5 | Only Owner and Manager can download the backup, for offices they may see. Save who and when, and show it on the page. | S7 | NOT STARTED | |
-| H6 | If none was downloaded in 24 hours, show one line in Action Needed for owners and managers. No Dashboard banner. | - | NOT STARTED | |
+| H1 | Services shows one row per service: offices, approved caregivers, two caregivers at once, status. | S5 | IN PROGRESS | One row per service with offices (editable, information only), approved caregivers who are not inactive, two caregivers at once, status |
+| H2 | Two-caregiver approvals keep their current rules and open from one button. | S5 | IN PROGRESS | Opens from one button; rules unchanged; message counts only undecided overlaps as waiting |
+| H3 | Planned usage lists clients with a target and shows one message for those without. Remove the empty chart. | S6 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. |
+| H4 | Continuity becomes Outage backup. Old link redirects. Every current rule on that page is kept. | S7 | IN PROGRESS | Menu says Outage backup; address is still /continuity |
+| H5 | Only Owner and Manager can download the backup, for offices they may see. Save who and when, and show it on the page. | S7 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Office limit not applied |
+| H6 | If none was downloaded in 24 hours, show one line in Action Needed for owners and managers. No Dashboard banner. | - | NOT STARTED | Not built |
 | H7 | Report what client information the backup contains, whether the file is encrypted, and which offices it covers. | - | PASS | STEP-1-REPORT.md (H7); synthetic pack downloaded from the local app and inspected; office filter absent in `create_continuity_pack` (0079) |
-| H8 | Business Compliance page is unchanged and still opens from Setup. | S1 | NOT STARTED | |
+| H8 | Business Compliance page is unchanged and still opens from Setup. | S1 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. |
 
 ### I. Protect what works
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
-| I1 | Billing, authorization and payroll calculations are unchanged, including rounding of billing time and its approvals. Hours stay separate by client, service and authorization. | - | NOT STARTED | |
-| I2 | Original EVV punches, visit records, Sandata integration, payroll records, caregiver profiles, client information, audit history and approvals are unchanged. Compare record counts and samples before and after. | - | NOT STARTED | |
-| I3 | Tenant isolation: another agency's people, offices, files and backup cannot be opened. | - | NOT STARTED | |
-| I4 | Sign-in, invitations, password and code recovery, and the English/Spanish sign-in page still work. | - | NOT STARTED | |
-| I5 | One caregiver works two offices and two services without a second profile, and payroll hours add up across both. | C5 | NOT STARTED | |
-| I6 | Existing tests, type check, lint and build pass. | - | IN PROGRESS | At this commit: web 241 files / 2,017 tests, lint, typecheck, build pass. Left: other test suites, and recheck at the end |
-| I7 | Pages stay usable with 300 or more caregivers. Lists do not load everything at once. | S1 | NOT STARTED | |
-| I8 | (new) No destructive migration and no deletion of production data, at any step. New tables and columns only add; anything retired is kept and hidden. | - | NOT STARTED | |
+| I1 | Billing, authorization and payroll calculations are unchanged, including rounding of billing time and its approvals. Hours stay separate by client, service and authorization. | - | IN PROGRESS | No migration on this branch alters billing, visit or payroll data. No before and after counts or samples taken |
+| I2 | Original EVV punches, visit records, Sandata integration, payroll records, caregiver profiles, client information, audit history and approvals are unchanged. Compare record counts and samples before and after. | - | IN PROGRESS | No migration on this branch alters billing, visit or payroll data. No before and after counts or samples taken |
+| I3 | Tenant isolation: another agency's people, offices, files and backup cannot be opened. | - | IN PROGRESS | Organization checks on every new function; cross-agency cases refused in tests, and the API cross-tenant sweep covers the 0172 routes. Backup and files not re-tested |
+| I4 | Sign-in, invitations, password and code recovery, and the English/Spanish sign-in page still work. | - | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. |
+| I5 | One caregiver works two offices and two services without a second profile, and payroll hours add up across both. | C5 | IN PROGRESS | One profile with two offices; hours across services not tested end to end |
+| I6 | Existing tests, type check, lint and build pass. | - | IN PROGRESS | This branch: lint, typecheck, build pass; web 241 files / 2,032 tests; sv-api 163; shared, auth, ui pass; infra 1,182 of 1,183 (release pin not regenerated). Database suite 196 files / 1,910 tests and API database suite 70 files / 358 tests pass |
+| I7 | Pages stay usable with 300 or more caregivers. Lists do not load everything at once. | S1 | NOT STARTED | Staff and caregiver lists still load everything |
+| I8 | (new) No destructive migration and no deletion of production data, at any step. New tables and columns only add; anything retired is kept and hidden. | - | IN PROGRESS | 0170 to 0172 are unapplied; 0172 only adds. 0111 assignment rows are deleted on change with audit |
 
 The "Match" column uses the Ref codes in section 1, not requirement IDs.
+
+### Gate status by ID (2026-12-28, screens branch)
+
+PASS 3 | IN PROGRESS 71 | FAIL 0 | BLOCKED 2 | NOT STARTED 8 | TOTAL 84
+
+Tested means local, synthetic data. Deployed is "no" for every row: nothing in this cleanup is on TEST or production. No row passes a visual gate yet. Work on other branches is named and was not re-run here.
+
+| ID | Status | Coded | Tested | Visual | Deployed |
+|---|---|---|---|---|---|
+| A1 | IN PROGRESS | partial | no | C1, C3, S4, S5 compared, differences; rest not captured | no |
+| A2 | IN PROGRESS | partial | partial: 390 px, no sideways scroll on C1, C3, S4, S5 | C1, C3, S4, S5 compared, differences | no |
+| A3 | IN PROGRESS | partial | web suite (nav tests) | compared, differences | no |
+| A4 | IN PROGRESS | partial | web suite (search, notifications, help) | compared, differences | no |
+| A5 | IN PROGRESS | yes | web suite | not captured | no |
+| A6 | IN PROGRESS | partial | web suite | compared, differences | no |
+| A7 | IN PROGRESS | partial | services-concurrent-care.test.tsx (S5 colors) | compared, differences | no |
+| A8 | IN PROGRESS | partial | web suite | compared, differences | no |
+| A9 | IN PROGRESS | yes | web suite | not captured | no |
+| B1 | IN PROGRESS | partial | web suite | compared, differences | no |
+| B2 | IN PROGRESS | partial | office-assignments.test.tsx (travel form) | not captured | no |
+| B3 | IN PROGRESS | partial | web suite | not captured | no |
+| B4 | IN PROGRESS | partial | web suite | not captured | no |
+| B5 | IN PROGRESS | partial | web suite | not captured | no |
+| B6 | NOT STARTED | no | no | not captured | no |
+| B7 | NOT STARTED | no | no | not captured | no |
+| B8 | NOT STARTED | no | no | N/A | no |
+| B9 | NOT STARTED | no | no | not captured | no |
+| P1 | IN PROGRESS | partial | web suite | compared, differences | no |
+| P2 | IN PROGRESS | yes | web suite | compared, differences | no |
+| P3 | IN PROGRESS | yes | office-assignments.test.tsx, web suite | compared, differences | no |
+| P4 | IN PROGRESS | partial | office-assignments.test.tsx | not captured | no |
+| P5 | IN PROGRESS | yes | office-profile-0172.db.test.ts, office-assignments.test.tsx | compared, differences | no |
+| P6 | IN PROGRESS | yes | office-assignments.test.tsx | compared, differences | no |
+| P7 | IN PROGRESS | partial | care-team.test.tsx, readiness-ui.test.tsx | compared, differences | no |
+| P8 | IN PROGRESS | partial | web suite | not captured | no |
+| P9 | IN PROGRESS | partial | web suite | not captured | no |
+| P10 | IN PROGRESS | partial | web suite | not captured | no |
+| D1 | IN PROGRESS | yes | blocks-0170.db.test.ts | compared, differences | no |
+| D2 | IN PROGRESS | partial | blocks-0170.db.test.ts (still asserts the Owner extension release) | compared, differences | no |
+| D3 | IN PROGRESS | yes | blocks-0170.db.test.ts, override-framework-0163.db.test.ts | compared, differences | no |
+| D4 | IN PROGRESS | yes | blocks-0170.db.test.ts, care-team.test.tsx | compared, differences | no |
+| D5 | BLOCKED | no | no | N/A | no |
+| D6 | IN PROGRESS | partial | web suite | compared, differences | no |
+| D7 | IN PROGRESS | yes | blocks-0170.db.test.ts | N/A | no |
+| D8 | IN PROGRESS | yes | blocks-0170.db.test.ts | compared, differences | no |
+| D9 | IN PROGRESS | yes | query on synthetic data | N/A | no |
+| D10 | IN PROGRESS | yes | blocks-0170.db.test.ts, office-profile-0172.db.test.ts, care-team.test.tsx | compared, differences | no |
+| E1 | IN PROGRESS | yes | query on synthetic data | N/A | no |
+| E2 | IN PROGRESS | yes, on branch claude/january-service-gate | that branch's service-gate-0170.db.test.ts (not run here) | not captured | no |
+| E3 | BLOCKED | no | no | N/A | no |
+| E4 | IN PROGRESS | yes | override-framework-0163.db.test.ts, blocks-0170.db.test.ts | not captured | no |
+| E5 | IN PROGRESS | partial | override-framework-0163.db.test.ts | compared, differences | no |
+| E6 | IN PROGRESS | partial | web and db suites | N/A | no |
+| E7 | IN PROGRESS | partial | query on synthetic data | N/A | no |
+| E8 | PASS | yes | query on local database | N/A | no |
+| F1 | PASS | yes | account-status.test.ts | N/A | no |
+| F2 | IN PROGRESS | partial | staff-pages.test.tsx | not captured | no |
+| F3 | IN PROGRESS | partial | staff-pages.test.tsx | not captured | no |
+| F4 | IN PROGRESS | partial | staff-pages.test.tsx | not captured | no |
+| F5 | IN PROGRESS | yes | staff-duplicates.test.tsx | not captured | no |
+| F6 | IN PROGRESS | yes | staff-pages.test.tsx | not captured | no |
+| F7 | IN PROGRESS | partial | staff-pages.test.tsx, query on synthetic data | not captured | no |
+| F8 | IN PROGRESS | yes | web suite | not captured | no |
+| F9 | IN PROGRESS | yes | web suite | not captured | no |
+| G1 | IN PROGRESS | yes | query on synthetic data | N/A | no |
+| G2 | IN PROGRESS | yes, on branch claude/january-office-access | that branch's tests (not run here) | not captured | no |
+| G3 | IN PROGRESS | yes, on branch claude/january-office-access | that branch's tests (not run here) | not captured | no |
+| G4 | IN PROGRESS | partial | office-assignments.test.tsx | not captured | no |
+| G5 | IN PROGRESS | partial, on branch claude/january-office-access | that branch's tests (not run here) | N/A | no |
+| G6 | IN PROGRESS | partial, on branch claude/january-office-access | that branch's tests (not run here) | not captured | no |
+| G7 | IN PROGRESS | yes | offices.test.tsx, reports-tabs-views.test.tsx, office-profile-0172.db.test.ts | compared, differences | no |
+| G8 | IN PROGRESS | partial, on branch claude/january-office-access | that branch's tests (not run here) | not captured | no |
+| G9 | IN PROGRESS | partial, on branch claude/january-office-access | that branch's tests (not run here) | not captured | no |
+| G10 | NOT STARTED | no | no | not captured | no |
+| G11 | IN PROGRESS | partial | web suite | not captured | no |
+| G12 | NOT STARTED | no | no | not captured | no |
+| G13 | IN PROGRESS | yes, on branch claude/january-office-access | that branch's tests (not run here) | not captured | no |
+| H1 | IN PROGRESS | yes | services-concurrent-care.test.tsx, office-profile-0172.db.test.ts | compared, differences | no |
+| H2 | IN PROGRESS | yes | concurrent-care-panel.test.tsx, services-concurrent-care.test.tsx | compared, differences | no |
+| H3 | IN PROGRESS | partial | web suite | not captured | no |
+| H4 | IN PROGRESS | partial | web suite | not captured | no |
+| H5 | IN PROGRESS | partial | web suite | not captured | no |
+| H6 | NOT STARTED | no | no | not captured | no |
+| H7 | PASS | yes | synthetic pack inspected | N/A | no |
+| H8 | IN PROGRESS | yes | web suite | not captured | no |
+| I1 | IN PROGRESS | no change intended | existing suites only | N/A | no |
+| I2 | IN PROGRESS | no change intended | existing suites only | N/A | no |
+| I3 | IN PROGRESS | yes | db suites including office-profile-0172.db.test.ts | N/A | no |
+| I4 | IN PROGRESS | yes | web and auth suites | not captured | no |
+| I5 | IN PROGRESS | partial | office-assignments.test.tsx | not captured | no |
+| I6 | IN PROGRESS | partial | see evidence | N/A | no |
+| I7 | NOT STARTED | no | no | not captured | no |
+| I8 | IN PROGRESS | yes | review of pending migrations | N/A | no |
+
+### Dated acceptance cases (2026-12-28), each tied to stable IDs
+
+| Case | Must be true | IDs | State |
+|---|---|---|---|
+| AC-1228-01 | Exactly one Office selector, in the top bar; hidden for a one-office person; All offices means only authorized ones | G6, A4 | Office branch; not integrated |
+| AC-1228-02 | Schedule loads without error for office-limited staff | G5, G9 | Office branch; not integrated |
+| AC-1228-03 | Notifications load without error for every role that had them | A4, G5 | Office branch; not integrated |
+| AC-1228-04 | Pages a role already had are not wrongly closed, and no other office opens | G5, G9 | Office branch; not integrated |
+| AC-1228-05 | Manual, pickup, replacement and recurring assignments check service approval on the server | E2, E1 | Service-gate branch; office approval part open |
+| AC-1228-06 | Travel radius (40 miles to start) and coverage are saved preferences, never blocks | P5 | Coded and tested here; visual differences |
+| AC-1228-07 | Document verification, date extension and Owner shift exception are separate actions; received or pending is not verified; background cannot be overridden | D2, D4, D8, D10, E4, P7 | Screen here; Owner extension still releases in code |
+| AC-1228-08 | Offices: main office, correct active counts, each office's own letterhead address | G7 | Coded and tested here; visual differences |
+| AC-1228-09 | Services: color plus name, offices per service, approved counts, two-caregiver message that does not imply every visit needs two | A7, H1, H2 | Coded and tested here; visual differences |
+| AC-1228-10 | Scheduler reads but cannot change client and caregiver records, including exports | G9, G5 | Office branch; not integrated |
+| AC-1228-11 | Any preview uses synthetic data and sign-in, does not touch TEST users or Production, states cost first, and nothing is created without approval | I3, I8 | Plan only (PREVIEW-ENVIRONMENT-PLAN.md) |
+| AC-1228-12 | Sandata, punches, visits, signatures, authorizations, billing, payroll, portals and audit keep working | I1, I2, I4 | No before and after baseline yet |
+
+### 71-item reconciliation
+
+**Unverified.** The earlier 71-item `pack_1` has not been received, so no old-to-new crosswalk exists. The crosswalk is pending that file.
+
 
 ### Screen match
 
 | Ref | Desktop | Phone | Differences left |
 |---|---|---|---|
-| C1 | NOT STARTED | NOT STARTED | |
-| C2 | NOT STARTED | NOT STARTED | |
-| C3 | NOT STARTED | NOT STARTED | |
+| C1 | compared, differences | compared, differences | No header Office selector (office branch), Help or Sample data; dates MM/DD/YYYY; radius adds "Agency starting value"; history link has a disclosure triangle |
+| C2 | NOT STARTED | NOT STARTED | Editors stack under each field; no single Save changes bar or search boxes |
+| C3 | compared, differences | compared, differences | Banner and CPR row follow the newer rules (received blocks); extra Extend and Owner exception actions; App sign-in row; no service color squares; dates MM/DD/YYYY |
 | C4 | NOT STARTED | No picture | |
 | C5 | NOT STARTED | NOT STARTED | |
 | C6 | NOT STARTED | NOT STARTED | |
@@ -248,8 +363,8 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 | S1 | NOT STARTED | NOT STARTED | |
 | S2 | NOT STARTED | NOT STARTED | |
 | S3 | NOT STARTED | NOT STARTED | |
-| S4 | NOT STARTED | NOT STARTED | |
-| S5 | NOT STARTED | NOT STARTED | |
+| S4 | compared, differences | compared, differences | Column says Caregivers, not People (staff offices need 0171); counts note and Travel radius row added; letterhead footnote differs; no header Office selector |
+| S5 | compared, differences | compared, differences | Service order alphabetical; message adds the two-caregiver explanation; no header Office selector |
 | S6 | NOT STARTED | NOT STARTED | |
 | S7 | NOT STARTED | NOT STARTED | |
 
@@ -302,3 +417,8 @@ Source: `OWNER-CURRENT-DECISIONS-HANDOFF.md` (commit `0f08388c`).
 - **D4, superseded 2026-12-28:** Owner, Administrator and Manager can extend a CPR or TB date with a new date and a reason. Scheduler and Coordinator cannot. Today only the Owner can. Every extension stays in history.
 - **D10, superseded 2026-12-28:** (new) Mark received: Owner, Administrator or Manager records that a CPR or TB document came in but is not uploaded yet. Save who and when. It does not block shifts and does not count as verified. Keep it in Action Needed until the document is uploaded and verified. If the document is rejected, the block returns.
 - **E4, superseded 2026-12-28:** The Owner can override an eligible operational block, and can give that right to an Administrator or a Manager, person by person. It is off until the Owner turns it on. Scheduler and Coordinator can never have it. End any delegation they hold now; keep past decisions and delegation history readable.
+- **D3, superseded 2026-12-28:** Background check always blocks until authorized staff record it as passed or confirmed, with name and date. No role can override it, including the Owner. Enforced on the server on every path.
+- **F4, superseded 2026-12-28:** Clicking a name opens one panel: role, job title, offices, overrides (Administrator and Manager only), office history, sign-in and language.
+- **G9, superseded 2026-12-28:** (new) What staff can change follows their role, only inside the offices they see. The server refuses anything else.
+
+Superseded mockup text (pictures are kept as approved; the rule above wins): C3 banner "New shifts are blocked until TB is received or a manager extends the date" (neither receipt nor extension releases a hold); C3 CPR "Received" row showing "No restriction"; S2 and S3 "Can override a block" for Administrators or Managers (Owner only); C4 wording offering "mark it received, extend the date" as ways to assign.

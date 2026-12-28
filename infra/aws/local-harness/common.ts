@@ -7,7 +7,8 @@ export const HARNESS_DIR = fileURLToPath(new URL(".", import.meta.url));
 export const LOCAL_DIR = join(HARNESS_DIR, ".local"); // certificates and the web build (git-ignored)
 export const DIST_DIR = join(LOCAL_DIR, "dist");
 
-export const DB_NAME = "ogevia_local_harness";
+/** HARNESS_DB_NAME lets a second session use its own database (the migration runner accepts ogevia_test_<12 hex> besides the default). */
+export const DB_NAME = process.env.HARNESS_DB_NAME ?? "ogevia_local_harness";
 /** Administrator connection to a LOCAL PostgreSQL. Override with HARNESS_ADMIN_URL. */
 export const ADMIN_URL = process.env.HARNESS_ADMIN_URL ?? "postgres://postgres@127.0.0.1:5432/postgres";
 
@@ -29,6 +30,8 @@ export function assertLocalDatabase(connectionString: string): void {
 // so the harness serves everything from https://localhost (port 443).
 export const PORT = 443;
 export const ORIGIN = "https://localhost";
+/** Where the server listens. The origin stays https://localhost; a browser maps it here (chromium --host-resolver-rules). */
+export const LISTEN_PORT = Number(process.env.HARNESS_PORT ?? PORT);
 export const REGION = "us-west-2";
 export const POOL_ID = "us-west-2_LOCALHARN"; // 9 characters after the underscore, as the app requires
 export const CLIENT_ID = "localharness00000000000000"; // 26 lowercase letters and digits, as the app requires

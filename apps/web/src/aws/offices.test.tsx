@@ -20,7 +20,7 @@ const OFFICES = [
   { officeId: SOUTH, name: "South Office", isActive: false, clientCount: 0 },
 ];
 
-function renderAt(path: string, opts: { perms: string[]; offices?: "on" | "off"; clientOffice?: string | null; facets?: "on" | "off" }) {
+function renderAt(path: string, opts: { perms: string[]; offices?: "on" | "off"; clientOffice?: string | null; facets?: "on" | "off"; routes?: Record<string, unknown> }) {
   const posts: Array<{ path: string; body: unknown }> = [];
   let assigned = opts.clientOffice ?? null;
   const facetsOn = (opts.facets ?? opts.offices) === "on";
@@ -33,6 +33,7 @@ function renderAt(path: string, opts: { perms: string[]; offices?: "on" | "off";
       if (url.pathname === "/v1/offices") return json(200, { officeId: "new" });
       return json(200, { status: "ok" });
     }
+    if (opts.routes && url.pathname in opts.routes) return json(200, opts.routes[url.pathname]);
     switch (url.pathname) {
       case "/v1/me": return json(200, { memberships: [{ organizationId: ORG, organizationSlug: "a", organizationName: "Synthetic Care Co", organizationTimezone: "America/Los_Angeles", role: "owner", permissions: opts.perms }], profile: { displayName: "Synthetic Person" } });
       case "/v1/branding": return json(200, { branding: { organizationId: ORG, displayName: "Synthetic Care Co", accentColor: null, logoSha256: null } });
@@ -207,5 +208,50 @@ describe("the one Office filter rule (Billing review, Reports, Clients)", () => 
     expect([officeMatches("none", undefined), officeMatches("none", NORTH), officeMatches("none", [])]).toEqual([true, false, true]);
     expect([officeMatches(SOUTH, [NORTH, SOUTH]), officeMatches(NORTH, [NORTH, SOUTH]), officeMatches(NORTH, [SOUTH])]).toEqual([true, true, false]);   // any assigned office, primary or secondary
     expect([officeMatches(NORTH, NORTH), officeMatches(NORTH, SOUTH), officeMatches(NORTH, undefined)]).toEqual([true, false, false]);
+  });
+});
+
+describe("Settings > Offices: main office, active counts, per-office letterhead, travel radius (screen S4)", () => {
+  const cg = (id: string, status: string) => ({ caregiverRecordId: id, status });
+  const link = (caregiverRecordId: string, officeId: string) => ({ caregiverRecordId, caregiverCode: caregiverRecordId, officeId, isPrimary: true });
+  const routes = {
+    "/v1/offices": { offices: [
+      { officeId: NORTH, name: "North Office", isActive: true, clientCount: 9, caregiverCount: 9, addressLine1: "1 North Way", city: "Temecula", postalCode: "92590" },
+      { officeId: SOUTH, name: "South Office", isActive: true, clientCount: 9, caregiverCount: 9 },
+    ] },
+    "/v1/caregivers": { caregivers: [cg("a", "active"), cg("b", "ready"), cg("c", "inactive"), cg("d", "applicant")] },
+    "/v1/people-facets": { facets: { clientOffices: [{ clientId: CLIENT, clientCode: "CL-TEST000001", officeId: NORTH, isPrimary: true }], caregiverOffices: [link("a", NORTH), link("a", SOUTH), link("b", NORTH), link("c", NORTH), link("d", SOUTH)], clientCounties: [], caregiverCounties: [], caregiverColors: [] } },
+    "/v1/office-profile": { profile: { defaultTravelRadiusMiles: 40, mainOfficeId: NORTH, services: [] } },
+  };
+  const open = () => renderAt("/settings/offices", { perms: ["organization.update", "visits.read"], offices: "on", routes });
+
+  it("marks the main office, counts only active people, and previews each office's own address", async () => {
+    const { posts } = open();
+    const list = await screen.findByRole("table", { name: "Offices" }, { timeout: 15000 });
+    const row = (name: string) => within(list).getByRole("rowheader", { name: new RegExp(name) }).closest("tr")!;
+    await waitFor(() => expect(within(row("North Office")).getAllByRole("cell").slice(2, 4).map((c) => c.textContent)).toEqual(["2", "1"]));
+    expect(within(row("South Office")).getAllByRole("cell").slice(2, 4).map((c) => c.textContent)).toEqual(["1", "0"]);
+    await waitFor(() => expect(row("North Office")).toHaveTextContent("Main"));
+    expect(row("South Office")).not.toHaveTextContent("Main");
+    const letter = screen.getByRole("region", { name: "Letterhead preview" });
+    expect(letter).toHaveTextContent("North Office1 North Way, Temecula, 92590");
+    fireEvent.change(within(letter).getByLabelText("Letterhead for office"), { target: { value: SOUTH } });
+    expect(letter).not.toHaveTextContent("1 North Way");
+    expect(letter).toHaveTextContent("South Office has no address yet");
+    fireEvent.click(within(list).getByRole("button", { name: "Edit South Office" }));
+    fireEvent.click(within(list).getByLabelText("Main office"));
+    fireEvent.click(screen.getByRole("button", { name: "Save office" }));
+    await waitFor(() => expect(posts).toContainEqual({ path: "/v1/office-profile", body: { organizationId: ORG, mainOfficeId: SOUTH } }));
+  });
+  it("saves the agency's starting travel radius and refuses a value out of range", async () => {
+    const { posts } = open();
+    fireEvent.click(await screen.findByRole("button", { name: "Change travel radius" }, { timeout: 15000 }));
+    const form = screen.getByRole("form", { name: "Starting travel radius" });
+    fireEvent.change(within(form).getByLabelText("Starting travel radius (miles)"), { target: { value: "900" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Enter a travel radius from 0 to 200 miles.")).toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText("Starting travel radius (miles)"), { target: { value: "35" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(posts).toContainEqual({ path: "/v1/office-profile", body: { organizationId: ORG, defaultTravelRadiusMiles: 35 } }));
   });
 });

@@ -39,6 +39,8 @@ import { documentStatusLabel } from "./readiness/format";
 import { ExportMenu } from "./export-menu";
 import { EmploymentStatusRow } from "./caregiver-employment";
 import { EMPLOYMENT_BADGE, EMPLOYMENT_LABEL, useEmploymentSummaries, type EmploymentStatus } from "./caregiver-employment-data";
+import { COVERAGE_LABEL, useTravelPreference } from "./office-profile-data";
+import { TravelPreferenceForm } from "./travel-preference";
 import { assignOfficeAfterCreate, countyMatches, officeMatches, useOffices, usePeopleFacets } from "./offices-data";
 
 /** Phone: the four columns do not fit 390px, so each row wraps and the offices sit under the name. */
@@ -537,6 +539,8 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
   const officeName = (id: string) => { const o = offices.find((x) => x.officeId === id); return o ? `${o.name}${o.isActive ? "" : " (retired)"}` : "Office"; };
   const canLocate = hasPermission("matching.manage");
   const location = useMatchingLocation(`/v1/caregivers/${c.caregiverRecordId}/zip`, canLocate);
+  const travel = useTravelPreference(c.caregiverRecordId, canManage || hasPermission("visits.manage"));
+  const coverage = travel?.coverage ?? "approved_areas";
   const [editing, setEditing] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [office, setOffice] = useState(false);
@@ -598,8 +602,15 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
               {location.isError ? <span role="alert" className="text-red-700">Could not load.</span> : !location.data ? "Loading…" : location.data.zip ? [location.data.city, location.data.zip].filter(Boolean).join(" · ") : muted("Not provided")}
             </Field>
           ) : null}
+          <Field label="Travel radius" testId="row-travel-radius">
+            {!travel ? muted("Not available yet") : travel.radiusMiles !== null ? `${travel.radiusMiles} miles` : <>{travel.agencyDefaultRadiusMiles} miles <span className="text-xs font-medium text-og-sub">Agency starting value</span></>}
+          </Field>
           <Field label="Preferred counties" testId="row-counties" panel={editing ? <CaregiverServiceCountiesControl caregiverRecordId={c.caregiverRecordId} /> : null}>
             {counties === null ? muted("Not available yet") : counties.length ? counties.join(", ") : muted("None chosen")}
+          </Field>
+          <Field label="Travel coverage" testId="row-travel-coverage" panel={editing && canManage && travel ? <TravelPreferenceForm key={`${travel.radiusMiles}-${travel.coverage}`} caregiverRecordId={c.caregiverRecordId} preference={travel} /> : null}>
+            {!travel ? muted("Not available yet") : COVERAGE_LABEL[coverage]}
+            {travel && coverage === "preferred_counties" && counties?.length === 0 ? <span className="text-xs font-medium text-amber-900">No county chosen yet</span> : null}
           </Field>
           {available ? <div className={SUMMARY_AS_LINK} data-testid="row-assignment-history"><AssignmentHistory kind="caregiver" subjectId={c.caregiverRecordId} /></div> : null}
         </div>

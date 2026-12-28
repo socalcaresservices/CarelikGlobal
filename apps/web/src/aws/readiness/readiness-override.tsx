@@ -78,8 +78,8 @@ function RevokeOverrideDialog({ override, requirement, onClose }: { override: Re
   }
   return (
     <Dialog title="Revoke override" onClose={onClose} testId="override-revoke-dialog">
-      <p className="text-sm text-slate-900"><strong>{requirement === "tb" ? "TB" : "CPR"}</strong> · approved {formatDateTime(override.approvedAt)}{override.approvedByName ? ` by ${override.approvedByName}` : ""}</p>
-      <p className="text-sm text-slate-700">Revoking puts the block back in force if the document issue is still open. The approval stays in the history.</p>
+      <p className="text-sm text-slate-900"><strong>{requirement === "tb" ? "TB" : "CPR"}</strong> · allowed {formatDateTime(override.approvedAt)}{override.approvedByName ? ` by ${override.approvedByName}` : ""}</p>
+      <p className="text-sm text-slate-700">Revoking puts the block back in force if the document issue is still open. The exception stays in the history.</p>
       <label className="block text-sm font-medium text-slate-900">Reason (required)
         <textarea value={reason} maxLength={500} rows={3} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
       </label>
@@ -104,16 +104,16 @@ export function OverrideDetails({ caregiverRecordId, item, canRevoke }: { caregi
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="font-medium text-slate-700">Document</dt><dd>{item.extra.issueLabel ?? "Document issue"}</dd>
         <dt className="font-medium text-slate-700">Expiration date</dt><dd data-testid="override-expiry">{o.validUntil ? formatDateOnly(o.validUntil) : "No document on file"}</dd>
-        <dt className="font-medium text-slate-700">Allowed by</dt><dd>{o.approvedByName ?? "An administrator"}</dd>
+        <dt className="font-medium text-slate-700">Allowed by</dt><dd>{o.approvedByName ?? "The Owner"}</dd>
         <dt className="font-medium text-slate-700">Allowed</dt><dd>{formatDateTime(o.approvedAt)}</dd>
         <dt className="font-medium text-slate-700">Reason</dt><dd className="break-words">{o.reason}</dd>
       </dl>
-      <p className="mt-2 text-xs text-slate-600">The document is still {(item.extra.issueLabel ?? "").toLowerCase().replace(" doc", "") || "not current"}; this exception does not make it current or verified. It ends when the document is fixed, or an administrator revokes it.</p>
+      <p className="mt-2 text-xs text-slate-600">The document is still {(item.extra.issueLabel ?? "").toLowerCase().replace(" doc", "") || "not current"}; this exception does not make it current or verified. It ends when the document is fixed, or the Owner revokes it.</p>
       {canRevoke ? <div className="mt-2"><button type="button" className={rowButton} onClick={() => setRevoking(true)}>Revoke</button></div> : null}
       {earlier.length > 0 ? (
         <details className="mt-2"><summary className="cursor-pointer text-xs font-semibold text-slate-700">History ({earlier.length})</summary>
           <ul className="mt-1 space-y-1 text-xs text-slate-700">
-            {earlier.map((r) => <li key={r.id}>Approved {formatDateTime(r.approvedAt)}{r.approvedByName ? ` by ${r.approvedByName}` : ""}: {r.reason}{r.revokedAt ? ` Revoked ${formatDateTime(r.revokedAt)}${r.revokedByName ? ` by ${r.revokedByName}` : ""}: ${r.revokeReason ?? ""}` : ""}</li>)}
+            {earlier.map((r) => <li key={r.id}>Allowed {formatDateTime(r.approvedAt)}{r.approvedByName ? ` by ${r.approvedByName}` : ""}: {r.reason}{r.revokedAt ? ` Revoked ${formatDateTime(r.revokedAt)}${r.revokedByName ? ` by ${r.revokedByName}` : ""}: ${r.revokeReason ?? ""}` : ""}</li>)}
           </ul></details>
       ) : null}
       {revoking ? <RevokeOverrideDialog override={o} requirement={item.requirement} onClose={() => setRevoking(false)} /> : null}
@@ -128,30 +128,30 @@ function download(name: string, blob: Blob) {
   URL.revokeObjectURL(url);
 }
 
-/** Compliance report: every admin-approved exception, whether the issue still applies, who approved it and why. Active first, then the history. */
+/** Compliance report: every Owner exception, whether the issue still applies, who approved it and why. Active first, then the history. */
 export function ReadinessOverridesReport() {
   const { hasPermission } = useOrganization();
   const q = useReadinessOverrides(null, hasPermission("readiness.read") || hasPermission("caregivers.compliance.manage"));
   if (!q.available) return null;
   return (
-    <section aria-label="Admin-approved exceptions" data-testid="overrides-report" className="space-y-1">
-      <h2 className="text-base font-semibold text-slate-950">Admin-approved exceptions</h2>
+    <section aria-label="Owner exceptions" data-testid="overrides-report" className="space-y-1">
+      <h2 className="text-base font-semibold text-slate-950">Owner exceptions</h2>
       <p className="text-xs text-slate-600">A document issue an administrator allowed work to continue through. The document is not fixed until it is verified again.</p>
       {q.rows.length > 0 ? (
         <div className="flex flex-wrap gap-2 print:hidden" data-testid="overrides-export">
           <button type="button" className={rowButton} onClick={() => {
             const csv = [EXPORT_HEAD, ...overrideExportRows(q.rows)].map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\r\n");
-            download(`admin-approved-exceptions-${new Date().toISOString().slice(0, 10)}.csv`, new Blob([csv], { type: "text/csv;charset=utf-8" }));
+            download(`owner-exceptions-${new Date().toISOString().slice(0, 10)}.csv`, new Blob([csv], { type: "text/csv;charset=utf-8" }));
           }}>Export CSV</button>
-          <button type="button" className={rowButton} onClick={() => download(`admin-approved-exceptions-${new Date().toISOString().slice(0, 10)}.xlsx`, new Blob([buildXlsx([{ name: "Admin-approved exceptions", rows: [EXPORT_HEAD, ...overrideExportRows(q.rows)] }]) as BlobPart], { type: XLSX_CONTENT_TYPE }))}>Export Excel</button>
+          <button type="button" className={rowButton} onClick={() => download(`owner-exceptions-${new Date().toISOString().slice(0, 10)}.xlsx`, new Blob([buildXlsx([{ name: "Owner exceptions", rows: [EXPORT_HEAD, ...overrideExportRows(q.rows)] }]) as BlobPart], { type: XLSX_CONTENT_TYPE }))}>Export Excel</button>
           <button type="button" className={rowButton} onClick={() => window.print()}>Print or save as PDF</button>
         </div>
       ) : null}
       {q.rows.length === 0 ? <p className="text-sm text-slate-700">None.</p> : (
-        <ProfileBlock label="Admin-approved exceptions list">
+        <ProfileBlock label="Owner exceptions list">
           {q.rows.map((r) => (
             <ProfileRow key={r.id} testId={`override-${r.id}`} label={`${r.caregiverName} · ${REQUIREMENT[r.requirement]}`}
-              status={r.active ? <StatusChip tone="override">Admin Approved</StatusChip> : <StatusChip tone="neutral">Revoked</StatusChip>}
+              status={r.active ? <StatusChip tone="override">Owner exception</StatusChip> : <StatusChip tone="neutral">Revoked</StatusChip>}
               value={<>
                 <span className="font-medium">{r.issueLabel}</span>{r.validUntil ? <span className="text-slate-700"> · {formatDateOnly(r.validUntil)}</span> : null}
                 {r.active && !r.stillApplies ? <span className="ml-1 text-xs text-slate-600">(issue fixed or changed)</span> : null}

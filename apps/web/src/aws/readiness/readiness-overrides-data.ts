@@ -22,7 +22,7 @@ export function useReadinessOverrides(caregiverRecordId: string | null, enabled:
 
 
 const REQ = { cpr: "CPR", tb: "TB" } as const;
-export const EXPORT_HEAD = ["Caregiver", "Caregiver code", "Requirement", "Issue", "Expiration date", "Admin Approved", "Approved by", "Approved at", "Reason", "Revoked at", "Revoked by", "Revoke reason", "Issue still applies"];
+export const EXPORT_HEAD = ["Caregiver", "Caregiver code", "Requirement", "Issue", "Expiration date", "Owner exception", "Allowed by", "Allowed at", "Reason", "Revoked at", "Revoked by", "Revoke reason", "Issue still applies"];
 /** One row per exception in the order the report shows. A leading = + - @ is neutralised so a spreadsheet never runs a reason as a formula. */
 const safe = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 export function overrideExportRows(rows: readonly OverrideRecord[]): string[][] {

@@ -17,7 +17,7 @@ import type { HttpApiEvent } from "../../../apps/sv-api/src/http.js";
 import { MemoryEvidenceStore } from "../../../apps/sv-api/src/evidence.js";
 import { MemoryIdentityAdmin } from "../../../apps/sv-api/src/identity.js";
 import { ROUTES } from "../../../apps/sv-api/src/routes.js";
-import { CLIENT_ID, DIST_DIR, ISSUER, LOCAL_DIR, ORIGIN, PERSONAS, POOL_ID, PORT, REGION, assertLocalDatabase, databaseUrl } from "./common.js";
+import { CLIENT_ID, DIST_DIR, ISSUER, LOCAL_DIR, ORIGIN, PERSONAS, LISTEN_PORT, POOL_ID, PORT, REGION, assertLocalDatabase, databaseUrl } from "./common.js";
 
 pg.types.setTypeParser(1082, (v: string) => v);
 pg.types.setTypeParser(20, (v: string) => Number(v));
@@ -243,7 +243,7 @@ server.on("error", (error: NodeJS.ErrnoException) => {
   process.exit(1);
 });
 
-server.listen(PORT, "127.0.0.1", () => {
+server.listen(LISTEN_PORT, "127.0.0.1", () => {
   console.log(`\nOgevia local harness is running.\n\n  Open:  ${ORIGIN}\n\n  Your browser will warn that the certificate is not trusted (it is a local self-signed one):\n  choose Advanced, then Proceed to localhost.\n\n  Sign in as one of:`);
   for (const p of PERSONAS) console.log(`    ${p.name.padEnd(18)} ${p.blurb}`);
   console.log(`\n  Synthetic data only. Listening on 127.0.0.1. Stop with Ctrl+C. Signatures and uploaded files are kept in memory only.\n`);

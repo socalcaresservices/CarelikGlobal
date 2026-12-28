@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- a test double: request bodies are free-form JSON */
-// 0123 admin overrides of a CPR/TB readiness block on the caregiver profile: CPR | Expired Doc | Blocked | Approve, then CPR | Expired Doc | Admin Approved | Details. SYNTHETIC data only.
+// 0123 admin overrides of a CPR/TB readiness block on the caregiver profile: CPR | Expired Doc | Blocked | Approve, then CPR | Expired Doc | Owner exception | Details. SYNTHETIC data only.
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { json, renderAws, type Handler } from "./test-support";
@@ -137,14 +137,14 @@ describe("CPR | Expired Doc | Blocked | Approve", () => {
     const report = await screen.findByTestId("overrides-report", undefined, { timeout: 15000 });
     const r = within(report).getByTestId(`override-${OV}`);
     expect(r).toHaveTextContent("Synthetic Reed · CPR");
-    expect(within(r).getByText("Admin Approved")).toBeInTheDocument();
+    expect(within(r).getByText("Owner exception")).toBeInTheDocument();
     expect(r).toHaveTextContent("Expired Doc");
     expect(r).toHaveTextContent("Olivia Owner");
     expect(r).toHaveTextContent("Renewal booked for Friday");
   });
 });
 
-describe("Admin-approved exceptions export", () => {
+describe("Owner exceptions export", () => {
   it("builds one export row per exception in report order and neutralises a leading formula character", async () => {
     const { overrideExportRows } = await import("./readiness/readiness-overrides-data");
     const base = { id: "1", caregiverRecordId: CG, caregiverCode: "CG-1", caregiverName: "=cmd Reed", requirement: "cpr" as const, issueStatus: "expired", issueLabel: "Expired Doc", validUntil: "2026-11-26", reason: "+Renewal booked", approvedByName: "Olivia Owner", approvedAt: "2026-11-27T18:30:00Z", active: true, revokedAt: null, revokedByName: null, revokeReason: null, stillApplies: true };

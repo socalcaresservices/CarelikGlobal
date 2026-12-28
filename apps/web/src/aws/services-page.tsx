@@ -5,6 +5,11 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { useServices, type AgencyService } from "./client-admin";
+import { useCaregivers } from "./care-team-admin";
+import { useOffices, type OfficeRow } from "./offices-data";
+import { useOfficeProfile, useRefreshOfficeProfile } from "./office-profile-data";
+import { ServiceSwatch } from "./service-color";
+import { useServiceColor } from "./service-color-data";
 import { useServiceDeliveryAvailable } from "./home-labels-data";
 import { ConcurrentCarePanel } from "./concurrent-care-panel";
 import { useConcurrentCare, useConcurrentCareHours } from "./concurrent-care-data";
@@ -96,7 +101,43 @@ function ConcurrentCareControl({ s, allowed }: { s: AgencyService; allowed: bool
 
 interface ServiceFacts { offered: string; approved: string; concurrent: string }
 
-function ServiceRow({ s, canManage, concurrent, facts }: { s: AgencyService; canManage: boolean; concurrent: boolean | null; facts: ServiceFacts }) {
+/** Where this service is offered. No box ticked means every office. Information for the agency: it approves nobody and blocks no shift. */
+function OfficeOfferingForm({ s, offices, saved }: { s: AgencyService; offices: OfficeRow[]; saved: string[] }) {
+  const api = useAwsApi();
+  const refresh = useRefreshOfficeProfile();
+  const { activeOrganizationId } = useOrganization();
+  const [picked, setPicked] = useState<string[]>(saved);
+  const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
+  const changed = [...picked].sort().join() !== [...saved].sort().join();
+  async function save() {
+    setState({ busy: true, error: null, done: false });
+    try {
+      await api.post(`/v1/services/${encodeURIComponent(s.serviceId)}/offices`, { organizationId: activeOrganizationId, officeIds: picked });
+      await refresh();
+      setState({ busy: false, error: null, done: true });
+    } catch (cause) { setState({ busy: false, error: message(cause, "Not saved."), done: false }); }
+  }
+  return (
+    <form aria-label={`Offices offering ${s.name}`} className="mt-3 text-sm" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <fieldset>
+        <legend className="text-xs font-medium text-slate-600">Offered at (none ticked means all offices)</legend>
+        <div className="flex flex-wrap gap-x-4">
+          {offices.map((o) => (
+            <label key={o.officeId} className="flex min-h-[44px] items-center gap-2 md:min-h-[32px]">
+              <input type="checkbox" checked={picked.includes(o.officeId)} onChange={(e) => { setPicked((p) => (e.target.checked ? [...p, o.officeId] : p.filter((x) => x !== o.officeId))); setState({ busy: false, error: null, done: false }); }} />{o.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <p className="text-xs text-og-sub">This is for your agency&apos;s information. It approves nobody and blocks no shift.</p>
+      <button type="submit" className={`${setupButton} mt-1`} disabled={state.busy || !changed}>{state.busy ? "Saving…" : "Save offices"}</button>
+      {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
+      {state.done ? <p role="status" className="mt-1 text-emerald-800">Changes saved</p> : null}
+    </form>
+  );
+}
+
+function ServiceRow({ s, canManage, concurrent, facts, color, offering }: { s: AgencyService; canManage: boolean; concurrent: boolean | null; facts: ServiceFacts; color: string; offering: { offices: OfficeRow[]; saved: string[] } | null }) {
   const api = useAwsApi();
   const refresh = useRefreshServices();
   const { activeOrganizationId } = useOrganization();
@@ -123,7 +164,7 @@ function ServiceRow({ s, canManage, concurrent, facts }: { s: AgencyService; can
   return (
     <>
       <tr className={ui.tr}>
-        <th scope="row" className={ui.rowHead}>{s.name} <span>({s.code})</span></th>
+        <th scope="row" className={ui.rowHead}><ServiceSwatch color={color} />{s.name} <span>({s.code})</span></th>
         <td className={ui.td} data-label="Offered at">{facts.offered}</td>
         <td className={`${ui.td} tabular-nums`} data-label="Approved caregivers">{facts.approved}</td>
         <td className={ui.td} data-label="Two caregivers at once">{facts.concurrent}</td>
@@ -156,6 +197,7 @@ function ServiceRow({ s, canManage, concurrent, facts }: { s: AgencyService; can
               </form>
             ) : null}
             {s.isActive ? <p className="mt-2 text-xs text-og-sub">Deactivating a service is refused while clients still have current authorizations for it.</p> : null}
+            {offering && offering.offices.length > 0 ? <OfficeOfferingForm key={offering.saved.join()} s={s} offices={offering.offices} saved={offering.saved} /> : null}
             {concurrent !== null ? <ConcurrentCareControl s={s} allowed={concurrent} /> : null}
             {state.error ? <p role="alert" className="mt-1 text-sm text-red-700">{state.error}</p> : null}
             {state.done ? <p role="status" className="mt-1 text-sm text-emerald-800">{state.done}</p> : null}
@@ -176,16 +218,19 @@ function ConcurrentCareStrip() {
   const [open, setOpen] = useState(false);
   if (q.isLoading) return null;
   if (!ov) return <ConcurrentCarePanel />;   // switched off renders nothing; a real failure says so
-  const waiting = ov.attention?.length ?? 0;
+  // Only an overlap that has no decision is "waiting"; an approval that has ended or ends soon is for review, not a request.
+  const waiting = (ov.attention ?? []).filter((a) => a.item === "urgent_waiting" || a.item === "approval_needed").length;
+  const review = (ov.attention?.length ?? 0) - waiting;
   const summary = [
-    ov.permissions.approve ? (waiting === 0 ? "Nothing is waiting for approval." : `${waiting} ${waiting === 1 ? "item is" : "items are"} waiting for approval.`) : null,
+    ov.permissions.approve ? (waiting === 0 ? "No two-caregiver visit is waiting for approval." : `${waiting} two-caregiver ${waiting === 1 ? "visit is" : "visits are"} waiting for approval.`) : null,
+    ov.permissions.approve && review > 0 ? `${review} ${review === 1 ? "approval has" : "approvals have"} ended or ${review === 1 ? "ends" : "end"} soon.` : null,
     mayHours && hours.data ? (hours.data.length === 0 ? "No overlapping care this month." : "Overlapping care is recorded this month.") : null,
   ].filter(Boolean).join(" ");
   return (
     <>
       <div className={`${setupCard} flex flex-col items-start gap-2 px-3.5 py-3 md:flex-row md:items-center md:gap-3 md:px-[18px] md:py-2.5`}>
         <h2 className="text-[15px] font-bold text-og-ink">Two caregivers at once</h2>
-        <p className="flex-1 text-[13px] text-og-sub">{summary}</p>
+        <p className="flex-1 text-[13px] text-og-sub">{summary} A service that allows two caregivers does not mean every visit needs two.</p>
         <button type="button" className={setupButton} aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Hide approvals" : "View approvals"}</button>
       </div>
       {open ? <ConcurrentCarePanel /> : null}
@@ -215,11 +260,19 @@ export function ServicesPage() {
     enabled: !!activeOrganizationId && hasPermission("caregiver_services.read"), retry: false,
   });
   const concurrentOf = (id: string) => (cc.data ? (cc.data.find((x) => x.serviceId === id)?.allowsConcurrentCare ?? false) : null);
+  const color = useServiceColor();
+  const profile = useOfficeProfile();
+  const { offices } = useOffices();
+  const active = offices.filter((o) => o.isActive);
+  const offeredOf = (id: string) => profile?.services.find((x) => x.serviceId === id)?.officeIds ?? [];
+  // Approved caregivers counts people who can still work: an inactive caregiver's old approval is not counted.
+  const caregivers = useCaregivers();
+  const inactive = new Set((caregivers.data ?? []).filter((c) => c.status === "inactive").map((c) => c.caregiverRecordId));
   const factsOf = (id: string): ServiceFacts => {
     const allowed = concurrentOf(id) ?? overview.data?.services?.find((x) => x.id === id)?.allows_concurrent_care ?? null;
     return {
-      offered: "All offices",   // a service belongs to the agency; nothing limits it to an office
-      approved: approvals.data ? String(new Set(approvals.data.filter((a) => a.serviceId === id && a.state === "approved").map((a) => a.caregiverRecordId)).size) : "—",
+      offered: offeredOf(id).length ? offeredOf(id).map((o) => offices.find((x) => x.officeId === o)?.name ?? "Office").join(", ") : "All offices",
+      approved: approvals.data ? String(new Set(approvals.data.filter((a) => a.serviceId === id && a.state === "approved" && !inactive.has(a.caregiverRecordId)).map((a) => a.caregiverRecordId)).size) : "—",
       concurrent: allowed === null ? "—" : allowed ? "Allowed with approval" : "Not allowed",
     };
   };
@@ -248,7 +301,7 @@ export function ServicesPage() {
               </tr>
             </thead>
             <tbody className={ui.tbody}>
-              {services.data.map((s) => <ServiceRow key={s.serviceId} s={s} canManage={canManage} concurrent={concurrentOf(s.serviceId)} facts={factsOf(s.serviceId)} />)}
+              {services.data.map((s) => <ServiceRow key={s.serviceId} s={s} canManage={canManage} concurrent={concurrentOf(s.serviceId)} facts={factsOf(s.serviceId)} color={color(s.serviceId)} offering={canManage && profile ? { offices: active, saved: offeredOf(s.serviceId).filter((o) => active.some((x) => x.officeId === o)) } : null} />)}
             </tbody>
           </table>
         </div>

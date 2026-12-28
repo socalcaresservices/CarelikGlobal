@@ -33,3 +33,24 @@ Read this file and cross-check every working branch's state. Fix the contradicto
 
 ## Dated updates
 - **2026-12-28:** Owner approved changing the code so that an Owner CPR/TB extension no longer lifts a block, and a Manager extends only with Owner delegation (rows D2, D4). Status: in progress, not verified. No deployment or migration approval.
+
+## DECISION LOG (append here; do not start another log)
+
+Source for every entry unless stated: Owner PR #185 comment of 2026-12-28, https://github.com/socalcaresservices/CarelikGlobal/pull/185#issuecomment-8155309862, and the rules above.
+
+| Decision | Exact rule | Superseded wording | IDs | API / UI / permission / migration / test implications | Status |
+|---|---|---|---|---|---|
+| OD-1228-01 | No extension, whoever records it, releases a CPR/TB hold by itself. Only a verified document, or the Owner's one-shift exception, does | Earlier chat answer of 2026-12-28: the Owner's extension releases the hold; old D2, D4 | D2, D4, D10, E5 | 0170 `cpr_tb_waiver` and checks; blocks-0170.db.test.ts; Readiness and hold copy (screen copy updated on claude/january-screens-2) | Decided. 0170 still releases on the Owner's extension; change assigned to the service-gate track |
+| OD-1228-02 | Scheduling exceptions are the Owner's only: one shift, written reason, person, time, rules covered, immutable audit. Never background, legal, payer, billable limits or overlapping care | Old E4 delegation | E4, E5, E6, S2, S3 | 0170 `can_override`, `set_override_delegation`; new exceptions must name the shift | Owner-only coded and tested locally; one-shift not built |
+| OD-1228-03 | Background: verified by the Owner or an Owner-delegated Administrator or Manager; no one overrides a missing clearance; no COR role | Old D3 wording | D3, D8 | 0170 `owner_authorized('background_check')` | Coded and tested locally |
+| OD-1228-04 | Owner and Administrator extend CPR/TB dates; a Manager only when the Owner delegates it | Old D4 | D4, F4 | 0170 extension delegation; People panel must show it | Server coded and tested; panel open |
+| OD-1228-05 | RBAC and authorized offices, server-enforced everywhere; Schedulers read-only on client and caregiver records; one top-bar Office selector | - | G2 to G9, G13, A4 | 0171 (office branch), API wrapper, header control | Office branch; not integrated |
+| OD-1228-06 | New assignments need caregiver service and office approval on every path; existing ones are listed, not removed | - | E1, E2 | 0170 service gate | Service check on service-gate branch; office part open |
+| OD-1228-07 | Travel radius (40 miles to start), counties and coverage are preferences, not blocks | - | P4, P5 | 0172 (pending), switch `officeProfile` | Coded and tested locally |
+
+Screen wording chosen by the screens track to fit OD-1228-02 (not a new Owner decision): the holds report and chip that said "Admin Approved" now say "Owner exception".
+
+## Open questions
+
+None recorded that stop work. The Owner still has to confirm the E3 list of blocks (row E3, BLOCKED).
+

@@ -290,6 +290,11 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (route === "POST /v1/sms-settings" && (name === "quietStart" || name === "quietEnd")) return name === "quietStart" ? "21:00" : "08:00";
   if (route === "POST /v1/sms-settings" && name === "provider") return "mock";
   // 0111 office assignments, counties and colour: well-formed values, so every probe reaches the database check
+  // 0172: travel radius and offices per service, well-formed so every probe reaches the database check
+  if (name === "radiusMiles" || name === "defaultTravelRadiusMiles") return 30;
+  if (name === "coverage") return "approved_areas";
+  if (name === "officeIds") return [ids.officeId];
+  if (name === "mainOfficeId") return ids.officeId;
   if (name === "primaryOfficeId") return ids.officeId;
   if (name === "secondaryOfficeIds") return [];
   if (name === "county") return "Riverside";
