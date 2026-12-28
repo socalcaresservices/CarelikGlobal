@@ -127,7 +127,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   );
   const date = (
     <>
-      {received ? `Received ${formatDateTime(received.received_at)}, ${received.received_by_name}` : dateLine(item)}
+      {received ? `Received ${formatDateTime(received.receivedAt)}, ${received.receivedByName}` : dateLine(item)}
       {received && dateLine(item) ? <Small>{dateLine(item)}</Small> : null}
       {detail ? <Small>{detail}</Small> : null}
       {signin && item.extra.override ? <span className="inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid="override-badge">{OVERRIDE_BADGE_TEXT}</span> : null}

@@ -13,7 +13,7 @@ export interface OfficeProfile {
 export type TravelCoverage = "approved_areas" | "preferred_counties";
 export const COVERAGE_LABEL: Record<TravelCoverage, string> = { approved_areas: "Within approved areas", preferred_counties: "Preferred counties only" };
 export interface TravelPreference { radiusMiles: number | null; coverage: TravelCoverage | null; agencyDefaultRadiusMiles: number }
-export interface Receipt { requirement: "cpr" | "tb"; received_at: string; received_by_name: string }
+export interface Receipt { requirement: "cpr" | "tb"; receivedAt: string; receivedByName: string }
 
 function useRead<T>(key: string, path: string, pick: (r: Record<string, unknown>) => T, enabled: boolean): T | null {
   const api = useContext(AwsApiContext);

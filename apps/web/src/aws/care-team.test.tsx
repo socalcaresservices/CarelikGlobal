@@ -52,7 +52,7 @@ function fakeApi(role: Role, extra: string[] = [], cpr: Record<string, unknown> 
     calls.push({ method: init?.method ?? "GET", path: url.pathname, body, headers: (init?.headers ?? {}) as Record<string, string> });
     switch (`${init?.method ?? "GET"} ${url.pathname}`) {
       case `GET /v1/caregivers/${NEW}/cpr-tb/receipts`:
-        return json(200, { receipts: [{ requirement: "cpr", received_at: "2026-10-12T18:00:00Z", received_by_name: "Mia Manager" }] });
+        return json(200, { receipts: [{ requirement: "cpr", receivedAt: "2026-10-12T18:00:00Z", receivedByName: "Mia Manager" }] });
       case "GET /v1/me":
         return json(200, { memberships: [{ organizationId: ORG, organizationSlug: "org-a", organizationName: "Synthetic Care Co", organizationTimezone: "America/Los_Angeles", role, permissions }], profile: { displayName: "Synthetic Person" } });
       case "GET /v1/branding":
