@@ -77,7 +77,7 @@ describe("import drawer", () => {
 
   it("is not offered to someone who cannot manage staff", async () => {
     renderAws("/staff", ["staff.read", "visits.read"], base(() => json(200, PREVIEW)), "manager");
-    await screen.findByRole("heading", { name: "Staff" }, { timeout: 15000 });
+    await screen.findByRole("heading", { name: "People" }, { timeout: 15000 });
     expect(screen.queryByRole("button", { name: "Import from a file" })).toBeNull();
   }, 30000);
 });

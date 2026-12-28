@@ -137,7 +137,7 @@ const sectionNames = async (nav: HTMLElement) => within(nav).queryAllByTestId("n
 describe("route map: the menu shows each destination only to the roles that hold its permission", () => {
   it("manager: the agreed groups; the related pages are sidebar items and there is no strip of tabs", async () => {
     renderAt("/", "manager");
-    expect(await linkNames()).toEqual(["Dashboard", "Action Needed", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Agency Settings", "Continuity"]);
+    expect(await linkNames()).toEqual(["Dashboard", "Action Needed", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Services", "Outage backup"]);
     expect(await sectionNames(screen.getByRole("navigation", { name: "Main" }))).toEqual(["Dashboard", "Action Needed", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup"]);
     expect(screen.queryByRole("navigation", { name: "Section tabs" })).toBeNull();
   });
@@ -148,20 +148,21 @@ describe("route map: the menu shows each destination only to the roles that hold
     expect(names).toContain("Schedule");
     expect(names).toContain("Requests");
     expect(names).toContain("Authorization changes"); // shifts.manage may open the Authorization changes screen
-    for (const hidden of ["Agency Settings", "Accounts", "Caregivers", "Billing", "Documents", "Recruiting", "Continuity", "Outage records"]) expect(names).not.toContain(hidden);
+    for (const hidden of ["Agency and offices", "Services", "Accounts", "Caregivers", "Billing", "Documents", "Recruiting", "Outage backup", "Outage records"]) expect(names).not.toContain(hidden);
   });
 
-  it("owner also sees Branding as Agency Settings and Accounts under Roles & Permissions; the manager sees neither", async () => {
+  it("owner also sees Agency and offices; Accounts is reached from People, not the menu; the manager sees neither", async () => {
     renderAt("/", "organization_owner");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     openAllSections(nav);
-    expect(within(nav).getByRole("link", { name: "Agency Settings" }).getAttribute("href")).toBe("/settings/branding");
-    expect(within(nav).getByRole("link", { name: "Accounts" }).getAttribute("href")).toBe("/accounts");
+    expect(within(nav).getByRole("link", { name: "Agency and offices" }).getAttribute("href")).toBe("/settings/offices");
+    expect(within(nav).queryByRole("link", { name: "Accounts" })).toBeNull();
     cleanup();
     renderAt("/", "manager");
     const nav2 = await screen.findByRole("navigation", { name: "Main" });
     openAllSections(nav2);
-    expect(within(nav2).getByRole("link", { name: "Agency Settings" }).getAttribute("href")).toBe("/settings/services");
+    expect(within(nav2).getByRole("link", { name: "Services" }).getAttribute("href")).toBe("/settings/services");
+    expect(within(nav2).queryByRole("link", { name: "Agency and offices" })).toBeNull();
     expect(within(nav2).queryByRole("link", { name: "Accounts" })).toBeNull();
   });
 
@@ -184,8 +185,8 @@ describe("route map: the menu shows each destination only to the roles that hold
     expect(href("Requests")).toBe("/schedule/shift-requests");
     expect(href("Calendar")).toBe("/service-verification/reports?view=calendar");
     expect(href("Authorization changes")).toBe("/authorization-impacts");
-    fireEvent.click(within(nav).getByRole("link", { name: "Agency Settings" }));
+    fireEvent.click(within(nav).getByRole("link", { name: "Services" }));
     await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent("services"));
-    await waitFor(() => expect(within(nav).getByRole("link", { name: "Agency Settings" })).toHaveAttribute("aria-current", "page"));
+    await waitFor(() => expect(within(nav).getByRole("link", { name: "Services" })).toHaveAttribute("aria-current", "page"));
   });
 });

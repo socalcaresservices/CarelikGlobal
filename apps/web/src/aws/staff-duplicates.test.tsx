@@ -71,16 +71,16 @@ describe("possible duplicate staff", () => {
 
   it("shows nothing when there are no duplicates, when the feature is not available (404), and for someone who cannot manage staff; a real failure is not shown as none", async () => {
     renderAws("/staff", PERMS, base({ "GET /v1/staff/duplicates": () => json(200, { duplicates: [] }) }), "organization_owner");
-    await screen.findByRole("heading", { name: "Staff" }, { timeout: 15000 });
+    await screen.findByRole("heading", { name: "People" }, { timeout: 15000 });
     expect(screen.queryByTestId("possible-duplicates")).toBeNull();
     cleanup();
     renderAws("/staff", PERMS, base(), "organization_owner");   // route absent: 404
-    await screen.findByRole("heading", { name: "Staff" }, { timeout: 15000 });
+    await screen.findByRole("heading", { name: "People" }, { timeout: 15000 });
     expect(screen.queryByTestId("possible-duplicates")).toBeNull();
     expect(screen.queryByText(/could not be checked/)).toBeNull();
     cleanup();
     renderAws("/staff", ["staff.read", "visits.read"], base({ "GET /v1/staff/duplicates": () => json(200, { duplicates: DUPES }) }), "manager");
-    await screen.findByRole("heading", { name: "Staff" }, { timeout: 15000 });
+    await screen.findByRole("heading", { name: "People" }, { timeout: 15000 });
     expect(screen.queryByTestId("possible-duplicates")).toBeNull();
     cleanup();
     renderAws("/staff", PERMS, base({ "GET /v1/staff/duplicates": () => json(500, { error: { code: "internal_error", message: "Something went wrong." } }) }), "organization_owner");
