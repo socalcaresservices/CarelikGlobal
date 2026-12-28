@@ -1,6 +1,6 @@
 # Production plan: All settings, Monthly hours layout, Records history (migration 0169)
 
-Status: PREPARED. NOT RUN. Production is untouched. Each step needs the owner's go. Release commit (`main`, checks green): `88382526925e07dff8c1b1994d6604b64e11db8f`.
+Status: RUN 2026-12-28 (UTC). 0169 applied and verified on production (ledger 168 rows, last 0169); website `88382526925e07dff8c1b1994d6604b64e11db8f` published; web backup folder `records-202612280322`. Owner acceptance on production: PENDING. Release commit: `88382526925e07dff8c1b1994d6604b64e11db8f`.
 
 ## What changes
 | Part | Change |
@@ -49,5 +49,4 @@ Type `PUBLISH-PRODUCTION-WEB`. Expect `PRODUCTION WEB PUBLISHED` and `PRD-STEP-3
 - Database (rarely needed; the old website ignores the new field): `PRD_PENDING_LEDGER.sh rollback 0169` with `OGEVIA_DEPLOY_APPROVAL` set (type `PRODUCTION-ROLLBACK-0169`).
 
 ## Not verified
-- These production commands have not been run. They reuse the scripts from earlier production releases.
-- Production's ledger position (expected 0168) is read by the probe.
+- Signed-in behaviour on production, until the owner completes the acceptance list.

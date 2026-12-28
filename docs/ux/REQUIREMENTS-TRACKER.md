@@ -723,3 +723,4 @@ Production commit `02894157ca469bab01fce6bee975fe8253688c64` (web only; hotfix b
 | Requirement | Status | Evidence |
 |---|---|---|
 | SH-1 All settings page; ML-1 / ML-2 Monthly hours & billing layout | Accepted on demo | Owner, 2026-12-28: "Both look right" (demo build `d42feab`). Production not released; plan: `docs/releases/2026-12-28-records-upgrade/PRODUCTION_PLAN.md`. |
+| Production release of SH-1, ML-1 / ML-2, RH-1 (0169) and RH-2 | Deployed, owner acceptance pending | 2026-12-28: `VERIFIED 0169` on production; app.ogevia.com serves `88382526` (checked from the build stamp). |
