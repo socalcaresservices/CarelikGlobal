@@ -1,6 +1,11 @@
 # Caregiver-wide and client-wide overrides: review and retirement plan
 
-Status: **proposed, nothing revoked**. The TEST list has not been read; Claude has no TEST access. `OVERRIDE_REVIEW.sql` was tested on a local database with made-up rows.
+Status: **TEST list read, nothing revoked, nothing to revoke.**
+
+## TEST result (2026-12-28 21:56 UTC, run by the Owner; database `ogevia_sv_test`, 168 migrations, last 0169)
+- A to D (sign-in waivers, CPR/TB document exceptions, caregiver-wide or client-wide decisions, delegations): no rows.
+- E: one running CPR date extension, recorded 2026-12-01 with the reason "test", expiring 2027-11-14, with one future shift (2026-12-29, agency time).
+- No action proposed. It cannot be revoked and it releases the block only until 0170 is applied. Verify that caregiver's CPR document before applying 0170 to TEST, or new shifts will be refused. The existing shift is not cancelled.
 
 ## 1. Get the list (read-only)
 In AWS CloudShell (account 300094796789, us-west-2):

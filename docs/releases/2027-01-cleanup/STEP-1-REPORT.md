@@ -65,6 +65,8 @@ A live visit start is refused for CPR/TB and background, and also for availabili
 
 ## D5: the CPR date 11/14/2027
 
+**Answered 2026-12-28** from a read-only TEST query: a manual CPR date extension recorded 2026-12-01, reason "test". The earlier analysis follows.
+
 Not determined. No code or seed holds that date, and no code derives expiry from the upload date. The most likely source is a 365-day validity rule applied to an issue date of 11/14/2026. The other possibility is a maximum (365-day) extension made that day. It takes one read of the real record to know which. Nothing was changed.
 
 ## H7: what the outage backup contains (run: downloaded a synthetic pack)
