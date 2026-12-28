@@ -21,6 +21,7 @@ function reason(i: ReadinessItem): string {
   if (!name) return `${i.label}: ${bare(d || "needs attention")}`;
   const waiver = (i.extra as { waiver?: string | null }).waiver;
   const status = i.extra.issueStatus ?? "";
+  if (waiver === "extended") return `${name} date extended, not verified`;
   if (waiver === "received") return `${name} received but not uploaded`;
   if (waiver === "awaiting_review" || /waiting for review/i.test(d)) return `${name} waiting for review`;
   if (status === "expired" || /^expired/i.test(d)) return `${name} expired`;

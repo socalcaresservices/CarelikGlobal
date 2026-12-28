@@ -14,7 +14,7 @@ const SVC = "dddddddd-0000-4000-8000-000000000001";
 type Role = "caregiver" | "manager" | "organization_owner";
 type Call = { method: string; path: string; body: Record<string, unknown> | null; headers: Record<string, string> };
 
-function fakeApi(role: Role, extra: string[] = []) {
+function fakeApi(role: Role, extra: string[] = [], cpr: Record<string, unknown> | null = null) {
   const calls: Call[] = [];
   const permissions =
     role === "manager" ? ["authorizations.read", "caregivers.manage", "visits.manage", "visits.read"]
@@ -43,7 +43,7 @@ function fakeApi(role: Role, extra: string[] = []) {
       met: approved ? 5 : (canApproveNew ? 2 : 1), total: 5, waitingOn: approved || canApproveNew ? [] : ["Required training"], canApprove: !approved && canApproveNew, hireDate: "2026-10-01", graceDays: 30, cprTbDueDate: "2026-10-31", enforcementActive: false,
       items: [item("background", "Background check", "hard", "met", "Verified", { metOn: "2026-10-30", actorName: "ogeviamanager", nextAction: "view" }), item("training", "Required training", "hard", approved || canApproveNew ? "met" : "unmet", approved || canApproveNew ? "Done" : "Not recorded", approved || canApproveNew ? { metOn: "2026-10-18", nextAction: "reopen" } : { nextAction: "record" }),
         { ...item("signin", "App sign-in", "followup", "unmet", signinDetail, { nextAction: signinAction, extra: { lastSentAt: invited?.at ?? null, sendCount: invited?.count ?? null } }) },
-        { ...item("cpr", "CPR certificate", "flexible", "pending", "Not uploaded"), dueDate: extended ?? "2026-10-31", nextAction: "upload" }, { ...item("tb", "TB clearance", "flexible", "pending", "Not uploaded"), dueDate: "2026-10-31", nextAction: "upload" }] };
+        { ...item("cpr", "CPR certificate", "flexible", "pending", "Not uploaded"), dueDate: extended ?? "2026-10-31", nextAction: "upload", ...cpr }, { ...item("tb", "TB clearance", "flexible", "pending", "Not uploaded"), dueDate: "2026-10-31", nextAction: "upload" }] };
   };
   const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -51,6 +51,8 @@ function fakeApi(role: Role, extra: string[] = []) {
     const body = (init?.body ? JSON.parse(String(init.body)) : null) as Record<string, unknown> | null;
     calls.push({ method: init?.method ?? "GET", path: url.pathname, body, headers: (init?.headers ?? {}) as Record<string, string> });
     switch (`${init?.method ?? "GET"} ${url.pathname}`) {
+      case `GET /v1/caregivers/${NEW}/cpr-tb/receipts`:
+        return json(200, { receipts: [{ requirement: "cpr", received_at: "2026-10-12T18:00:00Z", received_by_name: "Mia Manager" }] });
       case "GET /v1/me":
         return json(200, { memberships: [{ organizationId: ORG, organizationSlug: "org-a", organizationName: "Synthetic Care Co", organizationTimezone: "America/Los_Angeles", role, permissions }], profile: { displayName: "Synthetic Person" } });
       case "GET /v1/branding":
@@ -120,8 +122,8 @@ function fakeApi(role: Role, extra: string[] = []) {
   return { calls, fetchImpl };
 }
 
-function renderAt(path: string, role: Role, extra: string[] = []) {
-  const api = fakeApi(role, extra);
+function renderAt(path: string, role: Role, extra: string[] = [], cpr: Record<string, unknown> | null = null) {
+  const api = fakeApi(role, extra, cpr);
   const auth = {
     subscribe: vi.fn(() => () => {}),
     getSession: vi.fn(async () => ({ user: { id: "11111111-2222-4333-8444-555555555555", email: "person@example.test", emailVerified: true }, access_token: "t", expires_at: 4_000_000_000 })),
@@ -342,6 +344,35 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
     fireEvent.click(within(cprRow).getByRole("button", { name: "Mark received" }));
     await waitFor(() => expect(api.calls.some((c) => c.path.endsWith("/cpr-tb/received"))).toBe(true));
     expect(api.calls.find((c) => c.path.endsWith("/cpr-tb/received"))!.body).toEqual({ organizationId: ORG, requirement: "cpr" });
+  });
+
+  const cprRowWith = async (cpr: Record<string, unknown>, perms: string[] = ["documents.manage"]) => {
+    renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "organization_owner", perms, cpr);
+    return (await within(await screen.findByTestId("readiness-checklist")).findByText("CPR")).closest("tbody")!;
+  };
+  it("a received document says who recorded it, is not verified and keeps blocking", async () => {
+    const row = await cprRowWith({ blocksShifts: true, extra: { waiver: "received", issueStatus: "missing" } });
+    await waitFor(() => expect(row).toHaveTextContent(/Received 10\/12\/2026.*Mia Manager/));
+    expect(row).toHaveTextContent("Received, upload needed");
+    expect(row).toHaveTextContent("Blocks shifts");
+    expect(row).not.toHaveTextContent("Verified");
+    expect(within(row).queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
+  });
+  it("an extended date is never shown as approval, whether or not the server still blocks", async () => {
+    const blockedRow = await cprRowWith({ blocksShifts: true, extra: { waiver: "extended", issueStatus: "missing" } });
+    expect(blockedRow).toHaveTextContent("Blocks shiftsExtending the date does not lift the block");
+    cleanup();
+    const openRow = await cprRowWith({ blocksShifts: false, extra: { waiver: "extended", issueStatus: "missing" } });
+    expect(openRow).toHaveTextContent("Date extended; the document is not verified");
+  });
+  it("an upload waiting for review links to the document review, separately from the extension and the Owner exception", async () => {
+    const row = await cprRowWith({ blocksShifts: true, extra: { waiver: "awaiting_review", issueStatus: "awaiting_review" } });
+    expect(within(row).getByRole("link", { name: "Review document" })).toHaveAttribute("href", "/documents");
+    expect(within(row).getByRole("button", { name: "Extend" })).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /^Approve/ })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Mark received" })).not.toBeInTheDocument();
+    const background = within(screen.getByTestId("readiness-checklist")).getByText("Background check").closest("tbody")!;
+    expect(within(background).queryByRole("button", { name: /Allow shifts|Override|Extend/ })).not.toBeInTheDocument();
   });
 
   it("every action button is at least 44px high on a phone and the requirements table stacks into one column", async () => {
