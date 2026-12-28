@@ -763,3 +763,59 @@ begin
   end;
   return new;
 end $$;
+
+-- Recording background clearance: the Owner, or an Administrator or Manager the Owner has explicitly authorized (the "worker documentation"
+-- delegation). A delegation to a Scheduler or Coordinator no longer allows it (owner requirements 2026-12-28, section 3).
+create or replace function ogevia_api.verify_background_check(p_organization_id uuid, p_caregiver_record_id uuid, p_result text, p_evidence_note text, p_idempotency_key uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'ogevia', 'pg_temp'
+AS $function$
+declare
+  v_actor uuid := ogevia.require_actor();
+  v_note text := btrim(coalesce(p_evidence_note, ''));
+  v_fp text := concat_ws('|', p_organization_id, p_caregiver_record_id, p_result, v_note);
+  v_prior jsonb;
+  v_rec ogevia.caregiver_records%rowtype;
+  v_old ogevia.caregiver_background_checks%rowtype;
+  v_out jsonb;
+begin
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  if not (ogevia.has_permission(p_organization_id, 'caregivers.compliance.manage') or exists (
+      select 1 from ogevia.organization_memberships m
+      join ogevia.override_delegations d on d.organization_id = m.organization_id and d.family = 'worker_documentation' and d.revoked_at is null
+       and d.role in (m.role, m.caregiver_office_role) and d.role in ('organization_admin', 'manager')
+      where m.organization_id = p_organization_id and m.user_id = v_actor and m.status = 'active')) then
+    raise exception 'Only the Owner, or an Administrator or Manager the Owner has authorized, can verify background-check clearance' using errcode = 'OGA03';
+  end if;
+  v_prior := ogevia.idempotency_begin('verify_background_check', p_idempotency_key, p_organization_id, v_fp);
+  if v_prior is not null then return v_prior; end if;
+  if p_result is null or p_result not in ('approved', 'not_approved') then
+    raise exception 'Choose Approved or Not approved' using errcode = 'OGV22';
+  end if;
+  if length(v_note) < 3 or length(v_note) > 500 then
+    raise exception 'Enter where the clearance was confirmed (3 to 500 characters, no details of the report)' using errcode = 'OGV22';
+  end if;
+  perform ogevia.lock_caregiver(p_caregiver_record_id);
+  select * into v_rec from ogevia.caregiver_records r
+  where r.id = p_caregiver_record_id and r.organization_id = p_organization_id and r.deleted_at is null for update;
+  if v_rec.id is null then raise exception 'Care Team member not found' using errcode = 'OGN04'; end if;
+  if v_rec.linked_user_id is not null and v_rec.linked_user_id = v_actor then
+    raise exception 'You cannot verify your own background check' using errcode = 'OGA03';
+  end if;
+  select * into v_old from ogevia.caregiver_background_checks b where b.caregiver_record_id = v_rec.id for update;
+  insert into ogevia.caregiver_background_checks (caregiver_record_id, organization_id, status, result, evidence_note, verified_by, verified_at, updated_by)
+  values (v_rec.id, p_organization_id, 'completed', p_result, v_note, v_actor, now(), v_actor)
+  on conflict (caregiver_record_id) do update
+    set status = 'completed', result = excluded.result, evidence_note = excluded.evidence_note,
+        verified_by = excluded.verified_by, verified_at = excluded.verified_at, updated_by = excluded.updated_by, updated_at = now();
+  perform ogevia.write_audit(p_organization_id, 'caregiver.background_verified', 'caregiver_background_checks', v_rec.id,
+    jsonb_build_object('status', v_old.status, 'result', v_old.result, 'verified_at', v_old.verified_at, 'verified_by', v_old.verified_by),
+    jsonb_build_object('status', 'completed', 'result', p_result), v_note);
+  perform ogevia.compliance_evaluate(p_organization_id, v_rec.id, v_actor);
+  v_out := ogevia.compliance_snapshot(p_organization_id, v_rec.id);
+  perform ogevia.idempotency_finish('verify_background_check', p_idempotency_key, p_organization_id, v_fp, v_out);
+  return v_out;
+end;
+$function$;

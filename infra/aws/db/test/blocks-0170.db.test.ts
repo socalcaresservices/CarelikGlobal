@@ -137,6 +137,19 @@ describe("background check (D3, D8)", () => {
     await call(w.ownerA, "select ogevia_api.verify_background_check($1,$2,'not_approved','Synthetic result',null)", [w.orgA, rec]);
     await expectPgError(schedule(rec), "OGR30", /[Bb]ackground/);
   });
+  it("Owner, or a Manager the Owner has authorized, can record it; a Scheduler cannot even with a delegation", async () => {
+    const rec = await newHire("Delegated");
+    const delegate = (role: string, on: boolean) => call(w.ownerA, "select ogevia_api.set_override_delegation($1,'worker_documentation',$2,$3,'Synthetic delegation')", [w.orgA, role, on]);
+    const verify = (a: Actor) => outcome(call(a, "select ogevia_api.verify_background_check($1,$2,'approved','Synthetic evidence',null)", [w.orgA, rec]));
+    expect(await verify(w.managerA)).toBe("refused:OGA03");
+    await delegate("scheduler", true);
+    expect(await verify(w.schedulerA)).toBe("refused:OGA03");
+    await delegate("manager", true);
+    expect(await verify(w.managerA)).toBe("allowed");
+    await delegate("manager", false);
+    expect(await verify(w.managerA)).toBe("refused:OGA03");
+    expect(await verify(w.ownerA)).toBe("allowed");
+  });
   it("cannot be set to not required", async () => {
     expect(await outcome(call(w.ownerA, "select ogevia_api.set_worker_requirement_rule($1,'background',null,null,null,'not_required','Synthetic basis')", [w.orgA]))).toBe("refused:OGV22");
   });
