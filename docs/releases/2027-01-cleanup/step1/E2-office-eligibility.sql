@@ -30,7 +30,7 @@ WITH work AS (
          OR EXISTS (SELECT 1 FROM ogevia.service_office_offerings f WHERE f.organization_id = p.organization_id AND f.service_id = p.service_id AND f.office_id = x)) AS offered
   FROM placed p WHERE cardinality(p.client_offices) > 0
 )
-SELECT j.kind, j.id, cr.caregiver_code, c.client_code, sv.name AS service, j.from_at,
+SELECT j.kind, j.id, concat_ws(' ', cr.first_name, cr.last_name) AS caregiver, c.client_code, sv.name AS service, j.from_at,
        CASE WHEN cardinality(j.caregiver_offices) > 0 AND NOT (j.caregiver_offices && j.client_offices) THEN 'office_caregiver_not_assigned' ELSE 'office_service_not_offered' END AS problem
 FROM judged j
 JOIN ogevia.clients c ON c.id = j.client_id
@@ -39,4 +39,4 @@ LEFT JOIN ogevia.services sv ON sv.id = j.service_id
 WHERE (cardinality(j.caregiver_offices) > 0 AND NOT (j.caregiver_offices && j.client_offices))
    OR cardinality(j.offered) = 0
    OR (cardinality(j.caregiver_offices) > 0 AND NOT (j.caregiver_offices && j.offered))
-ORDER BY cr.caregiver_code, j.from_at;
+ORDER BY caregiver, j.from_at;

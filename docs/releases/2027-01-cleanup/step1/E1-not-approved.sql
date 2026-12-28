@@ -3,7 +3,7 @@
 --   2. Current and future standing assignments (planned ones included) with no approval on their first day from today.
 -- Run: psql -v org_id=<organization uuid> -f E1-not-approved.sql
 WITH sh AS (
-  SELECT s.id, s.organization_id, s.service_id, s.client_id, s.starts_at, s.ends_at, o.timezone, cr.id AS cg_id, cr.caregiver_code,
+  SELECT s.id, s.organization_id, s.service_id, s.client_id, s.starts_at, s.ends_at, o.timezone, cr.id AS cg_id, concat_ws(' ', cr.first_name, cr.last_name) AS caregiver,
          daterange((s.starts_at AT TIME ZONE o.timezone)::date, ((s.ends_at - interval '1 microsecond') AT TIME ZONE o.timezone)::date, '[]') AS need
   FROM ogevia.shifts s
   JOIN ogevia.organizations o ON o.id = s.organization_id
@@ -12,7 +12,7 @@ WITH sh AS (
   WHERE s.organization_id = :'org_id' AND s.status = 'scheduled' AND s.ends_at > now() AND to_jsonb(s)->>'archived_at' IS NULL
     AND coalesce((SELECT e.event_type <> 'called_out' FROM ogevia.shift_coverage_events e WHERE e.shift_id = s.id ORDER BY e.created_at DESC LIMIT 1), true)
 )
-SELECT sh.caregiver_code, c.client_code, sv.name AS service, sh.id AS shift_id,
+SELECT sh.caregiver, c.client_code, sv.name AS service, sh.id AS shift_id,
        sh.starts_at AT TIME ZONE sh.timezone AS local_start, sh.ends_at AT TIME ZONE sh.timezone AS local_end,
        CASE WHEN sh.service_id IS NULL THEN 'no service on shift' WHEN cov.r && datemultirange(sh.need) THEN 'partial' ELSE 'not approved, expired or revoked' END AS problem
 FROM sh
@@ -27,7 +27,7 @@ LEFT JOIN LATERAL (
 WHERE cov.r IS NULL OR NOT (cov.r @> sh.need)
 ORDER BY sh.starts_at;
 
-SELECT cr.caregiver_code, c.client_code, sv.name AS service, a.id AS assignment_id, a.effective_start, a.effective_end, d.first_day AS checked_on
+SELECT concat_ws(' ', cr.first_name, cr.last_name) AS caregiver, c.client_code, sv.name AS service, a.id AS assignment_id, a.effective_start, a.effective_end, d.first_day AS checked_on
 FROM ogevia.caregiver_assignments a
 JOIN ogevia.organizations o ON o.id = a.organization_id
 JOIN ogevia.caregiver_records cr ON cr.organization_id = a.organization_id AND cr.deleted_at IS NULL
@@ -39,4 +39,4 @@ WHERE a.organization_id = :'org_id' AND a.is_active AND (a.effective_end IS NULL
   AND NOT EXISTS (SELECT 1 FROM ogevia.caregiver_service_approvals p
                    WHERE p.organization_id = a.organization_id AND p.caregiver_record_id = cr.id AND p.service_id = a.service_id
                      AND p.effective_from <= d.first_day AND coalesce(least(p.effective_until, p.revoked_effective_on - 1), d.first_day) >= d.first_day)
-ORDER BY cr.caregiver_code, a.effective_start;
+ORDER BY caregiver, a.effective_start;

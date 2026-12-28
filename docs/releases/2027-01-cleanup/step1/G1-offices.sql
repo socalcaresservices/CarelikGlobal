@@ -9,10 +9,10 @@ WHERE sp.organization_id = :'org_id' AND sp.status = 'active'
 ORDER BY sp.display_name;
 
 \echo 'Caregivers with no office'
-SELECT cr.caregiver_code, cr.status FROM ogevia.caregiver_records cr
+SELECT concat_ws(' ', cr.first_name, cr.last_name) AS caregiver, cr.status FROM ogevia.caregiver_records cr
 WHERE cr.organization_id = :'org_id' AND cr.deleted_at IS NULL AND cr.status <> 'inactive'
   AND NOT EXISTS (SELECT 1 FROM ogevia.office_assignments oa WHERE oa.caregiver_record_id = cr.id)
-ORDER BY cr.caregiver_code;
+ORDER BY caregiver;
 
 \echo 'Active clients with not exactly one office'
 SELECT c.client_code, count(oa.id) AS office_count,

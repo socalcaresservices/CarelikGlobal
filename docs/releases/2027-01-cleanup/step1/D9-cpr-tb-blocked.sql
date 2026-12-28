@@ -6,7 +6,7 @@
 -- Run: psql -v org_id=<organization uuid> -f D9-cpr-tb-blocked.sql
 WITH org AS (SELECT id, timezone, (now() AT TIME ZONE timezone)::date AS today FROM ogevia.organizations WHERE id = :'org_id'),
 base AS (
-  SELECT cr.id, cr.organization_id, cr.linked_user_id, cr.caregiver_code, cr.status AS cg_status, req.requirement,
+  SELECT cr.id, cr.organization_id, cr.linked_user_id, concat_ws(' ', cr.first_name, cr.last_name) AS caregiver, cr.status AS cg_status, req.requirement,
          org.today, org.timezone, t.id AS type_id, p.requirement AS pol, p.validity_basis, p.validity_days,
          v.id AS ver_id, v.issued_on, v.expires_on, l.review_status AS latest_status
   FROM org
@@ -39,7 +39,7 @@ base AS (
                   AND rs.enforcement_active_from <= now()) AS enforcement_active
   FROM st
 )
-SELECT x.caregiver_code, x.cg_status, x.requirement, CASE WHEN x.status = 'ok' THEN 'expires_during' ELSE x.status END AS status, x.valid_until, x.extended_to,
+SELECT x.caregiver, x.cg_status, x.requirement, CASE WHEN x.status = 'ok' THEN 'expires_during' ELSE x.status END AS status, x.valid_until, x.extended_to,
        s.id AS shift_id, (s.starts_at AT TIME ZONE x.timezone) AS local_start, (s.ends_at AT TIME ZONE x.timezone) AS local_end,
        c.client_code, sv.name AS service
 FROM ext x
@@ -55,4 +55,4 @@ WHERE coalesce((SELECT r.enforcement FROM ogevia.worker_requirement_rules r
   AND (x.status IN ('missing', 'awaiting_review', 'rejected', 'expired', 'expiry_missing')
        OR (x.status IN ('type_not_set', 'policy_not_set') AND x.enforcement_active)
        OR (x.status = 'ok' AND x.valid_until < ((s.ends_at - interval '1 microsecond') AT TIME ZONE x.timezone)::date))
-ORDER BY x.caregiver_code, x.requirement, s.starts_at;
+ORDER BY x.caregiver, x.requirement, s.starts_at;

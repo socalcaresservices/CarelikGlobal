@@ -229,8 +229,8 @@ describe("D9 impact list", () => {
     await setDates((await q("select v.id from ogevia.document_versions v join ogevia.staff_documents d on d.id = v.document_id where d.caregiver_record_id=$1 and d.document_type_id=$2", [short, cpr]))[0].id, { expires: 100 });
     const sql = readFileSync(new URL("../../../../docs/releases/2027-01-cleanup/step1/D9-cpr-tb-blocked.sql", import.meta.url), "utf8").replaceAll(":'org_id'", `'${w.orgA}'`);
     const rows = await q(sql);
-    const code = async (rec: string) => (await q("select caregiver_code from ogevia.caregiver_records where id=$1", [rec]))[0].caregiver_code;
-    const of = async (rec: string) => { const c = await code(rec); return rows.filter((r) => r.caregiver_code === c).map((r) => `${r.requirement}:${r.status}`).sort(); };
+    const name = async (rec: string) => (await q("select concat_ws(' ', first_name, last_name) as n from ogevia.caregiver_records where id=$1", [rec]))[0].n;
+    const of = async (rec: string) => { const n = await name(rec); return rows.filter((r) => r.caregiver === n).map((r) => `${r.requirement}:${r.status}`).sort(); };
     expect(await of(extended)).toEqual(["cpr:missing", "tb:missing"]);
     expect(await of(clear)).toEqual([]);
     expect(await of(short)).toEqual(["cpr:expires_during"]);
