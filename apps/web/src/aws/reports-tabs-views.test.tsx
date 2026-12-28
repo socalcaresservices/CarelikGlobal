@@ -81,3 +81,21 @@ describe("Reports: rows behind the totals, and All locations", () => {
     await waitFor(() => expect(screen.getByTestId("authorized-delivered")).toHaveTextContent("Authorized150 hr"));
   }, 30000);
 });
+
+describe("Printed report letterhead (screen S4)", () => {
+  const handlers = {
+    "GET /v1/offices": () => json(200, { offices: [{ officeId: "o1", name: "North", isActive: true, clientCount: 1, addressLine1: "1 North Way", city: "Temecula", postalCode: "92590" }, { officeId: "o2", name: "South", isActive: true, clientCount: 1 }] }),
+    "GET /v1/people-facets": () => json(200, { facets: { clientOffices: [{ clientId: "c1", clientCode: "CL-1", officeId: "o1", isPrimary: true }, { clientId: "c2", clientCode: "CL-2", officeId: "o2", isPrimary: true }], caregiverOffices: [], clientCounties: [], caregiverCounties: [], caregiverColors: [] } }),
+  };
+  const open = (search: string) => { window.history.pushState({}, "", `/service-verification/reports${search}`); renderAws(`/service-verification/reports${search}`, PERMS, handlers); };
+  afterEach(() => window.history.pushState({}, "", "/"));
+
+  it("a report for one client prints that client's office address; other reports do not", async () => {
+    open("?client=c1");
+    expect(await screen.findByTestId("print-office-address", {}, { timeout: 15000 })).toHaveTextContent("North · 1 North Way, Temecula, 92590");
+    cleanup();
+    open("?client=c2");                       // South has no address: the agency's is used
+    await screen.findByRole("button", { name: "Print / PDF" }, { timeout: 15000 });
+    expect(screen.queryByTestId("print-office-address")).not.toBeInTheDocument();
+  }, 30000);
+});

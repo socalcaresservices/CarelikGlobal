@@ -8,15 +8,36 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi, useBranding, useLogo } from "./aws-workspace";
 import * as ui from "./setup-ui";
-import { pillOff, setupButton, setupCard, setupCardHead, setupCardTitle, setupLink, setupPrimary, setupTitle } from "./setup-ui";
+import { pillMain, pillOff, setupButton, setupCard, setupCardHead, setupCardTitle, setupLink, setupPrimary, setupTitle } from "./setup-ui";
 import { CA_COUNTIES } from "./ca-counties";
 import { AssignmentHistory, ClientServiceCountyControl, OfficeAssignmentsControl } from "./office-assignments";
-import { useOffices } from "./offices-data";
+import { officeAddressLine, useOffices, usePeopleFacets, type OfficeRow } from "./offices-data";
+import { useCaregivers } from "./care-team-admin";
+import { useClients } from "./client-admin";
+import { useOfficeProfile, useRefreshOfficeProfile } from "./office-profile-data";
 import { InvitationLook } from "./invitation-look";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
 const DEFAULT_ACCENT = "#0f172a";   // what the header uses when no accent colour is saved
+const NOT_WORKING = new Set(["inactive", "applicant", "interview", "offer"]);
+
+/** People working at or served by each office now: not inactive or still applying caregivers, and active clients. Null until every list has loaded. */
+function useActiveCounts(enabled: boolean) {
+  const facets = usePeopleFacets(enabled);
+  const caregivers = useCaregivers();
+  const clients = useClients();
+  if (!facets.ready || !caregivers.isSuccess || !clients.isSuccess) return null;
+  const tally = (ids: readonly string[], offices: Map<string, string[]>) => {
+    const m = new Map<string, number>();
+    for (const id of ids) for (const o of offices.get(id) ?? []) m.set(o, (m.get(o) ?? 0) + 1);
+    return m;
+  };
+  return {
+    caregivers: tally(caregivers.data.filter((c) => !NOT_WORKING.has(c.status)).map((c) => c.caregiverRecordId), facets.caregiverOffices),
+    clients: tally(clients.data.filter((c) => c.status === "active").map((c) => c.clientId), facets.clientOffices),
+  };
+}
 
 /** Setup > Agency and offices (mockup S4; agency Administrator): the offices, the agency's details and what prints on letters. */
 export function OfficesPage() {
@@ -26,14 +47,17 @@ export function OfficesPage() {
   const { offices, available, loading } = useOffices();
   const [name, setName] = useState("");
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; kind: "edit" | "retire"; text: string; address: string; city: string; zip: string; county: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; kind: "edit" | "retire"; text: string; address: string; city: string; zip: string; county: string; main: boolean } | null>(null);
+  const profile = useOfficeProfile(available);
+  const refreshProfile = useRefreshOfficeProfile();
+  const counts = useActiveCounts(available);
   const [draft, setDraft] = useState({ address: "", city: "", zip: "", county: "" });
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const createKey = useRef(newIdempotencyKey());
 
   if (!hasPermission("organization.update")) return <p className="text-sm text-slate-600">Only the agency Administrator can manage offices.</p>;
 
-  const refresh = async () => { await queryClient.invalidateQueries({ queryKey: ["offices"] }); await queryClient.invalidateQueries({ queryKey: ["client-offices"] }); await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); };
+  const refresh = async () => { await queryClient.invalidateQueries({ queryKey: ["offices"] }); await queryClient.invalidateQueries({ queryKey: ["client-offices"] }); await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); await refreshProfile(); };
   async function run(task: () => Promise<unknown>, done: string) {
     setState({ busy: true, error: null, done: null });
     try { await task(); await refresh(); setState({ busy: false, error: null, done }); }
@@ -60,7 +84,9 @@ export function OfficesPage() {
     const body = editing.kind === "edit"
       ? { organizationId: activeOrganizationId, name: text, addressLine1: editing.address.trim() || null, city: editing.city.trim() || null, postalCode: editing.zip.trim() || null, county: editing.county || null }
       : { organizationId: activeOrganizationId, reason: text };
-    void run(async () => { await api.post(path, body); setEditing(null); }, editing.kind === "edit" ? "Office saved. Its clients and caregivers keep their assignments." : "Office retired.");
+    const main = profile && editing.kind === "edit" && editing.main !== (profile.mainOfficeId === editing.id)
+      ? { organizationId: activeOrganizationId, ...(editing.main ? { mainOfficeId: editing.id } : { clearMainOffice: true }) } : null;
+    void run(async () => { await api.post(path, body); if (main) await api.post("/v1/office-profile", main); setEditing(null); }, editing.kind === "edit" ? "Office saved. Its clients and caregivers keep their assignments." : "Office retired.");
   };
   const reactivate = (id: string) => void run(() => api.post(`/v1/offices/${id}/reactivate`, { organizationId: activeOrganizationId }), "Office reactivated.");
   const countyField = (value: string, onChange: (v: string) => void) => (
@@ -119,15 +145,15 @@ export function OfficesPage() {
                 return (
                   <Fragment key={o.officeId}>
                     <tr className={ui.tr}>
-                      <th scope="row" className={ui.rowHead}>{o.name}{!o.isActive ? <span className={`${pillOff} ml-2`}>Retired</span> : null}</th>
+                      <th scope="row" className={ui.rowHead}>{o.name}{profile?.mainOfficeId === o.officeId ? <span className={`${pillMain} ml-2`}>Main</span> : null}{!o.isActive ? <span className={`${pillOff} ml-2`}>Retired</span> : null}</th>
                       <td className={ui.td} data-label="Address">{address || <span className="text-[13px] text-og-sub">Not added yet</span>}</td>
                       <td className={ui.td} data-label="Counties">{o.county ?? <span className="text-[13px] text-og-sub">Not added yet</span>}</td>
-                      <td className={`${ui.td} tabular-nums`} data-label="Caregivers">{o.caregiverCount ?? 0}</td>
-                      <td className={`${ui.td} tabular-nums`} data-label="Clients">{o.clientCount}</td>
+                      <td className={`${ui.td} tabular-nums`} data-label="Caregivers">{counts ? counts.caregivers.get(o.officeId) ?? 0 : o.caregiverCount ?? 0}</td>
+                      <td className={`${ui.td} tabular-nums`} data-label="Clients">{counts ? counts.clients.get(o.officeId) ?? 0 : o.clientCount}</td>
                       <td className={ui.td} data-label="Action">
                         <span>
                           {o.isActive
-                            ? <button type="button" className={setupLink} aria-label={`Edit ${o.name}`} onClick={() => setEditing({ id: o.officeId, kind: "edit", text: o.name, address: o.addressLine1 ?? "", city: o.city ?? "", zip: o.postalCode ?? "", county: o.county ?? "" })}>Edit</button>
+                            ? <button type="button" className={setupLink} aria-label={`Edit ${o.name}`} onClick={() => setEditing({ id: o.officeId, kind: "edit", text: o.name, address: o.addressLine1 ?? "", city: o.city ?? "", zip: o.postalCode ?? "", county: o.county ?? "", main: profile?.mainOfficeId === o.officeId })}>Edit</button>
                             : <button type="button" className={setupLink} aria-label={`Reactivate ${o.name}`} disabled={state.busy} onClick={() => reactivate(o.officeId)}>Reactivate</button>}
                         </span>
                       </td>
@@ -151,6 +177,7 @@ export function OfficesPage() {
                                   <input value={editing.zip} maxLength={10} onChange={(e) => setEditing({ ...editing, zip: e.target.value })} className={inputClass} />
                                 </label>
                                 {countyField(editing.county, (county) => setEditing({ ...editing, county }))}
+                                {profile ? <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={editing.main} onChange={(e) => setEditing({ ...editing, main: e.target.checked })} />Main office</label> : null}
                               </>
                             ) : <p className="w-full text-[13px] text-og-sub">A retired office keeps its history and assignments but can no longer be chosen.</p>}
                             <button type="submit" className={setupPrimary} disabled={state.busy}>{editing.kind === "edit" ? "Save office" : "Retire office"}</button>
@@ -166,10 +193,11 @@ export function OfficesPage() {
             </tbody>
           </table>
         ) : null}
+        {available && offices.length > 0 ? <p className="border-t border-og-line px-3.5 py-2 text-[13px] text-og-sub md:px-[18px]">{counts ? "Counts are active caregivers and active clients. A person in two offices counts in both." : "Counts include inactive records."}</p> : null}
       </section>
       <div className="grid items-start gap-3.5 lg:grid-cols-2">
         <AgencyDetails />
-        <LetterheadPreview />
+        <LetterheadPreview offices={offices.filter((o) => o.isActive)} mainOfficeId={profile?.mainOfficeId ?? null} />
       </div>
       {available ? (
         <details className="[&:not(:has(>div>*))]:hidden">
@@ -204,29 +232,79 @@ function AgencyDetails() {
           <div className={line}><dt className="text-[13px] font-medium text-og-sub">Logo</dt><dd>{logo.data ? <img src={logo.data} alt="Current agency logo" className="h-9 max-w-[160px] object-contain" /> : notAdded}</dd></div>
           <div className={line}><dt className="text-[13px] font-medium text-og-sub">Accent color</dt>
             <dd className="flex items-center gap-2.5"><span aria-hidden="true" className="h-[11px] w-[11px] rounded-[3px]" style={{ backgroundColor: b.accentColor ?? DEFAULT_ACCENT }} />{b.accentColor ?? "Default"}</dd></div>
+          <TravelDefault className={line} />
         </dl>
       ) : null}
     </section>
   );
 }
 
-/** What the printed reports put at the top today: the agency's own name and address. Only what is entered is printed; offices do not print their own address. */
-function LetterheadPreview() {
+/** The agency's starting travel radius for caregivers who have none of their own. A preference only. */
+function TravelDefault({ className }: { className: string }) {
+  const api = useAwsApi();
+  const { activeOrganizationId } = useOrganization();
+  const profile = useOfficeProfile();
+  const refresh = useRefreshOfficeProfile();
+  const [value, setValue] = useState<string | null>(null);
+  const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
+  if (!profile) return null;
+  async function save() {
+    const miles = Number(value);
+    if (!value?.trim() || !Number.isInteger(miles) || miles < 0 || miles > 200) return setState({ busy: false, error: "Enter a travel radius from 0 to 200 miles.", done: false });
+    setState({ busy: true, error: null, done: false });
+    try { await api.post("/v1/office-profile", { organizationId: activeOrganizationId, defaultTravelRadiusMiles: miles }); await refresh(); setValue(null); setState({ busy: false, error: null, done: true }); }
+    catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Your entry is still here."), done: false }); }
+  }
+  return (
+    <div className={className}>
+      <dt className="text-[13px] font-medium text-og-sub">Travel radius</dt>
+      <dd>
+        {value === null ? (
+          <span className="flex flex-wrap items-center gap-2.5">{profile.defaultTravelRadiusMiles} miles
+            <button type="button" className={setupLink} aria-label="Change travel radius" onClick={() => { setValue(String(profile.defaultTravelRadiusMiles)); setState({ busy: false, error: null, done: false }); }}>Change</button></span>
+        ) : (
+          <form noValidate aria-label="Starting travel radius" className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+            <input aria-label="Starting travel radius (miles)" type="number" min={0} max={200} value={value} onChange={(e) => setValue(e.target.value)} className="min-h-[44px] w-24 rounded-lg border border-slate-300 px-2.5 text-base" />
+            <button type="submit" className={setupPrimary} disabled={state.busy}>Save</button>
+            <button type="button" className={setupButton} onClick={() => setValue(null)}>Cancel</button>
+          </form>
+        )}
+        {state.error ? <p role="alert" className="text-[13px] font-medium text-red-700">{state.error}</p> : null}
+        {state.done ? <p role="status" className="text-[13px] font-medium text-emerald-800">Changes saved</p> : null}
+      </dd>
+    </div>
+  );
+}
+
+/** What a printed report for a client of the chosen office puts at the top: the agency's name, phone and email with that office's address. */
+function LetterheadPreview({ offices, mainOfficeId }: { offices: OfficeRow[]; mainOfficeId: string | null }) {
   const b = useBranding().data;
-  const street = b ? [b.addressStreet, b.addressCity, [b.addressState, b.addressZip].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "";
+  const [picked, setPicked] = useState<string | null>(null);
+  const office = offices.find((o) => o.officeId === picked) ?? offices.find((o) => o.officeId === mainOfficeId) ?? offices[0];
+  const agencyStreet = b ? [b.addressStreet, b.addressCity, [b.addressState, b.addressZip].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "";
+  const officeStreet = office ? officeAddressLine(office) : "";
+  const street = officeStreet ? `${office!.name} · ${officeStreet}` : agencyStreet;
   const contact = b ? [b.contactPhone, b.contactEmail].filter(Boolean).join(" · ") : "";
   return (
     <section className={setupCard} aria-label="Letterhead preview">
-      <div className={setupCardHead}><h2 className={setupCardTitle}>Letterhead preview</h2></div>
+      <div className={setupCardHead}>
+        <h2 className={setupCardTitle}>Letterhead preview</h2>
+        {offices.length > 1 ? (
+          <select aria-label="Letterhead for office" value={office!.officeId} onChange={(e) => setPicked(e.target.value)} className="min-h-[44px] max-w-[60%] rounded-lg border border-slate-300 px-2.5 text-sm md:min-h-[36px]">
+            {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}
+          </select>
+        ) : null}
+      </div>
       {b ? (
         <div className="space-y-3 p-3.5 md:p-[18px]">
           <div className="rounded-md border border-t-4 border-og-line px-5 py-5" style={{ borderTopColor: b.accentColor ?? DEFAULT_ACCENT }}>
             <p className="text-base font-bold text-og-ink">{b.legalName || b.displayName}</p>
-            {street ? <p className="mt-1 text-[13px] text-og-sub">{street}</p> : null}
+            {street ? <p className="mt-1 break-words text-[13px] text-og-sub">{street}</p> : null}
             {contact ? <p className="text-[13px] text-og-sub">{contact}</p> : null}
             {!street && !contact ? <p className="mt-1 text-[13px] text-og-sub">No address, phone or email added yet.</p> : null}
           </div>
-          <p className="text-[13px] text-og-sub">Printed reports use the agency&apos;s address. Office addresses are not printed yet.</p>
+          {office && !officeStreet ? <p className="text-[13px] text-amber-900">{office.name} has no address yet, so its reports use the agency&apos;s address.</p> : null}
+          <p className="text-[13px] text-og-sub">A printed report for one client uses that client&apos;s office address. Other reports use the agency&apos;s address.</p>
         </div>
       ) : null}
     </section>

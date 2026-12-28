@@ -60,7 +60,7 @@ import { CalendarAuthorizedHours, CalendarSummary } from "@/components/calendar-
 import { PageHeader } from "@/aws/ui/page-header";
 import { useDashboardAppearance } from "@/aws/appearance/appearance-hooks";
 import { caregiverColor } from "@/aws/caregiver-colors";
-import { officeMatches, useClientOffices, useOffices, usePeopleFacets } from "@/aws/offices-data";
+import { officeAddressLine, officeMatches, useClientOffices, useOffices, usePeopleFacets } from "@/aws/offices-data";
 import { InfoTip } from "@/aws/ui/info-tip";
 import { useEnvironmentMarker } from "@/aws/environment";
 import { AwsApiContext } from "@/aws/aws-workspace";
@@ -1260,6 +1260,10 @@ export function ServiceVerificationReportsPage() {
   }
 
   const letterhead = letterheadQuery.data;
+  // A report for one client carries that client's office and its address (screen S4); every other report, and an office with no address, uses the agency's.
+  const clientOfficeIds = usePeopleFacets(officesOn && !!clientFilter).clientOffices.get(clientFilter);
+  const printOffice = officeList.find((o) => o.officeId === clientOfficeIds?.[0]);
+  const printOfficeAddress = printOffice ? officeAddressLine(printOffice) : "";
 
   // Running print header and page numbers: the browser repeats these on EVERY printed page (CSS page
   // margin boxes), so a page that is separated from the first one still names the agency, report,
@@ -2012,7 +2016,9 @@ export function ServiceVerificationReportsPage() {
             <p className={reportView === "calendar" ? "text-sm font-semibold" : "text-lg font-semibold"}>
               {letterhead?.legal_name ?? activeOrganization?.displayName}
             </p>
-            {letterhead?.address_street ? (
+            {printOfficeAddress ? (
+              <p className="text-sm" data-testid="print-office-address">{printOffice!.name} · {printOfficeAddress}</p>
+            ) : letterhead?.address_street ? (
               <p className="text-sm">
                 {letterhead.address_street}, {letterhead.address_city},{" "}
                 {letterhead.address_state} {letterhead.address_zip}
