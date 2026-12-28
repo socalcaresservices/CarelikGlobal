@@ -42,6 +42,17 @@ create policy readonly_select on ogevia.caregiver_travel_preferences for select 
 create policy readonly_select on ogevia.service_office_offerings for select to ogevia_readonly using (true);
 grant select on ogevia.agency_office_settings, ogevia.caregiver_travel_preferences, ogevia.service_office_offerings to ogevia_readonly;
 
+-- 0171 scopes the tables that exist when it runs; this later table carries a caregiver, so it takes the same two policies here.
+do $scope$
+begin
+  if to_regprocedure('ogevia.scope_on()') is null then return; end if;
+  alter table ogevia.caregiver_travel_preferences force row level security;
+  create policy office_owner_all on ogevia.caregiver_travel_preferences for all to ogevia_owner using (true) with check (true);
+  create policy office_scope on ogevia.caregiver_travel_preferences as restrictive for select to ogevia_owner
+    using (not ogevia.scope_on() or organization_id = any ((select ogevia.scope_open_orgs())::uuid[]) or (caregiver_record_id = any ((select ogevia.scope_caregivers())::uuid[])));
+end;
+$scope$;
+
 create function ogevia_api.get_office_profile(p_organization_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = ogevia, pg_temp as $$
 declare v_s ogevia.agency_office_settings%rowtype;
