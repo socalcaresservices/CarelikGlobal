@@ -48,6 +48,7 @@ Source for every entry unless stated: Owner PR #185 comment of 2026-12-28, https
 | OD-1228-06 | New assignments need caregiver service and office approval on every path; existing ones are listed, not removed | - | E1, E2 | 0170 service gate | Service check on service-gate branch; office part open |
 | OD-1228-07 | Travel radius (40 miles to start), counties and coverage are preferences, not blocks | - | P4, P5 | 0172 (pending), switch `officeProfile` | Coded and tested locally |
 | OD-1228-08 | The first sign-in waiver stays. It is Owner only and applies to the whole caregiver, an exception to the one-shift rule. It lifts no CPR/TB, background or service block. Source: Owner chat, "Keep sign in waiver" | Question raised in `override-review/RETIREMENT-PLAN.md` | E5 | No code change | Decided |
+| OD-1228-09 | The Offices table counts caregivers only and the column is headed "Caregivers". Source: Owner chat, "Keep caregivers only" | Mockup S4 heading "People" | G7 | No code change; accepted difference from mockup S4 | Decided |
 
 Screen wording chosen by the screens track to fit OD-1228-02 (not a new Owner decision): the holds report and chip that said "Admin Approved" now say "Owner exception".
 
