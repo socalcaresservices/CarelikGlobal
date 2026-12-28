@@ -128,52 +128,6 @@ export function ClientServiceCountyControl({ clientId }: { clientId: string }) {
   );
 }
 
-/** Service Counties for a caregiver (many): where the caregiver is available to work. Independent of office and availability. */
-export function CaregiverServiceCountiesControl({ caregiverRecordId }: { caregiverRecordId: string }) {
-  const api = useAwsApi();
-  const queryClient = useQueryClient();
-  const { activeOrganizationId, hasPermission } = useOrganization();
-  const { available } = useOffices();
-  const facets = usePeopleFacets(available);
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
-  if (!available || !facets.ready) return null;
-  const current = facets.caregiverCounties.get(caregiverRecordId) ?? [];
-  const canEdit = hasPermission("caregivers.manage");
-  async function save(next: string[]) {
-    setState({ busy: true, error: null });
-    try {
-      await api.post(`/v1/caregivers/${caregiverRecordId}/service-counties`, { organizationId: activeOrganizationId, counties: next });
-      await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); await queryClient.invalidateQueries({ queryKey: ["assignment-history"] });
-      setState({ busy: false, error: null });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Check your connection and try again.") }); }
-  }
-  return (
-    <div className="text-sm">
-      <p className="font-medium text-slate-700">Service Counties</p>
-      {current.length === 0 ? <p className="mt-1 text-slate-600">None set</p> : (
-        <ul aria-label="Service Counties" className="mt-1 flex flex-wrap gap-1.5">
-          {current.map((c) => (
-            <li key={c} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-slate-800">
-              {c}
-              {canEdit ? <button type="button" disabled={state.busy} onClick={() => void save(current.filter((x) => x !== c))} aria-label={`Remove ${c} County`} className="min-h-[24px] min-w-[24px] rounded-full text-slate-600 hover:text-slate-950">×</button> : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {canEdit ? (
-        <label className="mt-2 block text-sm font-medium text-slate-700">Add a county
-          <select value="" disabled={state.busy} onChange={(e) => { if (e.target.value) void save([...current, e.target.value]); }} className={`${selectClass} block`}>
-            <option value="">Choose a county</option>
-            {CA_COUNTIES.filter((c) => !current.includes(c)).map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
-      ) : null}
-      <p className="mt-1 text-xs text-slate-500">Where the caregiver is available to work. Not taken from the address.</p>
-      {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
-    </div>
-  );
-}
-
 /** Caregiver Color on a caregiver's profile (caregivers.manage); read-only swatch elsewhere. */
 export function CaregiverColorControl({ caregiverRecordId }: { caregiverRecordId: string }) {
   const api = useAwsApi();

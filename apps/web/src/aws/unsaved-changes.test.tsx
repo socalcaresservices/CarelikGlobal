@@ -20,7 +20,7 @@ async function editName(extra: Record<string, Handler> = {}) {
   const r = renderAws(`/care-team/${CG}?tab=overview`, PERMS, handlers(extra), "organization_owner");
   fireEvent.click(await screen.findByRole("button", { name: "Edit profile" }));
   const first = await screen.findByLabelText(/first name/i);
-  const save = screen.getByRole("button", { name: "Save name" });
+  const save = screen.getByRole("button", { name: "Save changes" });
   return { ...r, first, save };
 }
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
@@ -47,6 +47,59 @@ describe("Save button and status", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Unable to save. Your entries are still here.");
     expect(first).toHaveValue("Changed");
     expect(save).toBeEnabled();
+    expect(save).toHaveTextContent("Try again");
+  });
+});
+
+describe("one Save changes for every changed field", () => {
+  const full = (extra: Record<string, Handler> = {}) => ({
+    [`GET /v1/caregivers/${CG}/readiness`]: () => json(200, { readiness: { caregiverRecordId: CG, status: "approved", approved: true, met: 3, total: 5, waitingOn: [], hireDate: "2026-11-01", graceDays: 30, cprTbDueDate: null, enforcementActive: false, items: [] } }),
+    [`POST /v1/caregivers/${CG}/details`]: () => json(200, {}),
+    [`POST /v1/caregivers/${CG}/employment`]: () => json(200, {}),
+    [`POST /v1/caregivers/${CG}/hire-date`]: () => json(200, {}),
+    [`POST /v1/caregivers/${CG}/contact`]: () => json(200, {}),
+    ...extra,
+  });
+  const posted = (calls: { method: string; path: string }[]) => calls.filter((c) => c.method === "POST").map((c) => c.path.split("/").pop());
+
+  it("calls only the endpoints whose fields changed, then returns to the saved record and says Changes saved", async () => {
+    const { first, save, calls } = await editName(full());
+    type(first, "Changed");
+    type(screen.getByLabelText("Scheduling type"), "flexible");
+    fireEvent.click(save);
+    expect(await screen.findByText("Changes saved")).toBeInTheDocument();
+    expect(posted(calls)).toEqual(["details", "employment"]);
+    expect(screen.getByRole("button", { name: "Edit profile" })).toBeInTheDocument();
+  });
+
+  it("says which part saved and which did not, keeps the unsaved entries and retries only those", async () => {
+    let refuse = true;
+    const { first, save, calls } = await editName(full({ [`POST /v1/caregivers/${CG}/hire-date`]: () => (refuse ? json(403, { error: { code: "forbidden", message: "Only an administrator can change a recorded hire date." } }) : json(200, {})) }));
+    await waitFor(() => expect(screen.getByLabelText("Hire date")).toHaveValue("2026-11-01"));
+    type(first, "Changed");
+    type(screen.getByLabelText("Hire date"), "2026-11-15");
+    type(screen.getByLabelText("Reason"), "Payroll record");
+    fireEvent.click(save);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Name saved. Hire date not saved. Your unsaved entries are still here. Hire date: Only an administrator can change a recorded hire date.");
+    expect(screen.queryByText("Changes saved")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Hire date")).toHaveValue("2026-11-15");
+    expect(screen.getByLabelText("Reason")).toHaveValue("Payroll record");
+    refuse = false;
+    calls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Changes saved")).toBeInTheDocument();
+    expect(posted(calls)).toEqual(["hire-date"]);
+  });
+
+  it("sends nothing while a changed field is incomplete: a new hire date needs a reason", async () => {
+    const { first, save, calls } = await editName(full());
+    await waitFor(() => expect(screen.getByLabelText("Hire date")).toHaveValue("2026-11-01"));
+    type(first, "Changed");
+    type(screen.getByLabelText("Hire date"), "2026-11-15");
+    fireEvent.click(save);
+    expect(screen.getByRole("alert")).toHaveTextContent("Nothing was saved. Give a reason for the hire date.");
+    expect(posted(calls)).toEqual([]);
   });
 });
 
@@ -73,17 +126,17 @@ describe("leaving with unsaved changes", () => {
     expect(first).toBeInTheDocument();
   });
 
-  it("asks before Done editing closes the editors, and does not ask when nothing changed", async () => {
+  it("asks before Cancel closes the form, and does not ask when nothing changed", async () => {
     const { first } = await editName();
     type(first, "Changed");
-    fireEvent.click(screen.getByRole("button", { name: "Done editing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(dialog()).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });   // Escape keeps editing
     expect(first).toHaveValue("Changed");
     type(first, "Synthetic");
-    fireEvent.click(screen.getByRole("button", { name: "Done editing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(dialog()).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Save name" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
   });
 
   it("warns on reload or close only while something is unsaved", async () => {

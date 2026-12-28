@@ -129,9 +129,10 @@ describe("Caregiver profile", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     const counties = await within(countiesRow).findByRole("list", { name: "Service Counties" });
     fireEvent.click(within(counties).getByRole("button", { name: "Remove San Bernardino County" }));
-    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/service-counties`, body: { organizationId: ORG, counties: ["Riverside"] } }));
-    fireEvent.change(screen.getByLabelText("Add a county"), { target: { value: "Orange" } });
-    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/service-counties`, body: { organizationId: ORG, counties: ["Riverside", "San Bernardino", "Orange"] } }));
+    fireEvent.change(screen.getByLabelText("Search counties to add"), { target: { value: "Orange" } });
+    expect(posts.filter((p) => p.path.endsWith("/service-counties"))).toEqual([]);   // nothing is sent before Save changes
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/service-counties`, body: { organizationId: ORG, counties: ["Riverside", "Orange"] } }));
     expect(screen.queryByRole("radiogroup", { name: "Caregiver Color" })).not.toBeInTheDocument();   // the palette is no longer on the main profile
   });
   it("the optional Schedule color is one row under Assignments & availability; the colour saves red, yellow or blue and the swatch beside the name stays", async () => {
@@ -178,18 +179,17 @@ describe("travel preference (mockup C1)", () => {
     const { posts, row } = await profile({ radiusMiles: null, coverage: null, agencyDefaultRadiusMiles: 40 });
     await waitFor(() => expect(row).toHaveTextContent("40 miles"));
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
-    const form = await screen.findByRole("form", { name: "Travel preference" });
-    fireEvent.change(within(form).getByLabelText("Travel radius (miles)"), { target: { value: "500" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Save travel" }));
-    expect(within(form).getByRole("alert")).toHaveTextContent("from 0 to 200 miles");
+    fireEvent.change(await screen.findByLabelText("Travel radius (miles)"), { target: { value: "500" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("from 0 to 200 miles");
     expect(posts).toEqual([]);
-    fireEvent.change(within(form).getByLabelText("Travel radius (miles)"), { target: { value: "30" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Save travel" }));
+    fireEvent.change(screen.getByLabelText("Travel radius (miles)"), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/travel-preference`, body: { organizationId: ORG, radiusMiles: 30, coverage: null } }));
     cleanup();
     await profile({ radiusMiles: 30, coverage: null, agencyDefaultRadiusMiles: 40 }, CG1, ["visits.manage", "visits.read"]);
     expect(screen.queryByRole("button", { name: "Edit profile" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("form", { name: "Travel preference" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Travel radius (miles)")).not.toBeInTheDocument();
   });
   it("says Not available yet where the release switch is off", async () => {
     const { row } = await profile();

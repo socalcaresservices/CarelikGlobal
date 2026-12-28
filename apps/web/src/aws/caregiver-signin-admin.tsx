@@ -6,8 +6,6 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { rowButton } from "./profile-ui";
-import { UnsavedNote } from "./unsaved-changes-ui";
-import { UNABLE_TO_SAVE, useUnsavedChanges } from "./unsaved-changes";
 import { EMAIL, SIGNIN_KEYS, alertWords, type SigninSummary } from "./caregiver-signin-data";
 
 const inputClass = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
@@ -37,31 +35,18 @@ function useAction() {
 }
 const Result = ({ state }: { state: { ok: string | null; error: string | null } }) => state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : state.ok ? <p role="status" className="text-sm text-emerald-800">{state.ok}</p> : null;
 
-/** Contact email: add, edit or clear. The value shown is the saved one from the server, also after a reload. */
-export function ContactEmailEditor({ caregiverRecordId, summary }: { caregiverRecordId: string; summary: SigninSummary }) {
+/**
+ * Under the contact email field of Edit profile: where alerts go, a bounce warning, and clearing the saved address (its own confirmed step).
+ * Adding or changing the address is part of Save changes.
+ */
+export function ContactEmailNotes({ caregiverRecordId, summary, onCleared }: { caregiverRecordId: string; summary: SigninSummary; onCleared: () => void }) {
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
   const { state, run } = useAction();
-  const [draft, setDraft] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const saved = summary.contactEmail ?? "";
-  const value = draft ?? saved;
-  const changed = value.trim().toLowerCase() !== saved.toLowerCase();
-  const base = `/v1/caregivers/${encodeURIComponent(caregiverRecordId)}`;
-  useUnsavedChanges(changed);
   return (
-    <div className="space-y-2" data-testid="contact-email-editor">
-      <form className="grid items-end gap-2 sm:grid-cols-[1fr_auto]" onSubmit={async (e) => {
-        e.preventDefault();
-        if (state.busy || !changed || !EMAIL.test(value.trim())) return;
-        if (await run(async () => { await api.post(`${base}/contact`, { organizationId: activeOrganizationId, email: value.trim() }, { idempotencyKey: newIdempotencyKey() }); return saved ? "Contact email changed." : "Contact email added."; }, "The contact email was not saved.")) setDraft(null);
-      }}>
-        <label className="text-sm font-medium">Contact email
-          <input className={inputClass} type="email" autoComplete="off" maxLength={254} placeholder="Enter the caregiver's email" value={value} onChange={(e) => setDraft(e.target.value)} />
-        </label>
-        <Button type="submit" disabled={state.busy || !changed || !EMAIL.test(value.trim())}>{state.busy ? "Saving…" : saved ? "Save change" : "Add contact email"}</Button>
-      </form>
-      <UnsavedNote show={changed && !state.busy && !state.error} />
+    <div className="w-full space-y-2 font-normal" data-testid="contact-email-editor">
       <p className="text-xs text-slate-700" data-testid="alert-destination">{alertWords(summary)}</p>
       {saved && summary.emailStatus?.contactEmail.suppressed ? <p className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-950" role="status" data-testid="contact-email-bounced">Email to this address {summary.emailStatus.contactEmail.reason === "complaint" ? "was reported as unwanted" : "bounced"}, so Ogevia has stopped emailing it. Check the address with the caregiver and save the correct one.</p> : null}
       {saved && !confirmClear ? <button type="button" className={rowButton} onClick={() => setConfirmClear(true)} disabled={state.busy}>Clear contact email</button> : null}
@@ -69,12 +54,12 @@ export function ContactEmailEditor({ caregiverRecordId, summary }: { caregiverRe
         <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-950" role="group" aria-label="Confirm clearing the contact email">
           <p>Clear the contact email? {summary.signinEmail ? `Alerts will then go to the sign-in address (${summary.signinEmail}).` : "There is no sign-in address either, so Ogevia will not be able to email shift alerts."} The sign-in itself does not change.</p>
           <div className="flex gap-2">
-            <Button type="button" variant="secondary" disabled={state.busy} onClick={async () => { if (await run(async () => { await api.post(`${base}/contact/clear`, { organizationId: activeOrganizationId }, { idempotencyKey: newIdempotencyKey() }); return "Contact email cleared."; }, "The contact email was not cleared.")) { setConfirmClear(false); setDraft(null); } }}>Yes, clear it</Button>
+            <Button type="button" variant="secondary" disabled={state.busy} onClick={async () => { if (await run(async () => { await api.post(`/v1/caregivers/${encodeURIComponent(caregiverRecordId)}/contact/clear`, { organizationId: activeOrganizationId }, { idempotencyKey: newIdempotencyKey() }); return "Contact email cleared."; }, "The contact email was not cleared.")) { setConfirmClear(false); onCleared(); } }}>Yes, clear it</Button>
             <button type="button" className={rowButton} onClick={() => setConfirmClear(false)}>Keep it</button>
           </div>
         </div>
       ) : null}
-      <Result state={changed && state.error ? { ...state, error: `${UNABLE_TO_SAVE} ${state.error}` } : state} />
+      <Result state={state} />
     </div>
   );
 }

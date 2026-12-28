@@ -52,17 +52,17 @@ describe("Overview", () => {
     expect(screen.queryByRole("form", { name: "Hire date" })).not.toBeInTheDocument();
   });
 
-  it("Edit opens the existing contact editor, which saves through the existing endpoint; a refused address shows the server's reason and the saved value is unchanged", async () => {
+  it("Edit profile opens the contact field, Save changes uses the existing endpoint; a refused address shows the server's reason and the saved value is unchanged", async () => {
     const { calls } = at("overview", { ...base(), [`POST /v1/caregivers/${CG}/contact`]: ({ body }) => (body?.email === "taken@example.invalid" ? json(409, { error: { code: "conflict", message: "That email is already used by someone else in this agency. Each person needs their own email." } }) : json(200, { contact: { hasEmail: true } })) });
     const row = await screen.findByTestId("row-contact-email");
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     const input = await within(row).findByLabelText(/Caregiver contact email/);
     fireEvent.change(input, { target: { value: "taken@example.invalid" } });
-    fireEvent.click(within(row).getByRole("button", { name: "Save contact email" }));
-    expect(await within(row).findByRole("alert")).toHaveTextContent(/already used by someone else in this agency/);
-    expect(row).toHaveTextContent("reed.contact@example.invalid");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/already used by someone else in this agency/);
+    expect(input).toHaveValue("taken@example.invalid");
     fireEvent.change(input, { target: { value: "new.contact@example.invalid" } });
-    fireEvent.click(within(row).getByRole("button", { name: "Save contact email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "POST" && c.path.endsWith("/contact")).map((c) => c.body?.email)).toEqual(["taken@example.invalid", "new.contact@example.invalid"]));
   });
 
@@ -74,7 +74,9 @@ describe("Overview", () => {
     expect(screen.getByTestId("row-scheduling-type")).toHaveTextContent("Fixed");
     expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
-    expect(await within(hd).findByLabelText("Reason")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();   // asked only when the date changes
+    fireEvent.change(await within(hd).findByLabelText("Hire date"), { target: { value: "2026-11-15" } });
+    expect(screen.getByLabelText("Reason")).toBeInTheDocument();
   });
 
   it("a role without caregiver management sees no contact, sign-in or employment rows and no Edit buttons", async () => {

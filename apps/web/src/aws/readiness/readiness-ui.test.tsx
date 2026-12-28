@@ -57,17 +57,17 @@ describe("administrator matching inputs", () => {
     const { calls } = renderAt(`/care-team/${CG}`, { role: "organization_owner" });
     await waitFor(() => expect(screen.getByTestId("row-location")).toHaveTextContent("92592"));   // the saved value, before any editor opens
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
-    expect(await screen.findByText("ZIP: 92592")).toBeInTheDocument();
-    expect(screen.getByText(/Approx\. distance unavailable/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Edit location" }));
+    expect(await screen.findByText(/Approx\. distance unavailable/)).toBeInTheDocument();
     expect(screen.getByLabelText("ZIP code")).toHaveValue("92592");
     fireEvent.change(screen.getByLabelText("ZIP code"), { target: { value: "12" } });
-    expect(screen.getByRole("button", { name: "Save location" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a 5-digit ZIP code.");
+    expect(posts(calls, `/v1/caregivers/${CG}/zip`)).toEqual([]);
     fireEvent.change(screen.getByLabelText("ZIP code"), { target: { value: "92595" } });
-    const save = screen.getByRole("button", { name: "Save location" });
+    const save = screen.getByRole("button", { name: /Save changes|Try again/ });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
-    expect(await screen.findByText("Location saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Changes saved")).toBeInTheDocument();
     expect(posts(calls, `/v1/caregivers/${CG}/zip`)[0]?.body).toMatchObject({ zip: "92595", city: "Wildomar" });
   });
 

@@ -36,8 +36,8 @@ describe("Contact email", () => {
     expect(rowOf("row-contact-email")).not.toHaveTextContent(/cannot view/);
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     fireEvent.change(await screen.findByLabelText("Contact email"), { target: { value: "New.Contact@example.invalid" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save change" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Contact email changed.");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Changes saved")).toBeInTheDocument();
     await waitFor(() => expect(rowOf("row-contact-email")).toHaveTextContent("new.contact@example.invalid"));
     expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/contact") && c.body?.email === "New.Contact@example.invalid")).toBe(true);
     cleanup();
@@ -53,11 +53,11 @@ describe("Contact email", () => {
     expect(screen.getByRole("group", { name: "Confirm clearing the contact email" })).toHaveTextContent("Alerts will then go to the sign-in address (reed.signin@example.invalid)");
     fireEvent.click(screen.getByRole("button", { name: "Yes, clear it" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Contact email cleared.");
-    await waitFor(() => expect(rowOf("row-contact-email")).toHaveTextContent("Not recorded"));
+    await waitFor(() => expect(screen.getByLabelText("Contact email")).toHaveValue(""));
     expect(screen.getByTestId("alert-destination")).toHaveTextContent("No contact email is saved, so shift alerts and cancellations are emailed to the sign-in address (reed.signin@example.invalid).");
     // add again
     fireEvent.change(screen.getByLabelText("Contact email"), { target: { value: "back@example.invalid" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add contact email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(rowOf("row-contact-email")).toHaveTextContent("back@example.invalid"));
   });
 
@@ -85,9 +85,9 @@ describe("Contact email", () => {
     await open(server({ [`POST /v1/caregivers/${CG}/contact`]: () => json(409, { error: { code: "conflict", message: "That email is already used by someone else in this agency." } }) }));
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     fireEvent.change(await screen.findByLabelText("Contact email"), { target: { value: "taken@example.invalid" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/already used by someone else/);
-    expect(rowOf("row-contact-email")).toHaveTextContent("reed.contact@example.invalid");
+    expect(screen.getByLabelText("Contact email")).toHaveValue("taken@example.invalid");
   });
 });
 

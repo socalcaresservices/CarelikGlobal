@@ -1,9 +1,8 @@
-import { MatchingLocation } from "./readiness/matching-inputs";
 import { CaregiverServices } from "./readiness/service-approvals";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -27,10 +26,10 @@ import { SendSignInLink } from "./readiness/send-signin-link";
 import { SummarySection } from "./ui/summary-section";
 import { InfoTip } from "./ui/info-tip";
 import { ColorSwatch } from "./caregiver-color";
-import { AssignmentHistory, CaregiverColorControl, CaregiverServiceCountiesControl, NewRecordOffice, OfficeAssignmentsControl, OfficeCountyFilters, OfficeNames } from "./office-assignments";
-import { ContactEmailEditor, SigninManager } from "./caregiver-signin-admin";
+import { AssignmentHistory, CaregiverColorControl, NewRecordOffice, OfficeAssignmentsControl, OfficeCountyFilters, OfficeNames } from "./office-assignments";
+import { ContactEmailNotes, SigninManager } from "./caregiver-signin-admin";
 import { useSigninSummary } from "./caregiver-signin-data";
-import { EditableRow, Field, FieldRows, ProfileBlock, ProfileRow, ProfileTabs, StatusChip, cardClass, linkButton, rowButton, type Tone } from "./profile-ui";
+import { ChipPicker, EditableRow, editInput, Field, FieldRows, ProfileBlock, ProfileRow, ProfileTabs, StatusChip, cardClass, linkButton, rowButton, type Tone } from "./profile-ui";
 import { caregiverColor } from "./caregiver-colors";
 import { useAssignments } from "./assignments-data";
 import { useMatchingLocation, useServiceApprovals } from "./readiness/queries";
@@ -41,9 +40,10 @@ import { ExportMenu } from "./export-menu";
 import { EmploymentStatusRow } from "./caregiver-employment";
 import { EMPLOYMENT_BADGE, EMPLOYMENT_LABEL, useEmploymentSummaries, type EmploymentStatus } from "./caregiver-employment-data";
 import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
-import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { confirmLeave } from "./unsaved-changes";
+import { useProfileEdit } from "./caregiver-profile-edit";
+import { CA_COUNTIES } from "./ca-counties";
 import { COVERAGE_LABEL, useTravelPreference } from "./office-profile-data";
-import { TravelPreferenceForm } from "./travel-preference";
 import { assignOfficeAfterCreate, countyMatches, officeMatches, useOffices, usePeopleFacets } from "./offices-data";
 
 /** Phone: the four columns do not fit 390px, so each row wraps and the offices sit under the name. */
@@ -254,175 +254,8 @@ export function CareTeamPage() {
   );
 }
 
-function CaregiverContactEmail({ c }: { c: Caregiver }) {
-  const api = useAwsApi();
-  const qc = useQueryClient();
-  const { activeOrganizationId, hasPermission } = useOrganization();
-  const [email, setEmail] = useState<string | null>(null);
-  const [result, setResult] = useState<{ error: boolean; text: string } | null>(null);
-  const [saving, setSaving] = useState(false);
-  const roster = useQuery({
-    queryKey: ["aws-staff", activeOrganizationId],
-    queryFn: () => api.get<{ staff: { caregiverRecordId: string | null; contactEmail: string | null }[] }>("/v1/staff", { organizationId: activeOrganizationId }),
-    enabled: !!activeOrganizationId && hasPermission("staff.read"),
-  });
-  const savedEmail = roster.data?.staff.find((row) => row.caregiverRecordId === c.caregiverRecordId)?.contactEmail;
-  const dirty = email !== null && email.trim() !== (savedEmail ?? "");
-  useUnsavedChanges(dirty);
-  return <Card>
-    <form className="grid items-end gap-2 sm:grid-cols-[1fr_auto]" onSubmit={async (event) => {
-      event.preventDefault();
-      if (saving || !dirty || !email?.trim()) return;
-      setSaving(true); setResult(null);
-      try {
-        await api.post(`/v1/caregivers/${encodeURIComponent(c.caregiverRecordId)}/contact`, {
-          organizationId: activeOrganizationId, email: email.trim(),
-        }, { idempotencyKey: newIdempotencyKey() });
-        setEmail(null);
-        setResult({ error: false, text: "Contact email saved." });
-        await Promise.all(["aws-staff", "aws-caregivers", "caregiver-readiness", "aws-accounts"].map((key) =>
-          qc.invalidateQueries({ queryKey: [key] })));
-      } catch (cause) {
-        setResult({ error: true, text: saveFailed(cause) });
-      } finally { setSaving(false); }
-    }}>
-      <label className="text-sm font-medium">Caregiver contact email
-        <input className={inputClass} type="email" autoComplete="off" required maxLength={254}
-          placeholder="Enter the caregiver's email" value={email ?? savedEmail ?? ""} onChange={(event) => setEmail(event.target.value)} />
-      </label>
-      <Button type="submit" disabled={saving || !dirty || !email?.trim()}>{saving ? "Saving…" : "Save contact email"}</Button>
-      <UnsavedNote show={dirty && !saving && !result?.error} className="sm:col-span-2" />
-      <p className="text-xs text-slate-600 sm:col-span-2">{!hasPermission("staff.read") ? "Your role cannot view the saved contact." : roster.isError ? "Saved contact could not be loaded." : roster.isLoading ? "Loading saved contact…" : !savedEmail ? "No contact email saved." : "The saved contact email is in the row above."} Use App sign-in to manage invitations. Saving a contact address does not update an existing sign-in email.</p>
-      {result ? <p role={result.error ? "alert" : "status"} className="text-sm sm:col-span-2">{result.text}</p> : null}
-    </form>
-  </Card>;
-}
-function CaregiverDetails({ c }: { c: Caregiver }) {
-  const api = useAwsApi();
-  const refresh = useRefreshCareTeam();
-  const { activeOrganizationId } = useOrganization();
-  const [v, setV] = useState({ first: c.firstName, last: c.lastName, preferred: c.preferredName ?? "" });
-  const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
-  const key = useRef(newIdempotencyKey());
-  useEffect(() => setV({ first: c.firstName, last: c.lastName, preferred: c.preferredName ?? "" }), [c.firstName, c.lastName, c.preferredName]);
-  const set = (k: "first" | "last" | "preferred") => (x: string) => { setV((o) => ({ ...o, [k]: x })); key.current = newIdempotencyKey(); setState((s) => ({ ...s, done: false })); };
-  const dirty = v.first.trim() !== c.firstName || v.last.trim() !== c.lastName || v.preferred.trim() !== (c.preferredName ?? "");
-  useUnsavedChanges(dirty);
-  async function save() {
-    if (!v.first.trim() || !v.last.trim()) return setState({ busy: false, error: "Enter the caregiver's first and last name.", done: false });
-    setState({ busy: true, error: null, done: false });
-    try {
-      await api.post(`/v1/caregivers/${encodeURIComponent(c.caregiverRecordId)}/details`, {
-        organizationId: activeOrganizationId, firstName: v.first.trim(), lastName: v.last.trim(), preferredName: v.preferred.trim() || null,
-      }, { idempotencyKey: key.current });
-      key.current = newIdempotencyKey();
-      await refresh();
-      setState({ busy: false, error: null, done: true });
-    } catch (cause) {
-      setState({ busy: false, error: saveFailed(cause), done: false });
-    }
-  }
-  return (
-      <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="grid gap-2 sm:grid-cols-2">
-        <NameFields v={v} set={set} idPrefix="edit-cg" />
-        {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-        {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">Saved. The change is in the record's history.</p> : null}
-        <div className="flex items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving…" : "Save name"}</Button><InfoTip>Past visits keep the name they were recorded with.</InfoTip><UnsavedNote show={dirty && !state.busy && !state.error} /></div>
-      </form>
-  );
-}
-
 /** One caregiver record (0023). */
 const HIRE_LABEL = { direct_hire: "Direct Hire", eor: "EOR (employer of record)" } as const;
-const SCHEDULING_LABEL = { fixed: "Fixed — works scheduled shifts", flexible: "Flexible — authorized visits without a scheduled shift" } as const;
-
-/** 0030: hire type and scheduling arrangement are separate facts; neither implies a family relationship. */
-function EmploymentCard({ c, canManage }: { c: Caregiver; canManage: boolean }) {
-  const api = useAwsApi();
-  const qc = useQueryClient();
-  const { activeOrganizationId } = useOrganization();
-  const [hire, setHire] = useState<string>(c.hireType ?? "");
-  const [mode, setMode] = useState<string>(c.schedulingMode ?? "fixed");
-  const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
-  const key = useRef(newIdempotencyKey());
-  const dirty = canManage && (hire !== (c.hireType ?? "") || mode !== (c.schedulingMode ?? "fixed"));
-  useUnsavedChanges(dirty);
-  async function save() {
-    setState({ busy: true, error: null, done: null });
-    try {
-      await api.post(`/v1/caregivers/${encodeURIComponent(c.caregiverRecordId)}/employment`, { organizationId: activeOrganizationId, hireType: hire || null, schedulingMode: mode },
-        { idempotencyKey: key.current });
-      key.current = newIdempotencyKey();
-      await qc.invalidateQueries({ queryKey: ["aws-caregivers"] });
-      setState({ busy: false, error: null, done: "Saved. Visit rules are unchanged: sign-in, assignment, authorization, confirmation and hour limits still apply." });
-    } catch (cause) { setState({ busy: false, error: saveFailed(cause), done: null }); }
-  }
-  return (
-    <div aria-label="Hire type and scheduling">
-      {!canManage ? (
-        <p className="mt-1 text-sm text-slate-700">{c.hireType ? HIRE_LABEL[c.hireType] : "Hire type not recorded"} · {SCHEDULING_LABEL[c.schedulingMode ?? "fixed"]}</p>
-      ) : (
-        <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
-          <div><label htmlFor="emp-hire" className="block text-xs font-medium text-slate-700">Hire type</label>
-            <select id="emp-hire" value={hire} onChange={(e) => { setHire(e.target.value); key.current = newIdempotencyKey(); }} className="mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm">
-              <option value="">Not recorded</option><option value="direct_hire">{HIRE_LABEL.direct_hire}</option><option value="eor">{HIRE_LABEL.eor}</option>
-            </select></div>
-          <div><label htmlFor="emp-mode" className="block text-xs font-medium text-slate-700">Scheduling</label>
-            <select id="emp-mode" value={mode} onChange={(e) => { setMode(e.target.value); key.current = newIdempotencyKey(); }} className="mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm">
-              <option value="fixed">{SCHEDULING_LABEL.fixed}</option><option value="flexible">{SCHEDULING_LABEL.flexible}</option>
-            </select></div>
-          <Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving…" : "Save hire type and scheduling"}</Button>
-          <UnsavedNote show={dirty && !state.busy && !state.error} className="sm:col-span-3" />
-          <p className="flex items-center gap-1.5 text-xs text-slate-600 sm:col-span-3">Family relationship is recorded per client on each assignment.<InfoTip>EOR does not mean family, and Direct Hire does not require fixed shifts.</InfoTip></p>
-          {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-          {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">{state.done}</p> : null}
-
-        </form>
-      )}
-    </div>
-  );
-}
-
-/** Hire date (0055): the office may enter one that is not recorded; changing a recorded one is an administrator action, audited with a reason. */
-function HireDateForm({ c }: { c: Caregiver }) {
-  const readiness = useCaregiverReadiness(c.caregiverRecordId);
-  const hireDate = readiness.data?.hireDate ?? null;
-  const api = useAwsApi();
-  const refresh = useRefreshCareTeam();
-  const qc = useQueryClient();
-  const { activeOrganizationId } = useOrganization();
-  const [v, setV] = useState({ date: "", reason: "" });
-  useEffect(() => setV((o) => ({ ...o, date: hireDate ?? "" })), [hireDate]);
-  const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
-  const key = useRef(newIdempotencyKey());
-  const dirty = v.date !== (hireDate ?? "") || v.reason.trim() !== "";
-  useUnsavedChanges(dirty);
-  async function save() {
-    if (!v.date) return setState({ busy: false, error: "Choose the hire date.", done: false });
-    if (v.reason.trim().length < 3) return setState({ busy: false, error: "Give a reason for the hire date.", done: false });
-    setState({ busy: true, error: null, done: false });
-    try {
-      await api.post(`/v1/caregivers/${encodeURIComponent(c.caregiverRecordId)}/hire-date`, { organizationId: activeOrganizationId, hireDate: v.date, reason: v.reason.trim() }, { idempotencyKey: key.current });
-      key.current = newIdempotencyKey();
-      await refresh();
-      await qc.invalidateQueries({ queryKey: ["caregiver-readiness"] });
-      setV((o) => ({ ...o, reason: "" }));   // saved: nothing is left unsaved
-      setState({ busy: false, error: null, done: true });
-    } catch (cause) {
-      setState({ busy: false, error: saveFailed(cause), done: false });
-    }
-  }
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="grid gap-2 sm:grid-cols-[auto_1fr_auto] sm:items-end" aria-label="Hire date">
-      <div><label htmlFor="hire-date" className="block text-xs font-medium text-slate-700">Hire date</label><input id="hire-date" type="date" value={v.date} onChange={(e) => { setV((o) => ({ ...o, date: e.target.value })); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
-      <div><label htmlFor="hire-reason" className="block text-xs font-medium text-slate-700">Reason</label><input id="hire-reason" value={v.reason} maxLength={500} onChange={(e) => { setV((o) => ({ ...o, reason: e.target.value })); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
-      <Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving…" : "Save hire date"}</Button>
-      <UnsavedNote show={dirty && !state.busy && !state.error} className="sm:col-span-3" />
-      {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p> : null}
-      {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-3">Saved. The change is in the audit history.</p> : null}
-    </form>
-  );
-}
 
 /** Deactivate is the one manual status. Re-approval (Approve for work) reactivates. Ends assignments and suspends sign-in; refused during a visit. */
 /** Documents are uploaded and reviewed on the Documents page. This is a plain file list: no review or status labels. */
@@ -527,8 +360,8 @@ const muted = (t: string) => <span className="font-medium text-og-sub">{t}</span
 const SUMMARY_AS_LINK = "[&_summary]:font-semibold [&_summary]:text-og-accent [&_summary]:underline [&_summary]:underline-offset-[3px]";
 
 /**
- * Overview (mockup C1): saved values in three columns. Sign-in, employment status and primary office each open their own step from one link;
- * every other editor opens with the one Edit profile button, and then the columns stack so each form has room.
+ * Overview (mockups C1 and C2): saved values in three columns; Edit profile turns the ordinary fields into one form with one Save changes.
+ * Sign-in, employment status and primary office each open their own step from one link.
  */
 function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage: boolean; onManageSignIn: () => void }) {
   const { hasPermission, activeOrganizationId } = useOrganization();
@@ -559,24 +392,63 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
   const [editing, setEditing] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [office, setOffice] = useState(false);
+  const edit = useProfileEdit(c.caregiverRecordId, {
+    first: c.firstName, last: c.lastName, preferred: c.preferredName ?? "", email: contact ?? "", hireDate: hire ?? "", hireType: c.hireType ?? "", mode: c.schedulingMode ?? "fixed",
+    officeIds, zip: location.data?.zip ?? "", city: location.data?.city ?? "", counties, travel,
+  }, editing);
+  const distance = useQuery({
+    queryKey: ["location-data", activeOrganizationId],
+    queryFn: async () => (await api.get<{ status: { distanceDataLoaded: boolean } }>("/v1/location-data", { organizationId: activeOrganizationId })).status,
+    enabled: editing && canLocate && !!activeOrganizationId,
+  });
+  const start = () => { edit.reset(); setEditing(true); };
+  const cancel = () => confirmLeave(() => { edit.reset(); setEditing(false); });
+  const save = async () => { if (await edit.save()) setEditing(false); };
+  const off = edit.busy;
+  const text = (label: string, value: string, key: "first" | "last" | "preferred") => (
+    <input aria-label={label} value={value} maxLength={80} autoComplete="off" disabled={off} onChange={(e) => edit.set({ [key]: e.target.value })} className={editInput} />
+  );
   const column = "min-w-0 border-og-line px-[18px] pb-[18px] pt-4 max-[900px]:p-3.5";
   const columnTitle = "mb-1.5 text-[13px] font-bold text-og-accent";
+  const hint = "w-full text-xs font-normal text-og-sub";
   return (
     <section aria-label="Profile details" className={cardClass}>
       <LeaveGuard />
-      <div className="flex min-h-[58px] flex-wrap items-center justify-between gap-2 border-b border-og-line px-[18px] py-2.5 max-[900px]:px-3.5">
-        <h2 className="text-[15px] font-bold">Profile details</h2>
-        {canManage ? <Button type="button" className="max-md:min-h-[44px]" aria-expanded={editing} onClick={() => (editing ? confirmLeave(() => setEditing(false)) : setEditing(true))}>{editing ? "Done editing" : "Edit profile"}</Button> : null}
+      <div className="flex min-h-[58px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-og-line px-[18px] py-2.5 max-[900px]:px-3.5">
+        <h2 className="text-[15px] font-bold">{editing ? "Edit profile" : "Profile details"}</h2>
+        <div className="min-w-0 flex-[1_1_60px] text-[13px]">
+          {editing && edit.busy ? <p role="status" className="text-og-sub">Saving…</p> : null}
+          {editing && edit.error ? <p role="alert" className="text-red-700">{edit.error}</p> : null}
+          <UnsavedNote show={edit.dirty && !edit.busy && !edit.error} />
+          {!editing && edit.done ? <p role="status" className="text-emerald-800">Changes saved</p> : null}
+        </div>
+        {!canManage ? null : editing ? (
+          <>
+            <button type="button" className={`${rowButton} md:min-h-[38px]`} disabled={off} onClick={cancel}>Cancel</button>
+            <Button type="button" className="min-h-[38px] disabled:opacity-50 max-md:min-h-[44px]" disabled={off || !edit.dirty || edit.lookingUp} onClick={() => void save()}>{off ? "Saving…" : edit.error && edit.dirty ? "Try again" : "Save changes"}</Button>
+          </>
+        ) : <Button type="button" className="max-md:min-h-[44px]" aria-expanded={false} onClick={start}>Edit profile</Button>}
       </div>
-      <div className={`grid divide-og-line ${editing ? "grid-cols-1 divide-y" : `max-[900px]:grid-cols-1 max-[900px]:divide-y ${canManage ? "min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] min-[901px]:divide-x" : ""}`}`}>
+      <div className={`grid divide-og-line max-[900px]:grid-cols-1 max-[900px]:divide-y ${canManage ? "min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] min-[901px]:divide-x" : ""}`}>
         {canManage ? (
           <div className={column}>
             <h3 className={columnTitle}>Contact and access</h3>
-            <Field label="Name" testId="row-name" panel={editing ? <CaregiverDetails c={c} /> : null}>{caregiverName(c)}</Field>
-            <Field label="Contact email" testId="row-contact-email" panel={editing ? (summary
-              ? <ContactEmailEditor key={c.caregiverRecordId} caregiverRecordId={c.caregiverRecordId} summary={summary} />
-              : <CaregiverContactEmail key={c.caregiverRecordId} c={c} />) : null}>
-              {summary ? contact ?? muted("Not recorded")
+            {editing ? (
+              <div data-testid="row-name">
+                <Field label="First name">{text("First name", edit.first, "first")}</Field>
+                <Field label="Last name">{text("Last name", edit.last, "last")}</Field>
+                <Field label="Preferred name">{text("Preferred name (optional)", edit.preferred, "preferred")}<span className={hint}>Optional. Past visits keep the name they were recorded with.</span></Field>
+              </div>
+            ) : <Field label="Name" testId="row-name">{caregiverName(c)}</Field>}
+            <Field label="Contact email" testId="row-contact-email">
+              {editing ? (
+                <>
+                  <input type="email" aria-label={summary ? "Contact email" : "Caregiver contact email"} value={edit.email} maxLength={254} autoComplete="off" placeholder="Enter the caregiver's email" disabled={off}
+                    onChange={(e) => edit.set({ email: e.target.value })} className={editInput} />
+                  {summary ? <ContactEmailNotes caregiverRecordId={c.caregiverRecordId} summary={summary} onCleared={() => edit.set({ email: undefined })} />
+                    : <span className={hint}>{!hasPermission("staff.read") ? "Your role cannot view the saved contact. " : roster.isError ? "Saved contact could not be loaded. " : ""}Saving a contact address does not update an existing sign-in email.</span>}
+                </>
+              ) : summary ? contact ?? muted("Not recorded")
                 : !hasPermission("staff.read") ? muted("Your role cannot view the saved contact.") : roster.isError ? <span role="alert" className="text-red-700">Saved contact could not be loaded.</span> : roster.isLoading ? "Loading…" : contact ?? muted("Not recorded")}
             </Field>
             <div data-testid="row-app-signin">
@@ -599,9 +471,30 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
             <FieldRows names={{ "Employment status": "Status", "Manage employment status": "Change status" }}>
               <EmploymentStatusRow caregiverRecordId={c.caregiverRecordId} onChanged={refreshCareTeam} />
             </FieldRows>
-            <Field label="Hire date" testId="row-hire-date" panel={editing ? <HireDateForm c={c} /> : null}>{hire ? formatDateOnlyLabel(hire) : muted("Not recorded")}</Field>
-            <Field label="Hire type" testId="row-hire-type" panel={editing ? <EmploymentCard c={c} canManage={canManage} /> : null}>{c.hireType ? HIRE_LABEL[c.hireType] : muted("Not recorded")}</Field>
-            <Field label="Scheduling type" testId="row-scheduling-type">{c.schedulingMode === "flexible" ? "Flexible" : "Fixed"}</Field>
+            <Field label="Hire date" testId="row-hire-date">
+              {editing ? <input type="date" aria-label="Hire date" value={edit.hireDate} disabled={off || readiness.isLoading} onChange={(e) => edit.set({ hireDate: e.target.value })} className={editInput} />
+                : hire ? formatDateOnlyLabel(hire) : muted("Not recorded")}
+            </Field>
+            {editing && edit.hireDate !== (hire ?? "") ? (
+              <Field label="Reason for hire date"><input aria-label="Reason" value={edit.reason} maxLength={500} disabled={off} onChange={(e) => edit.set({ reason: e.target.value })} className={editInput} /></Field>
+            ) : null}
+            <Field label="Hire type" testId="row-hire-type">
+              {editing ? (
+                <select aria-label="Hire type" value={edit.hireType} disabled={off} onChange={(e) => edit.set({ hireType: e.target.value })} className={editInput}>
+                  <option value="">Not recorded</option><option value="direct_hire">{HIRE_LABEL.direct_hire}</option><option value="eor">{HIRE_LABEL.eor}</option>
+                </select>
+              ) : c.hireType ? HIRE_LABEL[c.hireType] : muted("Not recorded")}
+            </Field>
+            <Field label="Scheduling type" testId="row-scheduling-type">
+              {editing ? (
+                <>
+                  <select aria-label="Scheduling type" value={edit.mode} disabled={off} onChange={(e) => edit.set({ mode: e.target.value })} className={editInput}>
+                    <option value="fixed">Fixed</option><option value="flexible">Flexible</option>
+                  </select>
+                  <span className={hint}>Fixed works scheduled shifts; Flexible works authorized visits without a scheduled shift.</span>
+                </>
+              ) : c.schedulingMode === "flexible" ? "Flexible" : "Fixed"}
+            </Field>
           </div>
         ) : null}
         <div className={column}>
@@ -611,22 +504,52 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
               {officeIds === null ? muted("Not available yet") : officeIds[0] ? officeName(officeIds[0]) : muted("Unassigned")}
               {canManage && officeIds !== null ? <button type="button" className={linkButton} aria-expanded={office} onClick={() => setOffice((v) => !v)}>{office ? "Close" : "Change office"}</button> : null}
             </Field>
-            <Field label="Additional offices">{officeIds === null ? muted("Not available yet") : officeIds.length > 1 ? officeIds.slice(1).map(officeName).join(", ") : muted("None")}</Field>
+            <Field label="Additional offices">
+              {officeIds === null ? muted("Not available yet") : editing ? (officeIds.length === 0 ? muted("Choose a primary office first") : (
+                <ChipPicker label="Additional offices" search="Search offices to add" disabled={off} removeLabel={(n) => `Remove ${n}`}
+                  chosen={edit.secondary.map((id) => ({ id, name: officeName(id) }))}
+                  options={offices.filter((o) => o.isActive && o.officeId !== officeIds[0] && !edit.secondary.includes(o.officeId)).map((o) => ({ id: o.officeId, name: o.name }))}
+                  onAdd={(id) => edit.set({ officesAdded: [...(edit.draft.officesAdded ?? []), id], officesRemoved: (edit.draft.officesRemoved ?? []).filter((x) => x !== id) })}
+                  onRemove={(id) => edit.set({ officesRemoved: [...(edit.draft.officesRemoved ?? []), id], officesAdded: (edit.draft.officesAdded ?? []).filter((x) => x !== id) })} />
+              )) : officeIds.length > 1 ? officeIds.slice(1).map(officeName).join(", ") : muted("None")}
+            </Field>
           </div>
           {canLocate ? (
-            <Field label="Home location" testId="row-location" panel={editing ? <MatchingLocation caregiverRecordId={c.caregiverRecordId} /> : null}>
-              {location.isError ? <span role="alert" className="text-red-700">Could not load.</span> : !location.data ? "Loading…" : location.data.zip ? [location.data.city, location.data.zip].filter(Boolean).join(" · ") : muted("Not provided")}
+            <Field label="Home location" testId="row-location">
+              {location.isError ? <span role="alert" className="text-red-700">Could not load.</span> : !location.data ? "Loading…" : editing ? (
+                <>
+                  <input aria-label="ZIP code" placeholder="ZIP code" inputMode="numeric" autoComplete="off" maxLength={5} value={edit.zip} disabled={off} onChange={(e) => edit.set({ zip: e.target.value, city: undefined })} className={editInput} />
+                  <input aria-label="City (optional)" placeholder="City (optional)" list="profile-cities" maxLength={100} value={edit.city} disabled={off} onChange={(e) => edit.set({ city: e.target.value })} className={editInput} />
+                  <datalist id="profile-cities">{edit.cities.map((name) => <option key={name} value={name} />)}</datalist>
+                  {edit.cityLookup ? <span role="status" className={hint}>{edit.cityLookup}</span> : null}
+                  <span className={hint}>{distance.data ? distance.data.distanceDataLoaded ? "Approx. distance uses ZIP centres and is not a travel limit." : "Approx. distance unavailable. No distance dataset is loaded; a ZIP alone does not provide distance." : "Distance data has not been verified."}</span>
+                </>
+              ) : location.data.zip ? [location.data.city, location.data.zip].filter(Boolean).join(" · ") : muted("Not provided")}
             </Field>
           ) : null}
           <Field label="Travel radius" testId="row-travel-radius">
-            {!travel ? muted("Not available yet") : travel.radiusMiles !== null ? `${travel.radiusMiles} miles` : <>{travel.agencyDefaultRadiusMiles} miles <span className="text-xs font-medium text-og-sub">Agency starting value</span></>}
+            {!travel ? muted("Not available yet") : editing ? (
+              <input type="number" min={0} max={200} inputMode="numeric" aria-label="Travel radius (miles)" value={edit.radius} placeholder={`${travel.agencyDefaultRadiusMiles}`} disabled={off} onChange={(e) => edit.set({ radius: e.target.value })} className={editInput} />
+            ) : travel.radiusMiles !== null ? `${travel.radiusMiles} miles` : <>{travel.agencyDefaultRadiusMiles} miles <span className="text-xs font-medium text-og-sub">Agency starting value</span></>}
           </Field>
-          <Field label="Preferred counties" testId="row-counties" panel={editing ? <CaregiverServiceCountiesControl caregiverRecordId={c.caregiverRecordId} /> : null}>
-            {counties === null ? muted("Not available yet") : counties.length ? counties.join(", ") : muted("None chosen")}
+          <Field label="Preferred counties" testId="row-counties">
+            {counties === null ? muted("Not available yet") : editing ? (
+              <ChipPicker label="Service Counties" search="Search counties to add" disabled={off} removeLabel={(n) => `Remove ${n} County`}
+                chosen={edit.counties.map((n) => ({ id: n, name: n }))} options={CA_COUNTIES.filter((n) => !edit.counties.includes(n)).map((n) => ({ id: n, name: n }))}
+                onAdd={(n) => edit.set({ countiesAdded: [...(edit.draft.countiesAdded ?? []), n], countiesRemoved: (edit.draft.countiesRemoved ?? []).filter((x) => x !== n) })}
+                onRemove={(n) => edit.set({ countiesRemoved: [...(edit.draft.countiesRemoved ?? []), n], countiesAdded: (edit.draft.countiesAdded ?? []).filter((x) => x !== n) })} />
+            ) : counties.length ? counties.join(", ") : muted("None chosen")}
           </Field>
-          <Field label="Travel coverage" testId="row-travel-coverage" panel={editing && canManage && travel ? <TravelPreferenceForm key={`${travel.radiusMiles}-${travel.coverage}`} caregiverRecordId={c.caregiverRecordId} preference={travel} /> : null}>
-            {!travel ? muted("Not available yet") : COVERAGE_LABEL[coverage]}
-            {travel && coverage === "preferred_counties" && counties?.length === 0 ? <span className="text-xs font-medium text-amber-900">No county chosen yet</span> : null}
+          <Field label="Travel coverage" testId="row-travel-coverage">
+            {!travel ? muted("Not available yet") : editing ? (
+              <>
+                <select aria-label="Travel coverage" value={edit.coverage} disabled={off} onChange={(e) => edit.set({ coverage: e.target.value })} className={editInput}>
+                  {Object.entries(COVERAGE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                <span className={hint}>Blank radius uses the agency starting value, {travel.agencyDefaultRadiusMiles} miles. These are preferences: they do not block or assign shifts.</span>
+              </>
+            ) : COVERAGE_LABEL[coverage]}
+            {!editing && travel && coverage === "preferred_counties" && counties?.length === 0 ? <span className="text-xs font-medium text-amber-900">No county chosen yet</span> : null}
           </Field>
           {available ? <div className={SUMMARY_AS_LINK} data-testid="row-assignment-history"><AssignmentHistory kind="caregiver" subjectId={c.caregiverRecordId} /></div> : null}
         </div>

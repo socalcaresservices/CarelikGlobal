@@ -167,3 +167,39 @@ export function Dialog({ title, onClose, children, testId, role = "dialog" }: { 
     </div>
   );
 }
+
+/** A field of Edit profile (mockup C2). */
+export const editInput = "h-[38px] w-full min-w-0 rounded-[7px] border border-[#9FB2B9] bg-white px-2.5 text-base font-medium disabled:opacity-60 max-[900px]:h-[44px] md:text-sm";
+
+/** The chosen items with a remove button each, and a search box that adds one (mockup C2: additional offices, preferred counties). */
+export function ChipPicker({ label, search, chosen, options, disabled, onAdd, onRemove, removeLabel }: {
+  label: string; search: string; chosen: { id: string; name: string }[]; options: { id: string; name: string }[]; disabled: boolean;
+  onAdd: (id: string) => void; onRemove: (id: string) => void; removeLabel: (name: string) => string;
+}) {
+  const [text, setText] = useState("");
+  const listId = `pick-${label.replace(/\s+/g, "-").toLowerCase()}`;
+  const pick = (value: string, final: boolean) => {
+    const typed = value.trim().toLowerCase();
+    const hit = options.find((o) => o.name.toLowerCase() === typed);
+    // While typing, wait if the text could still grow into a longer name.
+    if (hit && (final || !options.some((o) => o !== hit && o.name.toLowerCase().startsWith(typed)))) { onAdd(hit.id); setText(""); }
+    else setText(value);
+  };
+  return (
+    <div className="w-full space-y-1">
+      {chosen.length ? (
+        <ul aria-label={label} className="flex flex-wrap gap-1.5">
+          {chosen.map((c) => (
+            <li key={c.id} className="inline-flex items-center gap-0.5 rounded-md bg-og-side pl-2.5 text-[13px] font-semibold">
+              {c.name}
+              <button type="button" disabled={disabled} aria-label={removeLabel(c.name)} onClick={() => onRemove(c.id)} className="h-7 w-7 text-og-accent disabled:opacity-50 max-[900px]:h-11 max-[900px]:w-11">×</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <input aria-label={search} placeholder={search} list={listId} value={text} disabled={disabled} autoComplete="off" className={editInput}
+        onChange={(e) => pick(e.target.value, false)} onBlur={() => pick(text, true)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); pick(text, true); } }} />
+      <datalist id={listId}>{options.map((o) => <option key={o.id} value={o.name} />)}</datalist>
+    </div>
+  );
+}
