@@ -74,17 +74,20 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 - **2026-12-28, stage report, office access integrated (`94fe03b1`, local tests):** typecheck, lint, build pass; web 2029, shared 120, ui 73, auth 157, sv-api 163, release pins 11; database suites infra 1925, sv-api 364. Screens captured at 1440x900 and 390px (synthetic). Open: phone Caregivers table clips the Offices column; a limited Scheduler's Schedule still says "Agency-wide"; limited Managers lose assignments, documents, billing and service approvals; messages not office-filtered. 0171 unapplied to TEST/production; nothing deployed.
 - **2026-12-28, #13 (chat):** Keep the current C1, C3, S4 and S5 design. (1) Replace caregiver-wide "Allow shifts" with a one-shift Owner exception with reason and immutable audit. (2) Separate sign-in, work approval and scheduling exceptions. (3) Enforce service approval server-side and drop "service checks are off" once verified. (4) Services strip: "Two-caregiver approvals · N pending · View approvals". (5) Verify counts, letterhead selection and Save persistence. (6) Check phone overflow and clipping. No TEST or Production change without approval.
 - **2026-12-28, stage report, #13 (`b415ca9b`, local tests):** typecheck, lint, build pass; web 2046, sv-api 163, shared 120, ui 73, auth 157, infra unit 1185; database suites infra 1964, sv-api 365. (1) 0173 built, switch `shiftExceptions` off; database tests cover it, not clicked through in the browser. (2) "Approve by override" is now "Waive first sign-in". (3) 0170 refuses new assignments without approval; unapproved service shows "Blocks shifts" locally. Old Supabase screens still write directly. (4) Done. (5) Local, synthetic: office counts and Footietree counts match the database; letterhead follows the selected office; name, contact email, hire date, scheduling type, caregiver travel radius and agency radius persist after reload. Change office, county, coverage and status not exercised. (6) No clipping at 390px on C1, C3 tabs, S4, S5; phone column headings are hidden by design.
+- **2026-12-28, #14 (chat):** Continue without delays: monitor CI, finish service eligibility and one-shift override rules, visual corrections and office-access gaps; state completed, tested, failed and pending. No TEST migration, staff restriction or Production deployment without approval.
+- **2026-12-28, #15 (chat):** Review all caregiver-wide and client-wide overrides: read-only TEST list, flags, risks, retirement plan; no new ones; revoke nothing until the Owner approves. See `override-review/`.
+- **2026-12-28, stage report, #14-15 (`2001d8b7` application, local tests):** typecheck, lint, build pass; web 2046, sv-api 163, shared 120, ui 73, auth 157, infra unit 1185; database suites infra 1987, sv-api 374. Completed: override rules (0174), office gaps (0175), visual corrections, override review query (local made-up data). Pending: TEST list (Owner runs it), screenshots of this build, tracker rows.
 
 ## Current handoff (update in place)
 
-_Last updated 2026-12-28, after instruction #13._
+_Last updated 2026-12-28, after instructions #14-15._
 
-- **Application:** `claude/nice-lovelace-3yc8gj` at `b415ca9b`, PR #185 draft. Office access (0171), screens (0172), service eligibility (0170) and the one-shift exception (0173) are integrated. Nothing applied to TEST or production; not deployed.
+- **Application:** `2001d8b7` on `claude/nice-lovelace-3yc8gj`, PR #185 draft: migrations 0170-0175 integrated. Nothing applied to TEST or production; not deployed.
 - **Progress (84 rows):** PASS 3 | IN PROGRESS 71 | FAIL 0 | BLOCKED 2 | NOT STARTED 8. No screen passes visual comparison.
-- **Open, one-shift exception:** not usable for a new shift created with the caregiver, care requests, repeating or standing assignments; suggestions and readiness reports still show blocked; revoked service approval and legally required CPR/TB are not coverable (Owner to confirm). "Allow one shift" shows three times on Readiness.
-- **Open, E4:** some schedule, hours and authorization-shortfall overrides are still recorded per caregiver or client.
-- **Open, office scope:** the 0172 routes have no office rule (limited staff are refused); limited Managers lose some writes; messages are not office-filtered; office eligibility on assignment is not built.
-- **Next:** remaining visual differences (header order, Help, Sample data, date format, service color squares), office eligibility, 71-item crosswalk when `pack_1` arrives, preview after the Owner's AWS check.
+- **Open, overrides:** TEST list not read; earlier caregiver-wide records still release; first sign-in waiver is still caregiver-wide (Owner to decide); no screen records hours or client-requirement overrides; E3 unconfirmed.
+- **Open, office:** eligibility blocks apply only while office limits are on; several actions stay closed to limited staff (manual visit and punch writes, family access, agency settings).
+- **Open, visual:** Help button, Sample data label, Offices "People" column.
+- **Next:** screenshots, tracker rows, 71-item crosswalk when `pack_1` arrives, preview after the Owner's AWS check.
 
 ### Screens track handoff (claude/january-screens-2, 2026-12-28)
 
