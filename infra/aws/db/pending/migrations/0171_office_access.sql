@@ -6,7 +6,11 @@
 --   * Access is not eligibility: nothing here approves a caregiver for any service, and a caregiver's office assignment opens no records to that caregiver.
 --   * Enforcement wraps existing functions: the original is renamed ogevia.unscoped_<name> (not reachable by the application role) and a same-signature wrapper in ogevia_api checks or filters.
 --     A LATER migration that replaces one of the wrapped functions must replace the ogevia.unscoped_ one, not the wrapper.
---   * API routes with no office rule are refused to office-limited staff by the API (apps/sv-api/src/office-access.ts) through ogevia_api.office_route_gate.
+--   * Reads by office-limited staff (and any read narrowed by the header Office box) also run with ROW SCOPE on: row-level security, forced on the tables, hides every
+--     row of another office from every function, list, count and report. Writes run unscoped (overlap and limit checks must see everything) and are checked record by record first.
+--     A LATER migration that adds a table with client_id, caregiver_record_id, visit_id or shift_id must add the same two policies (the 0171 database test fails if it does not).
+--   * While limits apply to them, a Scheduler may READ client and caregiver records of their offices (clients.names.read, caregivers.read). No edit permission is added.
+--   * Write routes with no office rule are refused to office-limited staff by the API (apps/sv-api/src/office-access.ts) through ogevia_api.office_route_gate.
 -- Rollback: pending/rollback/0171_office_access.down.sql (refused while any agency has enforcement on).
 
 create table ogevia.office_access_settings (
@@ -104,17 +108,39 @@ begin
 end;
 $$;
 
--- A route addressed by one client, caregiver or shift id.
+-- One record named by a route or a request body. The record's client decides its office; a record with no client is decided by its caregiver.
 create function ogevia_api.office_record_gate(p_kind text, p_id uuid, p_write boolean) returns void language plpgsql stable security definer set search_path = ogevia, pg_temp as $$
-declare v_org uuid;
+declare v_org uuid; v_client uuid; v_caregiver uuid; v_found boolean := false; v_c uuid;
 begin
-  v_org := case p_kind when 'client' then (select organization_id from ogevia.clients where id = p_id)
-                       when 'caregiver' then (select organization_id from ogevia.caregiver_records where id = p_id)
-                       when 'shift' then (select organization_id from ogevia.shifts where id = p_id) end;
-  -- unknown id: fall back to the closed rule, so a probe cannot tell a missing record from an unseen one
-  if v_org is null then perform ogevia_api.office_route_gate(p_write); return; end if;
+  case p_kind
+    when 'client' then select organization_id, id into v_org, v_client from ogevia.clients where id = p_id;
+    when 'caregiver' then select organization_id, id into v_org, v_caregiver from ogevia.caregiver_records where id = p_id;
+    when 'shift' then select organization_id, client_id into v_org, v_client from ogevia.shifts where id = p_id;
+    when 'visit' then select organization_id, client_id into v_org, v_client from ogevia.service_visits where id = p_id;
+    when 'authorization' then select organization_id, client_id into v_org, v_client from ogevia.client_authorizations where id = p_id;
+    when 'care_request' then select organization_id, client_id into v_org, v_client from ogevia.care_requests where id = p_id;
+    when 'series' then select organization_id, client_id into v_org, v_client from ogevia.shift_series where id = p_id;
+    when 'pickup' then select r.organization_id, s.client_id into v_org, v_client from ogevia.shift_pickup_requests r join ogevia.shifts s on s.id = r.shift_id where r.id = p_id;
+    when 'exception' then select e.organization_id, coalesce(e.client_id, v.client_id, s.client_id) into v_org, v_client from ogevia.visit_exceptions e
+        left join ogevia.service_visits v on v.id = e.visit_id left join ogevia.shifts s on s.id = e.shift_id where e.id = p_id;
+    when 'punch_correction' then select r.organization_id, v.client_id into v_org, v_client from ogevia.punch_correction_requests r join ogevia.service_visits v on v.id = r.visit_id where r.id = p_id;
+    when 'availability_request' then select organization_id, caregiver_record_id into v_org, v_caregiver from ogevia.availability_requests where id = p_id;
+    when 'representative' then
+      select organization_id into v_org from ogevia.family_entitlements where representative_id = p_id limit 1;
+      for v_c in select client_id from ogevia.family_entitlements where representative_id = p_id loop
+        if ogevia.is_active_member(v_org) then perform ogevia.require_record(v_org, 'client', v_c, p_write); end if;
+      end loop;
+      if v_org is null then perform ogevia_api.office_route_gate(p_write); end if;
+      return;
+    else raise exception 'Unknown record type' using errcode = 'OGV22';
+  end case;
+  -- unknown id: a write falls back to the closed rule; a read finds nothing anyway under the row scope
+  if v_org is null then if p_write then perform ogevia_api.office_route_gate(true); end if; return; end if;
   if not ogevia.is_active_member(v_org) then return; end if;   -- family members and other agencies are refused by the function itself
-  perform ogevia.require_record(v_org, p_kind, p_id, p_write);
+  if v_client is not null then perform ogevia.require_record(v_org, 'client', v_client, p_write);
+  elsif v_caregiver is not null then perform ogevia.require_record(v_org, 'caregiver', v_caregiver, p_write);
+  elsif not (ogevia.office_all(v_org, p_write)) then raise exception 'Record not found' using errcode = 'OGN04';
+  end if;
 end;
 $$;
 
@@ -194,7 +220,7 @@ $$;
 create function ogevia_api.get_office_access(p_organization_id uuid) returns jsonb language plpgsql stable security definer set search_path = ogevia, pg_temp as $$
 declare v_actor uuid := ogevia.require_actor(); v_role text := ogevia.office_access_role(p_organization_id); v_enforced boolean; v_manage boolean;
 begin
-  if v_role is null then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  if v_role is null or v_role = 'caregiver' then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
   v_enforced := coalesce((select enforced from ogevia.office_access_settings where organization_id = p_organization_id), false);
   v_manage := v_role in ('organization_owner', 'organization_admin');
   return jsonb_build_object(
@@ -252,17 +278,145 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Row scope for reads
+-- ---------------------------------------------------------------------------
+create function ogevia.scope_on() returns boolean language sql stable set search_path = ogevia, pg_temp as $$
+  select coalesce(current_setting('ogevia.office_scope', true), '') = 'on';
+$$;
+-- Agencies whose rows are not narrowed: the person may view every office and has not chosen one of them.
+create function ogevia.scope_open_orgs() returns uuid[] language sql stable security definer set search_path = ogevia, pg_temp as $$
+  select coalesce(array_agg(m.organization_id), '{}') from ogevia.organization_memberships m
+   where m.user_id = ogevia.current_user_id() and m.status = 'active' and ogevia.office_all(m.organization_id, false)
+     and not exists (select 1 from ogevia.offices o where o.organization_id = m.organization_id and o.id = ogevia.selected_office());
+$$;
+create function ogevia.scope_offices() returns uuid[] language sql stable security definer set search_path = ogevia, pg_temp as $$
+  select coalesce(array_agg(o.id), '{}') from ogevia.organization_memberships m join ogevia.offices o on o.organization_id = m.organization_id
+   where m.user_id = ogevia.current_user_id() and m.status = 'active' and ogevia.office_granted(o.organization_id, o.id, false)
+     and (ogevia.selected_office() is null or o.id = ogevia.selected_office()
+          or not exists (select 1 from ogevia.offices x where x.organization_id = m.organization_id and x.id = ogevia.selected_office()));
+$$;
+create function ogevia.scope_clients() returns uuid[] language sql stable security definer set search_path = ogevia, pg_temp as $$
+  select coalesce(array_agg(distinct a.client_id), '{}') from ogevia.office_assignments a where a.client_id is not null and a.office_id = any (ogevia.scope_offices());
+$$;
+-- A caregiver row is readable when the caregiver belongs to one of the offices, or works a shift or visit of a readable client (so that shift can name them).
+create function ogevia.scope_caregivers() returns uuid[] language sql stable security definer set search_path = ogevia, pg_temp as $$
+  select coalesce(array_agg(distinct x.id), '{}') from (
+    select a.caregiver_record_id as id from ogevia.office_assignments a where a.caregiver_record_id is not null and a.office_id = any (ogevia.scope_offices())
+    union all select s.caregiver_record_id from ogevia.shifts s where s.client_id = any (ogevia.scope_clients())
+    union all select v.caregiver_record_id from ogevia.service_visits v where v.client_id = any (ogevia.scope_clients())) x
+   where x.id is not null;
+$$;
+
+create function ogevia_api.office_begin_read(p_office_id uuid default null) returns void language plpgsql security definer set search_path = ogevia, pg_temp as $$
+begin
+  if p_office_id is not null then perform ogevia_api.office_select(p_office_id); end if;
+  if p_office_id is not null or exists (select 1 from ogevia.organization_memberships m where m.user_id = ogevia.current_user_id() and m.status = 'active' and not ogevia.office_all(m.organization_id, false)) then
+    perform set_config('ogevia.office_scope', 'on', true);
+  end if;
+end;
+$$;
+
+do $scope$
+declare t record; v_parts text[]; v_cond text; v_strong boolean; c record;
+  v_entities constant text := '(entity_id = any ((select ogevia.scope_clients())::uuid[]) or entity_id = any ((select ogevia.scope_caregivers())::uuid[]) or entity_id in (select id from ogevia.shifts) or entity_id in (select id from ogevia.service_visits))';
+begin
+  for t in select cl.oid, cl.relname from pg_class cl join pg_namespace n on n.oid = cl.relnamespace
+            where n.nspname = 'ogevia' and cl.relkind in ('r', 'p')
+              and cl.relname not in ('office_assignments', 'office_access_grants', 'office_access_settings', 'offices', 'organization_memberships', 'office_branding', 'cover_notification_office_audience', 'sms_oncall', 'idempotency_records')
+            order by cl.relname loop
+    v_parts := '{}'; v_strong := false;
+    if t.relname = 'clients' then v_parts := array['id = any ((select ogevia.scope_clients())::uuid[])'];
+    elsif t.relname = 'caregiver_records' then v_parts := array['id = any ((select ogevia.scope_caregivers())::uuid[])'];
+    elsif t.relname = 'audit_events' then v_parts := array['(actor_user_id = ogevia.current_user_id() or ' || v_entities || ')'];
+    elsif t.relname = 'operational_override_decisions' then v_parts := array[replace(v_entities, 'entity_id', 'subject_id')];
+    elsif t.relname = 'action_issue_state' then v_parts := array['(client_id = any ((select ogevia.scope_clients())::uuid[]) or (client_id is null and ' || v_entities || '))'];
+    elsif t.relname = 'issue_notifications' then v_parts := array['(client_code is null or client_code in (select client_code from ogevia.clients))'];
+    else
+      for c in select a.attname, a.attnotnull from pg_attribute a where a.attrelid = t.oid and a.attnum > 0 and not a.attisdropped
+                 and a.attname in ('client_id', 'visit_id', 'original_visit_id', 'shift_id', 'care_request_id', 'series_id', 'exception_id', 'document_id', 'caregiver_record_id')
+                 order by array_position(array['client_id', 'visit_id', 'original_visit_id', 'shift_id', 'care_request_id', 'series_id', 'exception_id', 'document_id', 'caregiver_record_id'], a.attname::text) loop
+        if c.attname = 'caregiver_record_id' and v_strong then continue; end if;   -- a required client, shift or visit already places the row
+        if c.attname = 'document_id' and t.relname not in ('client_document_versions', 'document_versions') then continue; end if;
+        v_cond := case c.attname
+          when 'client_id' then 'client_id = any ((select ogevia.scope_clients())::uuid[])'
+          when 'visit_id' then 'visit_id in (select id from ogevia.service_visits)'
+          when 'original_visit_id' then 'original_visit_id in (select id from ogevia.service_visits)'
+          when 'shift_id' then 'shift_id in (select id from ogevia.shifts)'
+          when 'care_request_id' then 'care_request_id in (select id from ogevia.care_requests)'
+          when 'series_id' then 'series_id in (select id from ogevia.shift_series)'
+          when 'exception_id' then 'exception_id in (select id from ogevia.visit_exceptions)'
+          when 'document_id' then case t.relname when 'client_document_versions' then 'document_id in (select id from ogevia.client_documents)' else 'document_id in (select id from ogevia.staff_documents)' end
+          else 'caregiver_record_id = any ((select ogevia.scope_caregivers())::uuid[])' end;
+        if t.relname in ('shifts', 'service_visits') and c.attname <> 'client_id' then continue; end if;
+        v_parts := v_parts || (case when c.attnotnull then v_cond else format('(%I is null or %s)', c.attname, v_cond) end);
+        v_strong := v_strong or c.attnotnull;
+      end loop;
+    end if;
+    if cardinality(v_parts) = 0 then continue; end if;
+    if not exists (select 1 from pg_attribute a where a.attrelid = t.oid and a.attname = 'organization_id' and not a.attisdropped) then
+      raise notice '0171: % has no organization_id and gets no row scope (read through its parent)', t.relname; continue; end if;
+    execute format('alter table ogevia.%I enable row level security', t.relname);
+    execute format('alter table ogevia.%I force row level security', t.relname);
+    execute format('create policy office_owner_all on ogevia.%I for all to ogevia_owner using (true) with check (true)', t.relname);
+    execute format('create policy office_scope on ogevia.%I as restrictive for select to ogevia_owner using (not ogevia.scope_on() or organization_id = any ((select ogevia.scope_open_orgs())::uuid[]) or (%s))',
+      t.relname, array_to_string(v_parts, ' and '));
+  end loop;
+end;
+$scope$;
+
+-- ---------------------------------------------------------------------------
+-- Scheduler: read-only client and caregiver records inside their offices, only while limits apply to them
+-- ---------------------------------------------------------------------------
+create function ogevia.office_reader(p_org uuid) returns boolean language sql stable security definer set search_path = ogevia, pg_temp as $$
+  select ogevia.office_applies(p_org) and exists (select 1 from ogevia.organization_memberships m join ogevia.organizations o on o.id = m.organization_id
+    where m.organization_id = p_org and m.user_id = ogevia.current_user_id() and m.status = 'active' and o.status = 'active' and m.role = 'scheduler');
+$$;
+
+create or replace function ogevia.has_permission(p_organization_id uuid, p_permission text) returns boolean language sql stable set search_path = ogevia, pg_temp as $$
+  select exists (
+    select 1
+    from ogevia.organization_memberships m
+    join ogevia.role_permissions rp on rp.role = m.role
+    join ogevia.organizations o on o.id = m.organization_id
+    where m.organization_id = p_organization_id
+      and m.user_id = ogevia.current_user_id()
+      and m.status = 'active'
+      and o.status = 'active'
+      and rp.permission_key = p_permission
+  ) or (p_permission = 'clients.names.read' and ogevia.office_reader(p_organization_id));
+$$;
+
+do $ctx$
+begin
+  alter function ogevia_api.get_my_context() rename to unscoped_get_my_context;
+  alter function ogevia_api.unscoped_get_my_context() set schema ogevia;
+  revoke all on function ogevia.unscoped_get_my_context() from public, ogevia_app;
+end;
+$ctx$;
+create function ogevia_api.get_my_context()
+returns table (organization_id uuid, organization_slug text, organization_name text, organization_timezone text, role ogevia.system_role, permissions text[])
+language sql stable security definer set search_path = ogevia, pg_temp as $$
+  select c.organization_id, c.organization_slug, c.organization_name, c.organization_timezone, c.role,
+         case when ogevia.office_reader(c.organization_id)
+              then (select array_agg(distinct p order by p) from unnest(c.permissions || array['clients.names.read', 'caregivers.read']) p)
+              else c.permissions end
+    from ogevia.unscoped_get_my_context() c;
+$$;
+revoke all on function ogevia_api.get_my_context() from public;
+grant execute on function ogevia_api.get_my_context() to ogevia_app;
+
+-- ---------------------------------------------------------------------------
 -- Wrap the existing functions
 -- ---------------------------------------------------------------------------
 -- The originals are renamed to ogevia.unscoped_<name>. EXECUTE is taken from the application role, so it cannot call them.
 
 do $wrap$
-declare
+declare v_stash text;
   -- Every overload of each name is wrapped. Checks come from argument names (p_client_id, p_shift_id, p_caregiver_record_id, p_office_id); list filters from the table below.
   v_names text[] := array[
     -- lists
     'list_clients','list_client_directory','list_client_offices','list_caregivers','list_caregivers_on_hold','list_caregiver_employment','list_onboarding_overview',
-    'list_caregiver_service_approvals','list_shifts','list_offices','list_office_branding','list_staff','list_people_facets',
+    'list_caregiver_service_approvals','list_shifts','list_offices','list_office_branding','list_cover_office_audiences','list_staff','list_people_facets',
     -- clients by id
     'list_client_authorizations','create_client','update_client','set_client_status','set_client_legal_name','create_client_authorization','set_client_office','set_person_offices',
     'set_client_service_county','get_client_service_location','set_client_service_location','set_client_service_zip','get_matching_zip',
@@ -276,7 +430,9 @@ declare
     'set_caregiver_hire_date','set_caregiver_employment',
     -- shifts
     'create_shift','create_shift_series','reschedule_shift','assign_shift_caregiver','cancel_shift','record_shift_callout','schedule_makeup_shift','list_shift_coverage',
-    'get_expected_locations','set_shift_location_override','notify_cover_shift'
+    'get_expected_locations','set_shift_location_override','notify_cover_shift',
+    -- stored snapshots
+    'list_coverage_reports'
   ];
   f record;
   v_args text[]; v_in int; v_call text; v_org text; v_checks text; v_body text; v_filter text; v_write boolean; v_i int; v_kind text; v_app boolean; v_name text; v_ident text; v_result text; v_full text;
@@ -290,9 +446,11 @@ begin
              from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'ogevia_api' and p.proname = any (v_names) order by p.proname, p.oid loop
     v_app := has_function_privilege('ogevia_app', f.oid, 'execute');
     v_ident := pg_get_function_identity_arguments(f.oid);
-    execute format('alter function ogevia_api.%I(%s) rename to %I', f.proname, v_ident, 'unscoped_' || f.proname);
-    execute format('alter function ogevia_api.%I(%s) set schema ogevia', 'unscoped_' || f.proname, v_ident);
-    execute format('revoke all on function ogevia.%I(%s) from public, ogevia_app', 'unscoped_' || f.proname, v_ident);
+    -- list_coverage_reports keeps a shorter stash name, so 0128's own rollback (which counts objects by name) still comes out clean
+    v_stash := case f.proname when 'list_coverage_reports' then 'unscoped_list_cov_snapshots' else 'unscoped_' || f.proname end;
+    execute format('alter function ogevia_api.%I(%s) rename to %I', f.proname, v_ident, v_stash);
+    execute format('alter function ogevia_api.%I(%s) set schema ogevia', v_stash, v_ident);
+    execute format('revoke all on function ogevia.%I(%s) from public, ogevia_app', v_stash, v_ident);
     v_full := pg_get_function_arguments(f.oid);
     v_result := pg_get_function_result(f.oid);
     v_args := coalesce(f.proargnames[1:f.pronargs], '{}');
@@ -332,10 +490,18 @@ begin
       when 'list_shifts' then 'ogevia.record_listed($1, ''client'', x.client_id)'
       when 'list_offices' then 'ogevia.office_granted($1, x.office_id, false)'
       when 'list_office_branding' then 'ogevia.office_granted($1, x.office_id, false)'
+      when 'list_cover_office_audiences' then 'ogevia.office_granted($1, x.office_id, false)'
       when 'list_staff' then '(x.caregiver_record_id is null or ogevia.record_listed($1, ''caregiver'', x.caregiver_record_id))'
     end;
 
-    if f.proname = 'list_caregivers_on_hold' then
+    if f.proname = 'list_coverage_reports' then   -- a stored agency-wide snapshot: keep only the lines of readable shifts and recount
+      v_body := $b$  if not ogevia.scope_on() then return query select * from ogevia.unscoped_list_cov_snapshots($1, $2); return; end if;
+  return query select x.report_id, x.report_date, x.created_at, (count(e) filter (where e ->> 'severity' = 'blocking'))::integer, (count(e) filter (where e ->> 'severity' = 'warning'))::integer,
+         (count(distinct e ->> 'shiftId'))::integer, coalesce(jsonb_agg(e) filter (where e is not null), '[]'::jsonb)
+    from ogevia.unscoped_list_cov_snapshots($1, $2) x
+    left join lateral jsonb_array_elements(x.rows) e on (e ->> 'shiftId')::uuid in (select s.id from ogevia.shifts s)
+   group by x.report_id, x.report_date, x.created_at order by x.report_date desc;$b$;
+    elsif f.proname = 'list_caregivers_on_hold' then
       v_body := format('  return (select array_agg(u) from unnest(ogevia.unscoped_%s(%s)) u where ogevia.record_listed($1, ''caregiver'', u));', f.proname, v_call);
       v_body := replace(v_body, 'return (select array_agg(u)', 'return (select case when ogevia.unscoped_list_caregivers_on_hold($1) is null then null else coalesce(array_agg(u), ''{}'') end');
     elsif f.proname = 'list_people_facets' then
@@ -429,3 +595,11 @@ grant execute on function ogevia_api.set_office_access(uuid, uuid, uuid, text) t
 grant execute on function ogevia_api.set_office_access_enforcement(uuid, boolean) to ogevia_app;
 grant execute on function ogevia_api.get_office_access(uuid) to ogevia_app;
 grant execute on function ogevia_api.list_office_access_history(uuid, uuid) to ogevia_app;
+revoke all on function ogevia.scope_on() from public;
+revoke all on function ogevia.scope_open_orgs() from public;
+revoke all on function ogevia.scope_offices() from public;
+revoke all on function ogevia.scope_clients() from public;
+revoke all on function ogevia.scope_caregivers() from public;
+revoke all on function ogevia.office_reader(uuid) from public;
+revoke all on function ogevia_api.office_begin_read(uuid) from public;
+grant execute on function ogevia_api.office_begin_read(uuid) to ogevia_app;

@@ -86,7 +86,7 @@ export function createAwsApiClient(options: {
     const url = new URL(`${base}${path}`, window.location.origin);
     for (const [k, v] of Object.entries(init.query ?? {})) if (v) url.searchParams.set(k, v);
     const office = officeFor(method, path, method === "GET" ? init.query?.organizationId : (init.body as { organizationId?: unknown } | undefined)?.organizationId);
-    if (office) url.searchParams.set("office", office);
+    if (office) url.searchParams.set("officeScope", office);
     const headers: Record<string, string> = { accept: "application/json" };
     if (token) headers.authorization = `Bearer ${token}`;
     if (init.body !== undefined) headers["content-type"] = "application/json";

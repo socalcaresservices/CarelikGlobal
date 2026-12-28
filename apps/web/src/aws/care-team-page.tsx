@@ -164,7 +164,7 @@ export function CareTeamPage() {
     caregiver: { get: (c) => caregiverName(c) },
     status: { get: (c) => WORK_STATUS_LABEL[c.workStatus] },
   });
-  if (!hasPermission("caregivers.manage") && !hasPermission("visits.manage")) return <p className="text-sm text-slate-600">You do not have access to the Care Team.</p>;
+  if (!hasPermission("caregivers.manage") && !hasPermission("caregivers.read") && !hasPermission("visits.manage")) return <p className="text-sm text-slate-600">You do not have access to the Care Team.</p>;
   const counts = (caregivers.data ?? []).reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.workStatus]: (acc[c.workStatus] ?? 0) + 1 }), {});
   return (
     <div className="w-full space-y-3">
@@ -679,7 +679,7 @@ export function CaregiverDetailPage() {
   const rawTab = params.get("tab");
   const tab: ProfileTabId = isProfileTab(rawTab) ? rawTab : "overview";
   const setTab = (id: string) => { const next = new URLSearchParams(params); next.set("tab", id); setParams(next, { replace: true }); };
-  if (!hasPermission("caregivers.manage") && !hasPermission("visits.manage")) return <p className="text-sm text-slate-600">You do not have access to the Care Team.</p>;
+  if (!hasPermission("caregivers.manage") && !hasPermission("caregivers.read") && !hasPermission("visits.manage")) return <p className="text-sm text-slate-600">You do not have access to the Care Team.</p>;
   if (caregivers.isLoading) return <p className="text-sm text-slate-500">Loading…</p>;
   if (caregivers.isError) return <p role="alert" className="text-sm text-red-700">{(caregivers.error as Error).message}</p>;
   const c = caregivers.data?.find((x) => x.caregiverRecordId === caregiverRecordId);

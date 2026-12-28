@@ -1,6 +1,7 @@
 // What the signed-in person may do with offices (0171). Null where the route or the migration is missing.
 import { useQuery } from "@tanstack/react-query";
-import { useContext } from "react";
+import { useContext, useSyncExternalStore } from "react";
+import { selectedOffice, subscribeOffice } from "@/lib/office-selection";
 import { useOrganization } from "@/providers/organization-provider";
 import { AwsApiContext } from "./aws-workspace";
 
@@ -21,4 +22,13 @@ export function useOfficeAccess() {
     staleTime: 30_000,
   });
   return q.data ?? null;
+}
+
+/** True where office access exists: the header box is then the ONLY office control, and pages show none of their own. */
+export const useHeaderOfficeOnly = () => useOfficeAccess() !== null;
+
+/** The office chosen in the header box, or "" for All offices. */
+export function useHeaderOffice() {
+  const { activeOrganizationId } = useOrganization();
+  return useSyncExternalStore(subscribeOffice, () => selectedOffice(activeOrganizationId));
 }

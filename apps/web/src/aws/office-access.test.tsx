@@ -1,5 +1,6 @@
 // Office box and office access screens (0171). The server enforces; these check what is shown and what is sent. SYNTHETIC data only.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { OfficeCountyFilters } from "./office-assignments";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAwsApiClient } from "@/lib/aws-api";
@@ -43,7 +44,7 @@ describe("Office box", () => {
     await api.get("/v1/clients", { organizationId: ORG });
     await api.get("/v1/people-facets", { organizationId: ORG });
     await api.get("/v1/clients", { organizationId: "cccccccc-0000-4000-8000-000000000001" });
-    const sent = calls.filter((c) => c.url.pathname !== "/v1/office-access").map((c) => c.url.searchParams.get("office"));
+    const sent = calls.filter((c) => c.url.pathname !== "/v1/office-access").map((c) => c.url.searchParams.get("officeScope"));
     expect(sent).toEqual([SOUTH, null, null]);
   });
   it.each([["one office", { ...base, offices: [office(NORTH, "North")] }], ["no migration", null], ["no route", "missing" as const]])("is hidden with %s", async (_, access) => {
@@ -55,6 +56,20 @@ describe("Office box", () => {
     selectOffice(ORG, SOUTH);
     show(<OfficeSelector />, { ...base, offices: [office(NORTH, "North")] });
     await waitFor(() => expect(selectedOffice(ORG)).toBe(""));
+  });
+});
+
+describe("one Office control", () => {
+  const filters = <OfficeCountyFilters idPrefix="client" offices={[]} counties={[]} office="" onOffice={() => {}} county="" onCounty={() => {}} />;
+  it("where office access exists the page shows no Office filter of its own; County stays", async () => {
+    show(filters, base);
+    await waitFor(() => expect(screen.queryByLabelText("Office")).toBeNull());
+    expect(screen.getByLabelText("County")).toBeTruthy();
+  });
+  it("without the migration the page filter is still there", async () => {
+    const { calls } = show(filters, null);
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    expect(screen.getByLabelText("Office")).toBeTruthy();
   });
 });
 

@@ -1,6 +1,7 @@
 // Visit verification reports (0124): exceptions, checked out without a signature, the time and signature register, corrections and audit, payroll and billing review, and the
 // home label inventory. Staff only; every list is read from the server with the caller's own permissions, so a row that is on screen is a row the person may see. Rows never hold a
 // signature image, a precise GPS position or a signing link, so neither the screen nor the CSV can show them.
+import { useHeaderOfficeOnly } from "./office-access-data";
 import { Fragment, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -143,6 +144,7 @@ function ReportTable({ def }: { def: ReportDef }) {
   const [kind, setKind] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const { offices, available: officesOn } = useOffices();
+  const headerOnly = useHeaderOfficeOnly();
   const [note, setNote] = useState<string | null>(null);
   const query = { organizationId: activeOrganizationId, from: from || null, to: to || null, status: status || null, officeId: office || null, ...(def.key === "visit_exceptions" && kind ? { kind } : {}), ...(def.key === "unsigned_checkouts" && includeResolved ? { includeResolved: "true" } : {}) };
   const data = useQuery({ queryKey: ["verification-report", def.key, query], retry: false, enabled: !!activeOrganizationId,
@@ -162,7 +164,7 @@ function ReportTable({ def }: { def: ReportDef }) {
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm font-medium">From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={input} /></label>
         <label className="text-sm font-medium">To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={input} /></label>
-        {officesOn ? <label className="text-sm font-medium">Office<select value={office} onChange={(e) => setOffice(e.target.value)} className={input}><option value="">All offices</option>{offices.filter((o) => o.isActive).map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}</select></label> : null}
+        {officesOn && !headerOnly ? <label className="text-sm font-medium">Office<select value={office} onChange={(e) => setOffice(e.target.value)} className={input}><option value="">All offices</option>{offices.filter((o) => o.isActive).map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}</select></label> : null}
         {def.statuses ? <label className="text-sm font-medium">Status<select value={status} onChange={(e) => setStatus(e.target.value)} className={input}><option value="">All</option>{def.statuses.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label> : null}
         {def.key === "visit_exceptions" ? <label className="text-sm font-medium">Kind<select value={kind} onChange={(e) => { setKind(e.target.value); setSelected(new Set()); }} className={input}><option value="">All kinds</option>{["missing_punch", "failed_punch", "overdue_clock_out", "location_issue", "overlap", "disputed_signature", "correction_request"].map((k) => <option key={k} value={k}>{cap(word(k))}</option>)}</select></label> : null}
         {def.key === "unsigned_checkouts" ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeResolved} onChange={(e) => setIncludeResolved(e.target.checked)} className="h-5 w-5" />Show cleared</label> : null}

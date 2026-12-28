@@ -216,6 +216,41 @@ describe("on: a scheduler with North only", () => {
   });
 });
 
+describe("row scope (reads)", () => {
+  const scoped = <T = any>(a: Actor, sql: string, params: unknown[] = [], office: string | null = null) => asActor(db, a.sub, async (c) => { await c.query("select ogevia_api.office_begin_read($1)", [office]); return (await c.query(sql, params)).rows as any[] as T[]; });
+  it("every table that carries a client, visit, shift or caregiver is scoped, or is listed here with its reason", async () => {
+    const missing = (await q(`select distinct c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and not a.attisdropped
+       where n.nspname = 'ogevia' and c.relkind in ('r','p') and a.attname in ('client_id','visit_id','shift_id','caregiver_record_id')
+         and not exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'office_scope') order by 1`)).map((r) => r.relname);
+    expect(missing).toEqual(["office_assignments"]);   // the table the scope itself is computed from; only reachable through wrapped functions
+  });
+  it("a Scheduler gets read-only client and caregiver permissions only while limits apply", async () => {
+    const perms = async (a: Actor) => (await call(a, "select * from ogevia_api.get_my_context()")).find((r: any) => r.organization_id === w.orgA).permissions as string[];
+    const on = await perms(w.schedulerA);
+    expect(on).toContain("clients.names.read");
+    expect(on).toContain("caregivers.read");
+    for (const edit of ["clients.manage", "clients.names.manage", "caregivers.manage"]) expect(on).not.toContain(edit);
+    await enforce(w.ownerA, false);
+    expect(await perms(w.schedulerA)).not.toContain("clients.names.read");
+    await enforce(w.ownerA, true);
+  });
+  it("the client list, its names and the shift list read under scope hold only the person's office", async () => {
+    await access(w.ownerA, w.schedulerA, north, "edit");
+    const rows = await scoped(w.schedulerA, "select * from ogevia_api.list_clients($1)", [w.orgA]);
+    const seen = rows.map((r: any) => r.client_id);
+    expect(seen).toContain(cN);
+    expect(seen).not.toContain(cS);
+    expect(seen).not.toContain(cNone);
+    const shifts = (await scoped(w.schedulerA, "select * from ogevia_api.list_shifts($1,$2::date,$2::date + 30,null)", [w.orgA, today])).map((r: any) => r.shift_id);
+    expect(shifts).toContain(shiftN);
+    expect(shifts).not.toContain(shiftS);
+  });
+  it("the header office narrows the Owner too, and another agency's office changes nothing", async () => {
+    expect((await scoped(w.ownerA, "select * from ogevia_api.list_clients($1)", [w.orgA], south)).map((r: any) => r.client_id)).toEqual([cS]);
+    await expectPgError(scoped(w.schedulerA, "select * from ogevia_api.list_clients($1)", [w.orgA], officeB), "OGN04");
+  });
+});
+
 describe("rollback", () => {
   it("is refused while any agency has it on; once off, restores the functions, and 0171 applies again", async () => {
     await expectPgError(runSql(readFileSync(DOWN, "utf8")), "OGV22", /refused/);

@@ -202,7 +202,7 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: AUTHORIZATIONS_PATH, label: "Authorization changes", group: "Clients", show: hasPermission("authorizations.update") || hasPermission("shifts.manage") },
     { to: "/home-stickers", label: "Home stickers", group: "Clients", show: staff && hasPermission("clients.manage") && verificationOn },
     // Caregivers: finding, onboarding, clearing and keeping caregivers.
-    { to: "/care-team", label: "Caregivers", group: "Caregivers", show: hasPermission("caregivers.manage") || canManageVisits },
+    { to: "/care-team", label: "Caregivers", group: "Caregivers", show: hasPermission("caregivers.manage") || hasPermission("caregivers.read") || canManageVisits },
     { to: "/care-team/recruiting", label: "Recruiting", group: "Caregivers", show: hasPermission("caregivers.manage") },
     { to: "/documents", label: "Documents", group: "Caregivers", show: staff && hasPermission("documents.read") },
     // Compliance: caregivers on a hold AND the admin-approved exceptions (0123). Always listed for people who may read compliance, so it can be opened even when the action queue is empty.

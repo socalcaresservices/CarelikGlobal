@@ -1,5 +1,6 @@
 // Assigned Offices, Service County and Caregiver Color controls (0111, behind the officeAssignments release switch). They identify and filter people; they grant no access and change no schedule, hour or status.
 // Every control stays out of sight unless the facets actually loaded (`ready`), because with the switch off the routes do not exist.
+import { useHeaderOfficeOnly } from "./office-access-data";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@carelik/ui";
@@ -205,16 +206,17 @@ export function OfficeCountyFilters({ idPrefix, offices, counties, office, onOff
   idPrefix: string; offices: readonly OfficeRow[]; counties: readonly string[]; office: string; onOffice: (v: string) => void; county: string; onCounty: (v: string) => void;
 }) {
   const cls = "mt-1 rounded-lg border border-slate-200 px-3 py-2 text-base";
+  const headerOnly = useHeaderOfficeOnly();
   return (
     <>
-      <div>
+      {headerOnly ? null : <div>
         <label htmlFor={`${idPrefix}-office-filter`} className="block text-sm font-medium text-slate-700">Office</label>
         <select id={`${idPrefix}-office-filter`} value={office} onChange={(e) => onOffice(e.target.value)} className={cls}>
           <option value="">All Offices</option>
           <option value="none">Unassigned</option>
           {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}{o.isActive ? "" : " (retired)"}</option>)}
         </select>
-      </div>
+      </div>}
       <div>
         <label htmlFor={`${idPrefix}-county-filter`} className="block text-sm font-medium text-slate-700">County</label>
         <select id={`${idPrefix}-county-filter`} value={county} onChange={(e) => onCounty(e.target.value)} className={cls}>

@@ -6,7 +6,7 @@ begin
   if exists (select 1 from ogevia.office_access_settings where enforced) then
     raise exception '0171 rollback refused: office access limits are turned on for at least one agency' using errcode = 'OGV22';
   end if;
-  for f in select p.proname, substr(p.proname, 10) as name, pg_get_function_identity_arguments(p.oid) as args from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  for f in select p.proname, case p.proname when 'unscoped_list_cov_snapshots' then 'list_coverage_reports' else substr(p.proname, 10) end as name, pg_get_function_identity_arguments(p.oid) as args from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'ogevia' and p.proname like 'unscoped\_%' loop
     select has_function_privilege('ogevia_app', w.oid, 'execute') into v_app from pg_proc w join pg_namespace wn on wn.oid = w.pronamespace
      where wn.nspname = 'ogevia_api' and w.proname = f.name and pg_get_function_identity_arguments(w.oid) = f.args;   -- the wrapper holds the grant the original had
@@ -17,6 +17,36 @@ begin
   end loop;
 end;
 $down$;
+do $policies$
+declare t record;
+begin
+  for t in select p.tablename from pg_policies p where p.schemaname = 'ogevia' and p.policyname = 'office_scope' loop
+    execute format('drop policy office_scope on ogevia.%I', t.tablename);
+    execute format('drop policy office_owner_all on ogevia.%I', t.tablename);
+    execute format('alter table ogevia.%I no force row level security', t.tablename);
+  end loop;
+end;
+$policies$;
+create or replace function ogevia.has_permission(p_organization_id uuid, p_permission text) returns boolean language sql stable set search_path = ogevia, pg_temp as $$
+  select exists (
+    select 1
+    from ogevia.organization_memberships m
+    join ogevia.role_permissions rp on rp.role = m.role
+    join ogevia.organizations o on o.id = m.organization_id
+    where m.organization_id = p_organization_id
+      and m.user_id = ogevia.current_user_id()
+      and m.status = 'active'
+      and o.status = 'active'
+      and rp.permission_key = p_permission
+  );
+$$;
+drop function ogevia.office_reader(uuid);
+drop function ogevia_api.office_begin_read(uuid);
+drop function ogevia.scope_caregivers();
+drop function ogevia.scope_clients();
+drop function ogevia.scope_offices();
+drop function ogevia.scope_open_orgs();
+drop function ogevia.scope_on();
 drop function ogevia_api.list_office_access_history(uuid, uuid);
 drop function ogevia_api.get_office_access(uuid);
 drop function ogevia_api.set_office_access_enforcement(uuid, boolean);
