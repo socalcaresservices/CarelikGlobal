@@ -122,9 +122,11 @@ describe("CPR and TB (D2), with the enforcement switch off", () => {
     const shift = (await schedule(ok))[0].shift_id as string;
     expect(await outcome(q("update ogevia.shifts set caregiver_record_id=$2, caregiver_user_id=(select linked_user_id from ogevia.caregiver_records where id=$2) where id=$1", [shift, rec]))).toBe("refused:OGR30");
   });
-  it("visit start is unchanged: missing CPR/TB with the switch off does not stop it (D7)", async () => {
+  it("visit start (D7): missing CPR/TB does not stop it; a background check that is not approved does, with the switch off", async () => {
     const rec = await newHire("Visit");
     expect(await outcome(visitGuard(rec))).toBe("allowed");
+    await call(w.ownerA, "select ogevia_api.verify_background_check($1,$2,'not_approved','Synthetic result',null)", [w.orgA, rec]);
+    expect(await outcome(visitGuard(rec))).toBe("refused:OGR30");
   });
 });
 

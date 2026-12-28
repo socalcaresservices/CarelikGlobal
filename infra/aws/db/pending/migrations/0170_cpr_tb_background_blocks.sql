@@ -1,6 +1,7 @@
 -- 0170: background-check and CPR/TB blocks (owner decisions 2026-12-27; requirements D2, D3, D4, D8, D10, D1).
 -- Adds one table and one permission and replaces functions. It deletes and rewrites NO data.
--- Deliberately unchanged: visit start (requirement D7 is waiting on an owner decision) and standing assignments.
+-- Visit start (D7, owner decision 2026-12-27): only an inactive profile or a background check that is not approved refuses a new live visit.
+-- Deliberately unchanged: standing assignments.
 -- Deploy packages/shared (new permission key) BEFORE applying. The Owner reviews the D9 list BEFORE this reaches production.
 
 insert into ogevia.permissions (key, description) values
@@ -158,10 +159,10 @@ begin
   v_bg := ogevia.background_clearance_state(p_organization_id, p_caregiver_record_id);
   -- 0170 (D3, D8): for scheduling, the background check is always enforced; no switch or agency rule turns it off.
   if v_bg = 'approved' then
-    return query select 'background'::text, 'ok'::text, null::text, null::text, v_scheduling or ogevia.readiness_enforced(p_organization_id, 'background', p_context, p_service_id);
+    return query select 'background'::text, 'ok'::text, null::text, null::text, v_scheduling or p_context = 'visit_start' or ogevia.readiness_enforced(p_organization_id, 'background', p_context, p_service_id);
   else
     return query select 'background'::text, 'blocked'::text, 'background_' || v_bg, ogevia.readiness_message('background', 'background_' || v_bg),
-                        v_scheduling or ogevia.readiness_enforced(p_organization_id, 'background', p_context, p_service_id);
+                        v_scheduling or p_context = 'visit_start' or ogevia.readiness_enforced(p_organization_id, 'background', p_context, p_service_id);
   end if;
 
   if p_service_id is null then
@@ -542,4 +543,217 @@ begin
     values (p_organization_id, p_requirement, nullif(btrim(coalesce(p_qualification_label, '')), ''), nullif(btrim(coalesce(p_jurisdiction, '')), ''), p_service_id, p_enforcement, btrim(p_basis), v_actor) returning id into v_id;
   perform ogevia.write_audit(p_organization_id, 'worker_requirement.set', 'worker_requirement_rules', v_id, null, jsonb_build_object('requirement', p_requirement, 'enforcement', p_enforcement, 'service_id', p_service_id), btrim(p_basis));
   return v_id;
+end $$;
+
+alter table ogevia.visit_continuity_flags drop constraint visit_continuity_flags_kind_check;
+alter table ogevia.visit_continuity_flags add constraint visit_continuity_flags_kind_check check (kind in ('availability', 'service_approval', 'client_requirement', 'caregiver_overlap', 'hours', 'previous_visit_unsigned', 'cpr', 'tb'));
+
+create or replace function ogevia.assert_legal_ready_for_visit(p_organization_id uuid, p_caregiver_record_id uuid, p_service_id uuid, p_starts timestamptz, p_ends timestamptz, p_client_id uuid)
+returns void language plpgsql stable set search_path = ogevia, pg_temp as $$
+declare v_msgs text; v_codes text;
+begin
+  select string_agg(c.message, ' ' order by c.check_name), string_agg(c.check_name || ':' || c.code, ',' order by c.check_name) into v_msgs, v_codes
+    from ogevia.readiness_checks(p_organization_id, p_caregiver_record_id, p_service_id, p_starts, p_ends, 'visit_start', null, p_client_id, false) c
+   where c.status = 'blocked' and c.enforced and c.check_name in ('caregiver', 'background');
+  if v_msgs is not null then raise exception '%', v_msgs using errcode = 'OGR30', detail = v_codes; end if;
+end $$;
+
+create or replace function ogevia.start_service_visit(p_organization_id uuid, p_client_id uuid, p_service_id uuid, p_task_categories text[] DEFAULT '{}'::text[], p_service_notes text DEFAULT NULL::text, p_idempotency_key uuid DEFAULT NULL::uuid, p_unscheduled_reason text DEFAULT NULL::text, p_required_shift uuid DEFAULT NULL::uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'ogevia', 'pg_temp'
+AS $function$
+declare
+  v_actor uuid := ogevia.require_actor();
+  v_started_at timestamptz := now();
+  v_fingerprint text := concat_ws('|', p_organization_id, p_client_id, p_service_id, nullif(btrim(coalesce(p_unscheduled_reason, '')), ''));
+  v_reason text := nullif(btrim(coalesce(p_unscheduled_reason, '')), '');
+  v_prior jsonb;
+  v_client ogevia.clients%rowtype;
+  v_auth ogevia.client_authorizations%rowtype;
+  v_record ogevia.caregiver_records%rowtype;
+  v_org ogevia.organizations%rowtype;
+  v_is_caregiver boolean;
+  v_can_manage boolean;
+  v_service_date date;
+  v_name text;
+  v_visit_id uuid;
+  v_shift_id uuid;
+begin
+  select * into v_org from ogevia.organizations o where o.id = p_organization_id and o.status = 'active';
+  if v_org.id is null then
+    raise exception 'Organization is not active' using errcode = 'OGA03';
+  end if;
+  v_is_caregiver := ogevia.is_active_caregiver(p_organization_id);
+  v_can_manage := ogevia.has_permission(p_organization_id, 'visits.manage');
+  if not v_is_caregiver and not v_can_manage then
+    raise exception 'Only an active caregiver or visit manager can start a visit' using errcode = 'OGA03';
+  end if;
+
+  -- Serialize starts per caller; with the partial unique indexes this makes
+  -- double taps and concurrent starts safe.
+  perform pg_advisory_xact_lock(hashtextextended('ogevia.start:' || v_actor::text, 0));
+
+  if p_required_shift is not null then v_fingerprint := v_fingerprint || '|' || p_required_shift::text; end if;
+  v_prior := ogevia.idempotency_begin('start_visit', p_idempotency_key, p_organization_id, v_fingerprint);
+  if v_prior is not null then
+    return (v_prior ->> 'visit_id')::uuid;
+  end if;
+
+  if exists (
+    select 1 from ogevia.service_visits v
+    where v.caregiver_user_id = v_actor and v.status = 'draft'
+  ) then
+    raise exception 'Finish your current visit before starting another client' using errcode = 'OGC09';
+  end if;
+
+  if not v_can_manage
+     and not ogevia.caregiver_has_active_assignment(p_organization_id, p_client_id, p_service_id)
+     and not ogevia.caregiver_has_current_shift(p_organization_id, p_client_id, p_service_id) then
+    raise exception 'This client and service are not assigned to you' using errcode = 'OGA03';
+  end if;
+
+  select * into v_client from ogevia.clients c
+  where c.id = p_client_id and c.organization_id = p_organization_id
+    and c.deleted_at is null and c.status = 'active';
+  if v_client.id is null then
+    raise exception 'Client not found or inactive' using errcode = 'OGN04';
+  end if;
+  if not exists (
+    select 1 from ogevia.services sv
+    where sv.id = p_service_id and sv.organization_id = p_organization_id
+      and sv.deleted_at is null and sv.is_active
+  ) then
+    raise exception 'Service not found or inactive' using errcode = 'OGN04';
+  end if;
+
+  v_service_date := ogevia.organization_local_date(p_organization_id, v_started_at);
+  -- M-1 fix: CURRENT version only.
+  select * into v_auth
+  from ogevia.resolve_current_authorization(p_organization_id, p_client_id, p_service_id, v_service_date);
+  if v_auth.id is null then
+    raise exception 'No active authorization covers this client and service' using errcode = 'OGC09', detail = 'authorization_missing';
+  end if;
+
+  select cr.* into v_record
+  from ogevia.caregiver_records cr
+  where cr.organization_id = p_organization_id and cr.linked_user_id = v_actor and cr.deleted_at is null
+  order by case when cr.status in ('active', 'ready') then 0 else 1 end, cr.updated_at desc
+  limit 1;
+  if v_is_caregiver and (v_record.id is null or v_record.status not in ('active', 'ready')) then
+    raise exception 'Your Care Team profile is not active. Contact your agency manager before starting a visit.'
+      using errcode = 'OGA03';
+  end if;
+
+  select coalesce(
+    nullif(btrim(concat_ws(' ', coalesce(v_record.preferred_name, v_record.first_name), v_record.last_name)), ''),
+    nullif(btrim(u.display_name), ''),
+    'Caregiver'
+  ) into v_name
+  from ogevia.app_users u where u.id = v_actor;
+
+  -- Link the visit to the caregiver's own scheduled shift for this client and
+  -- service when one is in progress or about to start (server-side only).
+  if p_required_shift is null then
+    v_shift_id := ogevia.match_scheduled_shift_for_visit(
+      p_organization_id, v_record.id, v_actor, p_client_id, p_service_id, v_started_at);
+  else
+    select s.id into v_shift_id from ogevia.shifts s
+    where s.id = p_required_shift and s.organization_id = p_organization_id
+      and s.client_id = p_client_id and s.service_id = p_service_id
+      and s.status = 'scheduled' and v_is_caregiver
+      and (s.caregiver_record_id = v_record.id or s.caregiver_user_id = v_actor)
+      and (v_started_at >= s.starts_at - ogevia.visit_shift_early_arrival() and v_started_at < s.ends_at or ogevia.shift_same_day_arrival_ok(s.id, v_started_at))
+      and not ogevia.shift_is_called_out(s.id)
+      and not exists (select 1 from ogevia.service_visits v where v.scheduled_shift_id = s.id and v.status not in ('voided','corrected'))
+    for update of s;
+    if v_shift_id is null then
+      raise exception 'No scheduled visit found.' using errcode = 'OGC09';
+    end if;
+  end if;
+
+  -- 0050 (D-U): without a scheduled shift the visit is provisional and a reason is required (for every caregiver).
+  -- The shift is never invented; the visit stays unlinked and is reviewed.
+  if v_shift_id is null and (v_reason is null or length(v_reason) < 3) then
+    raise exception 'A reason is required to start a visit without a scheduled shift' using errcode = 'OGV22';
+  end if;
+  if v_reason is not null and length(v_reason) > 500 then
+    raise exception 'The reason is too long (500 characters at most)' using errcode = 'OGV22';
+  end if;
+
+  -- 0170 (D7): a scheduling block never stops a visit being recorded. The insert trigger new_live_visit_readiness_guard
+  -- still refuses an inactive profile or a background check that is not approved; everything else is flagged for the office.
+  if v_is_caregiver and v_record.id is not null then
+    perform ogevia.lock_caregiver(v_record.id);
+  end if;
+
+  insert into ogevia.service_visits (
+    organization_id, client_id, client_code_snapshot, caregiver_user_id, caregiver_record_id,
+    caregiver_name_snapshot, scheduled_shift_id, service_authorization_id, service_id,
+    service_date, time_in, task_categories, service_notes, status, created_by, visit_number_snapshot, unscheduled_reason
+  ) values (
+    p_organization_id, v_client.id,
+    coalesce(nullif(btrim(v_client.caregiver_display_code), ''), v_client.client_code),
+    v_actor, v_record.id, coalesce(v_name, 'Caregiver'), v_shift_id, v_auth.id, p_service_id,
+    v_service_date, v_started_at, coalesce(p_task_categories, '{}'),
+    nullif(btrim(p_service_notes), ''), 'draft', v_actor,
+    coalesce(nullif(upper(left(regexp_replace(v_org.slug, '[^a-zA-Z0-9]', '', 'g'), 4)), ''), 'OGEV')
+      || '-V-' || to_char(v_service_date, 'YYYYMMDD')
+      || '-' || upper(substr(md5(gen_random_uuid()::text), 1, 4)),
+    case when v_shift_id is null then v_reason end
+  ) returning id into v_visit_id;
+
+  perform ogevia.write_audit(p_organization_id, 'service_visit.started', 'service_visits', v_visit_id,
+    null, jsonb_build_object('status', 'draft', 'time_in', v_started_at,
+                             'authorization_id', v_auth.id, 'service_id', p_service_id,
+                             'scheduled_shift_id', v_shift_id, 'unscheduled', v_shift_id is null),
+    case when v_shift_id is null then v_reason end);
+  perform ogevia.idempotency_finish('start_visit', p_idempotency_key, p_organization_id, v_fingerprint,
+    jsonb_build_object('visit_id', v_visit_id));
+  return v_visit_id;
+end;
+$function$;
+
+create or replace function ogevia.visit_continuity_flag_writer() returns trigger language plpgsql set search_path = ogevia, pg_temp as $$
+declare v_rec uuid; v_end timestamptz; c record; i record; v_kind text;
+begin
+  select r.id into v_rec from ogevia.caregiver_records r
+   where r.organization_id = new.organization_id and r.deleted_at is null
+     and (r.id = new.caregiver_record_id or (new.caregiver_record_id is null and r.linked_user_id = new.caregiver_user_id)) order by r.id limit 1;
+  if v_rec is null then return new; end if;
+  select s.ends_at into v_end from ogevia.shifts s where s.id = new.scheduled_shift_id and s.organization_id = new.organization_id;
+  v_end := greatest(coalesce(v_end, new.time_in + interval '1 minute'), new.time_in + interval '1 minute');
+  begin
+    for c in select * from ogevia.readiness_checks(new.organization_id, v_rec, new.service_id, new.time_in, v_end, 'visit_start', null, new.client_id, false)
+             where status = 'blocked' and enforced and check_name in ('service', 'availability', 'hours', 'client') loop
+      v_kind := case c.check_name when 'service' then 'service_approval' when 'client' then 'client_requirement' else c.check_name end;
+      insert into ogevia.visit_continuity_flags (organization_id, visit_id, caregiver_record_id, kind, detail)
+        values (new.organization_id, new.id, v_rec, v_kind, coalesce(c.message, c.code, 'Needs review')) on conflict (visit_id, kind) do nothing;
+    end loop;
+    -- 0170: CPR/TB no longer stops the start; the office is told, using the same rule as scheduling.
+    for c in select * from ogevia.readiness_checks(new.organization_id, v_rec, new.service_id, new.time_in, v_end, 'shift', null, new.client_id, false)
+             where status = 'blocked' and enforced and check_name in ('cpr', 'tb') loop
+      insert into ogevia.visit_continuity_flags (organization_id, visit_id, caregiver_record_id, kind, detail)
+        values (new.organization_id, new.id, v_rec, c.check_name, coalesce(c.message, c.code, 'Needs review')) on conflict (visit_id, kind) do nothing;
+    end loop;
+    for i in select * from ogevia.client_requirement_issues(new.organization_id, new.client_id, v_rec) loop
+      insert into ogevia.visit_continuity_flags (organization_id, visit_id, caregiver_record_id, kind, detail)
+        values (new.organization_id, new.id, v_rec, 'client_requirement', coalesce(i.message, 'Client requirement not confirmed')) on conflict (visit_id, kind) do nothing;
+    end loop;
+    if exists (select 1 from ogevia.shifts s
+                where s.organization_id = new.organization_id and s.id is distinct from new.scheduled_shift_id
+                  and (s.caregiver_record_id = v_rec or s.caregiver_user_id = new.caregiver_user_id)
+                  and s.status = 'scheduled' and not ogevia.shift_is_called_out(s.id) and s.starts_at < v_end and s.ends_at > new.time_in) then
+      insert into ogevia.visit_continuity_flags (organization_id, visit_id, caregiver_record_id, kind, detail)
+        values (new.organization_id, new.id, v_rec, 'caregiver_overlap', 'The caregiver has another scheduled shift at this time') on conflict (visit_id, kind) do nothing;
+    end if;
+    if exists (select 1 from ogevia.service_visits p where p.organization_id = new.organization_id and p.caregiver_user_id = new.caregiver_user_id and p.id <> new.id and p.status = 'awaiting_signature') then
+      insert into ogevia.visit_continuity_flags (organization_id, visit_id, caregiver_record_id, kind, detail)
+        values (new.organization_id, new.id, v_rec, 'previous_visit_unsigned', 'An earlier visit of this caregiver is still waiting for a signature') on conflict (visit_id, kind) do nothing;
+    end if;
+  exception when others then
+    raise warning 'continuity flags could not be written for a visit (sqlstate %)', sqlstate;   -- care is never stopped by the flag writer
+  end;
+  return new;
 end $$;

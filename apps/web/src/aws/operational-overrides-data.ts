@@ -15,6 +15,7 @@ export const FAMILY_LABEL: Record<OverrideFamily, string> = {
 export const FLAG_LABEL: Record<string, string> = {
   availability: "Caregiver was outside their availability", service_approval: "Service needs an approval", client_requirement: "A client requirement is open",
   caregiver_overlap: "Caregiver has another visit at this time", hours: "Caregiver is over the work-hour limit", previous_visit_unsigned: "Previous visit is not signed yet",
+  cpr: "CPR needs attention", tb: "TB needs attention",
 };
 export const REASON_LABEL: Record<string, string> = {
   authorization_missing: "No authorization is on file for this service", workflow_unavailable: "The normal visit screen was not available", punch_failed: "The start or end did not go through", other: "Another reason",

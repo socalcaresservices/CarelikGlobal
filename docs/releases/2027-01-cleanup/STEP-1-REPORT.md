@@ -61,6 +61,8 @@ A live visit start is refused for CPR/TB and background, and also for availabili
 
 **Recommendation:** at visit start, stop checking all scheduling blocks and keep tenant, assignment and authorization checks. One thing to decide: should a caregiver with **no passed background check** still be refused at the start of a visit? I recommend yes, because D3 and D8 say they cannot work at all.
 
+**Decided (2026-12-28):** visit start refuses only an inactive profile or a background check that is not approved. Built in migration 0170, tested locally, not applied. Consequence: once applied, a caregiver with no recorded approval cannot start a visit, even with the enforcement switch off.
+
 ## D5: the CPR date 11/14/2027
 
 Not determined. No code or seed holds that date, and no code derives expiry from the upload date. The most likely source is a 365-day validity rule applied to an issue date of 11/14/2026. The other possibility is a maximum (365-day) extension made that day. It takes one read of the real record to know which. Nothing was changed.
