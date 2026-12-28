@@ -101,7 +101,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "parentPortalOffice" | "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery" | "cprTbReceived";
+  readonly feature?: "parentPortalOffice" | "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery" | "cprTbReceived" | "officeAccess";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -464,6 +464,11 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/me/language", feature: "language" },
   // Signing-link email (needs notificationEmail + notifications so the API has an email function). OFF until the owner releases it.
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-link-email", feature: "signatureEmail" },
+  // 0171 (pending): who may view and edit which office. OFF unless features.officeAccess; needs migration 0171.
+  { method: apigw.HttpMethod.GET, path: "/v1/office-access", feature: "officeAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/office-access/grants", feature: "officeAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/office-access/enforcement", feature: "officeAccess" },
+  { method: apigw.HttpMethod.GET, path: "/v1/office-access/history", feature: "officeAccess" },
   { method: apigw.HttpMethod.GET, path: "/v1/offices", feature: "offices" },
   { method: apigw.HttpMethod.GET, path: "/v1/client-offices", feature: "offices" },
   { method: apigw.HttpMethod.POST, path: "/v1/offices", feature: "offices" },

@@ -28,6 +28,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { EXCEPTIONS_ROUTE } from "./action-needed";
 import { NotificationsBell } from "./notifications-bell";
 import { AwsGlobalSearch } from "./global-search";
+import { OfficeSelector } from "./office-access";
 import { useNotificationCenter } from "./notification-center-data";
 import { useOperationsReadinessAvailable } from "./operations-readiness-data";
 import { PageHelpButton, PageHelpProvider } from "./ui/page-help";
@@ -550,6 +551,7 @@ export function AwsShell({ children }: PropsWithChildren) {
         <header className="border-b border-og-line bg-og-card print:hidden" style={{ borderTop: `4px solid ${accent}` }}>
           <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 md:px-6">
             {!isCaregiver ? <AwsGlobalSearch /> : null}
+            {!isCaregiver ? <OfficeSelector /> : null}
             {canSeeAttention ? <NotificationsBell /> : null}
             <PageHelpButton />
             {/* A user who belongs to more than one organization switches here (unchanged behaviour). */}

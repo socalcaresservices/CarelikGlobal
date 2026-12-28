@@ -1,6 +1,8 @@
 // Minimal client for the Ogevia AWS API (API Gateway + Cognito JWT authorizer).
 // The access token comes from the Cognito session in memory; it is never
 // logged or stored. Errors carry the server's safe message and code.
+import { officeFor } from "./office-selection";
+
 export class ApiRequestError extends Error {
   constructor(
     readonly status: number,
@@ -20,6 +22,7 @@ export class ApiRequestError extends Error {
 export const SWITCHED_PATHS: readonly RegExp[] = [
   /^\/v1\/care-notifications\/read$/, /^\/v1\/documents\/[^/]+\/cancel$/, /^\/v1\/document-types\/[^/]+\/retire$/,
   /^\/v1\/offices(\/|$)/, /^\/v1\/client-offices$/, /^\/v1\/clients\/[^/]+\/office$/,
+  /^\/v1\/office-access(\/(grants|enforcement|history))?$/,
   /^\/v1\/people-facets$/, /^\/v1\/assignment-history$/, /^\/v1\/clients\/[^/]+\/(offices|service-county)$/, /^\/v1\/caregivers\/[^/]+\/(offices|service-counties|color)$/,
   /^\/v1\/(notification-center(\/mark)?|notification-preferences|cover-notification-(settings|history)|cover-office-audiences)$/, /^\/v1\/offices\/[^/]+\/cover-audience$/, /^\/v1\/shifts\/[^/]+\/notify-cover$/,
   /^\/v1\/(sms-settings|my-sms|sms-oncall|sms-history)$/,
@@ -82,6 +85,8 @@ export function createAwsApiClient(options: {
     if ((options.requireAuth ?? true) && !token) throw new ApiRequestError(401, "unauthenticated", "Your session has ended. Please sign in again.");
     const url = new URL(`${base}${path}`, window.location.origin);
     for (const [k, v] of Object.entries(init.query ?? {})) if (v) url.searchParams.set(k, v);
+    const office = officeFor(method, path, method === "GET" ? init.query?.organizationId : (init.body as { organizationId?: unknown } | undefined)?.organizationId);
+    if (office) url.searchParams.set("office", office);
     const headers: Record<string, string> = { accept: "application/json" };
     if (token) headers.authorization = `Bearer ${token}`;
     if (init.body !== undefined) headers["content-type"] = "application/json";
