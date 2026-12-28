@@ -13,7 +13,7 @@ Status: PREPARED. NOT RUN. Production is untouched. Each step needs the owner's 
 The sign-in fixes already live on production are also in this commit. Cancelled shifts that were never archived still show a dash under "By".
 
 ## Before starting
-- Evidence: 0169 applied and verified on TEST; demo serves `d42feab`, whose application code is the same as the release commit; owner confirmed client names there. All settings and the Monthly hours layout still need the owner's look on demo: do that before step 1.
+- Evidence: 0169 applied and verified on TEST; demo serves `d42feab`, whose application code is the same as the release commit; owner confirmed client names there. The owner also checked All settings and Monthly hours & billing on demo ("Both look right", 2026-12-28).
 - CloudShell home is full. Nothing has to be cleared: every command below works under `/tmp`.
 - One CloudShell tab (Oregon). A CloudShell restart clears `/tmp`: run step 1 again.
 - Old website and new database work together, and the other way round, so a pause between steps 2 and 3 is safe.
