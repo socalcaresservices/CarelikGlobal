@@ -26,14 +26,13 @@ describe("decision record and delegation", () => {
   it("the Owner can decide; others cannot until the Owner delegates that family to their role; delegation is per agency, per family, audited and revocable", async () => {
     expect(await outcome(decide(w.managerA))).toBe("refused:OGA03");
     expect(await outcome(decide(w.ownerA))).toBe("allowed");
-    await q(w.ownerA, "select ogevia_api.set_override_delegation($1,'schedule','manager',true,'Synthetic: managers decide scheduling exceptions')", [w.orgA]);
-    expect(await outcome(decide(w.managerA))).toBe("allowed");
-    expect(await outcome(decide(w.managerA, { family: "hours" }))).toBe("refused:OGA03");
+    // 0170 (owner requirements 2026-12-28): scheduling overrides are the Owner's alone; no role can be authorized for them.
+    await expectPgError(q(w.ownerA, "select ogevia_api.set_override_delegation($1,'schedule','manager',true,'Synthetic: managers decide scheduling exceptions')", [w.orgA]), "OGV22");
+    expect(await outcome(decide(w.managerA))).toBe("refused:OGA03");
     expect(await outcome(decide(w.schedulerA))).toBe("refused:OGA03");
-    expect((await q(w.managerA, "select ogevia_api.my_override_families($1) as f", [w.orgA]))[0].f).toEqual(["schedule"]);
-    expect(await outcome(q(w.managerA, "select ogevia_api.set_override_delegation($1,'hours','manager',true,'Synthetic self grant')", [w.orgA]))).toBe("refused:OGA03");
-    expect((await db.admin.query("select count(*)::int n from ogevia.audit_events where action = 'override.delegated'")).rows[0].n).toBe(1);
-    await q(w.ownerA, "select ogevia_api.set_override_delegation($1,'schedule','manager',false,'Synthetic: withdrawn')", [w.orgA]);
+    expect((await q(w.managerA, "select ogevia_api.my_override_families($1) as f", [w.orgA]))[0].f).toEqual([]);
+    // A delegation granted before 0170 stays on file and grants nothing.
+    await db.admin.query("insert into ogevia.override_delegations (organization_id, family, role, granted_by, reason) values ($1,'schedule','manager',$2,'Synthetic: earlier delegation')", [w.orgA, w.ownerA.userId]);
     expect(await outcome(decide(w.managerA))).toBe("refused:OGA03");
   });
   it("a decision keeps the original warning, reason and decider; it is append-only; retry returns the same decision; it is revocable and audited; a different tenant cannot see it", async () => {

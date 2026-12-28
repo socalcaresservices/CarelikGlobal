@@ -285,7 +285,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
       ) : null}
       <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-og-card" aria-label="Requirements">
         {r.items.map((i) => <Row key={i.requirement} item={i} caregiverRecordId={caregiverRecordId} canManage={canManage} canCompliance={canCompliance} canExtend={newRules || canCompliance} newRules={newRules} hasContact={hasContact}
-          canOverride={hasPermission("caregivers.signin_override")} backgroundClear={r.items.find((x) => x.requirement === "background")?.state === "met"} />)}
+          canOverride={hasPermission("caregivers.signin_override") && (!newRules || hasPermission("overrides.manage"))} backgroundClear={r.items.find((x) => x.requirement === "background")?.state === "met"} />)}
         <ProfileRow requirement="approve" label="Work approval"
           status={<StatusChip tone={isApproved ? "ok" : "neutral"}>{isApproved ? "Approved" : "Not approved"}</StatusChip>}
           value={<span id="approve-reason">{isApproved

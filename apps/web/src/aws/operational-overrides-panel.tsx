@@ -113,9 +113,9 @@ export function OverrideSettingsSection({ enabled }: { enabled: boolean }) {
     <Card data-testid="override-settings" className="space-y-3 p-4">
       <h2 className="text-base font-semibold text-slate-900">Who can decide, and work-hour limits</h2>
       <p className="text-xs text-slate-600">Legally required background clearance cannot be overridden by anyone. A missing clearance and missing paperwork for a clearance already obtained are shown separately below.</p>
-      <fieldset className="space-y-1"><legend className="text-sm font-medium">Managers who may record decisions</legend>
+      {newRules ? <p className="text-xs text-slate-600">Only you, the Owner, can make scheduling overrides.</p> : <fieldset className="space-y-1"><legend className="text-sm font-medium">Managers who may record decisions</legend>
         {FAMILIES.map((f) => <div key={f} className="flex flex-wrap items-center gap-3 text-sm"><span className="w-48">{FAMILY_LABEL[f]}</span>{ROLES.map((r) => <label key={r} className="flex items-center gap-1"><input type="checkbox" checked={has(f, r)} onChange={(e) => void act({ action: "set_delegation", family: f, role: r, enabled: e.target.checked, reason: "Changed in settings" }, "Saved.")} />{r.replace("organization_", "").replace("_", " ")}</label>)}</div>)}
-      </fieldset>
+      </fieldset>}
       {newRules ? <fieldset className="space-y-1"><legend className="text-sm font-medium">Who may approve records (besides you)</legend>
         {AUTHORIZATIONS.map((a) => <div key={a.family} className="flex flex-wrap items-center gap-3 text-sm"><span className="w-48">{a.label}</span>{a.roles.map((r) => <label key={r} className="flex items-center gap-1"><input type="checkbox" checked={has(a.family, r)} onChange={(e) => void act({ action: "set_delegation", family: a.family, role: r, enabled: e.target.checked, reason: "Changed in settings" }, "Saved.")} />{r.replace("organization_", "").replace("_", " ")}</label>)}</div>)}
       </fieldset> : null}

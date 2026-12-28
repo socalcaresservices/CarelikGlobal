@@ -51,16 +51,17 @@ describe("care reports over HTTP", () => {
 });
 
 describe("override decisions over HTTP", () => {
-  it("only the Owner decides until delegated; a delegated manager can; the decision keeps the warning; an invalid family is a validation error, not a server error", async () => {
+  it("only the Owner decides; a scheduling override cannot be delegated; the decision keeps the warning; an invalid family is a validation error, not a server error", async () => {
     const body = (extra: Record<string, unknown> = {}) => ({ organizationId: w.orgA, action: "record_override", family: "schedule", issueKey: "caregiver_overlap", subjectType: "caregiver", subjectId: randomUUID(), originalWarning: { code: "already_booked", message: "Synthetic" }, reason: "Synthetic: care must go ahead", idempotencyKey: randomUUID(), ...extra });
     expect((await call("POST /v1/operational-overrides/commands", w.managerA, { body: body() })).status).toBe(403);
     expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: body() })).status).toBe(200);
     expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: body({ originalWarning: "text" }) })).status).toBe(400);
     expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: body({ family: "nonsense" }) })).status).toBe(400);
-    expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: { organizationId: w.orgA, action: "set_delegation", family: "schedule", role: "manager", enabled: true, reason: "Synthetic" } })).status).toBe(200);
-    expect((await call("POST /v1/operational-overrides/commands", w.managerA, { body: body() })).status).toBe(200);
+    // 0170 (owner requirements 2026-12-28): scheduling overrides are the Owner's alone.
+    expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: { organizationId: w.orgA, action: "set_delegation", family: "schedule", role: "manager", enabled: true, reason: "Synthetic" } })).status).toBe(422);
+    expect((await call("POST /v1/operational-overrides/commands", w.managerA, { body: body() })).status).toBe(403);
     const g = await call("GET /v1/operational-overrides", w.managerA, { query: { organizationId: w.orgA } });
-    expect(g.status).toBe(200); expect(g.body.families).toContain("schedule");
+    if (g.status === 200) expect(g.body.families).toEqual([]); else expect(g.status).toBe(403);
   });
   it("the Owner sets the work-hour policy and a requirement rule; others cannot", async () => {
     const policy = { organizationId: w.orgA, action: "set_work_hour_policy", mode: "block", maxDailyMinutes: 480, maxWeeklyMinutes: 2400, basis: "Synthetic: eight hours a day" };

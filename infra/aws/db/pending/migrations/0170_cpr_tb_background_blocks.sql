@@ -503,6 +503,9 @@ begin
   if p_family in ('background_check', 'cpr_tb_extension') and p_role not in ('organization_admin', 'manager') then
     raise exception 'Only an Administrator or a Manager can be authorized for this' using errcode = 'OGV22';
   end if;
+  if p_enabled and p_family not in ('background_check', 'cpr_tb_extension') then
+    raise exception 'Only the Owner can make scheduling overrides' using errcode = 'OGV22';
+  end if;
   if p_enabled then
     insert into ogevia.override_delegations (organization_id, family, role, granted_by, reason) values (p_organization_id, p_family, p_role::ogevia.system_role, v_actor, btrim(p_reason)) on conflict do nothing;
   else
@@ -852,3 +855,50 @@ begin
   return v_out;
 end;
 $function$;
+
+-- Scheduling overrides are the Owner's alone (owner requirements 2026-12-28, section 1). Earlier delegations stay on file and no longer grant anything.
+create or replace function ogevia.can_override(p_organization_id uuid, p_family text) returns boolean language sql stable security definer set search_path = ogevia, pg_temp as $$
+  select ogevia.has_permission(p_organization_id, 'overrides.manage');
+$$;
+
+-- Approving a caregiver before their first sign-in releases a scheduling hold, so it is an override too: Owner only.
+create or replace function ogevia_api.approve_signin_override(p_organization_id uuid, p_caregiver_record_id uuid, p_reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ogevia, pg_temp
+as $$
+declare
+  v_actor uuid := ogevia.require_actor();
+  v_rec ogevia.caregiver_records%rowtype;
+  v_reason text := btrim(coalesce(p_reason, ''));
+  v_new boolean := false;
+  v_rows integer;
+begin
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  if not ogevia.has_permission(p_organization_id, 'overrides.manage') then
+    raise exception 'Only the Owner can approve a caregiver before their first sign-in' using errcode = 'OGA03';
+  end if;
+  if length(v_reason) < 5 then raise exception 'Write why you are approving this caregiver before their first sign-in (at least 5 characters)' using errcode = 'OGV22'; end if;
+  if length(v_reason) > 500 then raise exception 'The reason is too long (500 characters at most)' using errcode = 'OGV22'; end if;
+  perform ogevia.lock_caregiver(p_caregiver_record_id);
+  select * into v_rec from ogevia.caregiver_records r where r.id = p_caregiver_record_id and r.organization_id = p_organization_id and r.deleted_at is null for update;
+  if v_rec.id is null then raise exception 'Caregiver not found' using errcode = 'OGN04'; end if;
+  if ogevia.caregiver_has_signed_in(p_organization_id, v_rec.id) then
+    raise exception 'This caregiver has already signed in; no override is needed' using errcode = 'OGC09';
+  end if;
+  if ogevia.background_clearance_state(p_organization_id, v_rec.id) <> 'approved' then
+    raise exception 'The background check is not clear. There is no override for it' using errcode = 'OGC09';
+  end if;
+  insert into ogevia.caregiver_signin_overrides (organization_id, caregiver_record_id, reason, approved_by)
+  values (p_organization_id, v_rec.id, v_reason, v_actor)
+  on conflict (caregiver_record_id) do nothing;
+  get diagnostics v_rows = row_count;
+  v_new := v_rows > 0;
+  if v_new then
+    perform ogevia.write_audit(p_organization_id, 'caregiver.signin_override', 'caregiver_records', v_rec.id, null,
+      jsonb_build_object('approvedBeforeFirstSignIn', true), v_reason);
+  end if;
+  return ogevia.caregiver_readiness_summary(p_organization_id, v_rec.id) || jsonb_build_object('overrideRecorded', v_new);
+end;
+$$;
