@@ -115,7 +115,7 @@ describe("Caregiver profile", () => {
     const officesRow = await screen.findByTestId("row-offices", undefined, { timeout: 15000 });
     await waitFor(() => expect(officesRow).toHaveTextContent("Temecula Office"));
     expect(within(officesRow).queryByRole("list", { name: "Assigned Offices" })).not.toBeInTheDocument();   // saved value first, editor closed
-    fireEvent.click(within(officesRow).getByRole("button", { name: "Manage assigned offices" }));
+    fireEvent.click(within(officesRow).getByRole("button", { name: "Change office" }));
     const list = await within(officesRow).findByRole("list", { name: "Assigned Offices" });
     expect(list).toHaveTextContent("Temecula Office");
     expect(within(list).getAllByText("Primary")).toHaveLength(1);
@@ -125,7 +125,7 @@ describe("Caregiver profile", () => {
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/offices`, body: { organizationId: ORG, primaryOfficeId: TEM, secondaryOfficeIds: [] } }));
     expect(screen.queryByLabelText("Add an office")).not.toBeInTheDocument();   // both active offices are already assigned and the retired one cannot take new assignments
     const countiesRow = screen.getByTestId("row-counties");
-    fireEvent.click(within(countiesRow).getByRole("button", { name: "Edit service counties" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     const counties = await within(countiesRow).findByRole("list", { name: "Service Counties" });
     fireEvent.click(within(counties).getByRole("button", { name: "Remove San Bernardino County" }));
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/service-counties`, body: { organizationId: ORG, counties: ["Riverside"] } }));

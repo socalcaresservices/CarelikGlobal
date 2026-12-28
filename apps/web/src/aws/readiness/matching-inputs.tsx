@@ -1,3 +1,4 @@
+import { useMatchingLocation } from "./queries";
 import { SummarySection } from "../ui/summary-section";
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -143,7 +144,7 @@ export function MatchingLocation({ caregiverRecordId, clientId }: { caregiverRec
   const path = caregiverRecordId ? `/v1/caregivers/${caregiverRecordId}/zip` : `/v1/clients/${clientId}/zip`;
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
-  const q = useQuery({ queryKey: ["matching-location", activeOrganizationId, path], queryFn: async () => (await api.get<{ location: { zip: string | null; city?: string | null } }>(path, { organizationId: activeOrganizationId })).location, enabled: !!activeOrganizationId });
+  const q = useMatchingLocation(path);
   const status = useQuery({ queryKey: ["location-data", activeOrganizationId], queryFn: async () => (await api.get<{ status: { distanceDataLoaded: boolean } }>("/v1/location-data", { organizationId: activeOrganizationId })).status, enabled: !!activeOrganizationId });
   return <SummarySection title="Location" summary={q.data ? `ZIP: ${q.data.zip ?? "Not provided"}${q.data.city ? ` · ${q.data.city}` : ""}` : undefined}><div className="space-y-2">
     {q.isLoading ? <p role="status">Loading…</p> : null}

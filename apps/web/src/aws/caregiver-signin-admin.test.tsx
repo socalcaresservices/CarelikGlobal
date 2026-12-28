@@ -34,7 +34,7 @@ describe("Contact email", () => {
     const { calls } = await open();
     await waitFor(() => expect(rowOf("row-contact-email")).toHaveTextContent("reed.contact@example.invalid"));
     expect(rowOf("row-contact-email")).not.toHaveTextContent(/cannot view/);
-    fireEvent.click(within(rowOf("row-contact-email")).getByRole("button", { name: "Edit contact email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     fireEvent.change(await screen.findByLabelText("Contact email"), { target: { value: "New.Contact@example.invalid" } });
     fireEvent.click(screen.getByRole("button", { name: "Save change" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Contact email changed.");
@@ -47,7 +47,7 @@ describe("Contact email", () => {
 
   it("explains where alerts go, and what happens when the contact is cleared (falls back to the sign-in, then to nothing)", async () => {
     await open();
-    fireEvent.click(within(rowOf("row-contact-email")).getByRole("button", { name: "Edit contact email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     expect(await screen.findByTestId("alert-destination")).toHaveTextContent("Shift alerts and cancellations are emailed to reed.contact@example.invalid.");
     fireEvent.click(screen.getByRole("button", { name: "Clear contact email" }));
     expect(screen.getByRole("group", { name: "Confirm clearing the contact email" })).toHaveTextContent("Alerts will then go to the sign-in address (reed.signin@example.invalid)");
@@ -63,12 +63,12 @@ describe("Contact email", () => {
 
   it("0134: tells staff when the saved contact address bounced, and says nothing when it did not", async () => {
     await open(server({ [`GET /v1/caregivers/${CG}/signin-summary`]: () => json(200, { summary: { ...s, firstSignedInAt: null, alertDestination: alertDestination(s) }, emailStatus: { contactEmail: { suppressed: true, reason: "hard_bounce" }, signinEmail: { suppressed: false, reason: null } } }) }));
-    fireEvent.click(within(rowOf("row-contact-email")).getByRole("button", { name: "Edit contact email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     expect(await screen.findByTestId("contact-email-bounced")).toHaveTextContent(/bounced, so Ogevia has stopped emailing it/);
   });
   it("0134: no bounced notice when the server reports none", async () => {
     await open();
-    fireEvent.click(within(rowOf("row-contact-email")).getByRole("button", { name: "Edit contact email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     await screen.findByTestId("alert-destination");
     expect(screen.queryByTestId("contact-email-bounced")).toBeNull();
   });
@@ -76,14 +76,14 @@ describe("Contact email", () => {
   it("with no contact and no sign-in it says plainly that email alerts cannot be sent", async () => {
     s = { contactEmail: null, signinEmail: null, signinState: "none", pendingChangeEmail: null, pendingChangeExpiresAt: null };
     await open();
-    fireEvent.click(within(rowOf("row-contact-email")).getByRole("button", { name: "Edit contact email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     expect(await screen.findByTestId("alert-destination")).toHaveTextContent(/Ogevia cannot email shift alerts/);
     expect(screen.queryByRole("button", { name: "Clear contact email" })).not.toBeInTheDocument();
   });
 
   it("a refused address shows the server's reason and keeps the saved value", async () => {
     await open(server({ [`POST /v1/caregivers/${CG}/contact`]: () => json(409, { error: { code: "conflict", message: "That email is already used by someone else in this agency." } }) }));
-    fireEvent.click(within(rowOf("row-contact-email")).getByRole("button", { name: "Edit contact email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     fireEvent.change(await screen.findByLabelText("Contact email"), { target: { value: "taken@example.invalid" } });
     fireEvent.click(screen.getByRole("button", { name: "Save change" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/already used by someone else/);
@@ -93,7 +93,7 @@ describe("Contact email", () => {
 
 describe("Pending sign-in", () => {
   beforeEach(() => { s.signinState = "pending"; });
-  const manage = async (handlers = server()) => { const r = await open(handlers); fireEvent.click(within(rowOf("row-app-signin")).getByRole("button", { name: "Manage app sign-in" })); await screen.findByTestId("signin-manager"); return r; };
+  const manage = async (handlers = server()) => { const r = await open(handlers); fireEvent.click(await within(rowOf("row-app-signin")).findByRole("button", { name: "Manage sign-in" })); await screen.findByTestId("signin-manager"); return r; };
   it("changes the invitation email for the same caregiver, and the profile shows the new address", async () => {
     const { calls } = await manage();
     expect(screen.getByTestId("signin-manager")).toHaveTextContent("Invited at reed.signin@example.invalid. They have not signed in yet.");
@@ -124,7 +124,7 @@ describe("Pending sign-in", () => {
 });
 
 describe("Active sign-in", () => {
-  const manage = async () => { const r = await open(); fireEvent.click(within(rowOf("row-app-signin")).getByRole("button", { name: "Manage app sign-in" })); await screen.findByTestId("signin-manager"); return r; };
+  const manage = async () => { const r = await open(); fireEvent.click(await within(rowOf("row-app-signin")).findByRole("button", { name: "Manage sign-in" })); await screen.findByTestId("signin-manager"); return r; };
   it("sends a verification to the NEW address, shows it as waiting, keeps the old sign-in until confirmed, and can cancel the pending change", async () => {
     const { calls } = await manage();
     fireEvent.change(screen.getByLabelText(/New sign-in email/), { target: { value: "new.login@example.invalid" } });
@@ -155,7 +155,7 @@ describe("a sign-in with no stored address (linked outside the invitation flow)"
     s = { contactEmail: "reed.contact@example.invalid", signinEmail: null, signinState: "active", pendingChangeEmail: null, pendingChangeExpiresAt: null };
     const { calls } = await open();
     expect(rowOf("row-app-signin")).toHaveTextContent("Address held by the sign-in service"); expect(rowOf("row-app-signin")).not.toHaveTextContent("No sign-in yet");
-    fireEvent.click(within(rowOf("row-app-signin")).getByRole("button", { name: "Manage app sign-in" }));
+    fireEvent.click(await within(rowOf("row-app-signin")).findByRole("button", { name: "Manage sign-in" }));
     expect(await screen.findByTestId("signin-current")).toHaveTextContent(/held by the sign-in service; Ogevia has no copy of it/);
     fireEvent.change(screen.getByLabelText(/New sign-in email/), { target: { value: "new.login@example.invalid" } });
     fireEvent.click(screen.getByRole("button", { name: "Send verification to new address" }));
@@ -169,9 +169,9 @@ describe("when the environment has not switched this on", () => {
       "GET /v1/staff": () => json(200, { staff: [{ caregiverRecordId: CG, contactEmail: "reed.contact@example.invalid" }] }) });
     await open(off, [...MANAGER, "staff.read"]);
     await waitFor(() => expect(rowOf("row-contact-email")).toHaveTextContent("reed.contact@example.invalid"));
-    fireEvent.click(within(rowOf("row-contact-email")).getByRole("button", { name: "Edit contact email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     expect(await screen.findByLabelText(/Caregiver contact email/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Clear contact email" })).not.toBeInTheDocument();
-    expect(within(rowOf("row-app-signin")).getByRole("button", { name: "Manage app sign-in" })).toBeInTheDocument();
+    expect(within(rowOf("row-app-signin")).getByRole("button", { name: "Manage sign-in" })).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { cloneElement, createContext, isValidElement, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 /**
  * Layout pieces for the caregiver profile: one compact row per question or requirement (label, saved value, status, action),
@@ -21,6 +21,32 @@ export function StatusChip({ tone, children, testId }: { tone: Tone; children: R
 
 export const rowButton = "inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50 md:min-h-[32px]";
 
+/** A text link that acts (mockups C1 and C3): 44 px tall on a phone. */
+export const linkButton = "inline-flex min-h-[44px] items-center whitespace-nowrap text-sm font-semibold text-og-accent underline underline-offset-[3px] disabled:opacity-50 md:min-h-[32px]";
+export const NoRestriction = () => <span className="text-[13px] text-og-sub">No restriction</span>;
+export const cardClass = "min-w-0 rounded-[10px] border border-og-line bg-og-card";
+
+/**
+ * Inside <FieldRows> a ProfileRow is drawn as a mockup field (label, value, link) instead of a list row: no status chip, the action as a text link.
+ * `names` gives the mockup's wording for a label or a button that a shared component writes in longer words.
+ */
+const FieldContext = createContext<Readonly<Record<string, string>> | null>(null);
+export function FieldRows({ names = {}, children }: { names?: Record<string, string>; children: ReactNode }) {
+  return <FieldContext.Provider value={names}>{children}</FieldContext.Provider>;
+}
+
+export function Field({ label, children, testId, panel }: { label: ReactNode; children?: ReactNode; testId?: string | undefined; panel?: ReactNode }) {
+  return (
+    <div data-testid={testId}>
+      <div className="grid min-h-[42px] grid-cols-[128px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 py-[3px] min-[901px]:max-[1320px]:grid-cols-1 min-[901px]:max-[1320px]:gap-y-0">
+        <span className="text-[13px] text-og-sub">{label}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 break-words text-sm font-semibold text-og-ink">{children}</div>
+      </div>
+      {panel ? <div className="pb-2 pt-1 text-sm font-normal">{panel}</div> : null}
+    </div>
+  );
+}
+
 /** A list of rows inside one bordered block, with an optional heading. */
 export function ProfileBlock({ title, label, children }: { title?: string; label?: string; children: ReactNode }) {
   return (
@@ -38,6 +64,12 @@ export function ProfileBlock({ title, label, children }: { title?: string; label
 export function ProfileRow({ label, value, status, action, panel, testId, id, requirement }: {
   label: ReactNode; value?: ReactNode; status?: ReactNode; action?: ReactNode; panel?: ReactNode; testId?: string | undefined; id?: string | undefined; requirement?: string | undefined;
 }) {
+  const names = useContext(FieldContext);
+  if (names) {
+    const text = (v: ReactNode) => (typeof v === "string" ? names[v] ?? v : v);
+    const link = isValidElement(action) ? cloneElement(action as ReactElement<{ className?: string; children?: ReactNode }>, { className: linkButton, children: text((action as ReactElement<{ children?: ReactNode }>).props.children) }) : action;
+    return <Field testId={testId} label={text(label)} panel={panel}>{value}{link}</Field>;
+  }
   return (
     <li className="px-3 py-2" data-testid={testId} id={id} data-requirement={requirement}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 md:grid-cols-[8rem_minmax(0,1fr)_8.5rem_13rem]">
@@ -67,14 +99,49 @@ export function EditableRow({ label, value, status, canEdit, actionLabel = "Edit
 
 export interface ProfileTab { id: string; label: string }
 
-/** Four tabs. The selected one is marked for assistive technology; on a phone they wrap instead of scrolling sideways. */
+/**
+ * The Readiness tables (mockup C3): five columns on a wide screen; at 900 px and under each record is a stacked block with the column name beside each value.
+ * Every record is its own row group, so its opened panel stays inside it. The roles are written out because the stacked layout changes the CSS display.
+ */
+const COLUMNS = ["18%", "20%", "21%", "15%", "26%"];
+export function RecordTable({ label, first, children }: { label: string; first: string; children: ReactNode }) {
+  return (
+    <table role="table" aria-label={label} className="w-full border-collapse text-left text-sm max-[900px]:block">
+      <thead role="rowgroup" className="max-[900px]:sr-only">
+        <tr role="row" className="border-b border-og-line">
+          {[first, "Status", "Date", "Effect on scheduling", "Action"].map((h, i) => <th key={h} role="columnheader" scope="col" style={{ width: COLUMNS[i] }} className="px-[18px] py-2 text-xs font-semibold text-og-sub">{h}</th>)}
+        </tr>
+      </thead>
+      {children}
+    </table>
+  );
+}
+
+const CELL = "px-[18px] py-[9px] align-middle max-[900px]:grid max-[900px]:min-h-[32px] max-[900px]:grid-cols-[116px_minmax(0,1fr)] max-[900px]:items-center max-[900px]:gap-x-2.5 max-[900px]:p-0 max-[900px]:py-0.5 max-[900px]:before:text-[13px] max-[900px]:before:text-og-sub max-[900px]:before:content-[attr(data-l)]";
+
+export function RecordRow({ name, status, date, effect, action, panel, testId, requirement }: {
+  name: ReactNode; status: ReactNode; date?: ReactNode; effect?: ReactNode; action?: ReactNode; panel?: ReactNode; testId?: string | undefined; requirement?: string | undefined;
+}) {
+  const cells = [["Status", status], ["Date", date], ["Effect on scheduling", effect], ["Action", action]] as const;
+  return (
+    <tbody role="rowgroup" data-testid={testId} data-requirement={requirement} className="border-b border-og-line last:border-0 max-[900px]:block max-[900px]:px-3.5 max-[900px]:py-2.5">
+      <tr role="row" className="max-[900px]:block">
+        <th role="rowheader" scope="row" className="px-[18px] py-[9px] align-middle font-semibold max-[900px]:block max-[900px]:p-0 max-[900px]:pb-1 max-[900px]:text-[15px]">{name}</th>
+        {cells.map(([l, v]) => <td key={l} role="cell" data-l={l} className={CELL}><div className="min-w-0 break-words">{v}</div></td>)}
+      </tr>
+      {panel ? <tr role="row" className="max-[900px]:block"><td role="cell" colSpan={5} className="px-[18px] pb-3 max-[900px]:block max-[900px]:px-0 max-[900px]:pb-1">{panel}</td></tr> : null}
+    </tbody>
+  );
+}
+
+/** Four tabs. The selected one is marked for assistive technology; on a phone the row of tabs scrolls (mockup C1). */
 export function ProfileTabs({ tabs, active, onChange }: { tabs: readonly ProfileTab[]; active: string; onChange: (id: string) => void }) {
   return (
-    <div role="tablist" aria-label="Caregiver profile sections" className="flex flex-wrap gap-x-1 border-b border-slate-200">
+    <div role="tablist" aria-label="Caregiver profile sections" className="flex gap-x-1 overflow-x-auto border-b border-og-line [scrollbar-width:none]">
       {tabs.map((t) => (
         <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={active === t.id} aria-controls={`panel-${t.id}`} tabIndex={active === t.id ? 0 : -1}
           onClick={() => onChange(t.id)}
-          className={`min-h-[44px] border-b-2 px-3 text-sm font-semibold md:min-h-[36px] ${active === t.id ? "border-teal-800 text-teal-900" : "border-transparent text-slate-700 hover:text-slate-950"}`}>
+          className={`min-h-[44px] shrink-0 whitespace-nowrap border-b-2 px-3.5 text-sm font-semibold ${active === t.id ? "border-og-accent text-og-accent" : "border-transparent text-slate-700 hover:text-slate-950"}`}>
           {t.label}
         </button>
       ))}

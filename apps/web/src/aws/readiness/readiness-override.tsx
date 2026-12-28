@@ -34,27 +34,27 @@ export function ApproveOverrideDialog({ caregiverRecordId, item, onClose }: { ca
   const req = item.requirement === "tb" ? "tb" : "cpr";
   const when = item.extra.validUntil ? formatDateOnly(item.extra.validUntil) : null;
   async function submit() {
-    if (reason.trim().length < 5) return setState({ busy: false, error: "Write the reason for this override (at least 5 characters)." });
+    if (reason.trim().length < 5) return setState({ busy: false, error: "Write the reason for this exception (at least 5 characters)." });
     setState({ busy: true, error: null });
     try {
       await api.post(`/v1/caregivers/${encodeURIComponent(caregiverRecordId)}/readiness-override`, { organizationId: activeOrganizationId, requirement: req, issueKey: item.extra.issueKey, reason: reason.trim() }, { idempotencyKey: key.current });
       await refresh();
       onClose();
-    } catch (cause) { setState({ busy: false, error: message(cause, "The override was not saved.") }); }
+    } catch (cause) { setState({ busy: false, error: message(cause, "The exception was not saved.") }); }
   }
   return (
-    <Dialog title="Approve override" onClose={onClose} testId="override-approve-dialog">
+    <Dialog title="Owner scheduling exception" onClose={onClose} testId="override-approve-dialog">
       <p className="text-sm text-slate-900" data-testid="override-block">
         <strong>{REQUIREMENT[req]}</strong> · {item.extra.issueLabel ?? "Document issue"}{item.extra.issueStatus === "expired" && when ? ` · expired ${when}` : when ? ` · ${when}` : ""}
       </p>
-      <p className="text-sm text-slate-700">This lets the caregiver be scheduled while this one issue stays open. The document stays {(item.extra.issueLabel ?? "as it is").toLowerCase().replace(" doc", "")} and is <strong>not</strong> marked current or verified. It covers only this document and expiry: a different document, or a later expiry, needs a new decision. Overlapping shifts, hour limits and client authorization still apply.</p>
+      <p className="text-sm text-slate-700">This lets the caregiver be scheduled while this one issue stays open. The document stays {(item.extra.issueLabel ?? "as it is").toLowerCase().replace(" doc", "")} and is <strong>not</strong> marked current or verified. It covers only this document and expiry: a different document, or a later expiry, needs a new decision. It is not a document review and does not move the due date. Overlapping shifts, hour limits and client authorization still apply.</p>
       <label className="block text-sm font-medium text-slate-900">Reason (required)
         <textarea value={reason} maxLength={500} rows={3} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
       </label>
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className={rowButton} onClick={onClose}>Cancel</button>
-        <Button type="button" disabled={state.busy} onClick={() => void submit()}>{state.busy ? "Saving…" : "Approve override"}</Button>
+        <Button type="button" disabled={state.busy} onClick={() => void submit()}>{state.busy ? "Saving…" : "Allow shifts"}</Button>
       </div>
     </Dialog>
   );
@@ -104,11 +104,11 @@ export function OverrideDetails({ caregiverRecordId, item, canRevoke }: { caregi
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="font-medium text-slate-700">Document</dt><dd>{item.extra.issueLabel ?? "Document issue"}</dd>
         <dt className="font-medium text-slate-700">Expiration date</dt><dd data-testid="override-expiry">{o.validUntil ? formatDateOnly(o.validUntil) : "No document on file"}</dd>
-        <dt className="font-medium text-slate-700">Approved by</dt><dd>{o.approvedByName ?? "An administrator"}</dd>
-        <dt className="font-medium text-slate-700">Approved</dt><dd>{formatDateTime(o.approvedAt)}</dd>
+        <dt className="font-medium text-slate-700">Allowed by</dt><dd>{o.approvedByName ?? "An administrator"}</dd>
+        <dt className="font-medium text-slate-700">Allowed</dt><dd>{formatDateTime(o.approvedAt)}</dd>
         <dt className="font-medium text-slate-700">Reason</dt><dd className="break-words">{o.reason}</dd>
       </dl>
-      <p className="mt-2 text-xs text-slate-600">The document is still {(item.extra.issueLabel ?? "").toLowerCase().replace(" doc", "") || "not current"}; this approval does not make it current or verified. It ends when the document is fixed, or an administrator revokes it.</p>
+      <p className="mt-2 text-xs text-slate-600">The document is still {(item.extra.issueLabel ?? "").toLowerCase().replace(" doc", "") || "not current"}; this exception does not make it current or verified. It ends when the document is fixed, or an administrator revokes it.</p>
       {canRevoke ? <div className="mt-2"><button type="button" className={rowButton} onClick={() => setRevoking(true)}>Revoke</button></div> : null}
       {earlier.length > 0 ? (
         <details className="mt-2"><summary className="cursor-pointer text-xs font-semibold text-slate-700">History ({earlier.length})</summary>

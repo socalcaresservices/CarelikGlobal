@@ -42,11 +42,11 @@ describe("Overview", () => {
     at("overview");
     const contact = await screen.findByTestId("row-contact-email");
     await waitFor(() => expect(contact).toHaveTextContent("reed.contact@example.invalid"));
-    expect(within(contact).getByText("Saved")).toBeInTheDocument();
-    expect(within(contact).getByRole("button", { name: "Edit contact email" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit profile" })).toHaveAttribute("aria-expanded", "false");   // one Edit, no per-row Saved chips
+    expect(within(contact).queryByRole("button")).not.toBeInTheDocument();
     const signin = screen.getByTestId("row-app-signin");
     expect(signin).toHaveTextContent("reed.signin@example.invalid");
-    expect(within(signin).getByRole("button", { name: "Manage app sign-in" })).toBeInTheDocument();
+    expect(within(signin).getByRole("button", { name: "Manage sign-in" })).toBeInTheDocument();
     expect(screen.getByTestId("signin-differs")).toHaveTextContent(/Open-shift alerts go to the contact email/);
     expect(screen.queryByLabelText(/Caregiver contact email/)).not.toBeInTheDocument();   // the editor opens only on Edit
     expect(screen.queryByRole("form", { name: "Hire date" })).not.toBeInTheDocument();
@@ -55,7 +55,7 @@ describe("Overview", () => {
   it("Edit opens the existing contact editor, which saves through the existing endpoint; a refused address shows the server's reason and the saved value is unchanged", async () => {
     const { calls } = at("overview", { ...base(), [`POST /v1/caregivers/${CG}/contact`]: ({ body }) => (body?.email === "taken@example.invalid" ? json(409, { error: { code: "conflict", message: "That email is already used by someone else in this agency. Each person needs their own email." } }) : json(200, { contact: { hasEmail: true } })) });
     const row = await screen.findByTestId("row-contact-email");
-    fireEvent.click(within(row).getByRole("button", { name: "Edit contact email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     const input = await within(row).findByLabelText(/Caregiver contact email/);
     fireEvent.change(input, { target: { value: "taken@example.invalid" } });
     fireEvent.click(within(row).getByRole("button", { name: "Save contact email" }));
@@ -73,7 +73,7 @@ describe("Overview", () => {
     expect(screen.getByTestId("row-hire-type")).toHaveTextContent("Direct Hire");
     expect(screen.getByTestId("row-scheduling-type")).toHaveTextContent("Fixed");
     expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
-    fireEvent.click(within(hd).getByRole("button", { name: "Edit hire date" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     expect(await within(hd).findByLabelText("Reason")).toBeInTheDocument();
   });
 
@@ -97,7 +97,7 @@ describe("Readiness: work approval and agency setup are not mixed with schedulin
   it("an approved caregiver whose CPR and TB types are not set up stays Approved; both rows say Document type not set up; there is no scheduling hold and no eligibility claim; one shared setup action", async () => {
     at("readiness");
     const chip = await screen.findByTestId("work-approval-chip");
-    expect(chip).toHaveTextContent("Work approval: Approved");
+    expect(chip).toHaveTextContent("Approved");
     for (const r of ["cpr", "tb"]) {
       const row = document.querySelector(`[data-requirement="${r}"]`) as HTMLElement;
       expect(within(row).getByText("Setup needed")).toBeInTheDocument();
@@ -114,10 +114,9 @@ describe("Readiness: work approval and agency setup are not mixed with schedulin
     const r = approved({}, [item("background", "Background check", "hard", "met", "Verified", { metOn: "2026-11-25", nextAction: "view" }), item("training", "Required training", "hard", "met", "Done", { nextAction: "reopen" }), item("signin", "App sign-in", "hard", "met", "Signed in"),
       item("cpr", "CPR certificate", "flexible", "problem", "Expired", { blocksShifts: true, dueDate: "2026-12-01", nextAction: "upload" }), item("tb", "TB clearance", "flexible", "met", "Verified", { metOn: "2026-11-20" })]);
     at("readiness", base(r));
-    expect(await screen.findByTestId("work-approval-chip")).toHaveTextContent("Work approval: Approved");
+    expect(await screen.findByTestId("work-approval-chip")).toHaveTextContent("Approved");
     const hold = await screen.findByTestId("scheduling-hold");
-    expect(hold).toHaveTextContent("CPR certificate: Expired");
-    expect(hold).toHaveTextContent(/Work approval is a separate step/);
+    expect(hold).toHaveTextContent("New shifts are blocked: CPR expired.");
     expect(document.body).not.toHaveTextContent(/Eligible to schedule/i);
   });
 
@@ -125,10 +124,10 @@ describe("Readiness: work approval and agency setup are not mixed with schedulin
     const r = approved({}, [item("background", "Background check", "hard", "unmet", "Not approved", { nextAction: "verify" }), item("training", "Required training", "hard", "met", "Done", { nextAction: "reopen" }), item("signin", "App sign-in", "hard", "met", "Signed in"),
       item("cpr", "CPR certificate", "flexible", "problem", "Document type not set up", { nextAction: "upload" }), item("tb", "TB clearance", "flexible", "problem", "Document type not set up", { nextAction: "upload" })]);
     at("readiness", { ...base(r), [`GET /v1/caregivers/${CG}/compliance`]: () => json(200, { compliance: { eligible: false, background: { qualifies: false, state: "not_approved" }, requirements: [{ requirement: "cpr", blocking: false, message: "Document type not set up" }], hold: null } }) });
-    expect(await screen.findByTestId("work-approval-chip")).toHaveTextContent("Work approval: Approved");
+    expect(await screen.findByTestId("work-approval-chip")).toHaveTextContent("Approved");
     const hold = await screen.findByTestId("scheduling-hold");
-    expect(hold).toHaveTextContent("Background check: Not approved");
-    expect(hold).not.toHaveTextContent(/CPR certificate: Document type not set up/);
+    expect(hold).toHaveTextContent("New shifts are blocked: background check not verified.");
+    expect(hold).not.toHaveTextContent(/CPR/);
     expect(document.body).not.toHaveTextContent(/Eligible to schedule/i);
   });
 
@@ -139,16 +138,16 @@ describe("Readiness: work approval and agency setup are not mixed with schedulin
     await screen.findByTestId("work-approval-chip");
     const tone = (t: string) => screen.getAllByText(t)[0]!.getAttribute("data-tone");
     expect(tone("Requested")).toBe("saved");
-    expect(tone("Pending review")).toBe("warn");
+    expect(tone("Needs verification")).toBe("warn");
     expect(tone("Approved")).toBe("ok");
-    expect(tone("Not recorded")).toBe("neutral");
+    expect(tone("Not uploaded")).toBe("neutral");
   });
 
   it("approval wording appears only when there is a recorded approval: a caregiver who is not approved reads Not approved and says what is missing", async () => {
     const r = approved({ status: "not_ready", approved: false, approvedAt: null, approvedByName: null, approvalSource: null, waitingOn: ["Required training"], canApprove: false });
     at("readiness", base(r));
     const chip = await screen.findByTestId("work-approval-chip");
-    expect(chip).toHaveTextContent("Work approval: Not ready");
+    expect(chip).toHaveTextContent("Not approved");
     const row = document.querySelector('[data-requirement="approve"]') as HTMLElement;
     expect(within(row).getByText("Not approved")).toBeInTheDocument();
     expect(row).toHaveTextContent("Waiting on: Required training");
@@ -159,13 +158,14 @@ describe("Readiness: work approval and agency setup are not mixed with schedulin
     at("readiness");
     await screen.findByTestId("work-approval-chip");
     const row = document.querySelector('[data-requirement="approve"]') as HTMLElement;
-    expect(row).toHaveTextContent(/Approved .* by Olivia Owner/);
+    expect(row).toHaveTextContent("Approved");
+    expect(row).toHaveTextContent("11/25/2026, Olivia Owner");
   });
 
   it("Manage sign-in on Overview opens the Readiness tab", async () => {
     at("overview");
     const row = await screen.findByTestId("row-app-signin");
-    fireEvent.click(within(row).getByRole("button", { name: "Manage app sign-in" }));
+    fireEvent.click(await within(row).findByRole("button", { name: "Manage sign-in" }));
     expect(await screen.findByTestId("readiness-checklist")).toBeInTheDocument();
   });
 });

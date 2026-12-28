@@ -182,31 +182,30 @@ describe("Care Team", () => {
     renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "manager");
     const list = await screen.findByTestId("readiness-checklist");
     await waitFor(() => expect(list).toHaveTextContent("1 of 5 done"));
-    expect(list).toHaveTextContent("Not ready");
-    expect(list).toHaveTextContent("Hired");
-    expect(list).toHaveTextContent("CPR/TB due");
-    const rows = within(list).getByRole("list", { name: "Requirements" }).querySelectorAll("li");
+    expect(within(list).getByTestId("work-approval-chip")).toHaveTextContent("Not approved");
+    const rows = within(list).getByRole("table", { name: "Requirements" }).querySelectorAll("tbody");
     expect(Array.from(rows).map((r) => r.getAttribute("data-requirement"))).toEqual(["background", "training", "signin", "cpr", "tb", "approve"]);
     expect(within(list).getByText("No email on file")).toBeInTheDocument();
-    expect(within(list).getAllByText(/Not uploaded · due/)).toHaveLength(2);
+    expect(within(list).getAllByText("Due 10/31/2026")).toHaveLength(2);
     // Approve is disabled and says why; no form ever opens that then errors
     const approve = within(list).getByRole("button", { name: "Approve" });
     expect(approve).toBeDisabled();
     expect(within(list).getByText("Waiting on: Required training")).toBeInTheDocument();
     expect(approve).toHaveAccessibleDescription("Waiting on: Required training");
     // the sections the brief removed are gone
-    for (const gone of ["Compliance", "Onboarding", "Not eligible under the rules", "Compliance clearance", "Change status"]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
+    for (const gone of ["Compliance", "Not eligible under the rules", "Compliance clearance", "Change status"]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Onboarding" })).not.toBeInTheDocument();   // the header pill may say Onboarding; the old section may not return
     expect(screen.queryByRole("heading", { name: "Status" })).not.toBeInTheDocument();
   });
 
   it("an approved, signed-in caregiver shows Active with every row done and no Approve button", async () => {
     renderAt(`/care-team/${CG}?tab=readiness`, "manager");
     const list = await screen.findByTestId("readiness-checklist");
-    await waitFor(() => expect(list).toHaveTextContent("Active"));
+    await waitFor(() => expect(list).toHaveTextContent("Approved"));
     expect(list).not.toHaveTextContent("of 5 done");
     expect(within(list).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
-    expect(within(list).getByText(/Approved .* by Olivia Owner/)).toBeInTheDocument();
-    expect(within(list).getByText(/by ogeviamanager/)).toBeInTheDocument();
+    expect(within(list).getByText(/, Olivia Owner$/)).toBeInTheDocument();
+    expect(within(list).getByText(/, ogeviamanager$/)).toBeInTheDocument();
     expect(within(list).getAllByText("Verified").length).toBeGreaterThan(0);
   });
 
@@ -220,7 +219,7 @@ describe("Care Team", () => {
     const api = renderAt(`/care-team/${CG}`, "organization_owner");
     expect(await screen.findByRole("heading", { name: "Synthetic Caregiver One" })).toBeInTheDocument();
     const row = await screen.findByTestId("row-employment-status");
-    fireEvent.click(await within(row).findByRole("button", { name: "Manage employment status" }));
+    fireEvent.click(await within(row).findByRole("button", { name: "Change status" }));
     const form = await screen.findByRole("form", { name: "Change employment status" });
     fireEvent.change(within(form).getByLabelText(/New status/), { target: { value: "resigned" } });
     fireEvent.change(within(form).getByLabelText(/Last day worked/), { target: { value: "2027-01-05" } });
@@ -282,7 +281,8 @@ describe("Sign-in link (0086, email through the Cognito invitation)", () => {
   it("a caregiver who has signed in shows no send-link control on the page", async () => {
     renderAt(`/care-team/${CG}?tab=readiness`, "manager");
     const list = await screen.findByTestId("readiness-checklist");
-    await waitFor(() => expect(list).toHaveTextContent("Signed in"));
+    await waitFor(() => expect(list).toHaveTextContent("Work approval"));
+    expect(list.querySelector('[data-requirement="signin"]')).toBeNull();   // nothing to do about sign-in: it is managed on Overview
     expect(screen.queryByRole("button", { name: /sign-in link/ })).not.toBeInTheDocument();
   });
 });
@@ -299,7 +299,7 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
     expect(within(list).getByText("Every required item is done")).toBeInTheDocument();
     fireEvent.click(approve);
     fireEvent.click(approve);
-    await waitFor(() => expect(within(list).getByText(/Approved .* by Mia Manager/)).toBeInTheDocument());
+    await waitFor(() => expect(within(list).getByText(/, Mia Manager$/)).toBeInTheDocument());
     const posts = api.calls.filter((c) => c.method === "POST" && c.path.endsWith("/approve"));
     expect(posts).toHaveLength(1);
     expect(Object.keys(posts[0]!.headers).map((h) => h.toLowerCase())).toContain("idempotency-key");
@@ -316,7 +316,7 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
 
     const api = renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "organization_owner");
     const list = await screen.findByTestId("readiness-checklist");
-    const cprRow = (await within(list).findByText("CPR")).closest("li")!;
+    const cprRow = (await within(list).findByText("CPR")).closest("tbody")!;
     fireEvent.click(within(cprRow).getByRole("button", { name: "Extend" }));
     fireEvent.click(within(cprRow).getAllByRole("button", { name: "Extend" }).at(-1)!); // the form's own Extend button, with nothing filled in
     expect(await within(cprRow).findByRole("alert")).toHaveTextContent("Choose the new due date");
@@ -327,7 +327,7 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
     fireEvent.click(within(cprRow).getAllByRole("button", { name: "Extend" }).at(-1)!);
     await waitFor(() => expect(api.calls.some((c) => c.path.endsWith("/cpr-tb/extend"))).toBe(true));
     expect(api.calls.find((c) => c.path.endsWith("/cpr-tb/extend"))!.body).toEqual({ organizationId: ORG, requirement: "cpr", newDueDate: "2026-11-15", reason: "Clinic booked (synthetic)" });
-    await waitFor(() => expect(cprRow).toHaveTextContent(/due .*11\/15\/2026|due .*Nov.*15/i));
+    await waitFor(() => expect(cprRow).toHaveTextContent("Due 11/15/2026"));
   });
 
   it("after 0170 a manager can mark CPR received and extend; without the new permission the button is not offered", async () => {
@@ -337,19 +337,19 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
     cleanup();
 
     const api = renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "manager", ["caregivers.compliance.extend"]);
-    const cprRow = (await within(await screen.findByTestId("readiness-checklist")).findByText("CPR")).closest("li")!;
+    const cprRow = (await within(await screen.findByTestId("readiness-checklist")).findByText("CPR")).closest("tbody")!;
     expect(within(cprRow).getByRole("button", { name: "Extend" })).toBeInTheDocument();
     fireEvent.click(within(cprRow).getByRole("button", { name: "Mark received" }));
     await waitFor(() => expect(api.calls.some((c) => c.path.endsWith("/cpr-tb/received"))).toBe(true));
     expect(api.calls.find((c) => c.path.endsWith("/cpr-tb/received"))!.body).toEqual({ organizationId: ORG, requirement: "cpr" });
   });
 
-  it("every action button is at least 44px high on a phone and the checklist is one column", async () => {
+  it("every action button is at least 44px high on a phone and the requirements table stacks into one column", async () => {
     renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "organization_owner");
     const list = await screen.findByTestId("readiness-checklist");
     await within(list).findByText("CPR");
     for (const control of [...within(list).getAllByRole("button"), ...within(list).getAllByRole("link")]) expect(control.className, control.textContent ?? "").toMatch(/min-h-\[44px\]/);
-    expect(list.querySelector("table")).toBeNull();
+    expect(list.querySelector("table")!.className).toContain("max-[900px]:block");
   });
 });
 
