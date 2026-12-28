@@ -1,4 +1,6 @@
--- Read-only. Current and future shifts where the caregiver is not approved for the service (mirrors service_approval_status).
+-- Read-only. Two result sets, both mirroring ogevia.service_approval_status; nothing is changed, cancelled or deleted.
+--   1. Current and future scheduled shifts where the caregiver is not approved for the service on every date the shift touches.
+--   2. Current and future standing assignments (planned ones included) with no approval on their first day from today.
 -- Run: psql -v org_id=<organization uuid> -f E1-not-approved.sql
 WITH sh AS (
   SELECT s.id, s.organization_id, s.service_id, s.client_id, s.starts_at, s.ends_at, o.timezone, cr.id AS cg_id, cr.caregiver_code,
@@ -24,3 +26,17 @@ LEFT JOIN LATERAL (
 ) cov ON true
 WHERE cov.r IS NULL OR NOT (cov.r @> sh.need)
 ORDER BY sh.starts_at;
+
+SELECT cr.caregiver_code, c.client_code, sv.name AS service, a.id AS assignment_id, a.effective_start, a.effective_end, d.first_day AS checked_on
+FROM ogevia.caregiver_assignments a
+JOIN ogevia.organizations o ON o.id = a.organization_id
+JOIN ogevia.caregiver_records cr ON cr.organization_id = a.organization_id AND cr.deleted_at IS NULL
+     AND (cr.id = a.caregiver_record_id OR (a.caregiver_record_id IS NULL AND cr.linked_user_id = a.caregiver_user_id))
+JOIN ogevia.clients c ON c.id = a.client_id
+JOIN ogevia.services sv ON sv.id = a.service_id
+CROSS JOIN LATERAL (SELECT greatest(a.effective_start, (now() AT TIME ZONE o.timezone)::date) AS first_day) d
+WHERE a.organization_id = :'org_id' AND a.is_active AND (a.effective_end IS NULL OR a.effective_end >= d.first_day)
+  AND NOT EXISTS (SELECT 1 FROM ogevia.caregiver_service_approvals p
+                   WHERE p.organization_id = a.organization_id AND p.caregiver_record_id = cr.id AND p.service_id = a.service_id
+                     AND p.effective_from <= d.first_day AND coalesce(least(p.effective_until, p.revoked_effective_on - 1), d.first_day) >= d.first_day)
+ORDER BY cr.caregiver_code, a.effective_start;

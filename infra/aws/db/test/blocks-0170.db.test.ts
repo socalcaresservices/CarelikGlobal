@@ -63,8 +63,13 @@ const upload = async (rec: string, type: string) => {
   await call(w.ownerA, "select * from ogevia_api.register_document_version($1,$2,$3,'v1','application/pdf',1234,$4,$5::date,$6::date,null)", [doc, version, `${w.orgA}/documents/${doc}/${version}`, sha, await add(-1), await add(300)]);
 };
 const visitGuard = (rec: string) => q("select ogevia.assert_legal_ready_for_visit($1,$2,$3,now(),now()+interval '1 hour',$4)", [w.orgA, rec, fx.service, fx.client]);
-/** A caregiver with a clear background check and no CPR or TB document at all. Hired today, so the old 30-day grace would have let them work. */
-const newHire = async (name: string) => { const rec = await readyForApproval(name, 0); await workApprove(rec); return rec; };
+/** A caregiver with a clear background check and no CPR or TB document at all. Hired today, so the old 30-day grace would have let them work.
+ *  Approved for the service (0170, E1), so these scenarios are decided by CPR, TB and the background check alone. */
+const newHire = async (name: string) => {
+  const rec = await readyForApproval(name, 0); await workApprove(rec);
+  await call(w.ownerA, "select ogevia_api.approve_caregiver_service($1,$2,$3,$4::date,null,'Synthetic approval')", [w.orgA, rec, fx.service, today]);
+  return rec;
+};
 
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });

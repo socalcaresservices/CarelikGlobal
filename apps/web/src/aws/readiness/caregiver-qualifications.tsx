@@ -25,7 +25,8 @@ export function CaregiverQualifications({ caregiverRecordId, employmentStatus }:
   const hold = holds.data?.holds.find((h) => h.caregiverRecordId === caregiverRecordId) ?? null;
   const docText = (r: Req) => { const s = documentStatusLabel(r.status, r.requirement); return `${r.requirement.toUpperCase()}: ${s.ok ? `valid${r.validUntil ? ` to ${formatDateOnly(r.validUntil)}` : ""}` : s.label}`; };
   const rows = approvals.data ?? [];
-  const checks = readiness.data?.serviceChecks.state;
+  const service = readiness.data?.serviceChecks;
+  const checks = service?.alwaysBlocksAssignment ? "On" : service?.state;
   return (
     <SummarySection title="Services and qualifications" testId="qualifications" defaultOpen
       summary={approvals.data ? `${rows.filter((a) => a.state === "approved").length} approved service${rows.filter((a) => a.state === "approved").length === 1 ? "" : "s"}` : undefined}>

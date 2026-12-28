@@ -136,6 +136,11 @@ describe("Workforce tab", () => {
     cleanup();
     renderAws("/?tab=workforce", PERMS, { ...handlers, ...ready("On") });
     await waitFor(() => expect(screen.getByTestId("service-check-state")).toHaveTextContent(/refuses to assign/), { timeout: 20000 });
+    cleanup();
+    // 0170: the server says assignment is always blocked, whatever the switch says.
+    renderAws("/?tab=workforce", PERMS, { ...handlers, "GET /v1/readiness": () => json(200, { readiness: { enforcementActive: false, serviceChecks: { label: "Service checks", state: "Off", enabled: false, alwaysBlocksAssignment: true, offHeadline: null, offMessage: null, action: "x" }, setupGaps: [], setupComplete: true, caregivers: { readyOrActive: 2, withDocumentGaps: 0, availabilityNotProvided: 0, servicePairsToReview: 0 }, futureWork: {}, affectedShiftsCount: 0 } }) });
+    await waitFor(() => expect(screen.getByTestId("service-check-state")).toHaveTextContent(/refuses to assign/), { timeout: 20000 });
+    expect(screen.getByTestId("service-check-state")).not.toHaveTextContent(/does NOT block/);
   }, 60000);
   it("the compliance summary comes from the document-readiness records: expiring, missing, pending, hold, fully compliant; unavailable without documents.read", async () => {
     const future = (n: number) => new Date(NOW + n * 86400_000).toISOString().slice(0, 10);
