@@ -56,6 +56,12 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 
 - **2026-12-28, #1:** Show all six screens beside their mockups again when the new screens are finished.
 - **2026-12-28, #2:** Always update this protocol. Update this log and the handoff below after every work package and every new Owner instruction, in the same work session.
+- **2026-12-28, #3:** Add all updates to this protocol. Continue under stage verification; no further prioritization questions.
+  - *Caregiver Overview (C1):* complete the header Office selector; add caregiver travel radius and travel coverage; keep multiple offices under one caregiver profile; match desktop and mobile mockups.
+  - *Readiness (C3):* banner as simple as the approved design; document approval, due-date extension and Owner-only scheduling exception are separate actions; a scheduling exception is never labelled just "Approve"; status, service eligibility and holds agree with server rules; never show "No restriction" for an unapproved service without saying why it is not enforced; keep delegated document approval and all audit records.
+  - *Remaining screens:* People, Roles, Offices, Services, in that order.
+  - *Verification:* real desktop and phone captures against mockups; test Save, persistence, permissions, office filtering and server behaviour; PASS only when functional and visual both pass; keep the tracker current and record remaining differences; integrate UI branches into PR #185 by controlled review.
+  - *Reporting:* commit, branch, tests, screenshots, unresolved issues, next actions. No production deployment without Owner approval.
 
 ## Current handoff (update in place)
 
@@ -68,4 +74,4 @@ _Last updated 2026-12-28._
 - **Visual result:** all six screens FAIL until recaptured and compared.
 - **Progress (84-row tracker):** PASS 3, IN PROGRESS 13, FAIL 0, BLOCKED 2, NOT STARTED 66. Reconciliation with the 71-item package is open (`pack_1` not received).
 - **Next:** integrate both tracks, run full checks, capture desktop (1440×900) and phone (390px) comparisons of all six, send them to the Owner.
-- **Open:** header Office selector and server-side office access; list of caregivers 0170 would block (needs TEST access).
+- **Open:** header Office selector and server-side office access (backend work, not built); caregiver travel radius and coverage (no confirmed data fields yet); list of caregivers 0170 would block (needs TEST access).
