@@ -177,7 +177,9 @@ describe("what it never covers", () => {
     await call(w.ownerA, "select ogevia_api.approve_caregiver_service($1,$2,$3,$4::date,null,'Synthetic approval')", [w.orgA, rec, two.service, today]).catch(() => undefined);
     await except(rec, first, EXPECTED); await assign(rec, first);
     expect(await offered(rec, second)).toBeUndefined();
-    await call(w.ownerA, "select ogevia_api.record_operational_override($1,'schedule','caregiver_overlap','caregiver',$2,'{\"x\":1}'::jsonb,'Synthetic reason',null,$3)", [w.orgA, rec, randomUUID()]);
+    // 0174: no overlap decision can be recorded; one recorded earlier releases nothing
+    expect(await outcome(call(w.ownerA, "select ogevia_api.record_operational_override($1,'schedule','caregiver_overlap','caregiver',$2,'{\"x\":1}'::jsonb,'Synthetic reason',null,$3)", [w.orgA, rec, randomUUID()]))).toBe("refused:OGR30");
+    await q("insert into ogevia.operational_override_decisions (organization_id, family, issue_key, subject_type, subject_id, original_warning, reason, decided_by, idempotency_key) values ($1,'schedule','caregiver_overlap','caregiver',$2,'{\"x\":1}','Synthetic reason',$3,$4)", [w.orgA, rec, w.ownerA.userId, randomUUID()]);
     await expectPgError(except(rec, second, EXPECTED), "OGC09", /already|booked|shift/i);
   });
   it("a requirement the agency marks required by law", async () => {

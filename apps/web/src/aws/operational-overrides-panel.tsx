@@ -2,39 +2,12 @@ import { useState } from "react";
 import { Button, Card } from "@carelik/ui";
 import { isSwitchedOff } from "./home-labels-data";
 import { useOrganization } from "@/providers/organization-provider";
-import { FAMILY_LABEL, FLAG_LABEL, REASON_LABEL, REVIEW_LABEL, useOperationalOverrides, useOverrideCommand, type OverrideFamily, type SubjectType } from "./operational-overrides-data";
+import { FAMILY_LABEL, FLAG_LABEL, REASON_LABEL, REVIEW_LABEL, useOperationalOverrides, useOverrideCommand, type OverrideFamily } from "./operational-overrides-data";
 
 const field = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 const lab = "block text-xs font-medium text-slate-600";
 const err = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
-
-/** Shown on the affected screen where a person who may decide can record an override. It lifts an administrative block only; it never creates authorization or billing eligibility. */
-export function ReviewOverridePanel({ family, issueKey, subjectType, subjectId, warning, onRecorded }: { family: OverrideFamily; issueKey: string; subjectType: SubjectType; subjectId: string; warning: string; onRecorded?: () => void }) {
-  const q = useOperationalOverrides(true);
-  const run = useOverrideCommand();
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  if (!q.data || !q.data.families.includes(family)) return null;
-  if (done) return <p role="status" className="text-sm text-green-800">Decision recorded. You can save now.</p>;
-  return (
-    <form data-testid="override-panel" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3" onSubmit={async (e) => {
-      e.preventDefault();
-      if (reason.trim().length < 3) return setError("Reason missing. Give a short reason for the record.");
-      setBusy(true); setError(null);
-      try { await run({ action: "record_override", family, issueKey, subjectType, subjectId, originalWarning: { message: warning }, reason: reason.trim() }); setDone(true); onRecorded?.(); }
-      catch (cause) { setError(err(cause, "The decision was not saved. Try again.")); } finally { setBusy(false); }
-    }}>
-      <p className="text-sm font-medium text-amber-900">{FAMILY_LABEL[family]}: you can decide to go ahead.</p>
-      <p className="text-xs text-amber-900">{warning} Your decision is recorded with your name and reason. It does not create an authorization or make anything billable.</p>
-      <label className={lab}>Reason<input className={field} value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></label>
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
-      <Button type="submit" variant="secondary" className="min-h-11" disabled={busy}>{busy ? "Saving…" : "Record decision"}</Button>
-    </form>
-  );
-}
 
 function FlagRow({ id, text }: { id: string; text: string }) {
   const run = useOverrideCommand();

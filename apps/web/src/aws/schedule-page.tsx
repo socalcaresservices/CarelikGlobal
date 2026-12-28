@@ -1,5 +1,4 @@
 import { useServiceDeliveryAvailable } from "./home-labels-data";
-import { ReviewOverridePanel } from "./operational-overrides-panel";
 import { TierLine } from "./queue-tier-line";
 import { useHeaderOffice, useOfficeAccess } from "./office-access-data";
 import { hybridClientIds } from "./visit-kind";
@@ -214,8 +213,6 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
       {prefilled.length > 0 ? <p data-testid="prefill-note" className="text-xs text-slate-700 sm:col-span-2">Filled in from the client&apos;s record: {prefilled.join(" and ")}. Change anything you need to.</p> : null}
       <Hint details="An end time earlier than the start means the next day. The hours are reserved against the client's current authorization and refused if not enough time is left this month." className="sm:col-span-2">Times are the agency&apos;s local time.</Hint>
       {state.error && !authRefusal ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      {authRefusal && form.clientId ? <div className="sm:col-span-2"><ReviewOverridePanel family="authorization_shortfall" issueKey={/no (active )?authorization/i.test(authRefusal) ? "no_authorization" : "shortfall"} subjectType="client_service" subjectId={form.clientId} warning={authRefusal} onRecorded={() => setState({ busy: false, error: null })} /></div> : null}
-      {ready === false && form.caregiverRecordId ? <div className="sm:col-span-2"><ReviewOverridePanel family="schedule" issueKey="caregiver_overlap" subjectType="caregiver" subjectId={form.caregiverRecordId} warning="This caregiver has another shift at this time." onRecorded={() => setReady(null)} /></div> : null}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <Button type="submit" className="min-h-11" disabled={state.busy || (isLong && !longConfirmed) || (!!form.caregiverRecordId && ready === false)}>{state.busy ? "Scheduling…" : "Schedule shift"}</Button>
         {form.caregiverRecordId && (ready === false || (state.error && !authRefusal)) ? (
