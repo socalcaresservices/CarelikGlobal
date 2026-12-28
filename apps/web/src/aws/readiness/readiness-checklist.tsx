@@ -12,7 +12,9 @@ import { OVERRIDE_BADGE_TEXT, type ReadinessItem } from "./readiness-data";
 import { NoRestriction, RecordRow, RecordTable, StatusChip, cardClass, linkButton, rowButton } from "../profile-ui";
 import { useSchedulingHold } from "./readiness-holds";
 import { chipFor } from "./readiness-chip";
-import { ApproveOverrideDialog, OverrideDetails } from "./readiness-override";
+import { OverrideDetails } from "./readiness-override";
+import { ShiftExceptionDialog, ShiftExceptions } from "./shift-exception";
+import { useShiftExceptions } from "./shift-exception-data";
 import { useReadinessOverrides } from "./readiness-overrides-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -50,9 +52,10 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   const refresh = useRefreshReadiness();
   const { activeOrganizationId, hasPermission } = useOrganization();
   const [panel, setPanel] = useState<Panel>(null);
-  const [approving, setApproving] = useState(false);
+  const [excepting, setExcepting] = useState(false);
   const isDoc = item.requirement === "cpr" || item.requirement === "tb";
   const overrides = useReadinessOverrides(caregiverRecordId, isDoc && canCompliance);   // available only where the release switch is on
+  const exceptions = useShiftExceptions(caregiverRecordId, isDoc && hasPermission("overrides.manage"));   // the Owner only, and only where its switch is on
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const [f, setF] = useState({ result: "approved", note: "", date: "", email: "", reason: "" });
   const key = useRef(newIdempotencyKey());
@@ -109,8 +112,8 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   // 0123: a document issue that blocks offers the Owner exception; once allowed the row reads Expired Doc, Owner exception, with Details.
   const issue = isDoc && item.extra.issueKey ? item.extra.issueLabel ?? "Document issue" : null;
   const ovr = item.extra.override && typeof item.extra.override === "object" ? item.extra.override : null;
-  // With 0170 an exception of this kind releases nothing, so it is not offered.
-  if (issue && !ovr && item.blocksShifts && canCompliance && overrides.available && !newRules) actions.push(<button key="approve" type="button" className={btn} onClick={() => setApproving(true)}>Allow shifts (Owner exception)</button>);
+  // 0173: the Owner's exception names ONE shift. No exception covers a caregiver as a whole.
+  if (isDoc && item.state !== "met" && item.blocksShifts && exceptions.available) actions.push(<button key="shift" type="button" className={btn} onClick={() => setExcepting(true)}>Allow one shift</button>);
   if (issue && ovr) actions.unshift(<button key="details" type="button" className={btn} aria-expanded={panel === "details"} onClick={() => toggle("details")}>Details</button>);
   // Approving a document happens where the document is reviewed; it is not the date extension and not the shift exception.
   if (isDoc && waiver === "awaiting_review" && hasPermission("documents.manage")) actions.unshift(<Link key="review" to="/documents" className={btn}>Review document</Link>);
@@ -147,10 +150,10 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   return (
     <RecordRow requirement={item.requirement} name={name} status={status} date={date} effect={effect}
       action={actions.length > 0 ? <div className="flex flex-wrap gap-x-3">{actions}</div> : null}
-      panel={panel || approving || state.error || state.done ? <>
+      panel={panel || excepting || state.error || state.done ? <>
       {panel === "view" ? <p className="text-sm text-og-ink">{item.detail ?? "Verified"}{item.metOn ? ` on ${formatDateOnly(item.metOn)}` : ""}{item.actorName ? ` by ${item.actorName}` : ""}. There is no override for the background check.</p> : null}
       {panel === "details" && ovr ? <OverrideDetails caregiverRecordId={caregiverRecordId} item={item} canRevoke={canCompliance && overrides.available} releases={!newRules} /> : null}
-      {approving ? <ApproveOverrideDialog caregiverRecordId={caregiverRecordId} item={item} onClose={() => setApproving(false)} /> : null}
+      {excepting ? <ShiftExceptionDialog caregiverRecordId={caregiverRecordId} eligible={exceptions.eligible} onClose={() => setExcepting(false)} /> : null}
       {panel === "verify" ? (
         <form className="mt-2 grid gap-2 sm:grid-cols-[auto_1fr_auto] sm:items-end" onSubmit={(e) => {
           e.preventDefault();
@@ -294,6 +297,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
             panel={approve.error ? <p role="alert" className="text-sm text-red-700">{approve.error}</p> : viewApproval ? <p className="text-sm">{approvedText}. {r.hireDate ? `Hired ${formatDateOnly(r.hireDate)}.` : "Hire date not recorded."}</p> : null} />
         </RecordTable>
       </div>
+      <ShiftExceptions caregiverRecordId={caregiverRecordId} enabled={hasPermission("overrides.manage")} />
       {!newRules && r.items.some((i) => (i.state === "pending" || i.state === "overdue") && i.kind === "flexible") ? (
         <p className="text-xs text-og-sub">{`CPR and TB are due ${r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.`}</p>
       ) : null}

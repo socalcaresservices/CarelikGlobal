@@ -7,6 +7,7 @@ import { json, renderAws, type Handler } from "./test-support";
 afterEach(() => cleanup());
 const CG = "abababab-0000-4000-8000-000000000009";
 const OV = "cccccccc-0000-4000-8000-000000000001";
+const SHIFT = "dddddddd-0000-4000-8000-000000000001";
 const KEY = "expired:11111111-0000-4000-8000-000000000001:2026-11-26";
 const item = (requirement: string, label: string, kind: string, state: string, detail: string, over: Record<string, unknown> = {}) =>
   ({ requirement, label, kind, state, detail, dueDate: null, metOn: null, actorName: null, blocksShifts: false, nextAction: "none", extra: {}, ...over });
@@ -20,7 +21,7 @@ const readiness = (approved: boolean) => ({
 });
 const caregiver = { caregiverRecordId: CG, caregiverCode: "CG-NEW00001", firstName: "Synthetic", lastName: "Reed", preferredName: null, status: "active", workStatus: "approved", readinessMet: 4, readinessTotal: 5, signedIn: true, hasContact: true,
   hasSignIn: true, signInStatus: "active", activeAssignments: 1, plannedAssignments: 0, openVisits: 0, invitationEmail: null, invitedAt: null, invitationLastSentAt: null, invitationSendCount: null, firstSignedInAt: null };
-const ADMIN = ["caregivers.manage", "visits.manage", "visits.read", "staff.read", "clients.names.read", "readiness.read", "readiness.manage", "caregivers.compliance.manage", "documents.read"];
+const ADMIN = ["caregivers.manage", "visits.manage", "visits.read", "staff.read", "clients.names.read", "readiness.read", "readiness.manage", "caregivers.compliance.manage", "documents.read", "overrides.manage"];
 const MANAGER = ["caregivers.manage", "visits.manage", "visits.read", "staff.read", "clients.names.read", "readiness.read"];
 function setup(perms = ADMIN, role = "organization_owner", opts: { api?: boolean; startApproved?: boolean } = {}) {
   const state = { approved: !!opts.startApproved, posts: [] as { path: string; body: any; key: string | null }[] };
@@ -31,6 +32,8 @@ function setup(perms = ADMIN, role = "organization_owner", opts: { api?: boolean
     [`GET /v1/caregivers/${CG}/readiness`]: () => json(200, { readiness: readiness(state.approved) }),
     "GET /v1/staff": () => json(200, { staff: [] }),
     [`POST /v1/caregivers/${CG}/readiness-override`]: ({ body }) => { state.posts.push({ path: "approve", body, key: null }); state.approved = true; return json(201, { override: { id: OV, active: true } }); },
+    [`GET /v1/caregivers/${CG}/shift-exceptions`]: () => json(200, { shiftExceptions: { history: [], eligible: [{ shiftId: SHIFT, date: "2026-12-05", start: "09:00", end: "10:00", clientCode: "CL-SYN1", serviceName: "Respite", currentCaregiverName: null, covers: [{ check: "cpr", code: "expired", message: "CPR: expired." }] }] } }),
+    [`POST /v1/caregivers/${CG}/shift-exceptions`]: ({ body }) => { state.posts.push({ path: "shift", body, key: null }); return json(201, { shiftException: { id: OV, shiftId: SHIFT } }); },
     [`POST /v1/readiness-overrides/${OV}/revoke`]: ({ body }) => { state.posts.push({ path: "revoke", body, key: null }); state.approved = false; return json(200, { override: { id: OV, active: false } }); },
   };
   if (opts.api !== false) handlers["GET /v1/readiness-overrides"] = () => json(200, { overrides: state.approved || state.posts.length ? list() : [] });
@@ -45,27 +48,37 @@ describe("CPR | Expired Doc | Blocked | Approve", () => {
     expect(within(row).getByTestId("issue-label")).toHaveTextContent("Expired Doc");
     expect(within(row).getByText("Blocks shifts")).toHaveAttribute("data-tone", "bad");
     expect(within(row).queryByText("Owner exception")).not.toBeInTheDocument();
-    await waitFor(() => expect(within(row).getByRole("button", { name: "Allow shifts (Owner exception)" })).toBeInTheDocument());
+    await waitFor(() => expect(within(row).getByRole("button", { name: "Allow one shift" })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /Allow shifts/ })).not.toBeInTheDocument();   // no caregiver-wide exception
     expect(within(row).queryByRole("button", { name: "Details" })).not.toBeInTheDocument();
     expect(row).toHaveTextContent("Expired");
   });
 
-  it("Approve opens a confirmation that names the specific block and requires a reason; the reason goes to the server with the issue the admin reviewed and an idempotency key", async () => {
+  it("the Owner chooses ONE shift, sees what it covers, must give a reason; the shift, the blocks shown and a retry key go to the server", async () => {
     const { state, calls } = setup();
     const row = await cprRow();
-    fireEvent.click(await within(row).findByRole("button", { name: "Allow shifts (Owner exception)" }));
-    const dlg = await screen.findByRole("dialog", { name: "Owner scheduling exception" });
-    expect(within(dlg).getByTestId("override-block")).toHaveTextContent(/CPR.*Expired Doc.*expired/);
-    expect(dlg).toHaveTextContent(/not.*marked current or verified/);
-    fireEvent.click(within(dlg).getByRole("button", { name: "Allow shifts" }));
-    expect(await within(dlg).findByRole("alert")).toHaveTextContent(/reason/i);
-    expect(state.posts).toHaveLength(0);                                                    // nothing is sent without a reason
-    fireEvent.change(within(dlg).getByLabelText(/Reason/), { target: { value: "Renewal booked for Friday" } });
-    fireEvent.click(within(dlg).getByRole("button", { name: "Allow shifts" }));
-    await waitFor(() => expect(state.posts).toHaveLength(1));
-    expect(state.posts[0]!.body).toMatchObject({ requirement: "cpr", issueKey: KEY, reason: "Renewal booked for Friday" });
-    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/readiness-override"))!.key).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(await within(row).findByRole("button", { name: "Allow one shift" }));
+    const dlg = await screen.findByRole("dialog", { name: "Owner exception for one shift" });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Allow this one shift" }));
+    expect(within(dlg).getByRole("alert")).toHaveTextContent("Choose the shift");
+    fireEvent.change(within(dlg).getByLabelText("Shift"), { target: { value: SHIFT } });
+    expect(within(dlg).getByTestId("shift-exception-covers")).toHaveTextContent("CPR: expired.");
+    expect(dlg).toHaveTextContent("Nothing is marked verified or approved");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Allow this one shift" }));
+    expect(within(dlg).getByRole("alert")).toHaveTextContent("Write the reason");
+    expect(state.posts).toHaveLength(0);
+    fireEvent.change(within(dlg).getByLabelText("Reason (required)"), { target: { value: "Synthetic: no other caregiver" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Allow this one shift" }));
+    await waitFor(() => expect(within(dlg).getByRole("status")).toHaveTextContent("Recorded for that one shift"));
+    expect(state.posts).toEqual([{ path: "shift", body: { organizationId: expect.any(String), shiftId: SHIFT, reason: "Synthetic: no other caregiver", covers: ["cpr:expired"] }, key: null }]);
+    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/shift-exceptions"))!.key).toBeTruthy();
+  });
+
+  it("an Administrator is offered no exception and the Owner-only read is never made", async () => {
+    const { calls } = setup(ADMIN.filter((p) => p !== "overrides.manage"), "organization_admin");
+    const row = await cprRow();
+    expect(within(row).queryByRole("button", { name: /Allow/ })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.path.endsWith("/shift-exceptions"))).toBe(false);
   });
 
   it("after approval the row keeps Expired Doc, reads Owner exception with a Details action, and the document status text is unchanged", async () => {

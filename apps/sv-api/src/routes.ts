@@ -2363,6 +2363,37 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0173 (pending, behind the shiftExceptions release switch): the Owner's one-shift exception. The database decides who may (the Owner only), which shifts qualify, what is covered and
+  // records it immutably; the browser names the shift, the reason and the blocks it was shown.
+  "GET /v1/caregivers/{caregiverRecordId}/shift-exceptions": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({
+      shiftExceptions: await tx(async (db) => (await first(db, "select ogevia_api.list_shift_exceptions($1,$2) as r", [orgParam(event), uuid(p(event).caregiverRecordId, "caregiverRecordId")])).r),
+    }),
+  },
+  "POST /v1/caregivers/{caregiverRecordId}/shift-exceptions": {
+    mutating: true,
+    status: 201,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      const covers = Array.isArray(body.covers) && body.covers.length > 0 && body.covers.length <= 10 ? body.covers.map((c) => text(c, "covers", 60, { required: true })) : null;
+      if (!covers) throw new ApiError(400, "bad_request", "covers is required.");
+      return {
+        shiftException: await tx(async (db) => (await first(db, "select ogevia_api.record_shift_exception($1,$2,$3,$4,$5,$6) as r", [
+          uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), uuid(body.shiftId, "shiftId"), text(body.reason, "reason", 1000, { required: true }), covers, key])).r),
+      };
+    },
+  },
+  "POST /v1/shift-exceptions/{exceptionId}/revoke": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      await tx(async (db) => db.query("select ogevia_api.revoke_shift_exception($1,$2,$3)", [uuid(body.organizationId, "organizationId"), uuid(p(event).exceptionId, "exceptionId"), text(body.reason, "reason", 1000, { required: true })]));
+      return { saved: true };
+    },
+  },
+
   // 0092 (pending, behind the bulkImport release switch): R11 bulk import of people or clients from a CSV/XLSX file. The file is parsed here, the rows are
   // validated and created by ogevia_api.import_rows in ONE transaction (preview first, then confirm). The organization comes from the signed-in session via
   // the database guards; the file never names a tenant. The file content and the row values are never logged.

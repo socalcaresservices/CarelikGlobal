@@ -13,8 +13,8 @@ import { REFRESH, useReadinessOverrides, EXPORT_HEAD, overrideExportRows } from 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
 /**
- * Admin overrides of caregiver-readiness blocks (0123, behind the readinessOverrides release switch). An administrator (caregivers.compliance.manage) lifts ONE block for ONE caregiver and ONE exact
- * issue (a CPR or TB document that is missing, waiting for review, rejected or expired), with a reason. The document keeps its status; the override is only shown beside it. The server decides.
+ * Earlier caregiver-wide overrides of CPR/TB blocks (0123, behind the readinessOverrides release switch): their record, details, revocation and export. No new one can be made here; the Owner's
+ * exception now names one shift (shift-exception.tsx).
  */
 function useRefresh() {
   const qc = useQueryClient();
@@ -22,43 +22,6 @@ function useRefresh() {
 }
 
 const REQUIREMENT = { cpr: "CPR", tb: "TB" } as const;
-
-/** Approve: names the specific block, requires a reason, and says plainly what it does and does not do. */
-export function ApproveOverrideDialog({ caregiverRecordId, item, onClose }: { caregiverRecordId: string; item: ReadinessItem; onClose: () => void }) {
-  const api = useAwsApi();
-  const refresh = useRefresh();
-  const { activeOrganizationId } = useOrganization();
-  const [reason, setReason] = useState("");
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
-  const key = useRef(newIdempotencyKey());
-  const req = item.requirement === "tb" ? "tb" : "cpr";
-  const when = item.extra.validUntil ? formatDateOnly(item.extra.validUntil) : null;
-  async function submit() {
-    if (reason.trim().length < 5) return setState({ busy: false, error: "Write the reason for this exception (at least 5 characters)." });
-    setState({ busy: true, error: null });
-    try {
-      await api.post(`/v1/caregivers/${encodeURIComponent(caregiverRecordId)}/readiness-override`, { organizationId: activeOrganizationId, requirement: req, issueKey: item.extra.issueKey, reason: reason.trim() }, { idempotencyKey: key.current });
-      await refresh();
-      onClose();
-    } catch (cause) { setState({ busy: false, error: message(cause, "The exception was not saved.") }); }
-  }
-  return (
-    <Dialog title="Owner scheduling exception" onClose={onClose} testId="override-approve-dialog">
-      <p className="text-sm text-slate-900" data-testid="override-block">
-        <strong>{REQUIREMENT[req]}</strong> · {item.extra.issueLabel ?? "Document issue"}{item.extra.issueStatus === "expired" && when ? ` · expired ${when}` : when ? ` · ${when}` : ""}
-      </p>
-      <p className="text-sm text-slate-700">This lets the caregiver be scheduled while this one issue stays open. The document stays {(item.extra.issueLabel ?? "as it is").toLowerCase().replace(" doc", "")} and is <strong>not</strong> marked current or verified. It covers only this document and expiry: a different document, or a later expiry, needs a new decision. It is not a document review and does not move the due date. Overlapping shifts, hour limits and client authorization still apply.</p>
-      <label className="block text-sm font-medium text-slate-900">Reason (required)
-        <textarea value={reason} maxLength={500} rows={3} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
-      </label>
-      {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-      <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" className={rowButton} onClick={onClose}>Cancel</button>
-        <Button type="button" disabled={state.busy} onClick={() => void submit()}>{state.busy ? "Saving…" : "Allow shifts"}</Button>
-      </div>
-    </Dialog>
-  );
-}
 
 function RevokeOverrideDialog({ override, requirement, onClose }: { override: ReadinessOverride; requirement: string; onClose: () => void }) {
   const api = useAwsApi();
