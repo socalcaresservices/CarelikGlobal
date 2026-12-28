@@ -1,0 +1,53 @@
+# Ogevia January 2027 — Stage Gates, Status and No-Stall Protocol
+
+**Owner directive (2026-12-28).** This is the durable operating instruction for Claude Code and for anyone (including ChatGPT) reviewing the cleanup. Read it together with `OGEVIA-CLEANUP.md`, approved mockup HTML/PNGs, `AUDIT-2026-12-28.md`, and the PR discussion. It does NOT authorize merging, database application to TEST/production, or production deployment.
+
+## Non-negotiable acceptance principle
+
+A requirement is **PASS** only if the change is implemented, its relevant behavior actually tested, and its visual rendering compared against the approved reference at applicable desktop/mobile sizes. Code existing, tests passing in isolation, or a mockup screenshot alone is not a PASS. For nonvisual requirements, mark visual acceptance N/A with an explanation. Never count a requirement more than once.
+
+## Source of truth and completeness
+
+1. Maintain the 84-row current master requirements tracker with stable IDs, and reconcile it by ID and meaning with the earlier 71-row package. For each earlier request, mark retained, expanded, superseded, merged (with destination ID), or missing. Never silently drop requirements.
+2. Track every new Owner clarification as a numbered dated decision, the IDs it supersedes, its affected mockups, backend checks, and acceptance tests. Owner decisions supersede conflicting examples/mockups; explicitly annotate or revise those mockups.
+3. Separate four independent states per ID: **code**, **functional validation**, **visual validation** (if applicable), **deployment**. Overall PASS requires all applicable gates.
+4. Keep a single updated tracker in GitHub on the working branch. Do not rely on Claude conversation memory or ChatGPT conversation summaries as the only record.
+5. Preserve Sandata/CalEVV, EVV punches, visit/signature records, authorizations, billing rounding/approval, payroll/history, agency office separation, family/caregiver access, and audit logs. Any regression is a FAIL, not a follow-up.
+
+## Owner decisions which take precedence
+
+- Owner alone has authority for permissible scheduling overrides, scoped to specific eligible shifts, with reasons and immutable audit entries. Nonwaivable legal/payer blocks and mandatory background clearance cannot be overridden.
+- Background check approvals: Owner or explicitly Owner-delegated Admin/Manager, after valid verification; do not introduce a COR role. This delegated document authority does NOT create scheduling override authority.
+- CPR/TB dates: Owner and Admin may extend; Manager only if explicitly authorized by Owner. An extension does not in itself prove compliance; distinguish received, pending verification, approved, and valid exception according to policy. Verify all release-of-hold behavior against applicable rules.
+- Multi-office: separate read scope, edit scope, caregiver work eligibility; authorized staff may access multiple offices without mixing records or double-counting. A caregiver retains a single profile.
+- Approved mockups govern visual layout, except where superseded by security/compliance decisions; do not silently substitute other layouts.
+
+## Mandatory progress reports — no owner prompting required within an active Claude work session
+
+Post a concise **stage-completion report** in the active PR after each meaningful completed work package, after any material blocker, and before requesting Owner acceptance. Do not spam per-file or per-test updates. A status request from the Owner takes priority and must be answered from fresh GitHub/CI evidence, not a previously reported status.
+
+Report exactly:
+- **Stage** and working PR/branch/commit; whether local/TEST/production actually changed.
+- **Progress:** PASS / IN PROGRESS / FAIL / BLOCKED / NOT STARTED, summing to the current requirement count; mention reconciliation gap if unresolved.
+- **Changes completed since previous report**, by requirement ID; what is tested vs only coded.
+- **Visuals:** reference ID; actual desktop and phone screenshot artifact links; comparison/diff; PASS/FAIL and remaining differences. Say **NOT CAPTURED** when no real running-app screenshot exists. Never substitute reference designs for proof.
+- **Tests:** targeted test totals, CI state, relevant regressions, and which suites remain unrun. Identify old/superseded tests updated and why.
+- **Outstanding:** exact issues, severity, next independent work package, and true blockers. Do not say “waiting” without a verified external dependency.
+- **Owner decision required:** only if unavoidable due to policy/security/product conflict; otherwise continue implementing approved scope.
+
+## No-stall execution rules
+
+- Work in independently testable slices; use separate branches/worktrees only when edits do not conflict. Complete the approved queue autonomously within the active session; do not ask which of the already-approved screens to build next.
+- Targeted tests during coding; full integration, security, database and visual regression gates at milestones and before release. Do not skip required gates.
+- Run a real local app with synthetic data for visual comparisons. Do not present an unreachable ephemeral localhost/cloud-container address as a usable Owner preview. Save evidence in a durable PR-accessible location; if preview access is unavailable, state limitation and provide screenshots.
+- Fix the misleading Readiness enforcement wording and align actual backend behavior, then implement Readiness mockup. Continue Caregiver Overview, People, Roles, Offices, Services, and remaining referenced screens. Verify 1440x900 desktop and 390px phone widths.
+- If blocked, report the exact dependency and proceed with independent approved tasks. Never promise asynchronous work or pretend that closing a session will continue running work.
+- Preserve a minimal handoff in the tracker: last verified commit, current stage, test evidence, screenshots, next actionable tasks, and blockers. A new Claude or ChatGPT session must read it before claiming progress.
+
+## Release gates
+
+PR can be proposed for merge only after traceability, functional/visual acceptance, CI, and regression evidence exist and Owner authorizes it. TEST migration 0170 requires Owner review of affected caregivers/holds before apply. Production requires separate explicit Owner approval. Do not infer authorization from prior deployment decisions.
+
+## ChatGPT review obligation
+
+Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the GitHub PR, tracker/decision log, commits, CI and available visual evidence; distinguish self-reported progress from independently verified results. It must not claim to monitor or update continuously without an active automation/agent execution.
