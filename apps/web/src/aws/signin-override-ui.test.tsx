@@ -25,34 +25,34 @@ const base = (r: object, overrides: object[] | "missing" = []) => ({
   "GET /v1/signin-overrides": () => overrides === "missing" ? json(404, { error: { code: "not_found", message: "No such endpoint." } }) : json(200, { overrides }),
 });
 
-describe("approve by override: the profile", () => {
+describe("waive first sign-in: the profile", () => {
   it("an administrator with a clear background check sees the action; an empty reason is refused in the browser and nothing is sent; a reason sends one request", async () => {
     const posts: any[] = [];
     const { calls } = renderAws(`/care-team/${CG}?tab=readiness`, ADMIN, { ...base(readiness()), [`POST /v1/caregivers/${CG}/signin-override`]: ({ body }) => { posts.push(body); return json(201, { readiness: readiness({ override: true }) }); } }, "organization_owner");
-    fireEvent.click(await screen.findByRole("button", { name: "Approve by override" }, { timeout: 15000 }));
-    const form = screen.getByRole("form", { name: "Approve by override" });
-    fireEvent.click(within(form).getByRole("button", { name: "Record override" }));
-    expect(await screen.findByText(/Write why you are approving this caregiver/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Waive first sign-in" }, { timeout: 15000 }));
+    const form = screen.getByRole("form", { name: "Waive first sign-in" });
+    fireEvent.click(within(form).getByRole("button", { name: "Waive first sign-in" }));
+    expect(await screen.findByText(/Write why you are waiving the first sign-in/)).toBeInTheDocument();
     fireEvent.change(within(form).getByLabelText("Reason (required)"), { target: { value: "    " } });
-    fireEvent.click(within(form).getByRole("button", { name: "Record override" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Waive first sign-in" }));
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
     fireEvent.change(within(form).getByLabelText("Reason (required)"), { target: { value: "Starts Monday; invitation sent (synthetic)" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Record override" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Waive first sign-in" }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toMatchObject({ organizationId: expect.any(String), reason: "Starts Monday; invitation sent (synthetic)" });
-    expect(await screen.findByText(/Approved by override\. It is recorded with your name/)).toBeInTheDocument();
+    expect(await screen.findByText(/First sign-in waived\. It is recorded with your name/)).toBeInTheDocument();
   }, 30000);
 
   it("the background check is a hard block: with no clear check there is no button, only the reason", async () => {
     renderAws(`/care-team/${CG}?tab=readiness`, ADMIN, base(readiness({ background: false })), "organization_owner");
     expect(await screen.findByTestId("override-needs-background", {}, { timeout: 15000 })).toHaveTextContent("There is no override for the background check");
-    expect(screen.queryByRole("button", { name: "Approve by override" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Waive first sign-in" })).toBeNull();
   }, 30000);
 
   it("a manager (no sign-in override permission) never sees the action", async () => {
     renderAws(`/care-team/${CG}?tab=readiness`, MANAGER, base(readiness()), "manager");
     await screen.findByText("Invited, has not signed in yet", {}, { timeout: 15000 });
-    expect(screen.queryByRole("button", { name: "Approve by override" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Waive first sign-in" })).toBeNull();
     expect(screen.queryByTestId("override-needs-background")).toBeNull();
   }, 30000);
 
@@ -60,14 +60,14 @@ describe("approve by override: the profile", () => {
     renderAws(`/care-team/${CG}?tab=readiness`, ADMIN, base(readiness({ override: true }), [{ caregiverRecordId: CG, approvedAt: new Date().toISOString(), approvedByName: "Olivia Owner", reason: "Reason (synthetic)" }]), "organization_owner");
     await screen.findByRole("heading", { name: /Synthetic Newcomer/ }, { timeout: 15000 });
     await waitFor(() => expect(screen.getAllByTestId("override-badge").length).toBeGreaterThanOrEqual(2));
-    for (const b of screen.getAllByTestId("override-badge")) expect(b).toHaveTextContent("Approved by override — not signed in");
+    for (const b of screen.getAllByTestId("override-badge")) expect(b).toHaveTextContent("First sign-in waived — not signed in");
   }, 30000);
 });
 
 describe("the badge in the Care Team list, and where the feature is not released", () => {
   it("the Care Team list shows the badge for a caregiver with an override and no sign-in", async () => {
     renderAws("/care-team", ADMIN, base(readiness({ override: true }), [{ caregiverRecordId: CG, approvedAt: new Date().toISOString(), approvedByName: null, reason: null }]), "manager");
-    expect(await screen.findByTestId("override-badge", {}, { timeout: 15000 })).toHaveTextContent("Approved by override — not signed in");
+    expect(await screen.findByTestId("override-badge", {}, { timeout: 15000 })).toHaveTextContent("First sign-in waived — not signed in");
   }, 30000);
 
   it("where the route does not exist (the feature is not released) the screens show no badge and no error", async () => {
@@ -88,7 +88,7 @@ describe("the schedule", () => {
 
   it("a shift of an overridden caregiver carries the badge and the warning, and the exceptions panel lists the caregiver once with one action to send the sign-in link", async () => {
     renderAws("/schedule", ADMIN, schedule([{ caregiverRecordId: CG, approvedAt: new Date().toISOString(), approvedByName: null, reason: null }]), "organization_owner");
-    expect(await screen.findByTestId("override-badge", {}, { timeout: 15000 })).toHaveTextContent("Approved by override — not signed in");
+    expect(await screen.findByTestId("override-badge", {}, { timeout: 15000 })).toHaveTextContent("First sign-in waived — not signed in");
     expect(screen.getAllByTestId("cannot-verify")[0]).toHaveTextContent("Cannot verify a visit in Ogevia until they sign in.");
     const section = await screen.findByTestId("not-signed-in");
     expect(within(section).getByRole("heading", { name: "Not signed in (1)" })).toBeInTheDocument();

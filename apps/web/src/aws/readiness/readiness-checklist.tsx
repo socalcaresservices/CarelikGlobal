@@ -92,7 +92,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   }
   // An administrator can approve before the first sign-in (0090). The background check is never waived: without it there is no button, only the reason why.
   if (item.requirement === "signin" && item.state !== "met" && canOverride && backgroundClear) {
-    actions.push(<button key="o" type="button" className={btn} aria-expanded={panel === "override"} onClick={() => toggle("override")}>Approve by override</button>);
+    actions.push(<button key="o" type="button" className={btn} aria-expanded={panel === "override"} onClick={() => toggle("override")}>Waive first sign-in</button>);
   }
   const waiver = (item.extra as { waiver?: string | null }).waiver;
   const setupGap = (item.requirement === "cpr" || item.requirement === "tb") && /not set up/i.test(item.detail ?? "");
@@ -133,7 +133,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
       {received && dateLine(item) ? <Small>{dateLine(item)}</Small> : null}
       {detail ? <Small>{detail}</Small> : null}
       {signin && item.extra.override ? <span className="inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid="override-badge">{OVERRIDE_BADGE_TEXT}</span> : null}
-      {signin && item.state !== "met" && canOverride && !backgroundClear ? <p className="text-xs text-og-sub" data-testid="override-needs-background">An administrator can approve before the first sign-in once the background check is clear. There is no override for the background check.</p> : null}
+      {signin && item.state !== "met" && canOverride && !backgroundClear ? <p className="text-xs text-og-sub" data-testid="override-needs-background">The first sign-in can be waived only after the background check is clear. There is no override for the background check.</p> : null}
       {signin && item.extra.lastSentAt ? <Small>Last sent {formatDateTime(item.extra.lastSentAt)}</Small> : null}
       {signin && item.state !== "met" ? <Small>Confirm the email, send the invitation, then ask them to sign in once. Resend if it expired; check spam first.</Small> : null}
     </>
@@ -194,16 +194,16 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
         </form>
       ) : null}
       {panel === "override" ? (
-        <form className="mt-2 space-y-2 rounded-md border border-amber-300 bg-amber-50 p-2" aria-label="Approve by override" onSubmit={(e) => {
+        <form className="mt-2 space-y-2 rounded-md border border-amber-300 bg-amber-50 p-2" aria-label="Waive first sign-in" onSubmit={(e) => {
           e.preventDefault();
-          if (f.reason.trim().length < 5) return setState({ busy: false, error: "Write why you are approving this caregiver before their first sign-in (at least 5 characters).", done: null });
-          void run(() => api.post(`${base}/signin-override`, { organizationId: activeOrganizationId, reason: f.reason.trim() }), "Approved by override. It is recorded with your name, the time and your reason, and the badge stays until the first sign-in.", "Not recorded.");
+          if (f.reason.trim().length < 5) return setState({ busy: false, error: "Write why you are waiving the first sign-in (at least 5 characters).", done: null });
+          void run(() => api.post(`${base}/signin-override`, { organizationId: activeOrganizationId, reason: f.reason.trim() }), "First sign-in waived. It is recorded with your name, the time and your reason. Work approval is still a separate step.", "Not recorded.");
         }}>
-          <p className="text-sm text-amber-950">This caregiver has not signed in yet. You can approve them for work anyway. They cannot verify a visit until they sign in, and the schedule warns about their shifts.</p>
-          <p className="text-sm text-amber-950">Required training and the other requirements still apply. The background check cannot be overridden.</p>
+          <p className="text-sm text-amber-950">This removes the first sign-in from what work approval waits for. It does not sign them in, send an invitation or approve them for work. They cannot verify a visit until they sign in.</p>
+          <p className="text-sm text-amber-950">It does not allow a blocked shift: CPR, TB, background and service approval still apply.</p>
           <div><label htmlFor={`ov-reason-${caregiverRecordId}`} className="block text-xs font-medium text-slate-800">Reason (required)</label>
             <textarea id={`ov-reason-${caregiverRecordId}`} value={f.reason} maxLength={500} rows={3} onChange={(e) => set("reason")(e.target.value)} className={inputClass} /></div>
-          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Record override"}</Button>
+          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Waive first sign-in"}</Button>
         </form>
       ) : null}
       {panel === "extend" ? (
@@ -262,7 +262,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
   const waiting = r.waitingOn.length > 0 ? `Waiting on: ${r.waitingOn.join(", ")}` : null;
   const canSetup = hasPermission("readiness.manage") || hasPermission("documents.requirements.manage");
   const setupGaps = r.items.filter((i) => (i.requirement === "cpr" || i.requirement === "tb") && /not set up/i.test(i.detail ?? ""));
-  // A met App sign-in needs no action here (it is managed on Overview); it stays in the table while something is open or it was approved by override.
+  // A met App sign-in needs no action here (it is managed on Overview); it stays in the table while something is open or it was waived.
   const items = r.items.filter((i) => i.requirement !== "signin" || i.state !== "met" || !!i.extra.override);
   const approvedText = r.approvalSource === "legacy_status" ? "Approved before this checklist existed" : `Approved ${r.approvedAt ? formatDateTime(r.approvedAt) : ""}${r.approvedByName ? ` by ${r.approvedByName}` : ""}`.trim();
   const approvedShort = r.approvalSource === "legacy_status" ? approvedText : [r.approvedAt ? formatDateOnly(r.approvedAt) : "", r.approvedByName].filter(Boolean).join(", ");

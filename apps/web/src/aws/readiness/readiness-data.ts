@@ -61,7 +61,7 @@ export function useCaregiverReadiness(caregiverRecordId: string, enabled = true)
 export interface SigninOverride { caregiverRecordId: string; approvedAt: string; approvedByName: string | null; reason: string | null }
 
 /**
- * Who carries the badge "Approved by override — not signed in". The feature is released per environment: where the route (or the permission to see it) does not exist the answer is
+ * Who carries the badge "First sign-in waived — not signed in". The feature is released per environment: where the route (or the permission to see it) does not exist the answer is
  * simply "nobody", never an error on the page. A real failure is still an error for the caller to show.
  */
 export function useSigninOverrides(enabled = true) {
@@ -83,4 +83,4 @@ export function useSigninOverrides(enabled = true) {
   });
 }
 
-export const OVERRIDE_BADGE_TEXT = "Approved by override — not signed in";
+export const OVERRIDE_BADGE_TEXT = "First sign-in waived — not signed in";

@@ -12,7 +12,7 @@ import { ServiceSwatch } from "./service-color";
 import { useServiceColor } from "./service-color-data";
 import { useServiceDeliveryAvailable } from "./home-labels-data";
 import { ConcurrentCarePanel } from "./concurrent-care-panel";
-import { useConcurrentCare, useConcurrentCareHours } from "./concurrent-care-data";
+import { useConcurrentCare } from "./concurrent-care-data";
 import type { ApprovalLite } from "./workforce-model";
 import * as ui from "./setup-ui";
 import { pillOff, pillOk, setupButton, setupCard, setupLink, setupPrimary, setupTitle } from "./setup-ui";
@@ -208,29 +208,20 @@ function ServiceRow({ s, canManage, concurrent, facts, color, offering }: { s: A
   );
 }
 
-/** "Two caregivers at once" in one strip that says what is waiting; View approvals opens the approvals screen unchanged. */
+/** Two-caregiver approvals in one strip with the pending count; View approvals opens the approvals screen unchanged. */
 function ConcurrentCareStrip() {
   const q = useConcurrentCare(true);
   const ov = q.data;
-  const mayHours = !!ov && (ov.permissions.approve || ov.permissions.billing);
-  const month = `${new Date().toISOString().slice(0, 7)}-01`;
-  const hours = useConcurrentCareHours(month, mayHours);
   const [open, setOpen] = useState(false);
   if (q.isLoading) return null;
   if (!ov) return <ConcurrentCarePanel />;   // switched off renders nothing; a real failure says so
-  // Only an overlap that has no decision is "waiting"; an approval that has ended or ends soon is for review, not a request.
-  const waiting = (ov.attention ?? []).filter((a) => a.item === "urgent_waiting" || a.item === "approval_needed").length;
-  const review = (ov.attention?.length ?? 0) - waiting;
-  const summary = [
-    ov.permissions.approve ? (waiting === 0 ? "No two-caregiver visit is waiting for approval." : `${waiting} two-caregiver ${waiting === 1 ? "visit is" : "visits are"} waiting for approval.`) : null,
-    ov.permissions.approve && review > 0 ? `${review} ${review === 1 ? "approval has" : "approvals have"} ended or ${review === 1 ? "ends" : "end"} soon.` : null,
-    mayHours && hours.data ? (hours.data.length === 0 ? "No overlapping care this month." : "Overlapping care is recorded this month.") : null,
-  ].filter(Boolean).join(" ");
+  // Only an overlap that has no decision is pending; an approval that has ended or ends soon is reviewed on the approvals screen.
+  const pending = (ov.attention ?? []).filter((a) => a.item === "urgent_waiting" || a.item === "approval_needed").length;
   return (
     <>
       <div className={`${setupCard} flex flex-col items-start gap-2 px-3.5 py-3 md:flex-row md:items-center md:gap-3 md:px-[18px] md:py-2.5`}>
-        <h2 className="text-[15px] font-bold text-og-ink">Two caregivers at once</h2>
-        <p className="flex-1 text-[13px] text-og-sub">{summary} A service that allows two caregivers does not mean every visit needs two.</p>
+        <h2 className="text-[15px] font-bold text-og-ink">Two-caregiver approvals</h2>
+        <p className="flex-1 text-[13px] text-og-sub">{ov.permissions.approve ? `${pending} pending` : null}</p>
         <button type="button" className={setupButton} aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Hide approvals" : "View approvals"}</button>
       </div>
       {open ? <ConcurrentCarePanel /> : null}
