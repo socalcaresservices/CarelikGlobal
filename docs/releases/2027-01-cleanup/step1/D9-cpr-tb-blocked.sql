@@ -1,4 +1,8 @@
--- Read-only. Caregivers the new CPR/TB rule would block today, with their future shifts. Nothing is changed or cancelled.
+-- Read-only. Caregivers the new CPR/TB rule (0170) would block, with their future shifts. Nothing is changed or cancelled.
+-- Lists: CPR/TB missing, waiting for review, rejected, expired or without an expiry date today (one row per future shift, or one row with no shift);
+-- and verified documents that expire before a future shift ends. A due-date extension is shown (extended_to) but does not remove a row.
+-- A requirement the agency marked "not required" is left out. Unfinished agency setup is listed only when readiness checks are active, as the server blocks it only then.
+-- Needs 0163 (agency requirement rules), which 0170 also needs.
 -- Run: psql -v org_id=<organization uuid> -f D9-cpr-tb-blocked.sql
 WITH org AS (SELECT id, timezone, (now() AT TIME ZONE timezone)::date AS today FROM ogevia.organizations WHERE id = :'org_id'),
 base AS (
@@ -30,10 +34,12 @@ base AS (
 ), ext AS (
   SELECT st.*, (SELECT max(e.new_due_date) FROM ogevia.caregiver_cpr_tb_extensions e
                 WHERE e.organization_id = st.organization_id AND e.caregiver_record_id = st.id AND e.requirement = st.requirement
-                  AND EXISTS (SELECT 1 FROM ogevia.organization_memberships m WHERE m.organization_id = e.organization_id AND m.user_id = e.extended_by AND m.role = 'organization_owner')) AS extended_to
+               ) AS extended_to,
+         EXISTS (SELECT 1 FROM ogevia.organization_readiness_settings rs WHERE rs.organization_id = st.organization_id
+                  AND rs.enforcement_active_from <= now()) AS enforcement_active
   FROM st
 )
-SELECT x.caregiver_code, x.cg_status, x.requirement, x.status, x.valid_until, x.extended_to,
+SELECT x.caregiver_code, x.cg_status, x.requirement, CASE WHEN x.status = 'ok' THEN 'expires_during' ELSE x.status END AS status, x.valid_until, x.extended_to,
        s.id AS shift_id, (s.starts_at AT TIME ZONE x.timezone) AS local_start, (s.ends_at AT TIME ZONE x.timezone) AS local_end,
        c.client_code, sv.name AS service
 FROM ext x
@@ -43,5 +49,10 @@ LEFT JOIN ogevia.shifts s ON s.organization_id = x.organization_id AND s.status 
      AND coalesce((SELECT e.event_type <> 'called_out' FROM ogevia.shift_coverage_events e WHERE e.shift_id = s.id ORDER BY e.created_at DESC LIMIT 1), true)
 LEFT JOIN ogevia.clients c ON c.id = s.client_id
 LEFT JOIN ogevia.services sv ON sv.id = s.service_id
-WHERE x.status <> 'ok' AND (x.extended_to IS NULL OR x.extended_to < x.today)
+WHERE coalesce((SELECT r.enforcement FROM ogevia.worker_requirement_rules r
+                 WHERE r.organization_id = x.organization_id AND r.requirement = x.requirement AND r.superseded_at IS NULL AND (r.service_id = s.service_id OR r.service_id IS NULL)
+                 ORDER BY (r.service_id IS NULL) LIMIT 1), '') <> 'not_required'
+  AND (x.status IN ('missing', 'awaiting_review', 'rejected', 'expired', 'expiry_missing')
+       OR (x.status IN ('type_not_set', 'policy_not_set') AND x.enforcement_active)
+       OR (x.status = 'ok' AND x.valid_until < ((s.ends_at - interval '1 microsecond') AT TIME ZONE x.timezone)::date))
 ORDER BY x.caregiver_code, x.requirement, s.starts_at;

@@ -1,7 +1,7 @@
 // 0151 (PENDING): a caregiver sees only her OWN recent decided pickup requests; no reason, no client, nobody else's. SYNTHETIC data only.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, orgToday, expectPgError, freshClient, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, asActor, createTestDb, orgToday, expectPgError, freshClient, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const DOWN = new URL("../pending/rollback/0151_my_pickup_decisions.down.sql", import.meta.url);
@@ -13,6 +13,8 @@ let shift: string; const rec: Record<string, string> = {};
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 1800);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
   for (const r of (await db.admin.query("select id, caregiver_code from ogevia.caregiver_records where organization_id = $1", [w.orgA])).rows) rec[r.caregiver_code] = r.id;
   const today = await orgToday(db);

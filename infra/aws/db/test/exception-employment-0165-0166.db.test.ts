@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, freshClient, orgToday, satisfyHardRequirements, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, ageVisit, api, asActor, createTestDb, freshClient, orgToday, satisfyHardRequirements, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 let db: TestDb; let w: World; let today: string;
@@ -15,6 +15,9 @@ const day = (n: number) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 864e5
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 2000);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
+  await approveForService(db, w, w.caregiverA3, w.serviceA);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
   today = await orgToday(db);
 }, 240_000);

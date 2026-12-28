@@ -849,7 +849,8 @@ drop function ogevia_api.list_caregivers_on_hold(uuid);
 drop function ogevia.caregiver_shift_blocks(uuid, uuid);
 drop function ogevia_api.mark_cpr_tb_received(uuid, uuid, text, text, uuid);
 drop function ogevia.assert_shift_hard_rules(uuid, uuid, uuid, timestamptz, timestamptz);
-drop function ogevia.cpr_tb_waiver(uuid, uuid, text, date);
+drop function ogevia.cpr_tb_waiver(uuid, uuid, text);
+drop function ogevia.can_extend_cpr_tb(uuid);
 drop function ogevia.cpr_tb_waiver_message(text, text);
 drop function ogevia.cpr_tb_applies(uuid, text, uuid);
 drop table ogevia.caregiver_document_receipts;
@@ -1032,5 +1033,57 @@ begin
           and not ogevia.shift_is_called_out(sh2.id)
           and exists (select 1 from ogevia.readiness_checks(p_organization_id, sh2.caregiver_record_id, sh2.service_id, sh2.starts_at, sh2.ends_at, 'shift') k2
                       where k2.status = 'blocked' and k2.check_name <> 'service')));
+end;
+$$;
+
+-- approve_readiness_override as 0123 left it.
+create or replace function ogevia_api.approve_readiness_override(
+  p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text, p_issue_key text, p_reason text, p_idempotency_key uuid default null
+)
+returns jsonb language plpgsql security definer set search_path = ogevia, pg_temp as $$
+declare
+  v_actor uuid := ogevia.require_actor();
+  v_reason text := btrim(coalesce(p_reason, ''));
+  v_fp text := concat_ws('|', p_organization_id, p_caregiver_record_id, p_requirement, p_issue_key, v_reason);
+  v_prior jsonb;
+  v_rec ogevia.caregiver_records%rowtype;
+  c record;
+  v_key text;
+  v_id uuid;
+  v_out jsonb;
+begin
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  if not ogevia.has_permission(p_organization_id, 'caregivers.compliance.manage') then
+    raise exception 'Only an administrator can approve a readiness override' using errcode = 'OGA03';
+  end if;
+  v_prior := ogevia.idempotency_begin('approve_readiness_override', p_idempotency_key, p_organization_id, v_fp);
+  if v_prior is not null then return v_prior; end if;
+  if p_requirement is null or p_requirement not in ('cpr', 'tb') then raise exception 'Choose CPR or TB' using errcode = 'OGV22'; end if;
+  if length(v_reason) not between 5 and 500 then raise exception 'Enter the reason for this override (at least 5 characters)' using errcode = 'OGV22'; end if;
+  perform ogevia.lock_caregiver(p_caregiver_record_id);
+  select * into v_rec from ogevia.caregiver_records r where r.id = p_caregiver_record_id and r.organization_id = p_organization_id and r.deleted_at is null for update;
+  if v_rec.id is null then raise exception 'Caregiver not found' using errcode = 'OGN04'; end if;
+  select * into c from ogevia.document_requirement_check(p_organization_id, v_rec.id, p_requirement, null, null);
+  if c.status = 'ok' then raise exception 'This requirement is already verified. There is nothing to override.' using errcode = 'OGC09'; end if;
+  if c.status in ('type_not_set', 'policy_not_set') then
+    raise exception 'The agency has not finished the CPR and TB setup. Finish the setup; there is no document issue to override.' using errcode = 'OGC09';
+  end if;
+  v_key := ogevia.readiness_issue_key(c.status, c.document_id, c.version_id, c.valid_until);
+  -- the decision is about the issue the admin REVIEWED: if it changed since (new upload, new expiry, verified), nothing is approved
+  if p_issue_key is distinct from v_key then
+    raise exception 'This issue changed since you opened it. Reload the profile and review the current issue.' using errcode = 'OGC09';
+  end if;
+  select o.id into v_id from ogevia.caregiver_readiness_overrides o
+   where o.caregiver_record_id = v_rec.id and o.requirement = p_requirement and o.issue_key = v_key and o.revoked_at is null;
+  if v_id is null then
+    insert into ogevia.caregiver_readiness_overrides (organization_id, caregiver_record_id, requirement, issue_status, issue_key, document_id, version_id, document_valid_until, reason, approved_by)
+    values (p_organization_id, v_rec.id, p_requirement, c.status, v_key, c.document_id, c.version_id, c.valid_until, v_reason, v_actor) returning id into v_id;
+    perform ogevia.write_audit(p_organization_id, 'caregiver.readiness_override_approved', 'caregiver_readiness_overrides', v_id, null,
+      jsonb_build_object('caregiver_record_id', v_rec.id, 'requirement', p_requirement, 'issue_status', c.status, 'issue_key', v_key, 'document_valid_until', c.valid_until), v_reason);
+    perform ogevia.compliance_evaluate(p_organization_id, v_rec.id, v_actor);
+  end if;
+  v_out := jsonb_build_object('id', v_id, 'requirement', p_requirement, 'issueStatus', c.status, 'issueKey', v_key, 'active', true);
+  perform ogevia.idempotency_finish('approve_readiness_override', p_idempotency_key, p_organization_id, v_fp, v_out);
+  return v_out;
 end;
 $$;

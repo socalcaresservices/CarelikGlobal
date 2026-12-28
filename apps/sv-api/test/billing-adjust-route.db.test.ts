@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestDb, freshClient, seedWorld, signedVisit, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { approveForService, createTestDb, freshClient, seedWorld, signedVisit, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createHandler } from "../src/handler";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { MemoryIdentityAdmin } from "../src/identity";
@@ -12,6 +12,7 @@ let db: TestDb, w: World, h: ReturnType<typeof createHandler>;
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 2200);
+  await approveForService(db, w, w.caregiverA3, w.serviceA);
   const dir = "../../../infra/aws/db/pending/migrations/";
   const c = await db.admin.connect();
   try { for (const f of readdirSync(new URL(dir, import.meta.url)).filter((x) => x.endsWith(".sql")).sort()) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(`${dir}${f}`, import.meta.url), "utf8")); await c.query("commit"); } } finally { c.release(); }

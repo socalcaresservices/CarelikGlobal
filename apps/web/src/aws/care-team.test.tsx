@@ -43,7 +43,7 @@ function fakeApi(role: Role, extra: string[] = []) {
       met: approved ? 5 : (canApproveNew ? 2 : 1), total: 5, waitingOn: approved || canApproveNew ? [] : ["Required training"], canApprove: !approved && canApproveNew, hireDate: "2026-10-01", graceDays: 30, cprTbDueDate: "2026-10-31", enforcementActive: false,
       items: [item("background", "Background check", "hard", "met", "Verified", { metOn: "2026-10-30", actorName: "ogeviamanager", nextAction: "view" }), item("training", "Required training", "hard", approved || canApproveNew ? "met" : "unmet", approved || canApproveNew ? "Done" : "Not recorded", approved || canApproveNew ? { metOn: "2026-10-18", nextAction: "reopen" } : { nextAction: "record" }),
         { ...item("signin", "App sign-in", "followup", "unmet", signinDetail, { nextAction: signinAction, extra: { lastSentAt: invited?.at ?? null, sendCount: invited?.count ?? null } }) },
-        { ...item("cpr", "CPR certificate", "flexible", "pending", "Not uploaded"), dueDate: extended ?? "2026-10-31", nextAction: "upload" }, { ...item("tb", "TB clearance", "flexible", "pending", "Not uploaded"), dueDate: "2026-10-31", nextAction: "upload" }] };
+        { ...item("cpr", "CPR certificate", "flexible", "pending", "Not uploaded"), dueDate: extended ?? "2026-10-31", nextAction: "upload", ...(extra.includes("test:not-delegated") ? { extra: { canExtend: false } } : {}) }, { ...item("tb", "TB clearance", "flexible", "pending", "Not uploaded"), dueDate: "2026-10-31", nextAction: "upload" }] };
   };
   const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -342,6 +342,13 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
     fireEvent.click(within(cprRow).getByRole("button", { name: "Mark received" }));
     await waitFor(() => expect(api.calls.some((c) => c.path.endsWith("/cpr-tb/received"))).toBe(true));
     expect(api.calls.find((c) => c.path.endsWith("/cpr-tb/received"))!.body).toEqual({ organizationId: ORG, requirement: "cpr" });
+  });
+
+  it("with 0170, a manager the Owner has not delegated is not offered Extend, and can still mark received", async () => {
+    renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "manager", ["caregivers.compliance.extend", "test:not-delegated"]);
+    const cprRow = (await within(await screen.findByTestId("readiness-checklist")).findByText("CPR")).closest("tbody")!;
+    expect(within(cprRow).queryByRole("button", { name: "Extend" })).not.toBeInTheDocument();
+    expect(within(cprRow).getByRole("button", { name: "Mark received" })).toBeInTheDocument();
   });
 
   it("every action button is at least 44px high on a phone and the requirements table stacks into one column", async () => {

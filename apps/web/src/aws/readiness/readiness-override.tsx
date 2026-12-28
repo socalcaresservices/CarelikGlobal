@@ -93,7 +93,7 @@ function RevokeOverrideDialog({ override, requirement, onClose }: { override: Re
 }
 
 /** Details of the override in force: expiration date, approving admin, approval time, reason, and Revoke (administrators). Earlier approvals and revocations are kept below. */
-export function OverrideDetails({ caregiverRecordId, item, canRevoke }: { caregiverRecordId: string; item: ReadinessItem; canRevoke: boolean }) {
+export function OverrideDetails({ caregiverRecordId, item, canRevoke, releases = true }: { caregiverRecordId: string; item: ReadinessItem; canRevoke: boolean; releases?: boolean }) {
   const o = item.extra.override && typeof item.extra.override === "object" ? item.extra.override : null;
   const history = useReadinessOverrides(caregiverRecordId, canRevoke);
   const [revoking, setRevoking] = useState(false);
@@ -108,7 +108,7 @@ export function OverrideDetails({ caregiverRecordId, item, canRevoke }: { caregi
         <dt className="font-medium text-slate-700">Allowed</dt><dd>{formatDateTime(o.approvedAt)}</dd>
         <dt className="font-medium text-slate-700">Reason</dt><dd className="break-words">{o.reason}</dd>
       </dl>
-      <p className="mt-2 text-xs text-slate-600">The document is still {(item.extra.issueLabel ?? "").toLowerCase().replace(" doc", "") || "not current"}; this exception does not make it current or verified. It ends when the document is fixed, or an administrator revokes it.</p>
+      <p className="mt-2 text-xs text-slate-600">The document is still {(item.extra.issueLabel ?? "").toLowerCase().replace(" doc", "") || "not current"}; this exception does not make it current or verified. {releases ? "It ends when the document is fixed, or an administrator revokes it." : "It no longer allows new shifts: only a verified document does."}</p>
       {canRevoke ? <div className="mt-2"><button type="button" className={rowButton} onClick={() => setRevoking(true)}>Revoke</button></div> : null}
       {earlier.length > 0 ? (
         <details className="mt-2"><summary className="cursor-pointer text-xs font-semibold text-slate-700">History ({earlier.length})</summary>
@@ -131,12 +131,13 @@ function download(name: string, blob: Blob) {
 /** Compliance report: every admin-approved exception, whether the issue still applies, who approved it and why. Active first, then the history. */
 export function ReadinessOverridesReport() {
   const { hasPermission } = useOrganization();
+  const newRules = hasPermission("caregivers.compliance.extend");   // exists only with migration 0170
   const q = useReadinessOverrides(null, hasPermission("readiness.read") || hasPermission("caregivers.compliance.manage"));
   if (!q.available) return null;
   return (
     <section aria-label="Admin-approved exceptions" data-testid="overrides-report" className="space-y-1">
       <h2 className="text-base font-semibold text-slate-950">Admin-approved exceptions</h2>
-      <p className="text-xs text-slate-600">A document issue an administrator allowed work to continue through. The document is not fixed until it is verified again.</p>
+      <p className="text-xs text-slate-600">{newRules ? "Exceptions recorded earlier. They no longer allow new shifts: a CPR or TB hold is lifted only by a verified document." : "A document issue an administrator allowed work to continue through. The document is not fixed until it is verified again."}</p>
       {q.rows.length > 0 ? (
         <div className="flex flex-wrap gap-2 print:hidden" data-testid="overrides-export">
           <button type="button" className={rowButton} onClick={() => {

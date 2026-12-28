@@ -111,16 +111,31 @@ describe("CPR and TB (D2), with the enforcement switch off", () => {
     expect(await outcome(extend(rec, "cpr", 40))).toBe("refused:OGA03");
     await call(w.ownerA, "select ogevia_api.set_override_delegation($1,'cpr_tb_extension','manager',true,'Synthetic: managers extend')", [w.orgA]);
     expect(await outcome(extend(rec, "cpr", 40))).toBe("allowed");
+    const canExtend = async (a: Actor) => item((await call(a, "select ogevia_api.get_caregiver_readiness($1,$2) as r", [w.orgA, rec]))[0].r, "cpr").extra.canExtend;
+    expect([await canExtend(w.managerA), await canExtend(w.ownerA)]).toEqual([true, true]);
+    await call(w.ownerA, "select ogevia_api.set_override_delegation($1,'cpr_tb_extension','manager',false,'Synthetic: withdrawn')", [w.orgA]);
+    expect(await outcome(extend(rec, "cpr", 45))).toBe("refused:OGA03");
+    expect([await canExtend(w.managerA), await canExtend(w.ownerA)]).toEqual([false, true]);
+    await call(w.ownerA, "select ogevia_api.set_override_delegation($1,'cpr_tb_extension','manager',true,'Synthetic: managers extend')", [w.orgA]);
   });
-  it("Manager extensions are recorded but do not lift the block; the Owner's does, up to its date; a Scheduler can do neither", async () => {
+  it("no extension lifts the block, the Owner's included; only verification does; a Scheduler cannot extend", async () => {
     const rec = await newHire("Extended");
     expect(await outcome(extend(rec, "cpr", 40, w.schedulerA))).toBe("refused:OGA03");
     expect(await outcome(received(rec, "cpr", w.schedulerA))).toBe("refused:OGA03");
     await extend(rec, "cpr", 40); await extend(rec, "tb", 40);
     await expectPgError(schedule(rec, "09:00", "10:00", await add(10)), "OGR30", /CPR/);
     await extend(rec, "cpr", 50, w.ownerA); await extend(rec, "tb", 50, w.ownerA);
+    expect((await q("select count(*)::int n from ogevia.caregiver_cpr_tb_extensions where caregiver_record_id=$1", [rec]))[0].n).toBe(4);
+    await expectPgError(schedule(rec, "09:00", "10:00", await add(10)), "OGR30", /CPR/);
+    await evaluate(rec);
+    expect(await openHold(rec)).toBe(1);
+    await documentFor(rec, cpr, "verified", -1, 300); await documentFor(rec, tb, "verified", -1, 300);
     expect(await outcome(schedule(rec, "09:00", "10:00", await add(10)))).toBe("allowed");
-    await expectPgError(schedule(rec, "09:00", "10:00", await add(51)), "OGR30", /CPR/);
+  });
+  it("a caregiver-and-document override cannot be recorded: it is not a one-shift exception", async () => {
+    const rec = await newHire("Override");
+    const key = item(await readiness(rec), "cpr").extra.issueKey;
+    expect(await outcome(call(w.ownerA, "select ogevia_api.approve_readiness_override($1,$2,'cpr',$3,'Synthetic reason',null)", [w.orgA, rec, key]))).toBe("refused:OGC09");
   });
   it("received history cannot be changed or deleted, and another agency cannot mark it", async () => {
     const rec = await newHire("History");
@@ -174,7 +189,7 @@ describe("background check (D3, D8)", () => {
     await call(w.managerA, "select ogevia_api.mark_cpr_tb_received($1,$2,'cpr')", [w.orgA, rec]);
     await agrees("cpr", true, "received");                 // received is not verified
     await call(w.ownerA, "select ogevia_api.extend_cpr_tb_due_date($1,$2,'tb',$3::date,'Synthetic Owner extension')", [w.orgA, rec, await add(40)]);
-    await agrees("tb", false, "extended");
+    await agrees("tb", true, null);                        // an extension moves the date only
     expect((await item("background")).blocksShifts).toBe(false);   // approved
   });
   it("the list's on-hold answer is the checklist's answer, and says nothing to a role that may not see it", async () => {
@@ -205,12 +220,33 @@ describe("background check (D3, D8)", () => {
   });
 });
 
+describe("D9 impact list", () => {
+  it("lists what the server blocks: an extended or unverified caregiver is listed, a verified one is not", async () => {
+    const extended = await newHire("D9Extended"); await extend(extended, "cpr", 40, w.ownerA);
+    const clear = await newHire("D9Clear"); await documentFor(clear, cpr, "verified", -1, 300); await documentFor(clear, tb, "verified", -1, 300);
+    const short = await newHire("D9Short"); await documentFor(short, cpr, "verified", -1, 300); await documentFor(short, tb, "verified", -1, 300);
+    await schedule(short, "09:00", "10:00", await add(250));
+    await setDates((await q("select v.id from ogevia.document_versions v join ogevia.staff_documents d on d.id = v.document_id where d.caregiver_record_id=$1 and d.document_type_id=$2", [short, cpr]))[0].id, { expires: 100 });
+    const sql = readFileSync(new URL("../../../../docs/releases/2027-01-cleanup/step1/D9-cpr-tb-blocked.sql", import.meta.url), "utf8").replaceAll(":'org_id'", `'${w.orgA}'`);
+    const rows = await q(sql);
+    const code = async (rec: string) => (await q("select caregiver_code from ogevia.caregiver_records where id=$1", [rec]))[0].caregiver_code;
+    const of = async (rec: string) => { const c = await code(rec); return rows.filter((r) => r.caregiver_code === c).map((r) => `${r.requirement}:${r.status}`).sort(); };
+    expect(await of(extended)).toEqual(["cpr:missing", "tb:missing"]);
+    expect(await of(clear)).toEqual([]);
+    expect(await of(short)).toEqual(["cpr:expires_during"]);
+  });
+});
+
 describe("rollback", () => {
   it("restores the earlier rules, and 0170 applies again", async () => {
     await runSql(readFileSync(new URL("../pending/rollback/0170_cpr_tb_background_blocks.down.sql", import.meta.url), "utf8"));
     const rec = await newHire("Rollback");
     expect(await outcome(schedule(rec, "09:00", "10:00", await add(200)))).toBe("allowed");
+    // An override recorded before 0170 is kept on file and releases nothing afterwards.
+    const key = item(await readiness(rec), "cpr").extra.issueKey;
+    await call(w.ownerA, "select ogevia_api.approve_readiness_override($1,$2,'cpr',$3,'Synthetic earlier override',null)", [w.orgA, rec, key]);
     await runSql(readFileSync(new URL("0170_cpr_tb_background_blocks.sql", PENDING), "utf8"));
     await expectPgError(schedule(rec, "09:00", "10:00", await add(201)), "OGR30", /CPR/);
+    expect((await q("select count(*)::int n from ogevia.caregiver_readiness_overrides where caregiver_record_id=$1", [rec]))[0].n).toBe(1);
   });
 });

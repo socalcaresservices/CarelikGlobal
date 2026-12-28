@@ -1,5 +1,6 @@
 -- 0170: background-check, CPR/TB and service-approval blocks (owner decisions 2026-12-27; requirements D2, D3, D4, D8, D10, D1, E1).
 -- E1: a caregiver not approved for a service is never newly assigned to it, with or without the enforcement and Service checks switches.
+-- A CPR/TB hold on new work is lifted only by verification: a due-date extension moves the date, and the 0123 caregiver-and-document override releases nothing.
 -- Adds one table and one permission and replaces functions. It deletes and rewrites NO data.
 -- Visit start (D7, owner decision 2026-12-27): only an inactive profile or a background check that is not approved refuses a new live visit.
 -- Standing assignments: only the service-approval rule (E1) is added; their other checks are unchanged. Existing rows are never changed.
@@ -39,9 +40,9 @@ language sql stable set search_path = ogevia, pg_temp as $$
     order by (r.service_id is null) limit 1), '') <> 'not_required';
 $$;
 
--- Where a CPR/TB issue stands on p_on: 'extended' (the Owner's extension, date not passed; the only one that lifts the block), 'awaiting_review' (the newest upload) or
--- 'received' (marked, and no upload since). Received and uploaded-but-unreviewed are NOT verified, so they still block (owner decision 2026-12-28).
-create function ogevia.cpr_tb_waiver(p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text, p_on date) returns text
+-- What is in progress on a CPR/TB issue: 'awaiting_review' (the newest upload) or 'received' (marked, and no upload since). Neither is verification, so both still
+-- block. A due-date extension is not listed: it moves the due date only and never lifts a block (owner decision 2026-12-28).
+create function ogevia.cpr_tb_waiver(p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text) returns text
 language sql stable set search_path = ogevia, pg_temp as $$
   with versions as (
     select v.review_status, v.uploaded_at, v.version_number
@@ -51,11 +52,6 @@ language sql stable set search_path = ogevia, pg_temp as $$
     where t.organization_id = p_organization_id and t.work_requirement = p_requirement and t.is_active and d.caregiver_record_id = p_caregiver_record_id
   )
   select case
-    when exists (select 1 from ogevia.caregiver_cpr_tb_extensions e
-                  where e.organization_id = p_organization_id and e.caregiver_record_id = p_caregiver_record_id and e.requirement = p_requirement
-                    and e.new_due_date >= p_on
-                    and exists (select 1 from ogevia.organization_memberships m
-                                 where m.organization_id = e.organization_id and m.user_id = e.extended_by and m.role = 'organization_owner')) then 'extended'
     when (select x.review_status from versions x order by x.version_number desc limit 1) = 'awaiting_review' then 'awaiting_review'
     when exists (select 1 from ogevia.caregiver_document_receipts r
                   where r.organization_id = p_organization_id and r.caregiver_record_id = p_caregiver_record_id and r.requirement = p_requirement
@@ -64,8 +60,19 @@ language sql stable set search_path = ogevia, pg_temp as $$
 $$;
 
 create function ogevia.cpr_tb_waiver_message(p_requirement text, p_waiver text) returns text language sql immutable set search_path = ogevia, pg_temp as $$
-  select upper(p_requirement) || case p_waiver when 'received' then ': received, upload needed' when 'extended' then ': extended' else ': needs verification' end;
+  select upper(p_requirement) || case p_waiver when 'received' then ': received, upload needed' else ': needs verification' end;
 $$;
+
+-- Who may move a CPR/TB due date: the Owner, an Administrator, or a Manager only while the Owner's delegation is in force (D4).
+create function ogevia.can_extend_cpr_tb(p_organization_id uuid) returns boolean language plpgsql stable security definer set search_path = ogevia, pg_temp as $$
+begin
+  return ogevia.has_permission(p_organization_id, 'caregivers.compliance.extend')
+     and (ogevia.has_permission(p_organization_id, 'caregivers.compliance.manage')
+          or exists (select 1 from ogevia.organization_memberships m where m.organization_id = p_organization_id and m.user_id = ogevia.current_user_id() and m.status = 'active'
+                      and 'organization_admin' in (m.role, m.caregiver_office_role))
+          or ogevia.owner_authorized(p_organization_id, 'cpr_tb_extension'));
+end $$;
+revoke all on function ogevia.can_extend_cpr_tb(uuid) from public;
 
 -- Backstop for any path that writes a shift without running the readiness gate.
 create function ogevia.assert_shift_hard_rules(p_organization_id uuid, p_caregiver_record_id uuid, p_service_id uuid, p_starts timestamptz, p_ends timestamptz)
@@ -81,7 +88,7 @@ begin
     raise exception '%', case when v_compliance then 'Compliance hold. ' else '' end || v_msgs using errcode = 'OGR30', detail = v_codes;
   end if;
 end $$;
-revoke all on function ogevia.cpr_tb_applies(uuid, text, uuid), ogevia.cpr_tb_waiver(uuid, uuid, text, date), ogevia.cpr_tb_waiver_message(text, text),
+revoke all on function ogevia.cpr_tb_applies(uuid, text, uuid), ogevia.cpr_tb_waiver(uuid, uuid, text), ogevia.cpr_tb_waiver_message(text, text),
   ogevia.assert_shift_hard_rules(uuid, uuid, uuid, timestamptz, timestamptz) from public;
 
 create function ogevia_api.mark_cpr_tb_received(p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text, p_note text default null, p_idempotency_key uuid default null)
@@ -136,7 +143,6 @@ declare
   -- 0170: work being SCHEDULED. Visit start and standing assignments keep their earlier behaviour.
   v_scheduling boolean := p_context in ('shift', 'care_request', 'reschedule', 'series');
   v_waiver text;
-  v_on date;
 begin
   select * into v_rec from ogevia.caregiver_records r
   where r.id = p_caregiver_record_id and r.organization_id = p_organization_id and r.deleted_at is null;
@@ -200,24 +206,20 @@ begin
     end if;
     -- 0123: an ADMIN OVERRIDE of this exact issue (this caregiver, this requirement, this document version and expiry) lifts only this block. The document keeps its status
     -- (still Expired, Missing, Rejected or waiting for review); the override is shown, never turned into a verification. A different document or a later expiry has a different issue key.
-    if d.status in ('missing', 'awaiting_review', 'rejected', 'expired', 'expiry_missing', 'expires_during') then
+    -- 0170: not for work being scheduled. That override covers a caregiver and document, not one shift, so it no longer releases a new assignment.
+    if not v_scheduling and d.status in ('missing', 'awaiting_review', 'rejected', 'expired', 'expiry_missing', 'expires_during') then
       v_rov := ogevia.readiness_override_for(p_organization_id, p_caregiver_record_id, d.requirement, d.status, d.document_id, d.version_id, d.valid_until);
       if v_rov is not null then
         return query select d.requirement, 'overridden'::text, d.status, (ogevia.readiness_issue_label(d.status) || ': approved by an administrator')::text, false;
         continue;
       end if;
     end if;
-    -- 0170 (D2): for scheduling, CPR/TB that is missing, rejected, expired or not yet verified blocks from the first day, without the enforcement switch.
-    if v_scheduling and d.status in ('missing', 'awaiting_review', 'rejected', 'expired', 'expires_during') then
-      v_on := ogevia.organization_local_date(p_organization_id, coalesce(p_starts, now()));
-      v_waiver := ogevia.cpr_tb_waiver(p_organization_id, p_caregiver_record_id, d.requirement, v_on);
-      if v_waiver = 'extended' then
-        return query select d.requirement, 'pending'::text, d.status, ogevia.cpr_tb_waiver_message(d.requirement, v_waiver), false;
-      else
-        return query select d.requirement, 'blocked'::text, d.status,
-                            case when v_waiver is null then ogevia.readiness_message(d.requirement, d.status) else ogevia.cpr_tb_waiver_message(d.requirement, v_waiver) end,
-                            ogevia.cpr_tb_applies(p_organization_id, d.requirement, p_service_id);
-      end if;
+    -- 0170 (D2): for scheduling, CPR/TB that is not verified and current blocks from the first day, without the enforcement switch. Only verification lifts it.
+    if v_scheduling and d.status in ('missing', 'awaiting_review', 'rejected', 'expired', 'expiry_missing', 'expires_during') then
+      v_waiver := ogevia.cpr_tb_waiver(p_organization_id, p_caregiver_record_id, d.requirement);
+      return query select d.requirement, 'blocked'::text, d.status,
+                          case when v_waiver is null then ogevia.readiness_message(d.requirement, d.status) else ogevia.cpr_tb_waiver_message(d.requirement, v_waiver) end,
+                          ogevia.cpr_tb_applies(p_organization_id, d.requirement, p_service_id);
       continue;
     end if;
     if d.status in ('missing', 'awaiting_review') then
@@ -314,7 +316,6 @@ declare
   v_bg text;
   v_base text;
   v_days text := ogevia.compliance_grace_days(p_organization_id)::text || '-day';
-  v_rov uuid;
   v_waiver text;
   v_applies boolean;
 begin
@@ -326,22 +327,11 @@ begin
     select * into c from ogevia.document_requirement_check(p_organization_id, p_caregiver_record_id, r, null, null);
     select * into g from ogevia.compliance_grace_for(p_organization_id, p_caregiver_record_id, p_as_of, r);
     if c.status = 'ok' then continue; end if;
-    -- 0123: an admin override of this exact issue keeps it OUT of the automatic compliance hold, and keeps it visible as a non-blocking row (reports and the follow-up queue still see it).
-    if c.status in ('missing', 'awaiting_review', 'rejected', 'expired', 'expiry_missing', 'expires_during') then
-      v_rov := ogevia.readiness_override_for(p_organization_id, p_caregiver_record_id, r, c.status, c.document_id, c.version_id, c.valid_until);
-      if v_rov is not null then
-        return query select r, 'overridden_' || c.status, (ogevia.readiness_issue_label(c.status) || ': approved by an administrator')::text, false, null::date;
-        continue;
-      end if;
-    end if;
     -- 0170: the hold answers the same question as scheduling (D1).
     if c.status in ('missing', 'awaiting_review', 'rejected', 'expired', 'expires_during') then
-      v_waiver := ogevia.cpr_tb_waiver(p_organization_id, p_caregiver_record_id, r, ogevia.organization_local_date(p_organization_id, p_as_of));
+      v_waiver := ogevia.cpr_tb_waiver(p_organization_id, p_caregiver_record_id, r);
       v_applies := ogevia.cpr_tb_applies(p_organization_id, r, null);
-      if v_waiver = 'extended' then
-        return query select r, c.status || '_extended', ogevia.cpr_tb_waiver_message(r, v_waiver), false, g.due_date;
-        continue;
-      elsif v_waiver is not null or c.status = 'awaiting_review' then
+      if v_waiver is not null or c.status = 'awaiting_review' then
         return query select r, c.status || case v_waiver when 'received' then '_received' else '_pending' end,
                             ogevia.cpr_tb_waiver_message(r, coalesce(v_waiver, 'awaiting_review')), v_applies, g.due_date;
         continue;
@@ -369,7 +359,7 @@ begin
       return query select r, c.status, 'Document type not set up'::text, false, null::date;
     else
       -- rejected, expired, expires_during, expiry_missing, policy_not_set: unchanged strict behaviour (type_not_set too, when there is no recorded work approval)
-      return query select r, c.status, ogevia.readiness_message(r, c.status), true, null::date;
+      return query select r, c.status, ogevia.readiness_message(r, c.status), c.status in ('policy_not_set', 'type_not_set') or v_applies, null::date;
     end if;
   end loop;
 end;
@@ -541,10 +531,7 @@ begin
   if not ogevia.has_permission(p_organization_id, 'caregivers.compliance.extend') then
     raise exception 'Only an Owner, Administrator or Manager can extend a CPR or TB date' using errcode = 'OGA03';
   end if;
-  if not (ogevia.has_permission(p_organization_id, 'caregivers.compliance.manage')
-          or exists (select 1 from ogevia.organization_memberships m where m.organization_id = p_organization_id and m.user_id = v_actor and m.status = 'active'
-                      and 'organization_admin' in (m.role, m.caregiver_office_role))
-          or ogevia.owner_authorized(p_organization_id, 'cpr_tb_extension')) then
+  if not ogevia.can_extend_cpr_tb(p_organization_id) then
     raise exception 'A Manager needs the Owner''s authorization to extend a CPR or TB date' using errcode = 'OGA03';
   end if;
   v_prior := ogevia.idempotency_begin('extend_cpr_tb_due_date', p_idempotency_key, p_organization_id, v_fp);
@@ -1036,7 +1023,8 @@ begin
       if v_ro.id is not null then select u.display_name into v_ro_name from ogevia.app_users u where u.id = v_ro.approved_by; end if;
     end if;
     v_extra := jsonb_build_object('issueStatus', d.status, 'issueKey', v_key, 'validUntil', d.valid_until, 'issueLabel', case when v_key is not null then ogevia.readiness_issue_label(d.status) end,
-                                  'waiver', case when d.status <> 'ok' then ogevia.cpr_tb_waiver(p_organization_id, v_rec.id, r, ogevia.organization_local_date(p_organization_id, now())) end);
+                                  'waiver', case when d.status <> 'ok' then ogevia.cpr_tb_waiver(p_organization_id, v_rec.id, r) end,
+                                  'canExtend', ogevia.can_extend_cpr_tb(p_organization_id));
     if v_ro.id is not null then
       v_extra := v_extra || jsonb_build_object('override', jsonb_build_object('id', v_ro.id, 'issueKey', v_ro.issue_key, 'issueStatus', v_ro.issue_status, 'validUntil', v_ro.document_valid_until,
                                                                              'approvedAt', v_ro.approved_at, 'approvedByName', v_ro_name, 'reason', v_ro.reason));
@@ -1257,3 +1245,14 @@ begin
                       where k2.status = 'blocked' and k2.check_name <> 'service')));
 end;
 $$;
+
+-- A caregiver-and-document override is not the Owner's one-shift exception, so no new one is recorded. Earlier ones stay on file and can still be revoked.
+create or replace function ogevia_api.approve_readiness_override(
+  p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text, p_issue_key text, p_reason text, p_idempotency_key uuid default null
+)
+returns jsonb language plpgsql security definer set search_path = ogevia, pg_temp as $$
+begin
+  perform ogevia.require_actor();
+  if not ogevia.is_active_member(p_organization_id) then raise exception 'Organization not found' using errcode = 'OGN04'; end if;
+  raise exception 'A CPR or TB hold on new shifts is lifted only by a verified document' using errcode = 'OGC09';
+end $$;

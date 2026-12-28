@@ -21,7 +21,7 @@ export interface ReadinessItem {
     /** App sign-in: true when approved before the first sign-in (0103). CPR/TB (0123): the admin override of the current document issue, when one is in force. */
     override?: boolean | ReadinessOverride;
     /** CPR/TB (0123): the exact document issue (status, document version, expiry) an administrator could override, its short label and the expiry date. */
-    issueStatus?: string; issueKey?: string | null; issueLabel?: string | null; validUntil?: string | null;
+    issueStatus?: string; issueKey?: string | null; issueLabel?: string | null; validUntil?: string | null; canExtend?: boolean;
   };
 }
 /** An administrator's override of ONE document issue for one caregiver (0123). The document keeps its status; this only records who lifted the scheduling block, when and why. */

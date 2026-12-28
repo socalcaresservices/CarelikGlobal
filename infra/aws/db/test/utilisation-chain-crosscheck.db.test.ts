@@ -1,7 +1,7 @@
 // Cross-check (SD10): the planned-usage read (0147 get_monthly_utilisation) and the monthly-chain report (0070) must give the SAME numbers for the same client, service and month. SYNTHETIC data only.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, signedVisit, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, signedVisit, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
@@ -34,6 +34,7 @@ const PENDING = new URL("../pending/migrations/", import.meta.url);
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 600);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
   const c = await db.admin.connect();
   try { for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(f, PENDING), "utf8")); await c.query("reset role"); await c.query("commit"); } } finally { c.release(); }
   today = await orgToday(db);
