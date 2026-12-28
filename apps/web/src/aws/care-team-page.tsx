@@ -40,6 +40,8 @@ import { documentStatusLabel } from "./readiness/format";
 import { ExportMenu } from "./export-menu";
 import { EmploymentStatusRow } from "./caregiver-employment";
 import { EMPLOYMENT_BADGE, EMPLOYMENT_LABEL, useEmploymentSummaries, type EmploymentStatus } from "./caregiver-employment-data";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
 import { COVERAGE_LABEL, useTravelPreference } from "./office-profile-data";
 import { TravelPreferenceForm } from "./travel-preference";
 import { assignOfficeAfterCreate, countyMatches, officeMatches, useOffices, usePeopleFacets } from "./offices-data";
@@ -265,10 +267,12 @@ function CaregiverContactEmail({ c }: { c: Caregiver }) {
     enabled: !!activeOrganizationId && hasPermission("staff.read"),
   });
   const savedEmail = roster.data?.staff.find((row) => row.caregiverRecordId === c.caregiverRecordId)?.contactEmail;
+  const dirty = email !== null && email.trim() !== (savedEmail ?? "");
+  useUnsavedChanges(dirty);
   return <Card>
     <form className="grid items-end gap-2 sm:grid-cols-[1fr_auto]" onSubmit={async (event) => {
       event.preventDefault();
-      if (saving || !email?.trim()) return;
+      if (saving || !dirty || !email?.trim()) return;
       setSaving(true); setResult(null);
       try {
         await api.post(`/v1/caregivers/${encodeURIComponent(c.caregiverRecordId)}/contact`, {
@@ -279,14 +283,15 @@ function CaregiverContactEmail({ c }: { c: Caregiver }) {
         await Promise.all(["aws-staff", "aws-caregivers", "caregiver-readiness", "aws-accounts"].map((key) =>
           qc.invalidateQueries({ queryKey: [key] })));
       } catch (cause) {
-        setResult({ error: true, text: message(cause, "Email could not be saved.") });
+        setResult({ error: true, text: saveFailed(cause) });
       } finally { setSaving(false); }
     }}>
       <label className="text-sm font-medium">Caregiver contact email
         <input className={inputClass} type="email" autoComplete="off" required maxLength={254}
           placeholder="Enter the caregiver's email" value={email ?? savedEmail ?? ""} onChange={(event) => setEmail(event.target.value)} />
       </label>
-      <Button type="submit" disabled={saving || !email?.trim()}>{saving ? "Saving…" : "Save contact email"}</Button>
+      <Button type="submit" disabled={saving || !dirty || !email?.trim()}>{saving ? "Saving…" : "Save contact email"}</Button>
+      <UnsavedNote show={dirty && !saving && !result?.error} className="sm:col-span-2" />
       <p className="text-xs text-slate-600 sm:col-span-2">{!hasPermission("staff.read") ? "Your role cannot view the saved contact." : roster.isError ? "Saved contact could not be loaded." : roster.isLoading ? "Loading saved contact…" : !savedEmail ? "No contact email saved." : "The saved contact email is in the row above."} Use App sign-in to manage invitations. Saving a contact address does not update an existing sign-in email.</p>
       {result ? <p role={result.error ? "alert" : "status"} className="text-sm sm:col-span-2">{result.text}</p> : null}
     </form>
@@ -301,6 +306,8 @@ function CaregiverDetails({ c }: { c: Caregiver }) {
   const key = useRef(newIdempotencyKey());
   useEffect(() => setV({ first: c.firstName, last: c.lastName, preferred: c.preferredName ?? "" }), [c.firstName, c.lastName, c.preferredName]);
   const set = (k: "first" | "last" | "preferred") => (x: string) => { setV((o) => ({ ...o, [k]: x })); key.current = newIdempotencyKey(); setState((s) => ({ ...s, done: false })); };
+  const dirty = v.first.trim() !== c.firstName || v.last.trim() !== c.lastName || v.preferred.trim() !== (c.preferredName ?? "");
+  useUnsavedChanges(dirty);
   async function save() {
     if (!v.first.trim() || !v.last.trim()) return setState({ busy: false, error: "Enter the caregiver's first and last name.", done: false });
     setState({ busy: true, error: null, done: false });
@@ -312,7 +319,7 @@ function CaregiverDetails({ c }: { c: Caregiver }) {
       await refresh();
       setState({ busy: false, error: null, done: true });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Not saved."), done: false });
+      setState({ busy: false, error: saveFailed(cause), done: false });
     }
   }
   return (
@@ -320,7 +327,7 @@ function CaregiverDetails({ c }: { c: Caregiver }) {
         <NameFields v={v} set={set} idPrefix="edit-cg" />
         {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
         {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">Saved. The change is in the record's history.</p> : null}
-        <div className="flex items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Save name"}</Button><InfoTip>Past visits keep the name they were recorded with.</InfoTip></div>
+        <div className="flex items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving…" : "Save name"}</Button><InfoTip>Past visits keep the name they were recorded with.</InfoTip><UnsavedNote show={dirty && !state.busy && !state.error} /></div>
       </form>
   );
 }
@@ -338,6 +345,8 @@ function EmploymentCard({ c, canManage }: { c: Caregiver; canManage: boolean }) 
   const [mode, setMode] = useState<string>(c.schedulingMode ?? "fixed");
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const key = useRef(newIdempotencyKey());
+  const dirty = canManage && (hire !== (c.hireType ?? "") || mode !== (c.schedulingMode ?? "fixed"));
+  useUnsavedChanges(dirty);
   async function save() {
     setState({ busy: true, error: null, done: null });
     try {
@@ -346,7 +355,7 @@ function EmploymentCard({ c, canManage }: { c: Caregiver; canManage: boolean }) 
       key.current = newIdempotencyKey();
       await qc.invalidateQueries({ queryKey: ["aws-caregivers"] });
       setState({ busy: false, error: null, done: "Saved. Visit rules are unchanged: sign-in, assignment, authorization, confirmation and hour limits still apply." });
-    } catch (cause) { setState({ busy: false, error: cause instanceof Error ? cause.message : "Not saved.", done: null }); }
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), done: null }); }
   }
   return (
     <div aria-label="Hire type and scheduling">
@@ -362,7 +371,8 @@ function EmploymentCard({ c, canManage }: { c: Caregiver; canManage: boolean }) 
             <select id="emp-mode" value={mode} onChange={(e) => { setMode(e.target.value); key.current = newIdempotencyKey(); }} className="mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm">
               <option value="fixed">{SCHEDULING_LABEL.fixed}</option><option value="flexible">{SCHEDULING_LABEL.flexible}</option>
             </select></div>
-          <Button type="submit" variant="secondary" disabled={state.busy}>{state.busy ? "Saving…" : "Save hire type and scheduling"}</Button>
+          <Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving…" : "Save hire type and scheduling"}</Button>
+          <UnsavedNote show={dirty && !state.busy && !state.error} className="sm:col-span-3" />
           <p className="flex items-center gap-1.5 text-xs text-slate-600 sm:col-span-3">Family relationship is recorded per client on each assignment.<InfoTip>EOR does not mean family, and Direct Hire does not require fixed shifts.</InfoTip></p>
           {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
           {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">{state.done}</p> : null}
@@ -385,6 +395,8 @@ function HireDateForm({ c }: { c: Caregiver }) {
   useEffect(() => setV((o) => ({ ...o, date: hireDate ?? "" })), [hireDate]);
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   const key = useRef(newIdempotencyKey());
+  const dirty = v.date !== (hireDate ?? "") || v.reason.trim() !== "";
+  useUnsavedChanges(dirty);
   async function save() {
     if (!v.date) return setState({ busy: false, error: "Choose the hire date.", done: false });
     if (v.reason.trim().length < 3) return setState({ busy: false, error: "Give a reason for the hire date.", done: false });
@@ -394,16 +406,18 @@ function HireDateForm({ c }: { c: Caregiver }) {
       key.current = newIdempotencyKey();
       await refresh();
       await qc.invalidateQueries({ queryKey: ["caregiver-readiness"] });
+      setV((o) => ({ ...o, reason: "" }));   // saved: nothing is left unsaved
       setState({ busy: false, error: null, done: true });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Not saved."), done: false });
+      setState({ busy: false, error: saveFailed(cause), done: false });
     }
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="grid gap-2 sm:grid-cols-[auto_1fr_auto] sm:items-end" aria-label="Hire date">
       <div><label htmlFor="hire-date" className="block text-xs font-medium text-slate-700">Hire date</label><input id="hire-date" type="date" value={v.date} onChange={(e) => { setV((o) => ({ ...o, date: e.target.value })); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
       <div><label htmlFor="hire-reason" className="block text-xs font-medium text-slate-700">Reason</label><input id="hire-reason" value={v.reason} maxLength={500} onChange={(e) => { setV((o) => ({ ...o, reason: e.target.value })); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
-      <Button type="submit" variant="secondary" disabled={state.busy}>{state.busy ? "Saving…" : "Save hire date"}</Button>
+      <Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving…" : "Save hire date"}</Button>
+      <UnsavedNote show={dirty && !state.busy && !state.error} className="sm:col-span-3" />
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p> : null}
       {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-3">Saved. The change is in the audit history.</p> : null}
     </form>
@@ -549,9 +563,10 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
   const columnTitle = "mb-1.5 text-[13px] font-bold text-og-accent";
   return (
     <section aria-label="Profile details" className={cardClass}>
+      <LeaveGuard />
       <div className="flex min-h-[58px] flex-wrap items-center justify-between gap-2 border-b border-og-line px-[18px] py-2.5 max-[900px]:px-3.5">
         <h2 className="text-[15px] font-bold">Profile details</h2>
-        {canManage ? <Button type="button" className="max-md:min-h-[44px]" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>{editing ? "Done editing" : "Edit profile"}</Button> : null}
+        {canManage ? <Button type="button" className="max-md:min-h-[44px]" aria-expanded={editing} onClick={() => (editing ? confirmLeave(() => setEditing(false)) : setEditing(true))}>{editing ? "Done editing" : "Edit profile"}</Button> : null}
       </div>
       <div className={`grid divide-og-line ${editing ? "grid-cols-1 divide-y" : `max-[900px]:grid-cols-1 max-[900px]:divide-y ${canManage ? "min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] min-[901px]:divide-x" : ""}`}`}>
         {canManage ? (
@@ -704,7 +719,7 @@ export function CaregiverDetailPage() {
       <ProfileHeader c={c} onOpen={setTab} />
       <ProfileTabs tabs={PROFILE_TABS} active={tab} onChange={setTab} />
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="max-md:[&_button]:min-h-[44px]">   {/* phone: every button in the profile is at least 44 px tall */}
-        {tab === "overview" ? <OverviewTab c={c} canManage={canManage} onManageSignIn={() => setTab("readiness")} /> : null}
+        {tab === "overview" ? <OverviewTab key={c.caregiverRecordId} c={c} canManage={canManage} onManageSignIn={() => setTab("readiness")} /> : null}
         {tab === "readiness" ? <ReadinessTab c={c} canManage={canManage} /> : null}
         {tab === "assignments" ? <AssignmentsTab c={c} canManage={canManage} /> : null}
         {tab === "documents" ? <DocumentsTab c={c} /> : null}

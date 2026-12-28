@@ -121,12 +121,12 @@ After two failed tries with the same approach, find the cause or change approach
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
 | B1 | One Edit profile button edits all ordinary profile fields together. | C1, C2 | IN PROGRESS | One Edit profile button opens every editor, but each editor still saves on its own |
-| B2 | Save changes stays off until something changes. Then show "Unsaved changes". | C2, C8 | IN PROGRESS | Save is off until something changes on the travel and service-office forms only. No "Unsaved changes" line; other forms unchanged |
+| B2 | Save changes stays off until something changes. Then show "Unsaved changes". | C2, C8 | IN PROGRESS | Save is off until something changes, then "Unsaved changes", on the profile name, contact email, hire date, hire type, home location and travel editors. Counties and office assignment still save on selection; sign-in, employment status and schedule color controls, and other edit screens, are unchanged. Each editor still has its own Save, not the C8 bar |
 | B3 | Show "Saving..." and block a second click while saving. | C7 | IN PROGRESS | New forms show "Saving..." and block a second click; not all edit screens checked |
 | B4 | Show "Changes saved" only after the server confirms, then show the saved record from the server. | C7 | IN PROGRESS | New forms show "Changes saved" only after the server answers and reload the saved record; other forms use their own messages |
-| B5 | If saving fails, show "Unable to save. Your entries are still here." and keep every entry. | C7 | IN PROGRESS | Entries are kept on failure; the required wording is not used everywhere |
+| B5 | If saving fails, show "Unable to save. Your entries are still here." and keep every entry. | C7 | IN PROGRESS | Profile name, contact email, hire date, hire type, home location and travel editors keep entries and show "Unable to save. Your entries are still here." followed by the server's reason. Counties, office assignment, sign-in, employment status, schedule color and other edit screens are unchanged |
 | B6 | If only part saves, say which part saved and which did not. | C7 | NOT STARTED | Not built (AUDIT-2026-12-28) |
-| B7 | Warn before leaving with unsaved changes: Keep editing or Discard changes. | C9 | NOT STARTED | Not built (AUDIT-2026-12-28) |
+| B7 | Warn before leaving with unsaved changes: Keep editing or Discard changes. | C9 | IN PROGRESS | Caregiver profile editors listed in B2 warn (Keep editing / Discard changes) on links, tab change, Back/Forward, Done editing, Close location, organization switch, sign out, and reload/close (browser's own prompt). Manage sign-in and employment status forms, client pages and other edit screens do not warn |
 | B8 | If someone else changed the record first, do not overwrite it silently. | - | NOT STARTED | Not built (AUDIT-2026-12-28) |
 | B9 | The same save behavior is used on every edit screen in this work. | C7, S2 | NOT STARTED | Each form still has its own state and messages |
 
@@ -251,12 +251,12 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | A8 | IN PROGRESS | partial | web suite | compared, differences | no |
 | A9 | IN PROGRESS | yes | web suite | not captured | no |
 | B1 | IN PROGRESS | partial | web suite | compared, differences | no |
-| B2 | IN PROGRESS | partial | office-assignments.test.tsx (travel form) | not captured | no |
+| B2 | IN PROGRESS | partial | unsaved-changes.test.tsx, office-assignments.test.tsx | not captured | no |
 | B3 | IN PROGRESS | partial | web suite | not captured | no |
 | B4 | IN PROGRESS | partial | web suite | not captured | no |
-| B5 | IN PROGRESS | partial | web suite | not captured | no |
+| B5 | IN PROGRESS | partial | unsaved-changes.test.tsx, web suite | not captured | no |
 | B6 | NOT STARTED | no | no | not captured | no |
-| B7 | NOT STARTED | no | no | not captured | no |
+| B7 | IN PROGRESS | partial | unsaved-changes.test.tsx (organization switch and sign out not tested; not checked in a real browser) | not captured | no |
 | B8 | NOT STARTED | no | no | N/A | no |
 | B9 | NOT STARTED | no | no | not captured | no |
 | P1 | IN PROGRESS | partial | web suite | compared, differences | no |

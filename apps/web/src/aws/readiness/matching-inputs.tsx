@@ -8,6 +8,8 @@ import { useAwsApi } from "../aws-workspace";
 import { actionError } from "./format";
 import { useGuardedMutate } from "./use-guarded";
 import { InfoTip } from "../ui/info-tip";
+import { UnsavedNote } from "../unsaved-changes-ui";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "../unsaved-changes";
 
 type Tag = { tagId: string; label: string };
 type Experience = { reviewed: boolean; reviewedAt: string | null; tags: { tagId: string; label: string; status: string }[] };
@@ -127,12 +129,15 @@ function LocationForm({ path, current, currentCity, onDone }: { path: string; cu
   const displayedCity = cityEdited || zip === current ? city : suggestion.data?.city ?? "";
   const save = useMutation({ mutationFn: () => api.post(path, { organizationId: activeOrganizationId, zip, city: displayedCity.trim() || null }), onSuccess: onDone });
   const send = useGuardedMutate(save);
-  return <form className="grid items-end gap-2 sm:grid-cols-[7rem_1fr_auto]" aria-label="Location input" onSubmit={(e) => { e.preventDefault(); if (/^\d{5}$/.test(zip) && !suggestion.isFetching) send(); }}>
+  const dirty = zip !== (current ?? "") || displayedCity.trim() !== (currentCity ?? "");
+  useUnsavedChanges(dirty, "location");
+  return <form className="grid items-end gap-2 sm:grid-cols-[7rem_1fr_auto]" aria-label="Location input" onSubmit={(e) => { e.preventDefault(); if (dirty && /^\d{5}$/.test(zip) && !suggestion.isFetching) send(); }}>
     <label className="block text-sm">ZIP code<input inputMode="numeric" autoComplete="off" pattern="[0-9]{5}" maxLength={5} value={zip} onChange={(e) => { setZip(e.target.value); setCityEdited(false); setCity(e.target.value === current ? currentCity ?? "" : ""); }} className={inputClass} /></label>
     <label className="block text-sm">City (optional)<input list={cityListId} value={displayedCity} maxLength={100} onChange={(e) => { setCityEdited(true); setCity(e.target.value); }} className={inputClass} /><datalist id={cityListId}>{suggestion.data?.candidates?.map((candidate) => <option key={candidate} value={candidate} />)}</datalist></label>
-    <Button type="submit" disabled={save.isPending || suggestion.isFetching || !/^\d{5}$/.test(zip)}>Save location</Button>
+    <Button type="submit" disabled={save.isPending || suggestion.isFetching || !dirty || !/^\d{5}$/.test(zip)}>Save location</Button>
+    <UnsavedNote show={dirty && !save.isPending && !save.isError} className="sm:col-span-3" />
     <p className="text-xs text-slate-600 sm:col-span-3">{suggestion.isFetching ? "Looking up the city…" : suggestion.isError ? "City lookup is unavailable. Enter the city manually." : "Select a suggested city or enter it manually."}</p>
-    {save.isError ? <p role="alert">{actionError(save.error, "Location could not be saved.")}</p> : null}
+    {save.isError ? <p role="alert">{saveFailed(save.error)}</p> : null}
 
   </form>;
 }
@@ -149,7 +154,7 @@ export function MatchingLocation({ caregiverRecordId, clientId }: { caregiverRec
   return <SummarySection title="Location" summary={q.data ? `ZIP: ${q.data.zip ?? "Not provided"}${q.data.city ? ` · ${q.data.city}` : ""}` : undefined}><div className="space-y-2">
     {q.isLoading ? <p role="status">Loading…</p> : null}
     {q.isError || status.isError ? <p role="alert">{actionError(q.error ?? status.error, "Location could not be loaded.")}</p> : null}
-    {q.data ? <><Button type="button" variant="secondary" aria-expanded={editing} onClick={() => { setEditing((v) => !v); setSaved(false); }}>{editing ? "Close location" : "Edit location"}</Button>
+    {q.data ? <><Button type="button" variant="secondary" aria-expanded={editing} onClick={() => confirmLeave(() => { setEditing((v) => !v); setSaved(false); }, "location")}>{editing ? "Close location" : "Edit location"}</Button>
       {editing ? <LocationForm path={path} current={q.data.zip} currentCity={q.data.city ?? null} onDone={() => { setEditing(false); setSaved(true); void qc.invalidateQueries({ queryKey: ["matching-location"] }); void qc.invalidateQueries({ queryKey: ["location-data"] }); void qc.invalidateQueries({ queryKey: ["care-matches"] }); }} /> : null}</> : null}
     <p className="text-xs text-slate-600">{status.data ? status.data.distanceDataLoaded ? "Approx. distance uses ZIP centres and is not a travel limit." : "Approx. distance unavailable. No distance dataset is loaded; a ZIP alone does not provide distance." : "Distance data has not been verified."}</p>
     {saved ? <p role="status">Location saved.</p> : null}

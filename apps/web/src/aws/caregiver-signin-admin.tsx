@@ -6,6 +6,8 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { rowButton } from "./profile-ui";
+import { UnsavedNote } from "./unsaved-changes-ui";
+import { UNABLE_TO_SAVE, useUnsavedChanges } from "./unsaved-changes";
 import { EMAIL, SIGNIN_KEYS, alertWords, type SigninSummary } from "./caregiver-signin-data";
 
 const inputClass = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
@@ -46,6 +48,7 @@ export function ContactEmailEditor({ caregiverRecordId, summary }: { caregiverRe
   const value = draft ?? saved;
   const changed = value.trim().toLowerCase() !== saved.toLowerCase();
   const base = `/v1/caregivers/${encodeURIComponent(caregiverRecordId)}`;
+  useUnsavedChanges(changed);
   return (
     <div className="space-y-2" data-testid="contact-email-editor">
       <form className="grid items-end gap-2 sm:grid-cols-[1fr_auto]" onSubmit={async (e) => {
@@ -58,6 +61,7 @@ export function ContactEmailEditor({ caregiverRecordId, summary }: { caregiverRe
         </label>
         <Button type="submit" disabled={state.busy || !changed || !EMAIL.test(value.trim())}>{state.busy ? "Saving…" : saved ? "Save change" : "Add contact email"}</Button>
       </form>
+      <UnsavedNote show={changed && !state.busy && !state.error} />
       <p className="text-xs text-slate-700" data-testid="alert-destination">{alertWords(summary)}</p>
       {saved && summary.emailStatus?.contactEmail.suppressed ? <p className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-950" role="status" data-testid="contact-email-bounced">Email to this address {summary.emailStatus.contactEmail.reason === "complaint" ? "was reported as unwanted" : "bounced"}, so Ogevia has stopped emailing it. Check the address with the caregiver and save the correct one.</p> : null}
       {saved && !confirmClear ? <button type="button" className={rowButton} onClick={() => setConfirmClear(true)} disabled={state.busy}>Clear contact email</button> : null}
@@ -70,7 +74,7 @@ export function ContactEmailEditor({ caregiverRecordId, summary }: { caregiverRe
           </div>
         </div>
       ) : null}
-      <Result state={state} />
+      <Result state={changed && state.error ? { ...state, error: `${UNABLE_TO_SAVE} ${state.error}` } : state} />
     </div>
   );
 }

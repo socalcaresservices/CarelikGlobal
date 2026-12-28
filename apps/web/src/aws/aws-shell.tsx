@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PropsWithChildren } from "react";
+import { confirmLeave } from "./unsaved-changes";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import {
   CalendarDays,
@@ -527,7 +528,7 @@ export function AwsShell({ children }: PropsWithChildren) {
             ) : null}
             <button
               type="button"
-              onClick={() => void signOut()}
+              onClick={() => confirmLeave(() => void signOut())}
               onMouseEnter={(e) => showTip(ct("common.signOut"), e.currentTarget)}
               onFocus={(e) => showTip(ct("common.signOut"), e.currentTarget)}
               onMouseLeave={() => setTip(null)}
@@ -559,7 +560,7 @@ export function AwsShell({ children }: PropsWithChildren) {
               <select
                 aria-label={ct("cg.shell.nav.organization")}
                 value={activeOrganizationId}
-                onChange={(e) => setActiveOrganizationId(e.target.value)}
+                onChange={(e) => { const id = e.target.value; confirmLeave(() => setActiveOrganizationId(id)); }}
                 className="ml-auto min-h-[40px] rounded-lg border border-og-line bg-og-card px-2 text-sm max-md:ml-0"
               >
                 {organizations.map((o) => <option key={o.id} value={o.id}>{o.displayName}</option>)}

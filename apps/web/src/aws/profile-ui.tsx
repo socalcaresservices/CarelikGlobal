@@ -150,7 +150,7 @@ export function ProfileTabs({ tabs, active, onChange }: { tabs: readonly Profile
 }
 
 /** A confirmation that sits over the page (a bottom sheet on a phone). Focus moves into it, Escape closes it, and the page behind stays as it was. */
-export function Dialog({ title, onClose, children, testId }: { title: string; onClose: () => void; children: ReactNode; testId?: string }) {
+export function Dialog({ title, onClose, children, testId, role = "dialog" }: { title: string; onClose: () => void; children: ReactNode; testId?: string; role?: "dialog" | "alertdialog" }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>("textarea, input, select")?.focus();
@@ -160,7 +160,7 @@ export function Dialog({ title, onClose, children, testId }: { title: string; on
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} data-testid={testId} className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:max-w-md sm:rounded-2xl">
+      <div ref={ref} role={role} aria-modal="true" aria-label={title} data-testid={testId} className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:max-w-md sm:rounded-2xl">
         <h2 className="text-base font-semibold text-slate-950">{title}</h2>
         <div className="mt-2 space-y-3">{children}</div>
       </div>
