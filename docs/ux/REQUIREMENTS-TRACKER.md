@@ -717,3 +717,10 @@ Production commit `02894157ca469bab01fce6bee975fe8253688c64` (web only; hotfix b
 | RH-1 update: migration 0169 applied to TEST and the "By" column shows the staff name | DONE on TEST | `VERIFIED 0169` (ledger 168 rows, last 0169), snapshot `ogevia-test-pre-0145-202612271349`; owner screenshot of demo.ogevia.com/records-history. Not on production. |
 | RH-2 Records history shows client names instead of codes (R68), in the table and the Client filter | DONE on TEST | commit `0222ea93`; `records-management.test.tsx` failed before and passes after; demo build `d42feab` published 2026-12-27; owner confirmed client names show. Not on production. |
 | RH-3 A cancelled shift shows who cancelled it | NOT STARTED: the list reads only who archived a shift, so these rows show a dash. Needs a database change | `0169_records_history_archived_by.sql` |
+
+### Demo acceptance for the production upgrade (2026-12-28)
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| SH-1 All settings page; ML-1 / ML-2 Monthly hours & billing layout | Accepted on demo | Owner, 2026-12-28: "Both look right" (demo build `d42feab`). Production not released; plan: `docs/releases/2026-12-28-records-upgrade/PRODUCTION_PLAN.md`. |
+| Production release of SH-1, ML-1 / ML-2, RH-1 (0169) and RH-2 | DONE on production | 2026-12-28: `VERIFIED 0169` on production; app.ogevia.com serves `88382526` (checked from the build stamp). Owner 2026-12-28: "All four checks passed". |
