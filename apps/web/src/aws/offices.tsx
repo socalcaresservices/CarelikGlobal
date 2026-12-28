@@ -132,7 +132,7 @@ export function OfficesPage() {
             <thead className={ui.thead}>
               <tr>
                 <th scope="col" className={`${ui.th} w-[20%]`}>Office</th>
-                <th scope="col" className={`${ui.th} w-[28%]`}>Address</th>
+                <th scope="col" className={`${ui.th} w-[28%]`}>Address on letters</th>
                 <th scope="col" className={`${ui.th} w-[18%]`}>Counties</th>
                 <th scope="col" className={`${ui.th} w-[11%]`}>Caregivers</th>
                 <th scope="col" className={`${ui.th} w-[11%]`}>Clients</th>
@@ -140,13 +140,13 @@ export function OfficesPage() {
               </tr>
             </thead>
             <tbody className={ui.tbody}>
-              {offices.map((o) => {
+              {[...offices].sort((a, b) => Number(b.officeId === profile?.mainOfficeId) - Number(a.officeId === profile?.mainOfficeId)).map((o) => {
                 const address = [o.addressLine1, o.city, o.postalCode].filter(Boolean).join(", ");
                 return (
                   <Fragment key={o.officeId}>
                     <tr className={ui.tr}>
                       <th scope="row" className={ui.rowHead}>{o.name}{profile?.mainOfficeId === o.officeId ? <span className={`${pillMain} ml-2`}>Main</span> : null}{!o.isActive ? <span className={`${pillOff} ml-2`}>Retired</span> : null}</th>
-                      <td className={ui.td} data-label="Address">{address || <span className="text-[13px] text-og-sub">Not added yet</span>}</td>
+                      <td className={ui.td} data-label="Address on letters">{address || <span className="text-[13px] text-og-sub">Not added yet</span>}</td>
                       <td className={ui.td} data-label="Counties">{o.county ?? <span className="text-[13px] text-og-sub">Not added yet</span>}</td>
                       <td className={`${ui.td} tabular-nums`} data-label="Caregivers">{counts ? counts.caregivers.get(o.officeId) ?? 0 : o.caregiverCount ?? 0}</td>
                       <td className={`${ui.td} tabular-nums`} data-label="Clients">{counts ? counts.clients.get(o.officeId) ?? 0 : o.clientCount}</td>
@@ -283,23 +283,25 @@ function LetterheadPreview({ offices, mainOfficeId }: { offices: OfficeRow[]; ma
   const office = offices.find((o) => o.officeId === picked) ?? offices.find((o) => o.officeId === mainOfficeId) ?? offices[0];
   const agencyStreet = b ? [b.addressStreet, b.addressCity, [b.addressState, b.addressZip].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "";
   const officeStreet = office ? officeAddressLine(office) : "";
-  const street = officeStreet ? `${office!.name} · ${officeStreet}` : agencyStreet;
+  const street = officeStreet || agencyStreet;
+  const officeLine = office ? (/office$/i.test(office.name) ? office.name : `${office.name} office`) : "";
   const contact = b ? [b.contactPhone, b.contactEmail].filter(Boolean).join(" · ") : "";
   return (
     <section className={setupCard} aria-label="Letterhead preview">
       <div className={setupCardHead}>
         <h2 className={setupCardTitle}>Letterhead preview</h2>
         {offices.length > 1 ? (
-          <select aria-label="Letterhead for office" value={office!.officeId} onChange={(e) => setPicked(e.target.value)} className="min-h-[44px] max-w-[60%] rounded-lg border border-slate-300 px-2.5 text-sm md:min-h-[36px]">
+          <label className="flex items-center gap-2 text-[13px] text-og-sub">Office<select aria-label="Letterhead for office" value={office!.officeId} onChange={(e) => setPicked(e.target.value)} className="min-h-[44px] max-w-[190px] rounded-lg border border-slate-300 px-2.5 text-sm md:min-h-[36px]">
             {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}
-          </select>
+          </select></label>
         ) : null}
       </div>
       {b ? (
         <div className="space-y-3 p-3.5 md:p-[18px]">
           <div className="rounded-md border border-t-4 border-og-line px-5 py-5" style={{ borderTopColor: b.accentColor ?? DEFAULT_ACCENT }}>
             <p className="text-base font-bold text-og-ink">{b.legalName || b.displayName}</p>
-            {street ? <p className="mt-1 break-words text-[13px] text-og-sub">{street}</p> : null}
+            {officeLine ? <p className="mt-1 break-words text-[13px] text-og-sub">{officeLine}</p> : null}
+            {street ? <p className="break-words text-[13px] text-og-sub">{street}</p> : null}
             {contact ? <p className="text-[13px] text-og-sub">{contact}</p> : null}
             {!street && !contact ? <p className="mt-1 text-[13px] text-og-sub">No address, phone or email added yet.</p> : null}
           </div>

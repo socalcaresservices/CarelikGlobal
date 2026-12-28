@@ -234,7 +234,7 @@ describe("Settings > Offices: main office, active counts, per-office letterhead,
     await waitFor(() => expect(row("North Office")).toHaveTextContent("Main"));
     expect(row("South Office")).not.toHaveTextContent("Main");
     const letter = screen.getByRole("region", { name: "Letterhead preview" });
-    expect(letter).toHaveTextContent("North Office · 1 North Way, Temecula, 92590");
+    expect(letter).toHaveTextContent("North Office1 North Way, Temecula, 92590");
     fireEvent.change(within(letter).getByLabelText("Letterhead for office"), { target: { value: SOUTH } });
     expect(letter).not.toHaveTextContent("1 North Way");
     expect(letter).toHaveTextContent("South Office has no address yet");
