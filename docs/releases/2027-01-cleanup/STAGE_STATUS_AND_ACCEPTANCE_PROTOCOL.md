@@ -65,13 +65,13 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 
 ## Current handoff (update in place)
 
-_Last updated 2026-12-28._
+_Last updated 2026-12-28, after integration._
 
-- **Last pushed application commit:** `08724f1a` on `claude/nice-lovelace-3yc8gj` (PR #185, draft). Migration 0170 is tested locally only; not applied to TEST or production.
-- **Stage:** Readiness hold behaviour done. Two UI tracks in progress on separate local branches, not pushed and not in PR #185:
-  - `claude/january-caregiver-ui`: Caregiver Overview (C1) and Readiness (C3). First desktop capture is close to the mockups; not yet checked or accepted.
-  - `claude/january-agency-ui`: People (S1), Roles (S3), Offices (S4), Services (S5). Built at local commit `78de65e7`, reported by its track as passing typecheck, lint, build and web tests; not yet independently checked, integrated, pushed or accepted. Known differences: no Office selector; no office data for office staff or services; some mockup columns have no data; mockup override wording corrected to Owner-only.
-- **Visual result:** all six screens FAIL until recaptured and compared.
-- **Progress (84-row tracker):** PASS 3, IN PROGRESS 13, FAIL 0, BLOCKED 2, NOT STARTED 66. Reconciliation with the 71-item package is open (`pack_1` not received).
-- **Next:** integrate both tracks, run full checks, capture desktop (1440×900) and phone (390px) comparisons of all six, send them to the Owner.
-- **Open:** header Office selector and server-side office access (backend work, not built); caregiver travel radius and coverage (no confirmed data fields yet); list of caregivers 0170 would block (needs TEST access).
+- **Application commit:** `8cde8c4e` (both UI tracks merged, release pin regenerated) on `claude/nice-lovelace-3yc8gj`, PR #185 draft. Nothing applied to TEST or production; not deployed.
+- **Checks on the integrated code:** typecheck, lint, build pass; web 2,019 tests pass; release pins 11/11. Database and API suites were not re-run for this UI-only merge (last local run on `08724f1a`: 1,902 and 358); CI runs them.
+- **Screens:** C1, C3, S1, S3, S4, S5 captured at desktop and phone and sent to the Owner. None is PASS.
+- **Open defect:** People shows Work status "Ready" for a caregiver whom Readiness shows On hold. That column reflects work approval, not scheduling holds; the list has no hold data from the server.
+- **Remaining differences:** no header Office selector, Help button or Sample data pill; no travel radius or coverage; no office data for office staff; no service colors or per-office offering; no "Main" office; Readiness CPR/TB rows carry an extra Owner-exception action; dates shown MM/DD/YYYY.
+- **Functional testing still open:** Readiness/Overview Save not clicked through in the running app; add person/office/service, invite and import not exercised live; office filtering not built.
+- **Progress (84-row tracker):** per-row statuses not yet updated for this work; counts last recorded PASS 3, IN PROGRESS 13, BLOCKED 2, NOT STARTED 66. 71-item reconciliation open (`pack_1` not received).
+- **Next:** make People work status reflect holds; Office selector with server enforcement; travel radius and coverage (local migration only); update tracker rows.
