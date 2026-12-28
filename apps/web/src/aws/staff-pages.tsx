@@ -187,7 +187,8 @@ export function StaffPage() {
     const c = caregiverOf.get(r.caregiverRecordId);
     if (!c?.workStatus) return "—";
     if (c.workStatus === "inactive") return "Inactive";
-    if (c.workStatus !== "not_ready") return "Ready";
+    // "On hold" only replaces "Ready": someone still onboarding keeps their progress.
+    if (c.workStatus !== "not_ready") return c.onHold ? "On hold" : "Ready";
     return c.readinessTotal ? `${c.readinessMet ?? 0} of ${c.readinessTotal} done` : "Not ready";
   };
   const stepOf = (r: StaffRow): Step => {

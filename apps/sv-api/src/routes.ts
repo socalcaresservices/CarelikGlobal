@@ -1144,7 +1144,10 @@ export const ROUTES: Record<string, Route> = {
       caregivers: await tx(async (db) => {
         const list = await rows(db, "select * from ogevia_api.list_caregivers($1)", [orgParam(event)]);
         const dup = duplicateNameIds(list.map((c) => ({ id: String(c.caregiverRecordId), names: [nameKey(c.firstName, c.lastName), nameKey(c.preferredName, c.lastName)] })));
-        return list.map((c) => ({ ...c, duplicateName: dup.has(String(c.caregiverRecordId)) }));
+        // 0170: who the scheduling rules hold right now. Absent (not false) before 0170 or without compliance access, so no screen reads "not on hold" from silence.
+        const has0170 = ((await db.query("select to_regprocedure('ogevia_api.list_caregivers_on_hold(uuid)') is not null as ok")).rows[0] as { ok: boolean }).ok;
+        const held = has0170 ? (await first(db, "select ogevia_api.list_caregivers_on_hold($1) as ids", [orgParam(event)])).ids as string[] | null : null;
+        return list.map((c) => ({ ...c, duplicateName: dup.has(String(c.caregiverRecordId)), ...(held ? { onHold: held.includes(String(c.caregiverRecordId)) } : {}) }));
       }),
     }),
   },

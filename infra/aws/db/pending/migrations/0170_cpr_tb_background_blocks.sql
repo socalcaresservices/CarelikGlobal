@@ -904,6 +904,36 @@ end;
 $$;
 
 -- The checklist says what actually blocks (no "enforcement not switched on" beside a real hold).
+-- What blocks a new shift for this caregiver right now: the scheduling rules' answer for work starting now, plus any blocking compliance item.
+-- The old enforcement switch is not consulted. One definition, used by the profile checklist and the lists.
+create function ogevia.caregiver_shift_blocks(p_organization_id uuid, p_caregiver_record_id uuid) returns text[]
+language sql stable set search_path = ogevia, pg_temp as $$
+  select array(
+    select c.check_name from ogevia.readiness_checks(p_organization_id, p_caregiver_record_id, null, now(), now() + interval '1 hour', 'shift', null, null, false) c
+     where c.status = 'blocked' and c.enforced and c.check_name in ('background', 'cpr', 'tb')
+    union
+    select x.requirement from ogevia.compliance_blockers(p_organization_id, p_caregiver_record_id) x where x.blocking)
+$$;
+revoke all on function ogevia.caregiver_shift_blocks(uuid, uuid) from public;
+
+-- The caregivers on hold, for lists. NULL (not an empty list) when the role may not see compliance, so a screen never reads "not on hold" from a refusal.
+create function ogevia_api.list_caregivers_on_hold(p_organization_id uuid) returns uuid[]
+language plpgsql stable security definer set search_path = ogevia, pg_temp as $$
+begin
+  -- No raise: it rides on the caregiver list, whose own answer (including to a non-member) must not change.
+  if ogevia.require_actor() is null or not ogevia.is_active_member(p_organization_id)
+     or not (ogevia.has_permission(p_organization_id, 'readiness.read') or ogevia.has_permission(p_organization_id, 'caregivers.manage')
+             or ogevia.has_permission(p_organization_id, 'caregivers.compliance.manage')) then
+    return null;
+  end if;
+  return array(select r.id from ogevia.caregiver_records r
+                where r.organization_id = p_organization_id and r.deleted_at is null
+                  and cardinality(ogevia.caregiver_shift_blocks(p_organization_id, r.id)) > 0);
+end;
+$$;
+revoke all on function ogevia_api.list_caregivers_on_hold(uuid) from public;
+grant execute on function ogevia_api.list_caregivers_on_hold(uuid) to ogevia_app;
+
 create or replace function ogevia.caregiver_readiness(p_organization_id uuid, p_caregiver_record_id uuid)
 returns table (requirement text, label text, kind text, sort_order integer, state text, detail text, due_date date, met_on date,
                actor_name text, blocks_shifts boolean, next_action text, extra jsonb)
@@ -935,12 +965,8 @@ begin
   if v_rec.id is null then return; end if;
   select o.timezone into v_tz from ogevia.organizations o where o.id = p_organization_id;
 
-  -- 0170: "blocks shifts" is the answer the scheduling rules give for work starting now, plus any blocking compliance item; the old enforcement switch is not consulted here.
-  v_blocked := array(
-    select c.check_name from ogevia.readiness_checks(p_organization_id, v_rec.id, null, now(), now() + interval '1 hour', 'shift', null, null, false) c
-     where c.status = 'blocked' and c.enforced and c.check_name in ('background', 'cpr', 'tb')
-    union
-    select x.requirement from ogevia.compliance_blockers(p_organization_id, v_rec.id) x where x.blocking);
+  -- 0170: "blocks shifts" is the answer the scheduling rules give (ogevia.caregiver_shift_blocks), the same one the People and Caregivers lists use.
+  v_blocked := ogevia.caregiver_shift_blocks(p_organization_id, v_rec.id);
 
   -- 1. Background check: caregiver_background_checks is the ONE canonical record (0055).
   select * into b from ogevia.caregiver_background_checks x where x.caregiver_record_id = v_rec.id;

@@ -228,6 +228,7 @@ export function CareTeamPage() {
                   <td className="px-3 py-1 align-middle">
                     {c.workStatus === "inactive" ? <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${EMPLOYMENT_BADGE[employmentOf(c)]}`}>{EMPLOYMENT_LABEL[employmentOf(c)]}</span>
                       : <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${WORK_STATUS_BADGE[c.workStatus]}`}>{WORK_STATUS_LABEL[c.workStatus]}</span>}
+                    {c.onHold && (c.workStatus === "approved" || c.workStatus === "active") ? <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">On hold</span> : null}
                     {employment.data?.get(c.caregiverRecordId)?.pendingStatus ? <span className="ml-2 text-xs text-amber-900">{EMPLOYMENT_LABEL[employment.data.get(c.caregiverRecordId)!.pendingStatus!]} scheduled</span> : null}
                     {c.workStatus === "not_ready" && c.readinessTotal ? <span className="ml-2 text-xs text-slate-700">{c.readinessMet ?? 0} of {c.readinessTotal} done</span> : null}
                     {!c.signedIn && c.workStatus !== "inactive" ? <SendSignInLink caregiverRecordId={c.caregiverRecordId} hasContact={!!c.hasContact} canManage={canManage} lastSentAt={c.invitationLastSentAt ?? null} /> : null}

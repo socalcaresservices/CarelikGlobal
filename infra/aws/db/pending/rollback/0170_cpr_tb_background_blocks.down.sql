@@ -845,6 +845,8 @@ begin
 end;
 $$;
 
+drop function ogevia_api.list_caregivers_on_hold(uuid);
+drop function ogevia.caregiver_shift_blocks(uuid, uuid);
 drop function ogevia_api.mark_cpr_tb_received(uuid, uuid, text, text, uuid);
 drop function ogevia.assert_shift_hard_rules(uuid, uuid, uuid, timestamptz, timestamptz);
 drop function ogevia.cpr_tb_waiver(uuid, uuid, text, date);

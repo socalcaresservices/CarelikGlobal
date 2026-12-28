@@ -18,6 +18,8 @@ const T_MANAGER = "dddddddd-0000-4000-8000-000000000001";
 const T_OFFICE = "dddddddd-0000-4000-8000-000000000002";
 const T_OLD = "dddddddd-0000-4000-8000-000000000003";
 type Role = "organization_owner" | "manager";
+/** Set by a test to serve the Care Team list; otherwise that endpoint is absent. */
+let careTeam: unknown[] | null = null;
 type Call = { method: string; path: string; query: string; body: Record<string, unknown> | null };
 
 function fakeApi(role: Role) {
@@ -58,6 +60,8 @@ function fakeApi(role: Role) {
         return json(200, { branding: { organizationId: ORG, displayName: "Synthetic Care Co", accentColor: null, logoSha256: null } });
       case "GET /v1/attention":
         return json(200, { summary: null });
+      case "GET /v1/caregivers":
+        return careTeam ? json(200, { caregivers: careTeam }) : json(404, { error: { code: "not_found", message: "No such endpoint." } });
       case "GET /v1/staff":
         return json(200, { staff });
       case "GET /v1/staff-types":
@@ -108,7 +112,7 @@ function renderAt(path: string, role: Role) {
   return api;
 }
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); careTeam = null; });
 
 const rowOf = async (name: string) => (await within(await screen.findByRole("table", { name: "People" })).findByText(name)).closest("tr")!;
 /** Opens a person's actions (the name for staff; the next-step button for a caregiver, whose name opens the caregiver page) and returns them. */
@@ -145,6 +149,13 @@ describe("Staff", () => {
     const cara = await manage("Cara Caregiver");
     expect(cara.queryByRole("button", { name: /^Edit/ })).toBeNull();
     expect(document.body.textContent).not.toMatch(/cognito|password/i);
+  });
+
+  it("never says Ready for a caregiver the scheduling rules hold, even when the work approval is in place", async () => {
+    careTeam = [{ caregiverRecordId: "eeeeeeee-0000-4000-8000-000000000001", firstName: "Cara", lastName: "Caregiver", status: "active", workStatus: "approved", onHold: true }];
+    renderAt("/staff", "organization_owner");
+    await waitFor(async () => expect(await rowOf("Cara Caregiver")).toHaveTextContent("On hold"));
+    expect(await rowOf("Cara Caregiver")).not.toHaveTextContent("Ready");
   });
 
   it("the filter chips carry counts and narrow the list", async () => {

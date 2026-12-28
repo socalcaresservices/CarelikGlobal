@@ -39,6 +39,8 @@ export interface Caregiver {
   onboardingTotal?: number;
   /** 0086: the calculated status and readiness, identical on every screen (ogevia.caregiver_work_status / caregiver_readiness). */
   workStatus: WorkStatus;
+  /** 0170: the scheduling rules refuse new shifts right now. Absent when the server cannot say. */
+  onHold?: boolean;
   readinessMet?: number;
   readinessTotal?: number;
   waitingOn?: string[];

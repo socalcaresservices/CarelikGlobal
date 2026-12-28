@@ -172,6 +172,19 @@ describe("background check (D3, D8)", () => {
     await agrees("tb", false, "extended");
     expect((await item("background")).blocksShifts).toBe(false);   // approved
   });
+  it("the list's on-hold answer is the checklist's answer, and says nothing to a role that may not see it", async () => {
+    const held = await newHire("ListHeld");
+    const clear = await newHire("ListClear");
+    await documentFor(clear, cpr, "verified", -1, 300); await documentFor(clear, tb, "verified", -1, 300);
+    const list = async (a: Actor) => ((await call(a, "select ogevia_api.list_caregivers_on_hold($1) as ids", [w.orgA]))[0].ids) as string[] | null;
+    const ids = (await list(w.ownerA))!;
+    expect([ids.includes(held), ids.includes(clear)]).toEqual([true, false]);
+    for (const [rec, onHold] of [[held, true], [clear, false]] as const) {
+      expect((await readiness(rec)).items.some((i: any) => i.blocksShifts)).toBe(onHold);
+    }
+    expect(await list(w.outsider)).toBeNull();
+    expect(await list(w.caregiverA1)).toBeNull();
+  });
   it("cannot be set to not required", async () => {
     expect(await outcome(call(w.ownerA, "select ogevia_api.set_worker_requirement_rule($1,'background',null,null,null,'not_required','Synthetic basis')", [w.orgA]))).toBe("refused:OGV22");
   });
