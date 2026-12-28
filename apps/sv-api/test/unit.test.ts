@@ -300,7 +300,8 @@ describe("GET /v1/clients/{clientId}: current authorizations embedded", () => {
     const { client } = JSON.parse(r.body as string);
     expect(client.clientCode).toBe("C-SYN001");
     expect(client.authorizations.map((a: any) => [a.lineageId.slice(-2), a.versionNumber, a.isCurrent])).toEqual([["11", 2, true], ["12", 1, true]]);
-    const sql = f.queries.map((q) => q.text).filter((t) => /select|insert|update|delete/i.test(t) && !/set_config|begin_request/i.test(t));
+    const sql = f.queries.map((q) => q.text).filter((t) => /select|insert|update|delete/i.test(t) && !/set_config|begin_request/i.test(t))
+      .filter((t) => t !== "select to_regprocedure('ogevia_api.office_route_gate(boolean)') is not null as ok");   // 0171: the office access check every signed-in transaction starts with; it reads no records
     expect(sql.every((t) => /^select \* from ogevia_api\.list_(clients|client_authorizations)\(/.test(t))).toBe(true);
   });
 

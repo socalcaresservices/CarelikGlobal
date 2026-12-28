@@ -36,8 +36,8 @@ afterAll(async () => db?.drop());
 
 let seq = 0;
 async function call(routeKey: string, actor: Actor, opts: { path?: Record<string, string>; query?: Record<string, string>; body?: unknown } = {}) {
-  const e = event(routeKey, { sub: actor.sub, ...opts });
-  if (routeKey.startsWith("POST")) e.headers = { ...e.headers, "idempotency-key": `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}` };
+  const base = event(routeKey, { sub: actor.sub, ...opts });
+  const e = routeKey.startsWith("POST") ? { ...base, headers: { ...base.headers, "idempotency-key": `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}` } } : base;
   const r = await handler(e);
   return { status: r.statusCode, body: JSON.parse(r.body) as Record<string, any> };
 }

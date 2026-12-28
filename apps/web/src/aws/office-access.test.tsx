@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAwsApiClient } from "@/lib/aws-api";
 import { selectedOffice, selectOffice } from "@/lib/office-selection";
 import { AwsApiContext } from "./aws-workspace";
-import { OfficeAccessSwitch, OfficeSelector, PersonOfficeAccess, type OfficeAccess } from "./office-access";
+import { OfficeAccessSwitch, OfficeSelector, PersonOfficeAccess } from "./office-access";
+import type { OfficeAccess } from "./office-access-data";
 
 const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
 const NORTH = "bbbbbbbb-0000-4000-8000-000000000001", SOUTH = "bbbbbbbb-0000-4000-8000-000000000002";

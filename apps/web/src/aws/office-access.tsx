@@ -2,33 +2,15 @@
 // The server enforces every rule; these screens only show what it returns. Where the route or the migration is missing, nothing is shown.
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useOfficeAccess } from "./office-access-data";
 import { useOrganization } from "@/providers/organization-provider";
 import { selectedOffice, selectOffice, subscribeOffice } from "@/lib/office-selection";
 import { AwsApiContext } from "./aws-workspace";
 import { setupButton, setupCard, setupLink } from "./setup-ui";
 
 type Level = "none" | "view" | "edit";
-export interface OfficeAccess {
-  enforced: boolean; canManage: boolean; canSwitch: boolean; limited: boolean;
-  offices: Array<{ officeId: string; name: string; canEdit: boolean }>;
-  grantable: Array<{ officeId: string; name: string; canEdit: boolean }>;
-  people: Array<{ userId: string; name: string; role: string; isSelf: boolean; grants: Array<{ officeId: string; level: "view" | "edit" }> }>;
-}
 interface HistoryRow { occurredAt: string; actorName: string | null; subjectName: string | null; officeName: string | null; oldLevel: Level; newLevel: Level }
 const LEVEL: Record<Level, string> = { none: "No access", view: "View only", edit: "View and change" };
-
-export function useOfficeAccess() {
-  const api = useContext(AwsApiContext);
-  const { activeOrganizationId } = useOrganization();
-  const q = useQuery({
-    queryKey: ["office-access", activeOrganizationId],
-    queryFn: async () => (await api!.get<{ access?: OfficeAccess | null }>("/v1/office-access", { organizationId: activeOrganizationId })).access ?? null,
-    enabled: !!api && !!activeOrganizationId,
-    retry: false,
-    staleTime: 30_000,
-  });
-  return q.data ?? null;
-}
 
 /** Shown only when the person has more than one office to choose from. "All offices" is every office THEY may view. */
 export function OfficeSelector() {

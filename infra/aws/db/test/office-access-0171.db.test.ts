@@ -143,10 +143,9 @@ describe("on: a scheduler with North only", () => {
     // another agency's ids, with our agency id and with theirs
     await expectPgError(newShift(w.schedulerA, w.clientB1, 6), "OGN04");
     await expectPgError(call(w.schedulerA, "select ogevia_api.cancel_shift($1,$2,'Synthetic reason',null)", [w.orgB, shiftS]), "OGN04");
-    await expectPgError(call(w.schedulerA, "select * from ogevia_api.list_clients($1)", [w.orgB])).catch(() => undefined);
     expect(await call(w.schedulerA, "select * from ogevia_api.list_clients($1)", [w.orgB])).toEqual([]);
     await expectPgError(call(w.schedulerA, "select ogevia_api.office_select($1)", [officeB]), "OGN04");
-    await expectPgError(call(w.schedulerA, "select ogevia_api.office_record_gate('caregiver',$1,true)", [cgOther])).catch(() => undefined);
+    await expectPgError(newShift(w.schedulerA, cN, 6, cgOther), "OGN04");   // another agency's caregiver on our own client
     const after = await q("select (select count(*) from ogevia.shifts)::int s, (select count(*) from ogevia.audit_events)::int a");
     expect(after).toEqual(before);
     expect((await q("select status::text from ogevia.shifts where id = $1", [shiftS]))[0].status).not.toBe("cancelled");
