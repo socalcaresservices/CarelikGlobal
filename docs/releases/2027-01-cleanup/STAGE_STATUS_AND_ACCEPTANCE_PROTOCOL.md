@@ -66,6 +66,7 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 - **2026-12-28, #5:** Office selector only when more than one office; Owner/Admin grant office access; All Offices limited to authorized offices, server-enforced; block and report service-approval violations without changing records; view/edit/eligibility separate. Full text: `OWNER-REQUIREMENTS-2026-12-28-OFFICES-ELIGIBILITY.md`.
 - **2026-12-28, #6:** Show the Owner the Office selector when it is ready.
 - **2026-12-28, #7:** Show the Office selector. Preview sent from local commit `1b1c5eb6` (not integrated, not verified).
+- **2026-12-28, #8 (PR #185 comment 8154876282, account `socalcaresservices`, Owner):** work order: one Office selector; fix Schedule/notification errors and wrongly closed pages; server-enforced service eligibility; office-scoped RBAC with Schedulers read-only on client and caregiver records; then C1, C3, S4, S5, mobile checks; protect Sandata/EVV/visits/authorizations/billing/payroll/portals/audit. TEST verification before production; do not activate office limits for real staff or deploy without explicit approval.
 
 ## Current handoff (update in place)
 
@@ -81,4 +82,5 @@ _Last updated 2026-12-28, after integration._
 - **Office access and selector (#5):** being built on a separate local branch `claude/january-office-access` (migration 0171, server-enforced, off until the Owner turns it on). Not integrated or verified.
 - **Service approval (#5):** today a missing approval blocks only when the agency switches service checks on. A trial making it always block failed 39 database tests in 11 files, so it was not kept. Needs test fixtures updated and the violations list (`step1/E1-not-approved.sql`, read-only) reviewed against TEST before it is applied. Existing assignments are never changed.
 - **Office selector preview findings:** two Office pickers on Caregivers (header and page filter); with limits on, a one-office scheduler sees "could not be loaded" on Schedule and "Notifications unavailable"; visits, billing, reports and some other pages are closed to anyone without every office. Scheduler has no client or caregiver list today, with limits on or off.
-- **Next:** Office selector with server enforcement; travel radius and coverage (local migration only); update tracker rows.
+- **In progress (#8):** office fixes and Scheduler read-only (`claude/january-office-access`); service eligibility (`claude/january-service-gate`).
+- **Next:** C1, C3, S4, S5, mobile checks, 84/71 tracker update; then Office selector with server enforcement; travel radius and coverage (local migration only); update tracker rows.
