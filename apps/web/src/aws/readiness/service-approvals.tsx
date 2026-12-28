@@ -5,6 +5,9 @@ import { Button, Card } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { formatDateOnly } from "@/lib/service-verification";
+import { reportDate } from "../report-format";
+import { ServiceSwatch } from "../service-color";
+import { useServiceColor, useServiceOrder } from "../service-color-data";
 import { useAwsApi } from "../aws-workspace";
 import { useServices } from "../client-admin";
 import { SERVICE_STATE_LABEL, actionError } from "./format";
@@ -122,6 +125,8 @@ function ServiceTable({ caregiverRecordId }: { caregiverRecordId: string }) {
   const [adding, setAdding] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const color = useServiceColor();
+  const serviceOrder = useServiceOrder();
   const canApprove = hasPermission("caregiver_services.approve");
   const refresh = () => void qc.invalidateQueries({ queryKey: ["caregiver-services"] });
   const list = q.data ?? [];
@@ -138,15 +143,15 @@ function ServiceTable({ caregiverRecordId }: { caregiverRecordId: string }) {
       {q.isError ? <p role="alert" className="px-[18px] py-2 text-sm text-red-700">{actionError(q.error, "Approvals could not be loaded.")}</p> : null}
       {q.data ? (
         <RecordTable label="Services" first="Service">
-          {[...rows.values()].map((s) => {
+          {[...rows.values()].sort((a, b) => serviceOrder(a.id, b.id)).map((s) => {
             const mine = list.filter((a) => a.serviceId === s.id);
             const a = mine.find((x) => x.state === "approved") ?? mine.find((x) => x.state === "not_started") ?? mine[0];
             const approved = a?.state === "approved";
-            const date = !a ? "" : a.state === "revoked" ? `Revoked from ${formatDateOnly(a.revokedEffectiveOn)}`
-              : a.effectiveUntil ? `${formatDateOnly(a.effectiveFrom)} to ${formatDateOnly(a.effectiveUntil)}` : `From ${formatDateOnly(a.effectiveFrom)}`;
+            const date = !a ? "" : a.state === "revoked" ? `Revoked from ${reportDate(a.revokedEffectiveOn)}`
+              : a.effectiveUntil ? `${reportDate(a.effectiveFrom)} to ${reportDate(a.effectiveUntil)}` : `From ${reportDate(a.effectiveFrom)}`;
             const isOpen = open === s.id;
             return (
-              <RecordRow key={s.id} testId={`service-${s.id}`} name={s.name}
+              <RecordRow key={s.id} testId={`service-${s.id}`} name={<><ServiceSwatch color={color(s.id)} />{s.name}</>}
                 status={a ? <StatusChip tone={STATE_TONE[a.state]}>{approved ? <span aria-hidden="true">✓ </span> : null}{SERVICE_STATE_LABEL[a.state]}</StatusChip> : <StatusChip tone="neutral">Not approved</StatusChip>}
                 date={date}
                 effect={approved ? <NoRestriction /> : missing === null ? <span className="text-og-sub">—</span> : missing === "" ? <StatusChip tone="bad">Blocks shifts</StatusChip> : <span className="text-[13px] text-og-sub">{missing}</span>}

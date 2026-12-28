@@ -17,3 +17,10 @@ export function useServiceColor(): (serviceId: string) => string {
     return SERVICE_COLORS[index % SERVICE_COLORS.length]!;
   };
 }
+
+/** Sorts services as the mockups list them (the order they were created), so a list and its colors read the same everywhere. Without that position, the given order stays. */
+export function useServiceOrder(): (a: string, b: string) => number {
+  const profile = useOfficeProfile();
+  const rank = (id: string) => profile?.services.find((s) => s.serviceId === id)?.colorIndex ?? Number.MAX_SAFE_INTEGER;
+  return (a, b) => rank(a) - rank(b);
+}

@@ -3,7 +3,8 @@ import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
-import { formatDateOnly, formatDateTime } from "@/lib/service-verification";
+import { formatDateTime } from "@/lib/service-verification";
+import { reportDate } from "../report-format";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "../aws-workspace";
 import { useReceipts, type Receipt } from "../office-profile-data";
@@ -31,13 +32,13 @@ function useRefreshReadiness() {
 /** The Date column. Dates come from the server as YYYY-MM-DD and are never passed through a time zone. For a verified CPR or TB the server's date is the expiry. */
 function dateLine(i: ReadinessItem): string {
   if (i.state === "met") {
-    const when = i.metOn ? formatDateOnly(i.metOn) : "";
+    const when = i.metOn ? reportDate(i.metOn) : "";
     if (i.requirement === "cpr" || i.requirement === "tb") return when ? `Valid through ${when}` : "";
     return [when, i.actorName].filter(Boolean).join(", ");
   }
-  if (i.extra.issueStatus === "expired" && i.extra.validUntil) return `Expired ${formatDateOnly(i.extra.validUntil)}`;
+  if (i.extra.issueStatus === "expired" && i.extra.validUntil) return `Expired ${reportDate(i.extra.validUntil)}`;
   if (!i.dueDate) return "";
-  return i.state === "overdue" ? `Was due ${formatDateOnly(i.dueDate)}` : `Due ${formatDateOnly(i.dueDate)}`;
+  return i.state === "overdue" ? `Was due ${reportDate(i.dueDate)}` : `Due ${reportDate(i.dueDate)}`;
 }
 /** The server's own words, kept under the date when they say more than the status does. */
 const extraDetail = (i: ReadinessItem, chip: string) => (i.state !== "met" && i.detail && !["not uploaded", "not recorded", chip.toLowerCase()].includes(i.detail.toLowerCase()) ? i.detail : null);
@@ -132,7 +133,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   );
   const date = (
     <>
-      {received ? `Received ${formatDateTime(received.receivedAt)}, ${received.receivedByName}` : dateLine(item)}
+      {received ? `Received ${reportDate(received.receivedAt)}, ${received.receivedByName}` : dateLine(item)}
       {received && dateLine(item) ? <Small>{dateLine(item)}</Small> : null}
       {detail ? <Small>{detail}</Small> : null}
       {signin && item.extra.override ? <span className="inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid="override-badge">{OVERRIDE_BADGE_TEXT}</span> : null}
@@ -151,7 +152,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
     <RecordRow requirement={item.requirement} name={name} status={status} date={date} effect={effect}
       action={actions.length > 0 ? <div className="flex flex-wrap gap-x-3">{actions}</div> : null}
       panel={panel || excepting || state.error || state.done ? <>
-      {panel === "view" ? <p className="text-sm text-og-ink">{item.detail ?? "Verified"}{item.metOn ? ` on ${formatDateOnly(item.metOn)}` : ""}{item.actorName ? ` by ${item.actorName}` : ""}. There is no override for the background check.</p> : null}
+      {panel === "view" ? <p className="text-sm text-og-ink">{item.detail ?? "Verified"}{item.metOn ? ` on ${reportDate(item.metOn)}` : ""}{item.actorName ? ` by ${item.actorName}` : ""}. There is no override for the background check.</p> : null}
       {panel === "details" && ovr ? <OverrideDetails caregiverRecordId={caregiverRecordId} item={item} canRevoke={canCompliance && overrides.available} releases={!newRules} /> : null}
       {excepting ? <ShiftExceptionDialog caregiverRecordId={caregiverRecordId} eligible={exceptions.eligible} onClose={() => setExcepting(false)} /> : null}
       {panel === "verify" ? (
@@ -268,7 +269,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
   // A met App sign-in needs no action here (it is managed on Overview); it stays in the table while something is open or it was waived.
   const items = r.items.filter((i) => i.requirement !== "signin" || i.state !== "met" || !!i.extra.override);
   const approvedText = r.approvalSource === "legacy_status" ? "Approved before this checklist existed" : `Approved ${r.approvedAt ? formatDateTime(r.approvedAt) : ""}${r.approvedByName ? ` by ${r.approvedByName}` : ""}`.trim();
-  const approvedShort = r.approvalSource === "legacy_status" ? approvedText : [r.approvedAt ? formatDateOnly(r.approvedAt) : "", r.approvedByName].filter(Boolean).join(", ");
+  const approvedShort = r.approvalSource === "legacy_status" ? approvedText : [r.approvedAt ? reportDate(r.approvedAt) : "", r.approvedByName].filter(Boolean).join(", ");
   return (
     <section aria-label="Readiness" data-testid="readiness-checklist" className="space-y-3.5">
       {reasons.length > 0 ? (
@@ -294,7 +295,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
             effect={isApproved ? <NoRestriction /> : <span className="text-og-sub">—</span>}
             action={isApproved ? <button type="button" className={btn} aria-expanded={viewApproval} onClick={() => setViewApproval((v) => !v)}>View</button>
               : canManage ? <button type="button" className={btn} disabled={!r.canApprove || approve.busy} aria-describedby="approve-reason" onClick={() => void doApprove()}>{approve.busy ? "Approving…" : inactive ? "Reactivate" : "Approve"}</button> : null}
-            panel={approve.error ? <p role="alert" className="text-sm text-red-700">{approve.error}</p> : viewApproval ? <p className="text-sm">{approvedText}. {r.hireDate ? `Hired ${formatDateOnly(r.hireDate)}.` : "Hire date not recorded."}</p> : null} />
+            panel={approve.error ? <p role="alert" className="text-sm text-red-700">{approve.error}</p> : viewApproval ? <p className="text-sm">{approvedText}. {r.hireDate ? `Hired ${reportDate(r.hireDate)}.` : "Hire date not recorded."}</p> : null} />
         </RecordTable>
       </div>
       <ShiftExceptions caregiverRecordId={caregiverRecordId} enabled={hasPermission("overrides.manage")} />

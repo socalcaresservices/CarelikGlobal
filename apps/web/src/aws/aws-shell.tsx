@@ -550,8 +550,8 @@ export function AwsShell({ children }: PropsWithChildren) {
         <EnvironmentBanner />
         <header className="border-b border-og-line bg-og-card print:hidden" style={{ borderTop: `4px solid ${accent}` }}>
           <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 md:px-6">
-            {!isCaregiver ? <AwsGlobalSearch /> : null}
             {!isCaregiver ? <OfficeSelector /> : null}
+            {!isCaregiver ? <AwsGlobalSearch /> : null}
             {canSeeAttention ? <NotificationsBell /> : null}
             <PageHelpButton />
             {/* A user who belongs to more than one organization switches here (unchanged behaviour). */}

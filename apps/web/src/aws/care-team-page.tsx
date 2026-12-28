@@ -14,7 +14,8 @@ import {
   CAREGIVER_STATUS_LABEL, PIPELINE_STAGES, WORK_STATUS_BADGE, WORK_STATUS_LABEL, caregiverName, signInLabel, useCaregivers,
   type Caregiver, type CaregiverStatus, type WorkStatus,
 } from "./care-team-admin";
-import { formatDateOnly, formatDateTime } from "@/lib/service-verification";
+import { formatDateTime } from "@/lib/service-verification";
+import { reportDate } from "./report-format";
 import type { StaffDocument } from "./document-status";
 import { CaregiverReadiness } from "./readiness/caregiver-readiness";
 import { ReadinessCard } from "./readiness/readiness-card";
@@ -618,7 +619,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
     </section>
   );
 }
-const formatDateOnlyLabel = (d: string) => formatDateOnly(d);
+const formatDateOnlyLabel = (d: string) => reportDate(d);   // "Nov 23, 2026", as the approved profile mockups show it
 
 function ReadinessTab({ c, canManage }: { c: Caregiver; canManage: boolean }) {
   const { hasPermission } = useOrganization();

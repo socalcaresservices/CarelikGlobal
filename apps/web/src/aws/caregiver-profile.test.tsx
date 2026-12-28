@@ -159,7 +159,7 @@ describe("Readiness: work approval and agency setup are not mixed with schedulin
     await screen.findByTestId("work-approval-chip");
     const row = document.querySelector('[data-requirement="approve"]') as HTMLElement;
     expect(row).toHaveTextContent("Approved");
-    expect(row).toHaveTextContent("11/25/2026, Olivia Owner");
+    expect(row).toHaveTextContent("Nov 25, 2026, Olivia Owner");
   });
 
   it("Manage sign-in on Overview opens the Readiness tab", async () => {

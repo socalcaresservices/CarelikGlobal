@@ -9,7 +9,7 @@ import { useCaregivers } from "./care-team-admin";
 import { useOffices, type OfficeRow } from "./offices-data";
 import { useOfficeProfile, useRefreshOfficeProfile } from "./office-profile-data";
 import { ServiceSwatch } from "./service-color";
-import { useServiceColor } from "./service-color-data";
+import { useServiceColor, useServiceOrder } from "./service-color-data";
 import { useServiceDeliveryAvailable } from "./home-labels-data";
 import { ConcurrentCarePanel } from "./concurrent-care-panel";
 import { useConcurrentCare } from "./concurrent-care-data";
@@ -252,6 +252,7 @@ export function ServicesPage() {
   });
   const concurrentOf = (id: string) => (cc.data ? (cc.data.find((x) => x.serviceId === id)?.allowsConcurrentCare ?? false) : null);
   const color = useServiceColor();
+  const serviceOrder = useServiceOrder();
   const profile = useOfficeProfile();
   const { offices } = useOffices();
   const active = offices.filter((o) => o.isActive);
@@ -292,7 +293,7 @@ export function ServicesPage() {
               </tr>
             </thead>
             <tbody className={ui.tbody}>
-              {services.data.map((s) => <ServiceRow key={s.serviceId} s={s} canManage={canManage} concurrent={concurrentOf(s.serviceId)} facts={factsOf(s.serviceId)} color={color(s.serviceId)} offering={canManage && profile ? { offices: active, saved: offeredOf(s.serviceId).filter((o) => active.some((x) => x.officeId === o)) } : null} />)}
+              {[...services.data].sort((a, b) => serviceOrder(a.serviceId, b.serviceId)).map((s) => <ServiceRow key={s.serviceId} s={s} canManage={canManage} concurrent={concurrentOf(s.serviceId)} facts={factsOf(s.serviceId)} color={color(s.serviceId)} offering={canManage && profile ? { offices: active, saved: offeredOf(s.serviceId).filter((o) => active.some((x) => x.officeId === o)) } : null} />)}
             </tbody>
           </table>
         </div>
