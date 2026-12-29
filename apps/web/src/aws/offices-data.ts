@@ -18,6 +18,9 @@ export interface PeopleFacets {
   caregiverColors: Array<{ caregiverRecordId: string; userId: string | null; color: string }>;
 }
 
+/** G11: the office is named on records only when the person has more than one to tell apart. */
+export const severalOffices = (offices: readonly OfficeRow[]) => offices.length > 1;   // retired offices still name older records
+
 /** An office's own address as one line for letters and printed reports; "" when none is entered. */
 export const officeAddressLine = (o: Pick<OfficeRow, "addressLine1" | "city" | "postalCode">) => [o.addressLine1, o.city, o.postalCode].filter(Boolean).join(", ");
 

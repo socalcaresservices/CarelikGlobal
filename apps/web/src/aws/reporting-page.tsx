@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useHeaderOfficeOnly } from "./office-access-data";
+import { useHeaderOffice, useHeaderOfficeOnly } from "./office-access-data";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
@@ -74,11 +74,12 @@ export function ReportingPage() {
   const { offices, available: officesOn } = useOffices(true);
   const { byClientCode: officeByCode, ready: officeReady } = useClientOffices(officesOn);
   const headerOnly = useHeaderOfficeOnly();
-  const office = headerOnly ? "" : search.get("office") ?? "";
+  const headerOffice = useHeaderOffice();
+  const office = headerOnly ? headerOffice : search.get("office") ?? "";
   const rowsLink = (metric: SourceMetric) => { const n = new URLSearchParams(search); n.set("tab", "hours"); n.set("rows", metric); return `?${n.toString()}`; };
   const chooseOffice = (v: string) => { const next = new URLSearchParams(search); if (v) next.set("office", v); else next.delete("office"); setSearch(next, { replace: true }); };
   const allRows = chain.data ?? [];
-  const rows = officesOn && officeReady && office ? allRows.filter((r) => officeMatches(office, officeByCode.get(r.clientCode))) : allRows;
+  const rows = officesOn && officeReady && office ? allRows.filter((r) => officeMatches(office, officeByCode.get(r.clientCode)?.slice(0, 1))) : allRows;
   // 0079: per-authorization buckets from the server; Over limit adds only the authorizations that are over (never offset against unused time).
   const hasHours = rows.length > 0 && rows.every((r) => r.hoursLeftMinutes !== undefined && r.hoursLeftMinutes !== null);
   const overTotal = rows.reduce((t, r) => t + Math.max(-Number(r.hoursLeftMinutes ?? r.remainingMinutes), 0), 0);

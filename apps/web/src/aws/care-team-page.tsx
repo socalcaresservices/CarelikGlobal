@@ -42,7 +42,7 @@ import { confirmLeave } from "./unsaved-changes";
 import { useProfileEdit } from "./caregiver-profile-edit";
 import { CA_COUNTIES } from "./ca-counties";
 import { COVERAGE_LABEL, useTravelPreference } from "./office-profile-data";
-import { assignOfficeAfterCreate, countyMatches, officeMatches, useOffices, usePeopleFacets } from "./offices-data";
+import { assignOfficeAfterCreate, countyMatches, officeMatches, severalOffices, useOffices, usePeopleFacets } from "./offices-data";
 
 /** Phone: the four columns do not fit 390px, so each row wraps and the offices sit under the name. */
 const PHONE_ROW = "max-sm:grid max-sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] max-sm:items-center";
@@ -213,7 +213,7 @@ export function CareTeamPage() {
                 <th scope="col" className="w-10 px-3 py-1 text-right font-semibold">No.</th>
                 <SortTh sort={cgSort} column="caregiver" className="px-3 py-0.5">Caregiver</SortTh>
                 <SortTh sort={cgSort} column="status" className="px-3 py-0.5">Status</SortTh>
-                {peopleReady ? <th scope="col" className="px-3 py-1 font-semibold max-sm:hidden">Offices</th> : null}
+                {peopleReady && severalOffices(offices) ? <th scope="col" className="px-3 py-1 font-semibold max-sm:hidden">Offices</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -238,7 +238,7 @@ export function CareTeamPage() {
                     {c.workStatus === "not_ready" && c.readinessTotal ? <span className="ml-2 text-xs text-slate-700">{c.readinessMet ?? 0} of {c.readinessTotal} done</span> : null}
                     {!c.signedIn && c.workStatus !== "inactive" ? <SendSignInLink caregiverRecordId={c.caregiverRecordId} hasContact={!!c.hasContact} canManage={canManage} lastSentAt={c.invitationLastSentAt ?? null} /> : null}
                   </td>
-                  {peopleReady ? <td className="px-3 py-1 align-middle text-slate-800 max-sm:col-start-2 max-sm:col-span-2 max-sm:pt-0"><OfficeNames ids={facets.caregiverOffices.get(c.caregiverRecordId)} offices={offices} />{(facets.caregiverCounties.get(c.caregiverRecordId) ?? []).length > 0 ? <span className="block text-xs text-slate-600">{(facets.caregiverCounties.get(c.caregiverRecordId) ?? []).join(", ")}</span> : null}</td> : null}
+                  {peopleReady && severalOffices(offices) ? <td className="px-3 py-1 align-middle text-slate-800 max-sm:col-start-2 max-sm:col-span-2 max-sm:pt-0"><OfficeNames ids={facets.caregiverOffices.get(c.caregiverRecordId)} offices={offices} />{(facets.caregiverCounties.get(c.caregiverRecordId) ?? []).length > 0 ? <span className="block text-xs text-slate-600">{(facets.caregiverCounties.get(c.caregiverRecordId) ?? []).join(", ")}</span> : null}</td> : null}
                 </tr>
               ))}
             </tbody>

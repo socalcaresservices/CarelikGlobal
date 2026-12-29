@@ -2726,7 +2726,7 @@ export const ROUTES: Record<string, Route> = {
         }) };
       }
       const month = date(q(event).monthStart, "monthStart");
-      // 0132: an optional location. `officeId=<uuid>` keeps clients with that office (primary or secondary); `office=none` keeps clients with no office. Without either, the
+      // 0132: an optional location. `officeId=<uuid>` keeps clients whose primary office it is (0177); `office=none` keeps clients with no office. Without either, the
       // two-argument function is called exactly as before, so this route also works on a database that does not have 0132 yet.
       const officeId = optionalUuid(q(event).officeId, "officeId");
       const noOffice = q(event).office === "none";

@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 import { Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
-import { useOffices } from "./offices-data";
+import { severalOffices, useOffices } from "./offices-data";
 import { ExportMenu } from "./export-menu";
 import { hoursText, statusLabel, useWorklistAvailable, WORKLIST_COLUMNS, WORKLIST_STATUSES, type WorklistRow } from "./authorization-worklist-data";
 import { InfoTip } from "./ui/info-tip";
@@ -24,6 +24,7 @@ export function AuthorizationWorklistPage() {
   const { available } = useWorklistAvailable(canRead);
   const { offices, available: officesOn } = useOffices(canRead);
   const headerOnly = useHeaderOfficeOnly();
+  const showOffice = severalOffices(offices);
   const [month, setMonth] = useState(""); const [status, setStatus] = useState(""); const [office, setOffice] = useState(""); const [program, setProgram] = useState("");
   const [client, setClient] = useState(""); const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [days, setDays] = useState("30");
   const query = { organizationId: activeOrganizationId, month: month ? `${month}-01` : null, status: status || null, officeId: office || null, program: program || null, from: from || null, to: to || null, expiringDays: days || null };
@@ -85,11 +86,11 @@ export function AuthorizationWorklistPage() {
       {all.isError ? <p role="alert">The worklist could not be loaded. Check your connection and try again.</p> : null}
       {all.isSuccess && rows.length === 0 ? <p>Nothing to show for these filters.</p> : null}
       {rows.length > 0 ? <div className="overflow-x-auto"><table className="min-w-full text-left text-sm" aria-label="Authorization worklist">
-        <thead><tr>{["Status", "Client", "Office", "Service", "Program", "Ends", "Authorized", "Used", "Scheduled", "Remaining"].map((h) => <th key={h} className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
+        <thead><tr>{["Status", "Client", ...(showOffice ? ["Office"] : []), "Service", "Program", "Ends", "Authorized", "Used", "Scheduled", "Remaining"].map((h) => <th key={h} className="whitespace-nowrap border-b border-slate-300 px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={`${r.clientId}-${r.serviceId}-${r.authorizationId ?? "none"}`} className="align-top odd:bg-slate-50" data-testid="worklist-row">
           <td className="px-2 py-2"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[r.status]}`}>{statusLabel(r.status)}</span></td>
           <td className="px-2 py-2"><Link className="underline" to={`/clients/${r.clientId}`}>{r.clientName ?? r.clientCode}</Link>{r.clientName && r.duplicateName ? <span className="ml-1 text-xs text-slate-600">{r.clientCode}</span> : null}</td>
-          <td className="px-2 py-2">{r.officeName ?? ""}</td><td className="px-2 py-2">{r.serviceName}</td><td className="px-2 py-2">{r.program ?? ""}</td>
+          {showOffice ? <td className="px-2 py-2">{r.officeName ?? ""}</td> : null}<td className="px-2 py-2">{r.serviceName}</td><td className="px-2 py-2">{r.program ?? ""}</td>
           <td className="px-2 py-2">{day(r.periodEnd)}{r.daysToExpiry !== null && r.daysToExpiry >= 0 && r.daysToExpiry <= 30 ? ` (${r.daysToExpiry} d)` : ""}</td>
           <td className="px-2 py-2">{hoursText(r.authorizedMinutes)}</td><td className="px-2 py-2">{hoursText(r.usedMinutes)}</td><td className="px-2 py-2">{hoursText(r.scheduledMinutes)}</td>
           <td className="px-2 py-2">{r.status === "missing" ? "No authorization" : hoursText(r.remainingMinutes)}</td>

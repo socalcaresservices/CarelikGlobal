@@ -249,7 +249,7 @@ export function BillingReviewPage() {
   const loaded = query.data ?? [];
   const { offices, available: officesOn } = useOffices(canRead);
   const { byClientCode: officeByCode, ready: officeMapReady } = useClientOffices(officesOn);
-  const officeOf = officesOn && officeMapReady ? (r: BillingReviewRow) => officeByCode.get(r.clientCode ?? "") : undefined;
+  const officeOf = officesOn && officeMapReady ? (r: BillingReviewRow) => officeByCode.get(r.clientCode ?? "")?.slice(0, 1) : undefined;   // the primary office, so no visit is totalled under two offices
   const { rows, sort } = useSortedRows(applyBillingFilters(loaded, filters, approvalStatus, officeOf), {
     client: { get: (r) => r.clientName ?? r.clientCode },
     caregiver: { get: (r) => r.caregiverName },

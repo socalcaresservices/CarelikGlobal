@@ -19,7 +19,7 @@ import { clientName, STATUS_BADGE, STATUS_LABEL, useClients, useClientTypes, typ
 import { defaultView, filterClients, hasCurrentAuthorization, readViewPreference, sortClients, WIDE_SCREEN_QUERY, writeViewPreference, type AuthorizationFilter, type ClientSort, type ClientView } from "./client-view";
 import { actionBtn } from "./ui-classes";
 import { NewRecordOffice, OfficeCountyFilters, OfficeNames } from "./office-assignments";
-import { assignOfficeAfterCreate, countyMatches, officeMatches, type OfficeRow, useOffices, usePeopleFacets } from "./offices-data";
+import { assignOfficeAfterCreate, countyMatches, officeMatches, severalOffices, type OfficeRow, useOffices, usePeopleFacets } from "./offices-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
@@ -220,10 +220,10 @@ export function ClientsPage() {
       {clients.isError ? <p role="alert" className="text-sm text-red-700">{(clients.error as Error).message}</p> : null}
       {clients.data && shown.length === 0 ? <p className="text-sm text-slate-600">No clients match.</p> : null}
       {view === "list" ? (
-        shown.length > 0 ? <ClientList clients={shown} offices={officesOn && facets.ready ? offices : null} officeOf={officeOf} countyOf={facets.clientCounty} /> : null
+        shown.length > 0 ? <ClientList clients={shown} offices={officesOn && facets.ready && severalOffices(offices) ? offices : null} officeOf={officeOf} countyOf={facets.clientCounty} /> : null
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Clients as cards">
-          {shown.map((c) => <ClientCard key={c.clientId} c={c} offices={officesOn && facets.ready ? offices : null} officeIds={officeOf.get(c.clientId)} county={facets.clientCounty.get(c.clientId)} />)}
+          {shown.map((c) => <ClientCard key={c.clientId} c={c} offices={officesOn && facets.ready && severalOffices(offices) ? offices : null} officeIds={officeOf.get(c.clientId)} county={facets.clientCounty.get(c.clientId)} />)}
         </ul>
       )}
     </div>
