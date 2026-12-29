@@ -15,7 +15,7 @@ beforeAll(async () => {
   w = await seedWorld(db, 2000);
   const dir = new URL("../../../infra/aws/db/pending/migrations/", import.meta.url);
   const c = await db.admin.connect();
-  try { for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(f, dir), "utf8")); await c.query("reset role"); await c.query("commit"); } }
+  try { for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql") && !x.startsWith("0177")).sort()) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(f, dir), "utf8")); await c.query("reset role"); await c.query("commit"); } }
   finally { c.release(); }
   handler = createHandler({ config: CONFIG, db: { connect: () => db.admin.connect() }, evidence: new MemoryEvidenceStore(), identity: new MemoryIdentityAdmin(), log: () => {} });
 }, 240_000);
@@ -36,15 +36,18 @@ beforeAll(async () => {
   south = (await db.admin.query("insert into ogevia.offices (organization_id, name, created_by) values ($1,'South',$2) returning id", [w.orgA, w.ownerA.userId])).rows[0].id;
   for (const [c, o, p] of [[a.client, north, true], [a.client, south, false], [b.client, south, true]] as const)
     await db.admin.query("insert into ogevia.office_assignments (organization_id, client_id, office_id, is_primary, assigned_by) values ($1,$2,$3,$4,$5)", [w.orgA, c, o, p, w.ownerA.userId]);
+  // the two-office client above is a record from before 0177 (one office per client); 0177 is applied after it, as it would be on real data
+  const m = await db.admin.connect();
+  try { await m.query("begin"); await m.query("set local role ogevia_owner"); await m.query(readFileSync(new URL("../../../infra/aws/db/pending/migrations/0177_client_one_office.sql", import.meta.url), "utf8")); await m.query("reset role"); await m.query("commit"); } finally { m.release(); }
 });
 
 describe("Dashboard hours by location (route)", () => {
-  it("no location answers as before; a location keeps that office's clients (primary or secondary); 'none' keeps clients with no office", async () => {
+  it("no location answers as before; a location keeps the clients whose primary office it is, so none is counted twice; 'none' keeps clients with no office", async () => {
     const all = authorized((await util(w.ownerA)).body);
     expect(authorized((await util(w.ownerA, { officeId: north })).body)).toBe(600);
-    expect(authorized((await util(w.ownerA, { officeId: south })).body)).toBe(900);
+    expect(authorized((await util(w.ownerA, { officeId: south })).body)).toBe(300);
     const none = authorized((await util(w.ownerA, { office: "none" })).body);
-    expect(900 + none).toBe(all);
+    expect(600 + 300 + none).toBe(all);
   });
   it("refuses both choices at once and a malformed office id", async () => {
     expect((await util(w.ownerA, { officeId: north, office: "none" })).status).toBe(422);

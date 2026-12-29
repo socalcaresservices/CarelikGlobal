@@ -19,7 +19,7 @@ import { clientName, STATUS_BADGE, STATUS_LABEL, useClients, useClientTypes, typ
 import { defaultView, filterClients, hasCurrentAuthorization, readViewPreference, sortClients, WIDE_SCREEN_QUERY, writeViewPreference, type AuthorizationFilter, type ClientSort, type ClientView } from "./client-view";
 import { actionBtn } from "./ui-classes";
 import { NewRecordOffice, OfficeCountyFilters, OfficeNames } from "./office-assignments";
-import { assignOfficeAfterCreate, countyMatches, officeMatches, type OfficeRow, useOffices, usePeopleFacets } from "./offices-data";
+import { countyMatches, officeMatches, severalOffices, type OfficeRow, useNewClientOffice, useOffices, usePeopleFacets } from "./offices-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
@@ -72,14 +72,15 @@ export function ClientTypeField({ value, onChange, id }: { value: string; onChan
   );
 }
 
-function AddClientForm({ onDone }: { onDone: (clientId: string, note?: string) => void }) {
+function AddClientForm({ onDone }: { onDone: (clientId: string) => void }) {
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId } = useOrganization();
   const [form, setForm] = useState({ first: "", last: "", city: "", zip: "", type: "", label: "" });
   const rules = useNotificationCenter().available;   // open-shift alerts are on: the service address needs a city AND a ZIP code
   const [draft, setDraft] = useState(false);
-  const [office, setOffice] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
+  const { office, required: officeRequired } = useNewClientOffice(picked);
   const [dupConfirmed, setDupConfirmed] = useState(false);
   const dupes = useDuplicateClients(form.first, form.last);
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
@@ -91,20 +92,20 @@ function AddClientForm({ onDone }: { onDone: (clientId: string, note?: string) =
     if (rules && !form.city.trim()) return setState({ busy: false, error: "Enter the city of the service address." });
     if (rules && !/^[0-9]{5}$/.test(form.zip.trim())) return setState({ busy: false, error: "Enter the 5-digit ZIP code of the service address." });
     if (form.label.trim() && (form.label.trim().length < 3 || form.label.trim().length > 40)) return setState({ busy: false, error: "The caregiver label must be 3 to 40 characters." });
+    if (officeRequired && !office) return setState({ busy: false, error: "Choose the client's office." });
     setState({ busy: true, error: null });
     try {
       const r = await api.post<{ client: { clientId: string; clientCode: string } }>("/v1/clients", {
         organizationId: activeOrganizationId, firstName: form.first.trim(), lastName: form.last.trim(),
-        city: form.city.trim() || null, ...(rules ? { serviceZip: form.zip.trim() } : {}), clientTypeId: form.type || null, caregiverLabel: form.label.trim() || null,
+        city: form.city.trim() || null, ...(rules ? { serviceZip: form.zip.trim() } : {}), clientTypeId: form.type || null, caregiverLabel: form.label.trim() || null, ...(office ? { officeId: office } : {}),
       }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
       if (draft) await api.post(`/v1/clients/${encodeURIComponent(r.client.clientId)}/stage`, { organizationId: activeOrganizationId, stage: "draft", note: null }, { idempotencyKey: newIdempotencyKey() });
-      const note = await assignOfficeAfterCreate(api, activeOrganizationId, "client", r.client.clientId, office);
       await queryClient.invalidateQueries({ queryKey: ["aws-clients"] });
       await queryClient.invalidateQueries({ queryKey: ["aws-client-directory"] });
       await queryClient.invalidateQueries({ queryKey: ["people-facets"] });
       setState({ busy: false, error: null });
-      onDone(r.client.clientId, note ?? undefined);
+      onDone(r.client.clientId);
     } catch (cause) {
       setState({ busy: false, error: message(cause, "The client was not added.") });
     }
@@ -120,7 +121,7 @@ function AddClientForm({ onDone }: { onDone: (clientId: string, note?: string) =
         {rules ? <div><label htmlFor="new-zip" className="block text-sm font-medium text-slate-700">ZIP code of the service address</label><input id="new-zip" value={form.zip} maxLength={5} inputMode="numeric" autoComplete="off" onChange={(e) => set("zip")(e.target.value.replace(/\D/g, ""))} className={inputClass} /></div> : null}
         <ClientTypeField id="new-type" value={form.type} onChange={set("type")} />
         <div className="sm:col-span-2"><label htmlFor="new-label" className="block text-sm font-medium text-slate-700">Label caregivers see instead of the code (optional)</label><input id="new-label" value={form.label} maxLength={40} autoComplete="off" onChange={(e) => set("label")(e.target.value)} className={inputClass} /></div>
-        <NewRecordOffice kind="client" value={office} onChange={setOffice} />
+        <NewRecordOffice kind="client" value={office} onChange={(v) => { setPicked(v); key.current = newIdempotencyKey(); }} />
         <DuplicateWarning matches={dupes.data} confirmed={dupConfirmed} onConfirm={setDupConfirmed} />
         <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-700 sm:col-span-2"><input type="checkbox" className="h-5 w-5" checked={draft} onChange={(e) => setDraft(e.target.checked)} />Save as a draft (it cannot be scheduled until you activate it)</label>
         {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
@@ -150,7 +151,6 @@ export function ClientsPage() {
   const [sort, setSort] = useState<ClientSort>("name");
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
-  const [addedNote, setAddedNote] = useState<string | null>(null);
   // View: the signed-in person's saved choice, else List on a wide screen and Cards on a phone.
   const [view, setView] = useState<ClientView>(() => {
     const saved = readViewPreference(user?.id, safeStorage());
@@ -178,8 +178,8 @@ export function ClientsPage() {
         <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Clients</h1><InfoTip label="About Clients" title="Clients">Manage client profiles and care information.</InfoTip></div>
         {canManage ? <div className="flex flex-wrap items-center gap-3"><ImportButton kind="clients" /><Button type="button" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>{adding ? "Close" : "Add client"}</Button></div> : null}
       </div>
-      {adding ? <AddClientForm onDone={(id, note) => { setAdding(false); setAdded(id); setAddedNote(note ?? null); }} /> : null}
-      {added ? <p role="status" className="text-sm text-emerald-800">Client added. <Link className="underline" to={`/clients/${added}`}>Add authorized hours</Link>.{addedNote ? <span className="text-red-700"> {addedNote}</span> : null}</p> : null}
+      {adding ? <AddClientForm onDone={(id) => { setAdding(false); setAdded(id); }} /> : null}
+      {added ? <p role="status" className="text-sm text-emerald-800">Client added. <Link className="underline" to={`/clients/${added}`}>Add authorized hours</Link>.</p> : null}
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[220px] flex-1">
           <label htmlFor="client-search" className="block text-sm font-medium text-slate-700">Search</label>
@@ -220,10 +220,10 @@ export function ClientsPage() {
       {clients.isError ? <p role="alert" className="text-sm text-red-700">{(clients.error as Error).message}</p> : null}
       {clients.data && shown.length === 0 ? <p className="text-sm text-slate-600">No clients match.</p> : null}
       {view === "list" ? (
-        shown.length > 0 ? <ClientList clients={shown} offices={officesOn && facets.ready ? offices : null} officeOf={officeOf} countyOf={facets.clientCounty} /> : null
+        shown.length > 0 ? <ClientList clients={shown} offices={officesOn && facets.ready && severalOffices(offices) ? offices : null} officeOf={officeOf} countyOf={facets.clientCounty} /> : null
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Clients as cards">
-          {shown.map((c) => <ClientCard key={c.clientId} c={c} offices={officesOn && facets.ready ? offices : null} officeIds={officeOf.get(c.clientId)} county={facets.clientCounty.get(c.clientId)} />)}
+          {shown.map((c) => <ClientCard key={c.clientId} c={c} offices={officesOn && facets.ready && severalOffices(offices) ? offices : null} officeIds={officeOf.get(c.clientId)} county={facets.clientCounty.get(c.clientId)} />)}
         </ul>
       )}
     </div>

@@ -21,7 +21,7 @@ export const subscribeOffice = (listener: () => void) => { listeners.add(listene
 
 // Every read carries it, so every page follows the one header box. The server ignores it where it does not apply (a single record, settings, the caller's own account).
 const UNNARROWED = new Set(["/v1/people-facets", "/v1/offices", "/v1/office-branding"]);
-const CREATES = new Set(["/v1/clients", "/v1/caregivers"]);
+const CREATES = new Set(["/v1/clients", "/v1/caregivers", "/v1/imports/clients"]);
 /** The office to send with this request, or "" for none. */
 export function officeFor(method: "GET" | "POST", path: string, organizationId: unknown): string {
   const applies = method === "GET" ? !UNNARROWED.has(path) && !path.startsWith("/v1/office-access") : CREATES.has(path);

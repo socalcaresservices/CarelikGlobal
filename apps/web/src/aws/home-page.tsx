@@ -266,7 +266,7 @@ export function AwsHomePage() {
                 <button key={label} type="button" aria-pressed={month === value} onClick={() => setMonth(value)} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${month === value ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{label}</button>
               ))}
             </span></>  : null}
-            {tab !== "utilisation" && officesOn && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location (any associated office)
+            {tab !== "utilisation" && officesOn && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location (client’s office)
               <select value={office} onChange={(e) => chooseOffice(e.target.value)} className="block min-h-[44px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[32px]" data-testid="dashboard-location">
                 <option value="">All locations</option>
                 {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}
@@ -275,7 +275,7 @@ export function AwsHomePage() {
           </div>
         }
       />
-      {office ? <div data-testid="location-note"><HelpLine>Location matches ANY associated office, so a client with two offices counts under both. It applies to the hours and money figures. Needs action, Today's visits and Hours ending soon show all locations.</HelpLine></div> : null}
+      {office ? <div data-testid="location-note"><HelpLine>Hours belong to the client’s primary office, so no client is counted twice. It applies to the hours and money figures. Needs action, Today's visits and Hours ending soon show all locations.</HelpLine></div> : null}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0">
         <QuickActions />
         <RefreshStatus overview={overview.data} loading={overview.isLoading} failed={overview.isError || issues.isError} refreshing={overview.isFetching || utilisation.isFetching} onRefresh={refresh} />

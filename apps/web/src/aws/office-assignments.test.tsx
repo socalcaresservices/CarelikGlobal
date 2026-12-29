@@ -226,7 +226,20 @@ describe("assigning an office when creating a record", () => {
   it("Add client: the office control is offered to someone who can manage clients", async () => {
     renderAt("/clients", ["clients.manage", "clients.names.manage", "clients.names.read", "visits.read"]);
     fireEvent.click(await screen.findByRole("button", { name: "Add client" }, { timeout: 15000 }));
-    expect(await screen.findByLabelText("Primary office (optional)")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Office (required)")).toBeInTheDocument();
+  });
+  it("Add client with several offices: refused without one, and the office goes with the create itself", async () => {
+    const { posts } = renderAt("/clients", ["clients.manage", "clients.names.manage", "clients.names.read", "visits.read"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Add client" }, { timeout: 15000 }));
+    const select = await screen.findByLabelText("Office (required)");
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "New" } });
+    fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Person" } });
+    fireEvent.submit(select.closest("form")!);
+    expect(await screen.findByText("Choose the client's office.")).toBeInTheDocument();
+    expect(posts.map((p) => p.path)).not.toContain("/v1/clients");
+    fireEvent.change(select, { target: { value: TEM } });
+    fireEvent.submit(select.closest("form")!);
+    await waitFor(() => expect(posts.find((p) => p.path === "/v1/clients")?.body).toMatchObject({ officeId: TEM }));
   });
   it("is not offered to someone who cannot assign offices", async () => {
     renderAt("/care-team", ["visits.manage", "visits.read"]);

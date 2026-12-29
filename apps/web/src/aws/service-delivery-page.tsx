@@ -1,6 +1,7 @@
 // Service delivery: was each scheduled shift actually delivered? One row per shift with the server's classification; this screen only words, groups and links it. The browser never reclassifies a shift.
 // A visit finished at a different time the same day is "Completed — Time changed" (not missed). A flexible (EOR) caregiver without a shift is never a missed shift.
 // Fixing a time is done where it already lives (Schedule, Visit review, Verification); the only thing written here is the note that records WHY a time changed, which changes neither the schedule nor the visit.
+import { RecordOffice } from "./record-office";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,7 +61,7 @@ function Row({ r, org, canRecord }: { r: DeliveryRow; org: string; canRecord: bo
   const changed = !!r.visitId && !!r.actualStart && (r.timeChanged || new Date(r.actualStart).getTime() !== new Date(r.startsAt).getTime());
   return (
     <li className={`border-t border-og-line py-1.5 ${GRID}`} data-testid="service-delivery-row">
-      <div className="min-w-0"><p className="truncate text-sm font-semibold text-og-ink">{clientLabel(r) ?? "—"}</p><p className="truncate text-xs text-og-sub">{r.serviceName}</p></div>
+      <div className="min-w-0"><p className="truncate text-sm font-semibold text-og-ink">{clientLabel(r) ?? "—"}</p><p className="truncate text-xs text-og-sub">{r.serviceName}</p><RecordOffice code={r.clientCode} /></div>
       <p className="text-sm"><span className="text-og-sub md:hidden">Scheduled </span>{day(r.startsAt)}<br />{clock(r.startsAt)}–{clock(r.endsAt)}</p>
       <p className="min-w-0 truncate text-sm"><span className="text-og-sub md:hidden">Caregiver </span>{r.caregiverName ?? "—"}</p>
       <p className="text-sm"><span className="text-og-sub md:hidden">Actual </span>{r.actualStart ? `${clock(r.actualStart)}–${clock(r.actualEnd)}` : "—"}</p>

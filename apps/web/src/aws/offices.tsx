@@ -37,7 +37,7 @@ function useActiveCounts(enabled: boolean) {
   };
   return {
     caregivers: tally(caregivers.data.filter((c) => !NOT_WORKING.has(c.status)).map((c) => c.caregiverRecordId), facets.caregiverOffices),
-    clients: tally(clients.data.filter((c) => c.status === "active").map((c) => c.clientId), facets.clientOffices),
+    clients: tally(clients.data.filter((c) => c.status === "active").map((c) => c.clientId), new Map([...facets.clientOffices].map(([id, ids]) => [id, ids.slice(0, 1)]))),   // primary only: a client is counted once
   };
 }
 

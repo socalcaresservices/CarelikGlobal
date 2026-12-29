@@ -1,4 +1,5 @@
 import { useServiceDeliveryAvailable } from "./home-labels-data";
+import { RecordOffice } from "./record-office";
 import { TierLine } from "./queue-tier-line";
 import { useHeaderOffice, useOfficeAccess } from "./office-access-data";
 import { hybridClientIds } from "./visit-kind";
@@ -387,7 +388,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
   const adjusted = useAdjustedVisit(s.clientId, s.startsAt);
   const chip = <><span data-testid="shift-state" className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${DISPLAY_BADGE[stateKey] ?? STATE_BADGE[s.coverageState]}`}>{DISPLAY_LABEL[stateKey] ?? STATE_LABEL[s.coverageState]}</span>{adjusted ? <AdjustedTimesChip visitId={adjusted.visitId} /> : null}</>;
   const clientText = nameWithCode(s.clientName, s.clientCode, s.duplicateName);
-  const clientCell = <td className="py-1 px-2"><Link className="underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center" to={`/clients/${s.clientId}`}>{clientText}</Link></td>;
+  const clientCell = <td className="py-1 px-2"><Link className="underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center" to={`/clients/${s.clientId}`}>{clientText}</Link><RecordOffice clientId={s.clientId} /></td>;
   const timeCell = <td className="whitespace-nowrap py-1 px-2 font-semibold text-slate-950">{withDate ? when(s.startsAt) : time(s.startsAt)}–{time(s.endsAt)}</td>;
   const shiftLabel = `${clientText}, ${when(s.startsAt)}`;
   const who = s.caregiverRecordId
@@ -468,6 +469,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
           </summary>
           <div className="space-y-1 px-3 pb-3 text-sm text-slate-800">
             <p>{time(s.startsAt)}–{time(s.endsAt)} · <Link className="inline-flex min-h-6 items-center underline [@media(pointer:coarse)]:min-h-[44px]" to={`/clients/${s.clientId}`}>Open client<span className="sr-only"> {clientText}</span></Link></p>
+            <RecordOffice clientId={s.clientId} />
             <p>{s.serviceName ?? "Service"} · {who}</p>
             <p><VisitKindChips shift={s} hybrid={hybrid} /></p>
             {calledOut ? <p><strong>Call-out reason:</strong> {s.lastCalloutReason ?? "Not recorded"}</p> : null}

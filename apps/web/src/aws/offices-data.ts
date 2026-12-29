@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useContext } from "react";
 import { useOrganization } from "@/providers/organization-provider";
+import { useHeaderOffice } from "./office-access-data";
 import { AwsApiContext } from "./aws-workspace";
 
 export interface OfficeRow {
@@ -17,6 +18,9 @@ export interface PeopleFacets {
   caregiverCounties: Array<{ caregiverRecordId: string; county: string }>;
   caregiverColors: Array<{ caregiverRecordId: string; userId: string | null; color: string }>;
 }
+
+/** G11: the office is named on records only when the person has more than one to tell apart. */
+export const severalOffices = (offices: readonly OfficeRow[]) => offices.length > 1;   // retired offices still name older records
 
 /** An office's own address as one line for letters and printed reports; "" when none is entered. */
 export const officeAddressLine = (o: Pick<OfficeRow, "addressLine1" | "city" | "postalCode">) => [o.addressLine1, o.city, o.postalCode].filter(Boolean).join(", ");
@@ -97,3 +101,13 @@ export async function assignOfficeAfterCreate(
   }
 }
 
+/** The new client's office: the one picked, else the header box's, else the only one. Required when the person can choose and there are several (0177). */
+export function useNewClientOffice(picked: string | null) {
+  const { hasPermission } = useOrganization();
+  const { offices, available } = useOffices();
+  const facets = usePeopleFacets(available);
+  const header = useHeaderOffice();
+  const active = available && facets.ready && hasPermission("clients.manage") ? offices.filter((o) => o.isActive) : [];
+  const fallback = active.find((o) => o.officeId === header)?.officeId ?? (active.length === 1 ? active[0]!.officeId : "");
+  return { office: picked ?? fallback, required: active.length > 1 };
+}

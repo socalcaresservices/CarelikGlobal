@@ -57,13 +57,15 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
   }
   const remove = (id: string) => { const rest = ids.filter((x) => x !== id); void save(rest[0] ?? null, rest.slice(1)); };
   const makePrimary = (id: string) => void save(id, ids.filter((x) => x !== id));
-  const add = (id: string) => { if (!id) return; if (!primary) void save(id, []); else void save(primary, [...ids.slice(1), id]); };
+  const add = (id: string) => { if (!id) return; if (!primary || oneOnly) void save(id, []); else void save(primary, [...ids.slice(1), id]); };
   const addable = offices.filter((o) => o.isActive && !ids.includes(o.officeId));
+  const oneOnly = kind === "client";   // a client has one office (0177); an older record with several can only be reduced
   const label = (id: string) => offices.find((o) => o.officeId === id);
 
   return (
     <div className="text-sm" data-testid="office-assignments">
       <p className="font-medium text-slate-700">Assigned Offices</p>
+      {oneOnly && ids.length > 1 ? <p role="status" className="mt-1 text-amber-900">A client has one office. Choose which to keep by removing the others.</p> : null}
       {ids.length === 0 ? <p className="mt-1 text-slate-600">Unassigned</p> : (
         <ul aria-label="Assigned Offices" className="mt-1 space-y-1">
           {ids.map((id, i) => (
@@ -80,9 +82,9 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
           ))}
         </ul>
       )}
-      {canEdit && addable.length > 0 ? (
+      {canEdit && addable.length > 0 && !(oneOnly && ids.length > 1) ? (
         <div className="mt-2 flex flex-wrap items-end gap-2">
-          <label className="text-sm font-medium text-slate-700">{ids.length === 0 ? "Assign an office" : "Add an office"}
+          <label className="text-sm font-medium text-slate-700">{ids.length === 0 ? "Assign an office" : oneOnly ? "Change office" : "Add an office"}
             <select value={adding} disabled={state.busy} onChange={(e) => add(e.target.value)} className={`${selectClass} block`}>
               <option value="">Choose an office</option>
               {addable.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}
@@ -199,14 +201,15 @@ export function NewRecordOffice({ kind, value, onChange }: { kind: "client" | "c
   if (!available || !facets.ready || !hasPermission(kind === "client" ? "clients.manage" : "caregivers.manage")) return null;
   const active = offices.filter((o) => o.isActive);
   if (active.length === 0) return null;
+  const required = kind === "client" && active.length > 1;
   return (
     <div className="sm:col-span-2">
-      <label htmlFor={`new-${kind}-office`} className="block text-sm font-medium text-slate-700">Primary office (optional)</label>
+      <label htmlFor={`new-${kind}-office`} className="block text-sm font-medium text-slate-700">{required ? "Office (required)" : "Primary office (optional)"}</label>
       <select id={`new-${kind}-office`} value={value} onChange={(e) => onChange(e.target.value)} className={`${selectClass} block`}>
-        <option value="">Unassigned</option>
+        <option value="">{required ? "Choose an office" : "Unassigned"}</option>
         {active.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}
       </select>
-      <HelpLine>Add more offices, or change the primary one, on the profile after saving.</HelpLine>
+      <HelpLine>{kind === "client" ? "A client has one office. You can change it on the profile after saving." : "Add more offices, or change the primary one, on the profile after saving."}</HelpLine>
     </div>
   );
 }
