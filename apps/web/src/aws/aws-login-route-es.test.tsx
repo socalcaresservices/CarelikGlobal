@@ -22,7 +22,7 @@ describe("sign-in route language", () => {
   it("the Español switch changes the page and is handed to the hosted sign-in", async () => {
     const signIn = signedOut("/login");
     fireEvent.click(await screen.findByRole("radio", { name: "Español" }, { timeout: 15_000 }));
-    expect(screen.getByText(/¿Es tu primera vez\?/)).toBeInTheDocument();
+    expect(screen.getByText(/¿Primera vez\?/)).toBeInTheDocument();
     const button = screen.getByRole("button", { name: "Iniciar sesión" });
     await vi.waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
