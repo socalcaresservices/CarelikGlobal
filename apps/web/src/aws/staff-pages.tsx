@@ -1,4 +1,5 @@
 import { InviteLanguageSelect } from "./invite-language";
+import { reportDate, reportTime } from "./report-format";
 import { inviteLanguageBody, type InviteLanguage } from "./invite-language-model";
 import { Fragment, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -694,7 +695,7 @@ function History({ row, onClose }: { row: StaffRow; onClose: () => void }) {
       <ul className="max-h-60 space-y-1 overflow-y-auto text-sm" tabIndex={0} aria-label="Staff history">
         {(events.data?.events ?? []).map((e, i) => (
           <li key={`${e.occurredAt}-${i}`} className="flex flex-wrap gap-x-2 border-b border-slate-100 pb-1">
-            <span className="tabular-nums text-slate-600">{new Date(e.occurredAt).toLocaleString()}</span>
+            <span className="tabular-nums text-slate-600">{reportDate(e.occurredAt)}, {reportTime(e.occurredAt)}</span>
             <span className="font-medium text-slate-900">{ACTION_LABEL[e.action] ?? e.action}</span>
             <span className="text-slate-700">by {e.actorName}</span>
             {e.reason ? <span className="text-slate-600">· {e.reason}</span> : null}

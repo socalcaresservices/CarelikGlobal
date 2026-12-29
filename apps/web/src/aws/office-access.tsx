@@ -1,5 +1,6 @@
 // Office access (migration 0171): the header Office box, the Owner's on/off switch, and per-person View/Edit access in People > Manage.
 // The server enforces every rule; these screens only show what it returns. Where the route or the migration is missing, nothing is shown.
+import { reportDate, reportTime } from "./report-format";
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOfficeAccess } from "./office-access-data";
@@ -89,7 +90,7 @@ export function OfficeAccessSwitch() {
   );
 }
 
-const line = (h: HistoryRow) => `${new Date(h.occurredAt).toLocaleString()}: ${h.actorName ?? "Someone"} changed ${h.officeName ?? "an office"} from ${LEVEL[h.oldLevel]} to ${LEVEL[h.newLevel]}`;
+const line = (h: HistoryRow) => `${reportDate(h.occurredAt)}, ${reportTime(h.occurredAt)}: ${h.actorName ?? "Someone"} changed ${h.officeName ?? "an office"} from ${LEVEL[h.oldLevel]} to ${LEVEL[h.newLevel]}`;
 
 /** One person's offices. An Administrator sees only offices they hold, and can give no more than they have. */
 export function PersonOfficeAccess({ userId, personName }: { userId: string; personName: string }) {

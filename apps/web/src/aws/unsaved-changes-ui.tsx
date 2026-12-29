@@ -64,7 +64,7 @@ export function LeaveGuard({ page = "this profile" }: { page?: string }) {
   if (!pending) return null;
   // Rendered on the page body, above a side panel: a form inside a Drawer must not cover its own warning.
   return createPortal(
-    <div className="og-app relative z-[60]">
+    <div className="og-app relative z-[60] text-og-ink">
     <Dialog title="Leave without saving?" role="alertdialog" onClose={keep}>
       <p className="text-sm">Your changes to {page} have not been saved.</p>
       <div className="flex flex-wrap justify-end gap-2 pt-1">

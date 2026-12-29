@@ -19,7 +19,7 @@ export function StatusChip({ tone, children, testId }: { tone: Tone; children: R
   return <span data-testid={testId} data-tone={tone} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[tone]}`}>{children}</span>;
 }
 
-export const rowButton = "inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50 md:min-h-[32px]";
+export const rowButton = "inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 bg-og-card px-3 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50 md:min-h-[32px]";
 
 /** A text link that acts (mockups C1 and C3): 44 px tall on a phone. */
 export const linkButton = "inline-flex min-h-[44px] items-center whitespace-nowrap text-sm font-semibold text-og-accent underline underline-offset-[3px] disabled:opacity-50 md:min-h-[32px]";
@@ -160,7 +160,7 @@ export function Dialog({ title, onClose, children, testId, role = "dialog" }: { 
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
-      <div ref={ref} role={role} aria-modal="true" aria-label={title} data-testid={testId} className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:max-w-md sm:rounded-2xl">
+      <div ref={ref} role={role} aria-modal="true" aria-label={title} data-testid={testId} className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-og-card p-4 shadow-xl sm:max-w-md sm:rounded-2xl">
         <h2 className="text-base font-semibold text-slate-950">{title}</h2>
         <div className="mt-2 space-y-3">{children}</div>
       </div>

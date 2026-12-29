@@ -1,5 +1,6 @@
 // R11: import people or clients from a CSV or Excel (.xlsx) file. Check first (a dry run: nothing is created), then confirm. History and rollback appear where the importRollback switch is on. The file is read in the browser only to send it to the API;
 // the API parses, validates and creates in one transaction. No invitation is sent and no sign-in is created.
+import { reportDate } from "./report-format";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@carelik/ui";
@@ -119,7 +120,7 @@ export function ImportButton({ kind, onDone }: { kind: Kind; onDone?: (text: str
           {result && c ? (
             <div role="status" className="space-y-2 rounded-md border border-slate-200 bg-og-card p-3" data-testid="import-result">
               {result.mode === "already_imported" ? (
-                <p className="font-semibold">This exact file was already imported{result.importedAt ? ` on ${new Date(result.importedAt).toLocaleDateString()}` : ""}. Nothing was created.</p>
+                <p className="font-semibold">This exact file was already imported{result.importedAt ? ` on ${reportDate(result.importedAt)}` : ""}. Nothing was created.</p>
               ) : result.mode === "applied" ? (
                 <p className="font-semibold text-emerald-900">Imported {result.created}. {c.duplicate > 0 ? `${c.duplicate} already existed and were skipped. ` : ""}No invitations were sent.</p>
               ) : (

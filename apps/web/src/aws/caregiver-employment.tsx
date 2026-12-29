@@ -12,6 +12,8 @@ import { useAwsApi } from "./aws-workspace";
 import { ProfileRow, StatusChip, rowButton } from "./profile-ui";
 import { InfoTip } from "./ui/info-tip";
 import { HelpLine } from "./ui/help-line";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { UnsavedNote } from "./unsaved-changes-ui";
 
 interface Shift { shiftId: string; startsAt: string; localDate: string; clientCode: string | null; serviceName: string | null; needsCoverage: boolean }
 interface Detail {
@@ -24,7 +26,7 @@ interface Result { applied: boolean; employmentStatus: EmploymentStatus; endedAs
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:text-sm";
 const KIND_LABEL: Record<string, string> = { applied: "Recorded", scheduled: "Scheduled", cancelled: "Scheduled change cancelled", reactivated: "Reactivated", recorded: "Recorded" };
-const fail = (cause: unknown) => (cause instanceof Error && cause.message ? cause.message : "Not saved. Check your connection and try again.");
+const EMPLOYMENT_FORM = "employment-form";   // lets Close ask about this form only
 const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 /** The "Employment status" row of the Employment block on the Overview tab, with the visible "Manage employment status" action. */
@@ -48,7 +50,7 @@ export function EmploymentStatusRow({ caregiverRecordId, onChanged }: { caregive
   return (
     <ProfileRow testId="row-employment-status" label="Employment status" value={value}
       status={label && d ? <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${EMPLOYMENT_BADGE[d.employmentStatus]}`}>{label}</span> : <StatusChip tone="neutral">…</StatusChip>}
-      action={<button type="button" className={rowButton} aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Close" : "Manage employment status"}</button>}
+      action={<button type="button" className={rowButton} aria-expanded={open} onClick={() => confirmLeave(() => setOpen((v) => !v), EMPLOYMENT_FORM)}>{open ? "Close" : "Manage employment status"}</button>}
       panel={open && d ? <EmploymentPanel caregiverRecordId={caregiverRecordId} d={d} onChanged={async () => { await detail.refetch(); await onChanged(); }} /> : null} />
   );
 }
@@ -71,6 +73,8 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
   const afterLast = d.upcoming.filter((s) => !last || s.localDate > last);
   const reasonOk = reason.trim().length >= 3;
   const datesOk = (!needsLastDay || !!last) && (!last || !eff || last <= eff);
+  const dirty = reason !== "" || confirming;
+  useUnsavedChanges(dirty, EMPLOYMENT_FORM);
 
   async function submit(target: EmploymentStatus) {
     setBusy(true); setError(null);
@@ -80,11 +84,11 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
       setDone(r.result); setConfirming(false); setReason(""); setKey(newIdempotencyKey());
       for (const k of ["aws-caregivers", "caregiver-readiness", "assignment-history", "people-facets", "aws-document-people", "caregiver-employment"]) await qc.invalidateQueries({ queryKey: [k] });
       await onChanged();
-    } catch (cause) { setError(fail(cause)); setConfirming(false); } finally { setBusy(false); }
+    } catch (cause) { setError(saveFailed(cause)); setConfirming(false); } finally { setBusy(false); }
   }
   const result = done ? (
     <div role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950" data-testid="employment-result">
-      <p className="font-semibold">{done.applied ? (done.employmentStatus === "active" ? "Caregiver reactivated." : `Recorded: ${EMPLOYMENT_LABEL[done.employmentStatus]}.`) : `Scheduled: ${EMPLOYMENT_LABEL[done.employmentStatus]} on ${formatDateOnly(done.effectiveDate)}.`}</p>
+      <p className="font-semibold">Changes saved. {done.applied ? (done.employmentStatus === "active" ? "Caregiver reactivated." : `Recorded: ${EMPLOYMENT_LABEL[done.employmentStatus]}.`) : `Scheduled: ${EMPLOYMENT_LABEL[done.employmentStatus]} on ${formatDateOnly(done.effectiveDate)}.`}</p>
       {done.applied && done.employmentStatus !== "active" ? <p>{done.endedAssignments} client assignment{done.endedAssignments === 1 ? "" : "s"} ended. {done.signInStatus === "suspended" ? "Sign-in suspended." : "No app sign-in to suspend."}</p> : null}
       {!done.applied ? <HelpLine>The caregiver keeps working until then; sign-in and assignments change on that date.</HelpLine> : null}
       {done.coverageNeeded > 0 ? <p className="font-semibold text-amber-900">{done.coverageNeeded} future shift{done.coverageNeeded === 1 ? " now needs" : "s now need"} coverage. <Link className="underline" to="/schedule">Open the Schedule to assign a replacement</Link>.</p> : null}
@@ -99,7 +103,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
         <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           <HelpLine><strong>{EMPLOYMENT_LABEL[d.pending.employmentStatus]}</strong> is scheduled for {formatDateOnly(d.pending.effectiveDate)}. Until then the caregiver can work and sign in. Shifts after the last day worked already need coverage.</HelpLine>
           <label className="block text-sm font-medium">Reason for cancelling the scheduled change<input value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setKey(newIdempotencyKey()); }} className={inputClass} /></label>
-          <Button type="button" variant="secondary" disabled={busy || !reasonOk} onClick={() => void submit("active")}>Cancel the scheduled change</Button>
+          <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="secondary" disabled={busy || !reasonOk} onClick={() => void submit("active")}>{busy ? "Saving..." : "Cancel the scheduled change"}</Button><UnsavedNote show={dirty && !busy} /></div>
           <p className="text-xs">Shifts already marked as needing coverage stay that way; assign the same person again or choose someone else.</p>
         </div>
       ) : null}
@@ -107,7 +111,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
         <form onSubmit={(e) => { e.preventDefault(); void submit("active"); }} className="space-y-2" aria-label="Reactivate caregiver">
           <HelpLine>{EMPLOYMENT_LABEL[d.employmentStatus]}{d.effectiveDate ? ` since ${formatDateOnly(d.effectiveDate)}` : ""}. Reactivating or rehiring restores sign-in; the same approval for work as any caregiver applies, so readiness requirements must be met. Past visits, payroll and documents are unchanged.</HelpLine>
           <label className="block text-sm font-medium">Reason<input value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setKey(newIdempotencyKey()); }} className={inputClass} /></label>
-          <Button type="submit" disabled={busy || !reasonOk}>{busy ? "Saving…" : "Reactivate / rehire"}</Button>
+          <div className="flex flex-wrap items-center gap-2"><Button type="submit" disabled={busy || !reasonOk}>{busy ? "Saving..." : "Reactivate / rehire"}</Button><UnsavedNote show={dirty && !busy} /></div>
         </form>
       ) : !d.pending ? (
         <form onSubmit={(e) => { e.preventDefault(); if (reasonOk && datesOk) setConfirming(true); }} className="space-y-2" aria-label="Change employment status">
@@ -125,7 +129,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
           </div>
           <HelpLine>Sign-in and scheduling stop at the start of the effective date. A future date is scheduled: the caregiver keeps working until then. The last day worked cannot be after the effective date.</HelpLine>
           {!datesOk ? <p role="alert" className="text-sm text-red-700">{needsLastDay && !last ? "Enter the last day worked." : "The last day worked cannot be after the effective date."}</p> : null}
-          <Button type="submit" variant="secondary" disabled={!reasonOk || !datesOk}>Review impact</Button>
+          <div className="flex flex-wrap items-center gap-2"><Button type="submit" variant="secondary" disabled={!reasonOk || !datesOk}>Review impact</Button><UnsavedNote show={dirty && !busy} /></div>
           {confirming ? (
             <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="region" aria-label="Impact" data-testid="employment-impact">
               <p className="font-semibold">Before you confirm: {EMPLOYMENT_LABEL[status]}{eff > todayLocal() ? `, scheduled for ${formatDateOnly(eff)}` : ", effective now"}</p>
@@ -136,7 +140,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
                   {afterLast.length ? <ul className="list-none pl-0">{afterLast.slice(0, 5).map((s) => <li key={s.shiftId}>{formatDateTime(s.startsAt)} · {s.clientCode ?? "client"} · {s.serviceName ?? "service"}</li>)}{afterLast.length > 5 ? <li>and {afterLast.length - 5} more</li> : null}</ul> : null}</li>
                 <li>Kept: worked hours, visits and EVV records, payroll, billing, documents and the audit trail. Compliance reminders stop. Nothing is deleted.</li>
               </ul>
-              <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy} onClick={() => void submit(status)}>{busy ? "Saving…" : "Confirm"}</Button><Button type="button" variant="secondary" onClick={() => setConfirming(false)}>Back</Button></div>
+              <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy} onClick={() => void submit(status)}>{busy ? "Saving..." : "Confirm"}</Button><Button type="button" variant="secondary" onClick={() => setConfirming(false)}>Back</Button></div>
             </div>
           ) : null}
         </form>
