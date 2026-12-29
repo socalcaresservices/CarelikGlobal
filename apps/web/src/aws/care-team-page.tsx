@@ -397,7 +397,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
       <LeaveGuard />
       <div className="flex min-h-[58px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-og-line px-[18px] py-2.5 max-[900px]:px-3.5">
         <h2 className="text-[15px] font-bold">{editing ? "Edit profile" : "Profile details"}</h2><InfoTip label={`About ${editing ? "Edit profile" : "Profile details"}`}>The caregiver&apos;s name, contact, employment, offices and travel details.</InfoTip>
-        <div className="min-w-0 flex-[1_1_60px] text-[13px]">
+        <div className="min-w-0 flex-[1_1_60px] text-[13px] empty:flex-[1_1_0px]">
           {editing && edit.busy ? <p role="status" className="text-og-sub">Saving…</p> : null}
           {editing && edit.error ? <p role="alert" className="text-red-700">{edit.error}</p> : null}
           <UnsavedNote show={edit.dirty && !edit.busy && !edit.error} />
