@@ -43,6 +43,7 @@ describe("Family access card", () => {
     fireEvent.click(screen.getAllByLabelText(/Authorised to sign completed visits/)[0]!); fireEvent.click(screen.getByLabelText(/Can see hours/));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(posts.find(([p]) => p === "/v1/family-access/entitlements/e1/details")?.[1]).toMatchObject({ relationship: "mother", canSign: true, canViewHours: true }));
+    expect(await screen.findByText("Changes saved. The change is recorded in the history.")).toBeTruthy();   // only after the server answered
     fireEvent.click(screen.getByText("Resend")); await waitFor(() => expect(posts.some(([p]) => p === "/v1/family-access/r1/resend")).toBe(true));
     fireEvent.click(screen.getByText("Remove access")); await waitFor(() => expect(posts.some(([p]) => p === "/v1/family-access/entitlements/e1/revoke")).toBe(true));
     people = [];
