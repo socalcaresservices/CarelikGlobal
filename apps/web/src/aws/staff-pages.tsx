@@ -10,6 +10,8 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { ImportButton } from "./import-drawer";
 import { Drawer } from "./ui/drawer";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 import { OfficeAccessSwitch, PersonOfficeAccess } from "./office-access";
 import { PossibleDuplicates } from "./staff-duplicates";
 import { PageHeader } from "./ui/page-header";
@@ -238,6 +240,7 @@ export function StaffPage() {
 
   return (
     <div className="space-y-3.5">
+      <LeaveGuard />
       <PeopleHeader tab="people" onDone={finish} onAddStaff={() => { setPanel({ kind: "add" }); setDone(null); }} />
       {done ? <p role="status" className="rounded-md bg-emerald-50 px-3 py-1.5 text-sm text-emerald-900">{done}</p> : null}
       {adding ? <div className={`${setupCard} p-3.5`}><ProfileForm title="Add office staff" types={activeTypes} onDone={async (t) => { closeAdd(); await finish(t); }} onCancel={closeAdd} /></div> : null}
@@ -363,7 +366,7 @@ function PersonRow({ row, open, step, offices, work, caregiver, canManage, canAc
         </td>
       </tr>
       {/* One person, one panel (mockup S2): everything for this person opens beside the list, not inside it. */}
-      <Drawer open={!!open} title={row.displayName} onClose={onClose}>
+      <Drawer open={!!open} title={row.displayName} onClose={() => confirmLeave(onClose, PERSON_FORM)}>
         {open ? <div data-testid="person-panel">
         {open.kind === "manage" ? <ManagePanel row={row} caregiver={caregiver} canManage={canManage} canAccounts={canAccounts} canCaregivers={canCaregivers} types={types} onOpen={onOpen} onClose={onClose} /> : null}
         {open.kind === "edit" ? <ProfileForm title="Edit staff" row={row} types={types} onDone={onDone} onCancel={onClose} /> : null}
@@ -378,6 +381,7 @@ function PersonRow({ row, open, step, offices, work, caregiver, canManage, canAc
   );
 }
 
+const PERSON_FORM = "person-form";
 const panelBlock = "space-y-1.5";
 const panelLabel = "text-[13px] font-semibold text-og-ink";
 
@@ -432,11 +436,16 @@ function ManagePanel({ row, caregiver, canManage, canAccounts, canCaregivers, ty
   );
 }
 
-function FormActions({ pending, label, onCancel, disabled }: { pending: boolean; label: string; onCancel: () => void; disabled?: boolean }) {
+/** The shared save pattern (B2 to B7): "Unsaved changes" once something differs, one click while saving, and a warning before entries are dropped. */
+function FormActions({ pending, label, onCancel, disabled, dirty }: { pending: boolean; label: string; onCancel: () => void; disabled?: boolean; dirty: boolean | "action" }) {
+  const action = dirty === "action";   // a one-step action with nothing typed (resend, add profile): always ready, nothing to lose
+  dirty = dirty === true;
+  useUnsavedChanges(dirty, PERSON_FORM);
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button type="submit" disabled={pending || disabled}>{pending ? "Saving…" : label}</Button>
-      <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="submit" disabled={pending || disabled || !(dirty || action)}>{pending ? "Saving…" : label}</Button>
+      <Button type="button" variant="secondary" disabled={pending} onClick={() => confirmLeave(onCancel, PERSON_FORM)}>Cancel</Button>
+      <UnsavedNote show={dirty && !pending} />
     </div>
   );
 }
@@ -457,7 +466,7 @@ function ProfileForm({ title, row, types, onDone, onCancel }: { title: string; r
       const body = { organizationId: activeOrganizationId, displayName: name.trim(), staffTypeId: typeId, contactEmail: email.trim() || null, phone: phone.trim() || null };
       return row?.profileId ? api.post(`/v1/staff/${row.profileId}`, { ...body, status }) : api.post("/v1/staff", body);
     },
-    onSuccess: () => onDone(row ? "Staff updated." : "Staff added."),
+    onSuccess: () => onDone(row ? "Changes saved." : "Staff added."),
   });
   const submit = (e: FormEvent) => { e.preventDefault(); save.mutate(); };
   return (
@@ -479,8 +488,9 @@ function ProfileForm({ title, row, types, onDone, onCancel }: { title: string; r
           <p className="text-sm text-amber-900 sm:col-span-2">Setting this person inactive also stops their access to this organization. Making them active again does not give the access back; use Accounts &gt; Enable.</p>
         ) : null}
       </div>
-      {save.isError ? <p role="alert" className="text-sm text-red-700">{message(save.error, "The change could not be saved.")}</p> : null}
-      <FormActions pending={save.isPending} label={row ? "Save" : "Add office staff"} onCancel={onCancel} disabled={!name.trim() || !typeId} />
+      {save.isError ? <p role="alert" className="text-sm text-red-700">{saveFailed(save.error)}</p> : null}
+      <FormActions pending={save.isPending} label={row ? "Save changes" : "Add office staff"} onCancel={onCancel} disabled={!name.trim() || !typeId}
+        dirty={name !== (row?.displayName ?? "") || chosenType !== (row?.staffTypeId ?? "") || email !== (row?.contactEmail ?? "") || phone !== (row?.phone ?? "") || status !== (row?.status ?? "active")} />
     </form>
   );
 }
@@ -499,8 +509,8 @@ function MemberForm({ row, types, onDone, onCancel }: { row: StaffRow; types: St
       <label className="block text-sm font-medium text-slate-800">Staff type
         <select value={typeId} onChange={(e) => setTypeId(e.target.value)} className={inputClass}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
       </label>
-      {save.isError ? <p role="alert" className="text-sm text-red-700">{message(save.error, "The profile could not be added.")}</p> : null}
-      <FormActions pending={save.isPending} label="Add profile" onCancel={onCancel} disabled={!typeId} />
+      {save.isError ? <p role="alert" className="text-sm text-red-700">{saveFailed(save.error)}</p> : null}
+      <FormActions pending={save.isPending} label="Add profile" onCancel={onCancel} disabled={!typeId} dirty={typeId !== (types[0]?.id ?? "") ? true : "action"} />
     </form>
   );
 }
@@ -531,7 +541,7 @@ function InviteForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
         </div>
       )}
       {send.isError ? <p role="alert" className="text-sm text-red-700">{message(send.error, "The invitation could not be sent.")}</p> : null}
-      <FormActions pending={send.isPending} label={resend ? "Resend invitation" : "Send invitation"} onCancel={onCancel} disabled={!resend && !email.trim()} />
+      <FormActions pending={send.isPending} label={resend ? "Resend invitation" : "Send invitation"} onCancel={onCancel} disabled={!resend && !email.trim()} dirty={resend ? "action" : email !== "" || role !== "staff" || lang !== ""} />
     </form>
   );
 }
@@ -625,7 +635,7 @@ function RoleForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: string
   const [reason, setReason] = useState("");
   const save = useMutation({
     mutationFn: () => api.post(`/v1/staff-roles/${row.userId}`, { organizationId: activeOrganizationId, role, reason: reason.trim() }),
-    onSuccess: () => onDone("Role changed."),
+    onSuccess: () => onDone("Changes saved. Role changed."),
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label="Change role">
@@ -637,8 +647,8 @@ function RoleForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: string
       <label className="block text-sm font-medium text-slate-800">Reason
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} className={inputClass} />
       </label>
-      {save.isError ? <p role="alert" className="text-sm text-red-700">{message(save.error, "The role could not be changed.")}</p> : null}
-      <FormActions pending={save.isPending} label="Change role" onCancel={onCancel} disabled={role === row.systemRole || reason.trim().length < 3} />
+      {save.isError ? <p role="alert" className="text-sm text-red-700">{saveFailed(save.error)}</p> : null}
+      <FormActions pending={save.isPending} label="Change role" onCancel={onCancel} disabled={role === row.systemRole || reason.trim().length < 3} dirty={role !== (row.systemRole ?? "staff") || reason !== ""} />
     </form>
   );
 }
@@ -650,7 +660,7 @@ function AccessForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
   const [reason, setReason] = useState("");
   const save = useMutation({
     mutationFn: () => api.post(`/v1/accounts/${row.userId}/${enabling ? "enable" : "disable"}`, { organizationId: activeOrganizationId, reason: reason.trim() }),
-    onSuccess: () => onDone(enabling ? "Access enabled." : "Access disabled. The person can no longer sign in."),
+    onSuccess: () => onDone(enabling ? "Changes saved. Sign-in is on." : "Changes saved. The person can no longer sign in."),
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label={enabling ? "Enable access" : "Disable access"}>
@@ -658,8 +668,8 @@ function AccessForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
       <label className="block text-sm font-medium text-slate-800">Reason
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} className={inputClass} />
       </label>
-      {save.isError ? <p role="alert" className="text-sm text-red-700">{message(save.error, "The change could not be made.")}</p> : null}
-      <FormActions pending={save.isPending} label={enabling ? "Enable access" : "Disable access"} onCancel={onCancel} disabled={reason.trim().length < 3} />
+      {save.isError ? <p role="alert" className="text-sm text-red-700">{saveFailed(save.error)}</p> : null}
+      <FormActions pending={save.isPending} label={enabling ? "Enable access" : "Disable access"} onCancel={onCancel} disabled={reason.trim().length < 3} dirty={reason !== ""} />
     </form>
   );
 }
