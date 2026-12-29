@@ -97,7 +97,9 @@ describe("Pending sign-in", () => {
   it("changes the invitation email for the same caregiver, and the profile shows the new address", async () => {
     const { calls } = await manage();
     expect(screen.getByTestId("signin-manager")).toHaveTextContent("Invited at reed.signin@example.invalid. They have not signed in yet.");
+    expect(screen.getByRole("button", { name: "Change invitation email" })).toBeDisabled();   // off until an address is typed
     fireEvent.change(screen.getByLabelText(/New invitation email/), { target: { value: "right.address@example.invalid" } });
+    expect(within(screen.getByTestId("signin-manager")).getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Change invitation email" }));
     expect(await screen.findByRole("status")).toHaveTextContent("New invitation sent. The old invitation no longer works.");
     await waitFor(() => expect(rowOf("row-app-signin")).toHaveTextContent("right.address@example.invalid"));

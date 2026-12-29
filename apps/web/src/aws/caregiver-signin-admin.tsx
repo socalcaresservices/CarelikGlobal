@@ -9,9 +9,11 @@ import { useAwsApi } from "./aws-workspace";
 import { rowButton } from "./profile-ui";
 import { EMAIL, SIGNIN_KEYS, alertWords, type SigninSummary } from "./caregiver-signin-data";
 import { HelpLine } from "./ui/help-line";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { UnsavedNote } from "./unsaved-changes-ui";
 
+const SIGNIN_FORM = "signin-form";
 const inputClass = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
-const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
 /**
  * Admin corrections to a caregiver's contact and sign-in (release switch `caregiverSignIn`, migration 0127). Everything here is the server's answer: the saved
@@ -21,7 +23,7 @@ const message = (cause: unknown, fallback: string) => (cause instanceof Error ? 
 function useAction() {
   const qc = useQueryClient();
   const [state, setState] = useState<{ busy: boolean; ok: string | null; error: string | null }>({ busy: false, ok: null, error: null });
-  const run = async (work: () => Promise<string>, fallback: string) => {
+  const run = async (work: () => Promise<string>) => {
     setState({ busy: true, ok: null, error: null });
     try {
       const ok = await work();
@@ -29,7 +31,7 @@ function useAction() {
       setState({ busy: false, ok, error: null });
       return true;
     } catch (cause) {
-      setState({ busy: false, ok: null, error: message(cause, fallback) });
+      setState({ busy: false, ok: null, error: saveFailed(cause) });
       return false;
     }
   };
@@ -57,7 +59,7 @@ export function ContactEmailNotes({ caregiverRecordId, summary, onCleared }: { c
         <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-950" role="group" aria-label="Confirm clearing the contact email">
           <p>Clear the contact email? {summary.signinEmail ? `Alerts will then go to the sign-in address (${summary.signinEmail}).` : "There is no sign-in address either, so Ogevia will not be able to email shift alerts."} The sign-in itself does not change.</p>
           <div className="flex gap-2">
-            <Button type="button" variant="secondary" disabled={state.busy} onClick={async () => { if (await run(async () => { await api.post(`/v1/caregivers/${encodeURIComponent(caregiverRecordId)}/contact/clear`, { organizationId: activeOrganizationId }, { idempotencyKey: newIdempotencyKey() }); return "Contact email cleared."; }, "The contact email was not cleared.")) { setConfirmClear(false); onCleared(); } }}>Yes, clear it</Button>
+            <Button type="button" variant="secondary" disabled={state.busy} onClick={async () => { if (await run(async () => { await api.post(`/v1/caregivers/${encodeURIComponent(caregiverRecordId)}/contact/clear`, { organizationId: activeOrganizationId }, { idempotencyKey: newIdempotencyKey() }); return "Changes saved. Contact email cleared."; })) { setConfirmClear(false); onCleared(); } }}>Yes, clear it</Button>
             <button type="button" className={rowButton} onClick={() => setConfirmClear(false)}>Keep it</button>
           </div>
         </div>
@@ -78,6 +80,8 @@ export function SigninManager({ caregiverRecordId, summary, onSendInvitation }: 
   const base = `/v1/caregivers/${encodeURIComponent(caregiverRecordId)}`;
   const org = { organizationId: activeOrganizationId };
   const key = () => ({ idempotencyKey: newIdempotencyKey() });
+  const dirty = email !== "" || reason !== "";
+  useUnsavedChanges(dirty, SIGNIN_FORM);
   const validNew = EMAIL.test(email.trim()) && email.trim().toLowerCase() !== (summary.signinEmail ?? "").toLowerCase();
   const field = (label: string, hint: ReactNode) => (
     <label className="block text-sm font-medium">{label}
@@ -108,20 +112,20 @@ export function SigninManager({ caregiverRecordId, summary, onSendInvitation }: 
         if (await run(async () => {
           const r = await api.post<{ oldInvitationWithdrawn?: boolean }>(`${base}/invitation/change`, { ...org, email: email.trim() }, key());
           return r.oldInvitationWithdrawn === false ? "New invitation sent. The old invitation can no longer be used; its cleanup is still pending and does not affect access." : "New invitation sent. The old invitation no longer works.";
-        }, "The invitation was not changed.")) setEmail("");
+        })) setEmail("");
       }}>
         {field("New invitation email", "The old invitation stops working and a new one is sent to this address, for the same caregiver record.")}
-        <Button type="submit" disabled={!validNew || state.busy}>{state.busy ? "Working…" : "Change invitation email"}</Button>
+        <div className="flex flex-wrap items-center gap-2"><Button type="submit" disabled={!validNew || state.busy}>{state.busy ? "Saving..." : "Change invitation email"}</Button><UnsavedNote show={email !== "" && !state.busy} /></div>
       </form>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={rowButton} disabled={state.busy} onClick={() => void run(async () => { await api.post(`${base}/invitation/resend`, org, key()); return "Invitation sent again."; }, "The invitation was not sent.")}>Resend invitation</button>
+        <button type="button" className={rowButton} disabled={state.busy} onClick={() => void run(async () => { await api.post(`${base}/invitation/resend`, org, key()); return "Invitation sent again."; })}>Resend invitation</button>
         {confirm !== "cancel" ? <button type="button" className={rowButton} onClick={() => setConfirm("cancel")} disabled={state.busy}>Cancel invitation</button> : null}
       </div>
       {confirm === "cancel" ? (
         <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-950" role="group" aria-label="Confirm cancelling the invitation">
           <p>Cancel this invitation? The link in the email stops working. The caregiver record stays, and you can invite them again at any address.</p>
           <div className="flex gap-2">
-            <Button type="button" variant="secondary" disabled={state.busy} onClick={async () => { if (await run(async () => { await api.post(`${base}/invitation/cancel`, org, key()); return "Invitation cancelled."; }, "The invitation was not cancelled.")) setConfirm(null); }}>Yes, cancel it</Button>
+            <Button type="button" variant="secondary" disabled={state.busy} onClick={async () => { if (await run(async () => { await api.post(`${base}/invitation/cancel`, org, key()); return "Invitation cancelled."; })) setConfirm(null); }}>Yes, cancel it</Button>
             <button type="button" className={rowButton} onClick={() => setConfirm(null)}>Keep it</button>
           </div>
         </div>
@@ -136,15 +140,15 @@ export function SigninManager({ caregiverRecordId, summary, onSendInvitation }: 
       {summary.pendingChangeEmail ? (
         <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" data-testid="pending-change">
           <p>Waiting for the caregiver to confirm <strong>{summary.pendingChangeEmail}</strong>{summary.pendingChangeExpiresAt ? ` (the link expires ${formatDateTime(summary.pendingChangeExpiresAt)})` : ""}. Until then they keep signing in as before.</p>
-          <button type="button" className={rowButton} disabled={state.busy} onClick={() => void run(async () => { await api.post(`${base}/signin-email/cancel`, org, key()); return "Pending change cancelled."; }, "The change was not cancelled.")}>Cancel pending change</button>
+          <button type="button" className={rowButton} disabled={state.busy} onClick={() => void run(async () => { await api.post(`${base}/signin-email/cancel`, org, key()); return "Pending change cancelled."; })}>Cancel pending change</button>
         </div>
       ) : null}
       <form className="space-y-2" onSubmit={async (e) => {
         e.preventDefault(); if (!validNew || state.busy) return;
-        if (await run(async () => { await api.post(`${base}/signin-email/request`, { ...org, email: email.trim() }, key()); return `A confirmation link was emailed to ${email.trim()}. The sign-in changes when the caregiver opens it and confirms.`; }, "The verification email was not sent.")) setEmail("");
+        if (await run(async () => { await api.post(`${base}/signin-email/request`, { ...org, email: email.trim() }, key()); return `A confirmation link was emailed to ${email.trim()}. The sign-in changes when the caregiver opens it and confirms.`; })) setEmail("");
       }}>
         {field("New sign-in email", "A one-time link goes only to the new address. The caregiver opens it, signs in with the current email and confirms. Nothing changes until then, and assignments, visits, documents and history stay with this caregiver.")}
-        <Button type="submit" disabled={!validNew || state.busy}>{state.busy ? "Sending…" : "Send verification to new address"}</Button>
+        <div className="flex flex-wrap items-center gap-2"><Button type="submit" disabled={!validNew || state.busy}>{state.busy ? "Saving..." : "Send verification to new address"}</Button><UnsavedNote show={email !== "" && !state.busy} /></div>
       </form>
       <div className="border-t border-slate-200 pt-2">
         {confirm !== "remove" ? <button type="button" className={rowButton} onClick={() => setConfirm("remove")} disabled={state.busy}>Remove app access</button> : (
@@ -154,8 +158,9 @@ export function SigninManager({ caregiverRecordId, summary, onSendInvitation }: 
               <input className={inputClass} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
             </label>
             <div className="flex gap-2">
-              <Button type="button" variant="secondary" disabled={state.busy || reason.trim().length < 3} onClick={async () => { if (await run(async () => { await api.post(`${base}/app-access/remove`, { ...org, reason: reason.trim() }, key()); return "App access removed."; }, "App access was not removed.")) { setConfirm(null); setReason(""); } }}>Yes, remove access</Button>
-              <button type="button" className={rowButton} onClick={() => setConfirm(null)}>Keep access</button>
+              <Button type="button" variant="secondary" disabled={state.busy || reason.trim().length < 3} onClick={async () => { if (await run(async () => { await api.post(`${base}/app-access/remove`, { ...org, reason: reason.trim() }, key()); return "Changes saved. App access removed."; })) { setConfirm(null); setReason(""); } }}>Yes, remove access</Button>
+              <button type="button" className={rowButton} onClick={() => confirmLeave(() => { setConfirm(null); setReason(""); }, SIGNIN_FORM)}>Keep access</button>
+              <UnsavedNote show={reason !== "" && !state.busy} />
             </div>
           </div>
         )}

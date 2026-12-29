@@ -227,7 +227,9 @@ describe("Care Team", () => {
     fireEvent.change(within(form).getByLabelText(/Last day worked/), { target: { value: "2027-01-05" } });
     fireEvent.change(within(form).getByLabelText(/Effective separation date/), { target: { value: "2027-01-06" } });
     expect(within(form).getByRole("button", { name: "Review impact" })).toBeDisabled();           // a reason is required
+    expect(within(form).queryByText("Unsaved changes")).not.toBeInTheDocument();
     fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: "Gave notice (synthetic)" } });
+    expect(within(form).getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(within(form).getByRole("button", { name: "Review impact" }));
     const impact = await screen.findByTestId("employment-impact");
     expect(impact).toHaveTextContent("2 active client assignments will end");
@@ -235,7 +237,7 @@ describe("Care Team", () => {
     expect(impact).toHaveTextContent("Kept: worked hours, visits and EVV records, payroll");
     expect(api.calls.some((c) => c.method === "POST" && c.path === `/v1/caregivers/${CG}/employment-status`)).toBe(false);   // nothing is saved until Confirm
     fireEvent.click(within(impact).getByRole("button", { name: "Confirm" }));
-    expect(await screen.findByTestId("employment-result")).toHaveTextContent("Recorded: Resigned");
+    expect(await screen.findByTestId("employment-result")).toHaveTextContent("Changes saved. Recorded: Resigned");   // only after the server answered
     expect(screen.getByTestId("employment-result")).toHaveTextContent("2 client assignments ended. Sign-in suspended.");
     expect(screen.getByTestId("employment-result")).toHaveTextContent("1 future shift now needs coverage");
     expect(api.calls.find((c) => c.method === "POST" && c.path === `/v1/caregivers/${CG}/employment-status`)!.body).toMatchObject({ employmentStatus: "resigned", lastDayWorked: "2027-01-05", effectiveDate: "2027-01-06", reason: "Gave notice (synthetic)" });
