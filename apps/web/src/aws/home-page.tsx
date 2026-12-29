@@ -1,3 +1,4 @@
+import { RecordOffice } from "./record-office";
 import { BusinessComplianceTile } from "./business-compliance-page";
 import { HOURS_DEFINITIONS, HOURS_EQUATION_TEXT, HOURS_TOTAL_NOTE } from "@/lib/hours-accounting";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -113,7 +114,7 @@ function ExpiringHours({ showMoney }: { showMoney: boolean }) {
           {showMoney && rated.length ? <p className="text-sm">Estimated value {moneyLabel(rated.reduce((total, r) => total + Number(r.estimatedCents), 0))}</p> : null}
           {showMoney && rated.length < rows.length ? <p className="text-sm">Some hours have no rate.</p> : null}
           <ul className="mt-2 space-y-1 text-sm">{rows.map((r, i) => <li key={i}>
-            <Link className="underline" to={`/service-verification/reports?${new URLSearchParams({ view: "reconciliation", client: r.clientId, month: r.endsOn.slice(0, 7) })}`}>{r.clientName ? (r.duplicateName ? `${r.clientName} (${r.clientCode})` : r.clientName) : r.clientCode}</Link> · {r.serviceName} · {hoursLabel(r.availableMinutes)} · {r.endsOn}
+            <Link className="underline" to={`/service-verification/reports?${new URLSearchParams({ view: "reconciliation", client: r.clientId, month: r.endsOn.slice(0, 7) })}`}>{r.clientName ? (r.duplicateName ? `${r.clientName} (${r.clientCode})` : r.clientName) : r.clientCode}</Link> · {r.serviceName} · {hoursLabel(r.availableMinutes)} · {r.endsOn}<RecordOffice clientId={r.clientId} />
           </li>)}</ul>
         </details>;
       })}

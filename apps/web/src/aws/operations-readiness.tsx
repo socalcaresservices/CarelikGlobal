@@ -1,6 +1,7 @@
 // Operations readiness (behind the `operationsReadiness` release switch): one page for the four things an agency has to watch to keep care covered and billable:
 // authorizations that are ending, documents that are expiring or waiting, shifts that nobody is covering, and caregiver compliance. It shows the SAME figures as the Dashboard, Documents,
 // Schedule and Compliance pages (one server call that composes their existing functions) and links to them; it changes nothing. A part the server could not give is named, never shown as zero.
+import { RecordOffice } from "./record-office";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useOrganization } from "@/providers/organization-provider";
@@ -60,7 +61,7 @@ export function OperationsReadinessPage() {
               </tr></thead>
               <tbody>{exp.rows.map((r, i) => (
                 <tr key={`${r.clientId}-${r.serviceName}-${i}`} className="border-t border-og-line">
-                  <td className="py-1 pr-3"><Link className="underline" to={`/service-verification/reports?${new URLSearchParams({ view: "reconciliation", client: r.clientId, month: r.endsOn.slice(0, 7) })}`}>{r.clientCode}</Link></td>
+                  <td className="py-1 pr-3"><Link className="underline" to={`/service-verification/reports?${new URLSearchParams({ view: "reconciliation", client: r.clientId, month: r.endsOn.slice(0, 7) })}`}>{r.clientCode}</Link><RecordOffice clientId={r.clientId} /></td>
                   <td className="py-1 pr-3">{r.serviceName}</td><td className="py-1 pr-3">{formatNumericDate(r.endsOn)}</td>
                   <td className={`py-1 pr-3 ${r.daysLeft <= 7 ? "font-semibold text-red-700" : ""}`}>{r.daysLeft}</td><td className="py-1">{hoursLabel(Number(r.availableMinutes))}</td>
                 </tr>))}</tbody>
