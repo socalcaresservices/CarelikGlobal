@@ -116,7 +116,7 @@ export function DeadlineSettings() {
   return (
     <Disclosure summary="Follow-up deadlines" >
       <div className="space-y-1.5" data-testid="deadline-settings">
-        <HelpLine details={"These only decide when an item moves to the urgent view. A deadline never approves, signs or bills anything. A stricter payer or regulatory deadline is not set up here."}>A deadline can be shorter than the default, never longer.</HelpLine>
+        <HelpLine label="Deadline limits" details={"These only decide when an item moves to the urgent view. A deadline never approves, signs or bills anything. A stricter payer or regulatory deadline is not set up here."}>A deadline can be shorter than the default, never longer.</HelpLine>
         {canEdit ? (
           <>
             {field("Client confirmation", "c", s.confirmationOverdueHours, s.defaults.confirmationOverdueHours)}
@@ -165,7 +165,7 @@ export function NotificationSettingsCard() {
   return (
     <Disclosure summary="Notifications">
       <div className="space-y-1.5" data-testid="notification-settings">
-        <HelpLine details={"In-app only. Critical items always notify the staff who can see them. Routine items stay listed here and never notify. No email, text or push message is sent."}>Urgent items: {s.urgentInApp ? "notify" : "do not notify"}.</HelpLine>
+        <HelpLine important details={"In-app only. Critical items always notify the staff who can see them. Routine items stay listed here and never notify. No email, text or push message is sent."}>Urgent items: {s.urgentInApp ? "notify" : "do not notify"}.</HelpLine>
         {canEdit ? (
           <>
             <label className="block text-sm font-medium text-og-ink">Why are you changing it? (kept on record)
@@ -297,9 +297,9 @@ export function ActionNeededPage() {
       <ConcurrentCareActionSection enabled={ccAvailable && hasPermission("concurrent_care.approve")} />
       <p className="text-sm text-og-sub"><Link className="font-semibold text-og-link underline" to="/settings/action-needed">Follow-up deadlines and notifications</Link> are in Settings.</p>
       <Disclosure summary="How this list is built">
-        <InfoTip label="Help">Each problem has one stable identity, so it is the same issue on Home, Scheduling and here; two problems on one visit stay two issues. Nothing here assigns anyone, approves a visit or sends a bill.</InfoTip>
-        <InfoTip label="Help">Critical: care is blocked now, or an uncovered shift has started. Urgent: inside the follow-up window or past a deadline. Routine: waiting inside its deadline; routine queues are never added to the action total.</InfoTip>
-        <InfoTip label="Help">Over the monthly authorization is Urgent, never Critical by itself: all worked time is kept and paid, the time over the limit is not billed, and it clears when hours are back within the authorization.</InfoTip>
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>One identity per problem</span><InfoTip label="Help">Each problem has one stable identity, so it is the same issue on Home, Scheduling and here; two problems on one visit stay two issues. Nothing here assigns anyone, approves a visit or sends a bill.</InfoTip></div>
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>Urgency levels</span><InfoTip label="Help">Critical: care is blocked now, or an uncovered shift has started. Urgent: inside the follow-up window or past a deadline. Routine: waiting inside its deadline; routine queues are never added to the action total.</InfoTip></div>
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>Over authorization</span><InfoTip label="Help">Over the monthly authorization is Urgent, never Critical by itself: all worked time is kept and paid, the time over the limit is not billed, and it clears when hours are back within the authorization.</InfoTip></div>
       </Disclosure>
     </div>
   );

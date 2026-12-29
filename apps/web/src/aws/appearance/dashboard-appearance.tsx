@@ -45,7 +45,7 @@ export function DashboardAppearanceControls() {
   return (
     <section className="space-y-3 rounded-og border border-og-line bg-og-card p-3" aria-label="Dashboard charts" data-testid="chart-settings">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold">Chart settings</h2><InfoTip label="About Chart settings">Personal: only you see these. The agency&apos;s default is under Agency defaults. Each color needs 3:1 contrast on white. Warnings, statuses, text and buttons keep their own colors.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold">Chart settings</h2><InfoTip label="About Chart settings">Personal: only you see these. The agency&apos;s default is under Agency defaults. Each color needs at least 3:1 contrast on white. Warnings, statuses, text and buttons keep their own colors.</InfoTip></div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-3">

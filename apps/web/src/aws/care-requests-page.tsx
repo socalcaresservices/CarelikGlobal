@@ -282,7 +282,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
       ) : null}
       {selected && !isResolved(selected.status) ? <div className="grid gap-3 lg:grid-cols-2">
         <Card>
-          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">Matches</h2><InfoTip label="About Matches">Caregivers checked for this request, then ranked. Caregivers are checked first, then ranked. A score never makes a blocked caregiver assignable.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">Matches</h2><InfoTip label="About Matches">Caregivers are checked first (approved hours, documents, conflicts, and services where required), then ranked. A score never makes a blocked caregiver assignable.</InfoTip></div>
           <div className="mt-3"><MatchingPanel requestId={selected.requestId} onOffer={(id) => sendOffer.mutate(id)} offering={sendOffer.isPending} /></div>
           {sendOffer.isError ? <p role="alert" className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="offer-error">The offer was not sent. {failureText(sendOffer.error)}</p> : null}
           {offerLink ? <div className="mt-3 rounded-lg bg-slate-50 p-3"><InfoTip label="Help">Secure fallback link. Caregivers with Ogevia access also see the opportunity in-app.</InfoTip><div className="mt-2 flex gap-2"><input readOnly value={offerLink} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1 text-xs" /><Button size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(offerLink)}>Copy</Button></div></div> : null}

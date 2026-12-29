@@ -73,7 +73,7 @@ export function ContinuityPage() {
       <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Continuity pack</h1><InfoTip label="About Continuity pack">A downloadable file for working without Ogevia during an outage.</InfoTip></div>
       <Card className={`p-3 ${s.stale ? "border-2 border-orange-500 bg-og-alert" : ""}`}>
         <p className={`text-base ${s.stale ? "font-bold text-amber-900" : ""}`}>{status.isError ? "Status could not be loaded." : `${s.text}.`}</p>
-        <Hint details="Hours are this month's authorized and remaining hours; clients are the active ones; outage records are the numbered visit records. It shows the exact time its data was taken.">One file with the next 14 days of shifts, hours, clients, the Care Team and outage records. It opens in any browser without Ogevia.</Hint>
+        <Hint label="What is in the file" details="Hours are this month's authorized and remaining hours; clients are the active ones; outage records are the numbered visit records. It shows the exact time its data was taken.">One file with the next 14 days of shifts, hours, clients, the Care Team and outage records. It opens in any browser without Ogevia.</Hint>
         <Button className="mt-3 min-h-11 w-full sm:w-auto" disabled={busy} onClick={() => void download()}>
           {busy ? "Preparing…" : "Download continuity pack"}
         </Button>
@@ -81,7 +81,7 @@ export function ContinuityPage() {
         {error ? <p role="alert" className="mt-2 text-sm text-red-700">{error}</p> : null}
       </Card>
       <Card className="p-3 text-sm text-slate-700">
-        <div className="flex items-center gap-1.5"><p className="font-semibold text-slate-900">Your agency must</p><InfoTip label="Rules for the continuity pack">Keep the file on approved encrypted storage, for authorized staff only. Download daily and delete the old one. In an outage, use numbered outage records; enter each once in Outage records.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><p className="font-semibold text-slate-900">Your agency must</p><InfoTip label="Rules for the continuity pack">Keep the file on approved encrypted storage, for authorized staff only. Download at least daily; delete the old one. In an outage, use the next unused outage number. Afterwards enter each record once; duplicates are refused.</InfoTip></div>
       </Card>
     </div>
   );

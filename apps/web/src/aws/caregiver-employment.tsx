@@ -105,7 +105,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
       ) : null}
       {separated ? (
         <form onSubmit={(e) => { e.preventDefault(); void submit("active"); }} className="space-y-2" aria-label="Reactivate caregiver">
-          <HelpLine>{EMPLOYMENT_LABEL[d.employmentStatus]}{d.effectiveDate ? ` since ${formatDateOnly(d.effectiveDate)}` : ""}. Reactivating or rehiring restores sign-in; readiness requirements must be met again. Past records are unchanged.</HelpLine>
+          <HelpLine>{EMPLOYMENT_LABEL[d.employmentStatus]}{d.effectiveDate ? ` since ${formatDateOnly(d.effectiveDate)}` : ""}. Reactivating or rehiring restores sign-in; the same approval for work as any caregiver applies, so readiness requirements must be met. Past visits, payroll and documents are unchanged.</HelpLine>
           <label className="block text-sm font-medium">Reason<input value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setKey(newIdempotencyKey()); }} className={inputClass} /></label>
           <Button type="submit" disabled={busy || !reasonOk}>{busy ? "Saving…" : "Reactivate / rehire"}</Button>
         </form>

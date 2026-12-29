@@ -163,15 +163,23 @@ describe("Workforce tab", () => {
 });
 
 describe("Caregiver record", () => {
-  it("shows Services and qualifications: employment status, approvals, documents and hold kept apart, and never says the caregiver is eligible", async () => {
+  // Owner-approved mockup C5 and row P7: the Services and qualifications copy is gone from Assignments. The same facts are read where they live.
+  it("keeps employment status, documents and hold apart without a copy on Assignments, and never says the caregiver is eligible", async () => {
+    const item = (requirement: string, state: string, detail: string, over: Record<string, unknown> = {}) =>
+      ({ requirement, label: requirement, kind: "flexible", state, detail, dueDate: null, metOn: null, actorName: null, blocksShifts: false, nextAction: "none", extra: {}, ...over });
     renderAws("/care-team/g2?tab=assignments", [...PERMS, "documents.read", "caregivers.manage"], { ...handlers,
-      "GET /v1/document-readiness": () => json(200, { readiness: { requirements: [{ requirement: "cpr", status: "expired", validUntil: null }, { requirement: "tb", status: "ok", validUntil: "2027-06-01" }] } }) });
-    const box = await screen.findByTestId("qualifications", {}, { timeout: 20000 });
-    await waitFor(() => expect(within(box).getByTestId("q-hold")).toHaveTextContent(/On hold: CPR expired/), { timeout: 20000 });
-    expect(within(box).getByTestId("q-employment")).toHaveTextContent(/active/i);
-    await waitFor(() => expect(within(box).getByTestId("q-docs")).toHaveTextContent(/TB: valid to/), { timeout: 20000 });
-    expect(within(box).getByTestId("q-note")).toHaveTextContent(/None of them makes this caregiver eligible for a particular shift/);
-    expect(within(box).queryByText(/^Eligible$/)).toBeNull();
+      "GET /v1/document-readiness": () => json(200, { readiness: { requirements: [{ requirement: "cpr", status: "expired", validUntil: null }, { requirement: "tb", status: "ok", validUntil: "2027-06-01" }] } }),
+      "GET /v1/caregivers/g2/readiness": () => json(200, { readiness: { caregiverRecordId: "g2", status: "approved", met: 1, total: 2, waitingOn: [], items: [
+        item("cpr", "problem", "Expired", { blocksShifts: true }), item("tb", "met", "Verified", { metOn: "2027-06-01" })] } }) });
+    expect(await screen.findByRole("heading", { name: "Current assignments" }, { timeout: 20000 })).toBeInTheDocument();
+    expect(screen.queryByTestId("qualifications")).toBeNull();
+    expect(await screen.findByText("Active employee")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Compliance hold\s*On hold/ }, { timeout: 20000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Documents" }));
+    const cpr = await screen.findByTestId("doc-cpr", {}, { timeout: 20000 });
+    await waitFor(() => expect(cpr).toHaveTextContent(/Expired/), { timeout: 20000 });
+    await waitFor(() => expect(screen.getByTestId("doc-tb")).toHaveTextContent(/Verified/), { timeout: 20000 });
+    expect(screen.queryByText(/^Eligible$/)).toBeNull();
   }, 60000);
 });
 

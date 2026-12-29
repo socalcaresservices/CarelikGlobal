@@ -7,15 +7,16 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
-import { AssignmentsCard } from "./assignments-card";
+import { CurrentAssignments } from "./assignments-card";
+import { CaregiverDocumentsTable } from "./caregiver-documents-table";
+import { CaregiverExperience } from "./readiness/matching-inputs";
+import { TravelPreferenceForm } from "./travel-preference";
 import { useAwsApi } from "./aws-workspace";
 import {
   CAREGIVER_STATUS_LABEL, PIPELINE_STAGES, WORK_STATUS_BADGE, WORK_STATUS_LABEL, caregiverName, signInLabel, useCaregivers,
   type Caregiver, type CaregiverStatus, type WorkStatus,
 } from "./care-team-admin";
-import { formatDateTime } from "@/lib/service-verification";
 import { reportDate } from "./report-format";
-import type { StaffDocument } from "./document-status";
 import { CaregiverReadiness } from "./readiness/caregiver-readiness";
 import { ReadinessCard } from "./readiness/readiness-card";
 import { AvailabilityReview } from "./readiness/availability-review";
@@ -23,19 +24,16 @@ import { ReadinessChecklist } from "./readiness/readiness-checklist";
 import { useCaregiverReadiness, useSigninOverrides } from "./readiness/readiness-data";
 import { OverrideBadge } from "./readiness/override-badge";
 import { SendSignInLink } from "./readiness/send-signin-link";
-import { SummarySection } from "./ui/summary-section";
 import { InfoTip } from "./ui/info-tip";
 import { ColorSwatch } from "./caregiver-color";
 import { AssignmentHistory, CaregiverColorControl, NewRecordOffice, OfficeAssignmentsControl, OfficeCountyFilters, OfficeNames } from "./office-assignments";
 import { ContactEmailNotes, SigninManager } from "./caregiver-signin-admin";
 import { useSigninSummary } from "./caregiver-signin-data";
-import { ChipPicker, EditableRow, editInput, Field, FieldRows, ProfileBlock, ProfileRow, ProfileTabs, StatusChip, cardClass, linkButton, rowButton, type Tone } from "./profile-ui";
+import { ChipPicker, editInput, Field, FieldRows, ProfileTabs, StatusChip, cardClass, linkButton, rowButton } from "./profile-ui";
 import { caregiverColor } from "./caregiver-colors";
 import { useAssignments } from "./assignments-data";
 import { useMatchingLocation, useServiceApprovals } from "./readiness/queries";
 import { useSchedulingHold } from "./readiness/readiness-holds";
-import { chipFor } from "./readiness/readiness-chip";
-import { documentStatusLabel } from "./readiness/format";
 import { ExportMenu } from "./export-menu";
 import { EmploymentStatusRow } from "./caregiver-employment";
 import { EMPLOYMENT_BADGE, EMPLOYMENT_LABEL, useEmploymentSummaries, type EmploymentStatus } from "./caregiver-employment-data";
@@ -258,30 +256,6 @@ export function CareTeamPage() {
 const HIRE_LABEL = { direct_hire: "Direct Hire", eor: "EOR (employer of record)" } as const;
 
 /** Deactivate is the one manual status. Re-approval (Approve for work) reactivates. Ends assignments and suspends sign-in; refused during a visit. */
-/** Documents are uploaded and reviewed on the Documents page. This is a plain file list: no review or status labels. */
-function CaregiverFiles({ caregiverRecordId }: { caregiverRecordId: string }) {
-  const api = useAwsApi();
-  const { activeOrganizationId, hasPermission } = useOrganization();
-  const docs = useQuery({
-    queryKey: ["aws-documents", activeOrganizationId],
-    queryFn: async () => (await api.get<{ documents: StaffDocument[] }>("/v1/documents", { organizationId: activeOrganizationId })).documents,
-    enabled: !!activeOrganizationId && hasPermission("documents.read"),
-  });
-  if (!hasPermission("documents.read")) return null;
-  const mine = (docs.data ?? []).filter((d) => d.caregiverRecordId === caregiverRecordId && d.latestVersionId);
-  return (
-    <SummarySection title="Documents" help="Documents for this caregiver and their review status." summary={docs.data ? `${mine.length} file${mine.length === 1 ? "" : "s"}` : undefined}>
-      {docs.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
-      {docs.isError ? <p role="alert" className="text-sm text-red-700">{message(docs.error, "Documents could not be loaded.")}</p> : null}
-      {docs.data && mine.length === 0 ? <p className="text-sm text-slate-700">No files uploaded.</p> : null}
-      <ul className="divide-y divide-slate-100">
-        {mine.map((d) => <li key={d.documentId} className="py-1 text-sm text-slate-900">{d.documentTypeName}<span className="text-slate-600"> · version {d.latestVersionNumber}{d.latestUploadedAt ? `, uploaded ${formatDateTime(d.latestUploadedAt)}` : ""}</span></li>)}
-      </ul>
-      <p className="mt-1 text-sm"><Link to="/documents" className="inline-flex min-h-[44px] items-center font-semibold text-slate-900 underline md:min-h-[28px]">Open the Documents page</Link></p>
-    </SummarySection>
-  );
-}
-
 /** Initials in the caregiver's identification color (named for assistive technology), or neutral when none is chosen. */
 function CaregiverAvatar({ c }: { c: Caregiver }) {
   const { available } = useOffices();
@@ -438,7 +412,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
               <div data-testid="row-name">
                 <Field label="First name">{text("First name", edit.first, "first")}</Field>
                 <Field label="Last name">{text("Last name", edit.last, "last")}</Field>
-                <Field label="Preferred name">{text("Preferred name (optional)", edit.preferred, "preferred")}<InfoTip label="About preferred name" title="Preferred name">Optional. Past visits keep the name they were recorded with.</InfoTip></Field>
+                <Field label={editing ? <span className="inline-flex items-center gap-1.5">Preferred name<InfoTip label="About preferred name" title="Preferred name">Optional. Past visits keep the name they were recorded with.</InfoTip></span> : "Preferred name"}>{text("Preferred name (optional)", edit.preferred, "preferred")}</Field>
               </div>
             ) : <Field label="Name" testId="row-name">{caregiverName(c)}</Field>}
             <Field label="Contact email" testId="row-contact-email">
@@ -486,13 +460,12 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
                 </select>
               ) : c.hireType ? HIRE_LABEL[c.hireType] : muted("Not recorded")}
             </Field>
-            <Field label="Scheduling type" testId="row-scheduling-type">
+            <Field label={editing ? <span className="inline-flex items-center gap-1.5">Scheduling type<InfoTip label="About scheduling type" title="Scheduling type">Fixed works scheduled shifts; Flexible works authorized visits without a scheduled shift.</InfoTip></span> : "Scheduling type"} testId="row-scheduling-type">
               {editing ? (
                 <>
                   <select aria-label="Scheduling type" value={edit.mode} disabled={off} onChange={(e) => edit.set({ mode: e.target.value })} className={editInput}>
                     <option value="fixed">Fixed</option><option value="flexible">Flexible</option>
                   </select>
-                  <InfoTip label="About scheduling type" title="Scheduling type">Fixed works scheduled shifts; Flexible works authorized visits without a scheduled shift.</InfoTip>
                 </>
               ) : c.schedulingMode === "flexible" ? "Flexible" : "Fixed"}
             </Field>
@@ -546,13 +519,12 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
                 onRemove={(n) => edit.set({ countiesRemoved: [...(edit.draft.countiesRemoved ?? []), n], countiesAdded: (edit.draft.countiesAdded ?? []).filter((x) => x !== n) })} />
             ) : counties.length ? counties.join(", ") : muted("None chosen")}
           </Field>
-          <Field label="Travel coverage" testId="row-travel-coverage">
+          <Field label={editing && travel ? <span className="inline-flex items-center gap-1.5">Travel coverage<InfoTip label="About travel preferences" title="Travel radius and coverage">Blank radius uses the agency starting value, {travel.agencyDefaultRadiusMiles} miles. These are preferences: they do not block or assign shifts.</InfoTip></span> : "Travel coverage"} testId="row-travel-coverage">
             {!travel ? muted("Not available yet") : editing ? (
               <>
                 <select aria-label="Travel coverage" value={edit.coverage} disabled={off} onChange={(e) => edit.set({ coverage: e.target.value })} className={editInput}>
                   {Object.entries(COVERAGE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
-                  <InfoTip label="About travel preferences" title="Travel radius and coverage">Blank radius uses the agency starting value, {travel.agencyDefaultRadiusMiles} miles. These are preferences: they do not block or assign shifts.</InfoTip>
               </>
             ) : COVERAGE_LABEL[coverage]}
             {!editing && travel && coverage === "preferred_counties" && counties?.length === 0 ? <span className="text-xs font-medium text-amber-900">No county chosen yet</span> : null}
@@ -576,57 +548,48 @@ function ReadinessTab({ c, canManage }: { c: Caregiver; canManage: boolean }) {
 }
 
 function AssignmentsTab({ c, canManage }: { c: Caregiver; canManage: boolean }) {
+  const { hasPermission } = useOrganization();
   const { available } = useOffices();
   const facets = usePeopleFacets(available);
-  const colorKey = facets.ready ? facets.caregiverColor.get(c.caregiverRecordId) ?? null : null;
+  const travel = useTravelPreference(c.caregiverRecordId, canManage || hasPermission("visits.manage"));
+  const [preferences, setPreferences] = useState(false);
+  const color = caregiverColor(facets.ready ? facets.caregiverColor.get(c.caregiverRecordId) : null);
+  const [changingColor, setChangingColor] = useState(false);
+  const column = "min-w-0 space-y-2 px-[18px] py-4 max-md:px-3.5";
+  const title = "text-[13px] font-bold text-og-accent";
+  const chosen = travel ? [travel.radiusMiles !== null ? `${travel.radiusMiles} miles` : null, travel.coverage ? COVERAGE_LABEL[travel.coverage] : null].filter(Boolean).join(" · ") : "";
   return (
-    <div className="space-y-3">
-      <AssignmentsCard caregiverRecordId={c.caregiverRecordId} />
-      <CaregiverReadiness caregiverRecordId={c.caregiverRecordId} employmentStatus={c.status} />
-      {canManage && available ? (
-        <ProfileBlock title="Scheduling preferences">
-          <EditableRow testId="row-schedule-color" label="Schedule color" canEdit
-            value={colorKey ? <span className="inline-flex items-center gap-2"><ColorSwatch color={colorKey} />Chosen</span> : <span className="text-slate-600">Optional. None chosen.</span>}>
-            <CaregiverColorControl caregiverRecordId={c.caregiverRecordId} />
-          </EditableRow>
-        </ProfileBlock>
-      ) : null}
+    <div className="space-y-3.5">
+      <div className={`grid items-start gap-3.5 ${hasPermission("availability.read") ? "min-[1200px]:grid-cols-[minmax(0,1fr)_416px]" : ""}`}>
+        <CurrentAssignments caregiverRecordId={c.caregiverRecordId} />
+        <CaregiverReadiness caregiverRecordId={c.caregiverRecordId} />
+      </div>
+      <div className={`${cardClass} grid divide-og-line max-[900px]:divide-y min-[901px]:grid-cols-3 min-[901px]:divide-x`}>
+        {hasPermission("matching.read") ? <div className={column}><CaregiverExperience caregiverRecordId={c.caregiverRecordId} /></div> : null}
+        <div className={column}>
+          <div className="flex items-center gap-1.5"><h3 className={title}>Scheduling preferences</h3><InfoTip label="About Scheduling preferences">Travel radius and coverage. These are preferences: they do not block or assign shifts.</InfoTip></div>
+          <p className="text-sm font-semibold">{chosen || "Not provided yet"}</p>
+          {canManage && travel ? <button type="button" className={linkButton} aria-expanded={preferences} aria-label={preferences ? "Close scheduling preferences" : "Edit scheduling preferences"} onClick={() => setPreferences((v) => !v)}>{preferences ? "Close" : "Edit"}</button> : null}
+          {preferences && travel ? <TravelPreferenceForm caregiverRecordId={c.caregiverRecordId} preference={travel} /> : null}
+        </div>
+        {available && facets.ready ? (
+          <div className={column} data-testid="row-schedule-color">
+            <div className="flex items-center gap-1.5"><h3 className={title}>Identification color</h3><InfoTip label="About Identification color">Optional. Shown beside the name on lists, the schedule and reports. It does not change any status or hours.</InfoTip></div>
+            <p className="flex items-center gap-2 text-sm font-semibold">{color ? <><ColorSwatch color={color.key} />{color.label}</> : "Optional. None chosen."}</p>
+            {canManage ? <button type="button" className={linkButton} aria-expanded={changingColor} aria-label={changingColor ? "Close schedule color" : "Edit schedule color"} onClick={() => setChangingColor((v) => !v)}>{changingColor ? "Close" : "Change"}</button> : null}
+            {changingColor ? <CaregiverColorControl caregiverRecordId={c.caregiverRecordId} /> : null}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
 
-function DocumentsTab({ c }: { c: Caregiver }) {
-  const api = useAwsApi();
-  const { activeOrganizationId, hasPermission } = useOrganization();
+function DocumentsTab({ c, onOpen }: { c: Caregiver; onOpen: (tab: ProfileTabId) => void }) {
+  const { hasPermission } = useOrganization();
   const canSee = hasPermission("documents.read") || hasPermission("readiness.read") || hasPermission("caregivers.manage");
-  const q = useQuery({
-    queryKey: ["document-readiness", activeOrganizationId, c.caregiverRecordId],
-    queryFn: async () => (await api.get<{ readiness: { requirements: { requirement: "cpr" | "tb"; status: string; validUntil: string | null }[] } }>("/v1/document-readiness", { organizationId: activeOrganizationId, caregiverRecordId: c.caregiverRecordId })).readiness.requirements,
-    enabled: !!activeOrganizationId && canSee,
-  });
-  const ready = useCaregiverReadiness(c.caregiverRecordId, canSee);
-  const due = (req: "cpr" | "tb") => ready.data?.items.find((i) => i.requirement === req)?.dueDate ?? null;
   if (!canSee) return <p className="text-sm text-slate-600">Your role cannot view documents.</p>;
-  return (
-    <div className="space-y-3">
-      <ProfileBlock title="Required documents">
-        {q.isLoading ? <li className="px-3 py-2 text-sm text-slate-500">Loading…</li> : null}
-        {q.isError ? <li role="alert" className="px-3 py-2 text-sm text-red-700">Document status could not be loaded.</li> : null}
-        {(q.data ?? []).map((r) => {
-          const s = documentStatusLabel(r.status, r.requirement);
-          const tone: Tone = s.ok ? "ok" : s.label === "Setup incomplete" ? "warn" : s.label === "Needs review" ? "warn" : s.label === "Expired" || s.label === "Unverified" ? "bad" : "neutral";
-          const item = ready.data?.items.find((i) => i.requirement === r.requirement);
-          // The same words as the Readiness tab, from the same server item, once it has loaded.
-          const label = s.label === "Setup incomplete" ? "Document type not set up" : item ? chipFor(item).label : s.label === "Needs review" ? "Needs verification" : s.label === "Missing" || s.label === "Not provided" ? "Not uploaded" : s.label;
-          const date = r.validUntil && s.ok ? `Valid through ${formatDateOnlyLabel(r.validUntil)}` : due(r.requirement) ? `Due ${formatDateOnlyLabel(due(r.requirement)!)}` : "";
-          return <ProfileRow key={r.requirement} testId={`doc-${r.requirement}`} label={r.requirement === "cpr" ? "CPR certificate" : "TB clearance"} status={<StatusChip tone={tone}>{label}</StatusChip>}
-            value={date || <span className="text-slate-600">{s.detail ?? ""}</span>}
-            action={hasPermission("documents.read") ? <Link to="/documents" className={rowButton}>Open documents</Link> : null} />;
-        })}
-      </ProfileBlock>
-      <CaregiverFiles caregiverRecordId={c.caregiverRecordId} />
-    </div>
-  );
+  return <CaregiverDocumentsTable caregiverRecordId={c.caregiverRecordId} onReadiness={() => onOpen("readiness")} />;
 }
 
 export function CaregiverDetailPage() {
@@ -651,7 +614,7 @@ export function CaregiverDetailPage() {
         {tab === "overview" ? <OverviewTab key={c.caregiverRecordId} c={c} canManage={canManage} onManageSignIn={() => setTab("readiness")} /> : null}
         {tab === "readiness" ? <ReadinessTab c={c} canManage={canManage} /> : null}
         {tab === "assignments" ? <AssignmentsTab c={c} canManage={canManage} /> : null}
-        {tab === "documents" ? <DocumentsTab c={c} /> : null}
+        {tab === "documents" ? <DocumentsTab c={c} onOpen={setTab} /> : null}
       </div>
     </div>
   );

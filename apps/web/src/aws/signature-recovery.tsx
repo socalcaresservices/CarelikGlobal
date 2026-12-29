@@ -58,7 +58,7 @@ export function SignatureRecoveryCard({ visitId, organizationId, canManage, canR
   const requests = list.data ?? [];
   return (
     <Card className="space-y-3 p-4">
-      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Get the missing signature</h2><InfoTip label="About Get the missing signature">Ask the client or representative to confirm this visit. Nothing is billable until a person accepts it. While open, the visit waits here, not in Action needed; billing is approved separately.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Get the missing signature</h2><InfoTip label="About Get the missing signature">Ask the client or representative to confirm this visit. Nothing is billable until a person accepts it. While open, the visit waits here, not in Action needed, and is never closed for you; billing is approved separately.</InfoTip></div>
       {recoveryState === "awaiting_response" ? <p className="rounded-lg bg-violet-50 p-2 text-sm text-violet-900">Waiting for the confirmation.</p> : null}
       {recoveryState === "response_to_review" ? <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">A response came in. Review it below.</p> : null}
 

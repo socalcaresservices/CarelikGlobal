@@ -107,7 +107,7 @@ export function AssignmentChecks({ input, onReady, outcome, note }: { input: Ass
             <label className="block text-sm font-medium text-slate-800">Reason for the override
               <textarea value={reason} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} rows={2} maxLength={500} className="mt-1 block w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm" />
             </label>
-            <InfoTip label="About the override">One-time override of the availability check for this one shift, once, within 30 minutes. It does not change the caregiver's recorded availability, service approval, documents or bookings. To change ongoing availability, use Edit Availability.</InfoTip>
+            <InfoTip label="About the override">One-time override of the availability check for this one shift, once, within 30 minutes. It does not change the caregiver's recorded availability, service approval, documents or bookings. To change their ongoing availability, use Edit Availability.</InfoTip>
             {override.isError ? <p role="alert" className="text-sm text-red-700">{actionError(override.error, "The override could not be saved.")}</p> : null}
             <Button type="button" variant="secondary" disabled={override.isPending || reason.trim().length < 3} onClick={() => override.mutate()}>{override.isPending ? "Saving…" : "Override availability"}</Button>
           </div>

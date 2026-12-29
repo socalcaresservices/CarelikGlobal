@@ -76,7 +76,7 @@ function Unfilled({ caps, scope }: { caps: Map<string, Capacity>; scope: ReturnT
   if (q.isLoading) return <p className="text-sm text-og-sub">Loading unfilled shifts…</p>;
   if (q.isError) return <p data-testid="unfilled-error" className="text-sm text-red-700">Unfilled shifts could not be loaded. They are not shown as none.</p>;
   const now = Date.now();
-  if (scope.countyBlocked) return <div data-testid="unfilled-county-blocked"><HelpLine>Unavailable. A county is selected but county data is not available right now, so unfilled shifts could not be filtered. They are not shown unfiltered, and this is not zero.</HelpLine></div>;
+  if (scope.countyBlocked) return <div data-testid="unfilled-county-blocked"><HelpLine label="Unfilled shifts unavailable">Unavailable. A county is selected but county data is not available right now, so unfilled shifts could not be filtered. They are not shown unfiltered, and this is not zero.</HelpLine></div>;
   const unfilled = (q.data ?? []).filter((s) => s.coverageState === "needs_coverage" && Date.parse(s.endsAt) >= now && scope.clientIn(s.clientId)).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   return (
     <section aria-label="Unfilled shifts" className="space-y-1" data-testid="unfilled-shifts">
@@ -141,13 +141,13 @@ export function WorkforceTab() {
   const field2 = field;
   return (
     <Card className="space-y-3 p-3" data-testid="workforce-tab">
-      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Workforce</h2><InfoTip label="About Workforce">Who can cover unfilled care. Nothing is assigned, called or messaged here; the server checks approval, availability, compliance, overlap and hours when you assign.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Workforce</h2><InfoTip label="About Workforce">Who can cover unfilled care. Nothing is assigned, called or messaged here; the server checks service approval, availability, compliance, overlap and hours when you assign.</InfoTip></div>
       <section aria-label="Filters" className="space-y-1 rounded-md border border-og-line p-2" data-testid="workforce-scope-bar">
         <div className="flex flex-wrap items-end gap-2">
           {scope.facets.ready ? <label className="text-xs font-semibold text-og-sub">County<select value={scope.county} onChange={(e) => scope.setCounty(e.target.value)} className={field2} data-testid="wf-county"><option value="">All counties</option>{counties.map((c) => <option key={c} value={c}>{c}</option>)}<option value="none">No county set</option></select></label> : null}
           {!scope.headerOnly && scope.officesOn && scope.offices.length > 0 ? <label className="text-xs font-semibold text-og-sub">Caregiver office<select value={scope.office} onChange={(e) => scope.setOffice(e.target.value)} className={field2} data-testid="wf-office"><option value="">All offices</option>{scope.offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}<option value="none">No office</option></select></label> : null}
         </div>
-        <div data-testid="workforce-county-note"><HelpLine>Scope: {scope.scopeLine}. A caregiver with two offices counts under each, so office totals overlap: never add them. Workload is agency-wide, not per office. An office does not mean assigned. County matches any county served.</HelpLine></div>
+        <div data-testid="workforce-county-note"><HelpLine>Scope: {scope.scopeLine}. A caregiver with two offices counts under each, so office totals overlap: never add them. All offices counts each caregiver once. Workload is agency-wide, not per office. An office does not mean assigned. County matches any county served (clients and unfilled shifts: the client's service county).</HelpLine></div>
       </section>
       {scope.blocked ? <p data-testid="workforce-blocked" className="text-sm font-semibold text-red-700">Unavailable. {scope.reason} The caregiver counts, the table and the unfilled shifts are not shown, and this is not zero.</p> : null}
       {checks || d.readiness.isError || !hasPermission("readiness.read") ? (

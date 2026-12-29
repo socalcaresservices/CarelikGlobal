@@ -54,7 +54,7 @@ export function AuthorizationWorklistPage() {
           <ExportMenu basename="authorization-worklist" sheet="Authorizations" columns={WORKLIST_COLUMNS} rows={rows} notes={[`Month: ${month || "all"}`]} />
         </div>
       </div>
-      <div className="flex items-center gap-1.5"><h1 className="hidden print:block text-xl font-semibold">Authorization Worklist{month ? ` — ${month}` : ""}</h1><InfoTip label="About this section">Authorizations to review for the chosen month.</InfoTip></div>
+      <h1 className="hidden print:block text-xl font-semibold">Authorization Worklist{month ? ` — ${month}` : ""}</h1>
 
       <section aria-label="Authorization dashboard" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {WORKLIST_STATUSES.map(([s, label]) => (

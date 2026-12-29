@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { nameWithCode } from "./name-label";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -10,7 +10,18 @@ import { useAssignments } from "./assignments-data";
 import { useCaregivers } from "./care-team-admin";
 import { clientName, useClients, useServices } from "./client-admin";
 import { formatDateOnly } from "@/lib/service-verification";
-import { SummarySection } from "./ui/summary-section";
+import { useQuery } from "@tanstack/react-query";
+import { useAgencyClock } from "./agency-clock";
+import { useOfficeAccess } from "./office-access-data";
+import { useOffices, usePeopleFacets } from "./offices-data";
+import { useServiceColor } from "./service-color-data";
+import { ServiceSwatch } from "./service-color";
+import { describePattern, type SeriesRow } from "./recurring-format";
+import { clockRange, weekdayList } from "./schedule-words";
+import { addDays, stateOfShift } from "./schedule-model";
+import type { Shift } from "./schedule-page";
+import { weekStartOf } from "./workforce-model";
+import { cardClass, rowButton } from "./profile-ui";
 import { InfoTip } from "./ui/info-tip";
 import { CaregiverPicker } from "./caregiver-picker";
 
@@ -239,11 +250,11 @@ function AssignmentRow({ a, side, canManage, onDone }: { a: Assignment; side: "c
   );
 }
 
-export function AssignmentsCard({ clientId, caregiverRecordId }: { clientId?: string; caregiverRecordId?: string }) {
+export function AssignmentsCard({ clientId }: { clientId: string }) {
   const { hasPermission } = useOrganization();
   const canManage = hasPermission("assignments.manage");
-  const side = clientId ? "client" : "caregiver";
-  const assignments = useAssignments({ clientId, caregiverRecordId });
+  const side = "client";
+  const assignments = useAssignments({ clientId });
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<Added | null>(null);
   const [endedText, setEndedText] = useState<string | null>(null);
@@ -251,16 +262,14 @@ export function AssignmentsCard({ clientId, caregiverRecordId }: { clientId?: st
   const all = assignments.data ?? [];
   const open = all.filter((a) => a.state !== "ended");
   const ended = all.filter((a) => a.state === "ended");
-  const title = side === "client" ? "Caregivers assigned" : "Clients assigned";
-  const unfunded = open.filter((a) => !a.hasAuthorization).length;
-  const body = (
-    <>
+  return (
+    <div>
       <div className="flex flex-wrap items-center gap-1.5">
-          {side === "client" ? <h3 className="text-sm font-semibold text-slate-950">{title}</h3> : null}
-          <InfoTip label="About assignments">An assignment lets the caregiver see {side === "client" ? "this client" : "this person's clients"} and verify visits for that service between its first and last day. You can plan one before the caregiver signs in; it gives no access until they have signed in and are Approved or Active.</InfoTip>
+          <h3 className="text-sm font-semibold text-slate-950">Caregivers assigned</h3>
+          <InfoTip label="About assignments">An assignment lets the caregiver see this client and verify visits for that service between its first and last day. You can plan one before the caregiver signs in; it gives no access until they have signed in and are Approved or Active.</InfoTip>
         {canManage ? <Button type="button" variant="secondary" className="ml-auto min-h-[28px] px-3 py-0.5 text-sm [@media(pointer:coarse)]:min-h-[44px]" onClick={() => { setAdding((x) => !x); setAdded(null); setEndedText(null); }} aria-expanded={adding}>{adding ? "Close" : "Assign"}</Button> : null}
       </div>
-      {adding ? <AddAssignmentForm clientId={clientId} caregiverRecordId={caregiverRecordId} onDone={(result) => { setAdding(false); setAdded(result); }} /> : null}
+      {adding ? <AddAssignmentForm clientId={clientId} onDone={(result) => { setAdding(false); setAdded(result); }} /> : null}
       {added !== null ? (
         <p role="status" className={`mt-2 text-sm ${added.covered ? "text-emerald-800" : "font-semibold text-red-700"}`}>
           {added.grantsAccess ? "Assigned." : "Planned. Access starts once the caregiver has signed in and is Approved or Active."}
@@ -280,14 +289,139 @@ export function AssignmentsCard({ clientId, caregiverRecordId }: { clientId?: st
           {showEnded ? <ul className="mt-2 divide-y divide-slate-200 rounded-md border border-slate-200 bg-og-card">{ended.map((a) => <AssignmentRow key={a.assignmentId} a={a} side={side} canManage={false} />)}</ul> : null}
         </div>
       ) : null}
-    </>
+    </div>
   );
-  if (side === "client") return <div>{body}</div>;
+}
+
+const minutesOf = (x: Shift) => x.scheduledMinutes ?? Math.max(0, Math.round((Date.parse(x.endsAt) - Date.parse(x.startsAt)) / 60000));
+const sameService = (a: Assignment, x: { clientId: string; serviceId?: string | null; serviceName: string | null }) =>
+  x.clientId === a.clientId && (x.serviceId ? x.serviceId === a.serviceId : x.serviceName === a.serviceName);
+const dayDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const CELL = "px-[18px] py-2.5 align-middle max-md:grid max-md:grid-cols-[126px_minmax(0,1fr)] max-md:gap-x-2.5 max-md:px-0 max-md:py-1 max-md:before:text-[13px] max-md:before:text-og-sub max-md:before:content-[attr(data-l)]";
+
+/**
+ * Current assignments on a caregiver's profile (mockup C5): client, service, weekly schedule, next visit, and the office only when the caregiver has more than one.
+ * Weekly hours are this week's scheduled shifts across every service and office. Reads existing assignment, series and shift routes; changes use the same forms as before.
+ */
+export function CurrentAssignments({ caregiverRecordId }: { caregiverRecordId: string }) {
+  const api = useAwsApi();
+  const { activeOrganizationId, hasPermission } = useOrganization();
+  const canManage = hasPermission("assignments.manage");
+  const canSchedule = hasPermission("shifts.manage") || hasPermission("visits.manage");
+  const assignments = useAssignments({ caregiverRecordId });
+  const { today } = useAgencyClock();
+  const limited = useOfficeAccess()?.limited === true;
+  const { offices, available } = useOffices();
+  const facets = usePeopleFacets(available);
+  const colorOf = useServiceColor();
+  const from = weekStartOf(today), weekEnd = addDays(from, 6), to = addDays(today, 42);
+  const shifts = useQuery({
+    queryKey: ["aws-shifts", activeOrganizationId, from, to],
+    queryFn: async () => (await api.get<{ shifts: Shift[] }>("/v1/shifts", { organizationId: activeOrganizationId, from, to })).shifts,
+    enabled: !!activeOrganizationId && canSchedule,
+  });
+  const series = useQuery({
+    queryKey: ["aws-shift-series", activeOrganizationId],
+    queryFn: async () => (await api.get<{ series: SeriesRow[] }>("/v1/shift-series", { organizationId: activeOrganizationId })).series,
+    enabled: !!activeOrganizationId && canSchedule, retry: false,
+  });
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<Added | null>(null);
+  const [endedText, setEndedText] = useState<string | null>(null);
+  const [showEnded, setShowEnded] = useState(false);
+  const all = assignments.data ?? [];
+  const open = all.filter((a) => a.state !== "ended");
+  const ended = all.filter((a) => a.state === "ended");
+  const mine = shifts.data?.filter((x) => x.caregiverRecordId === caregiverRecordId && stateOfShift(x) !== "cancelled") ?? null;
+  const weekMinutes = mine?.filter((x) => x.localDate >= from && x.localDate <= weekEnd).reduce((n, x) => n + minutesOf(x), 0) ?? null;
+  const showOffice = facets.ready && (facets.caregiverOffices.get(caregiverRecordId)?.length ?? 0) > 1;
+  const officeOf = (a: Assignment) => offices.find((o) => o.officeId === facets.clientOffices.get(a.clientId)?.[0])?.name ?? "Not set";
+  const unknown = (q: { isLoading: boolean; isError: boolean }) => (!canSchedule ? "Not visible to your role" : q.isError ? "Could not be loaded" : "Loading…");
+  const weekly = (a: Assignment) => {
+    if (!series.data) return unknown(series);
+    const rows = series.data.filter((x) => x.caregiverRecordId === caregiverRecordId && x.status === "active" && sameService(a, x) && (!x.endsOn || x.endsOn >= today));
+    if (rows.length === 0) return "No repeating schedule";
+    return rows.map((x) => <span key={x.seriesId} className="block">{[`${weekdayList(x.weekdays)} · ${clockRange(x.startTime, x.endTime)}`, describePattern(x.pattern)].filter(Boolean).join(" · ")}</span>);
+  };
+  const next = (a: Assignment) => {
+    if (!mine) return unknown(shifts);
+    const hit = mine.filter((x) => sameService(a, x) && Date.parse(x.endsAt) > Date.now()).sort((x, y) => x.startsAt.localeCompare(y.startsAt))[0];
+    return hit ? dayDate(hit.localDate) : "None scheduled";
+  };
+  const chip = "mr-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold";
   return (
-    <SummarySection title={title} help="Which caregivers are assigned to which clients and services, and between which dates." defaultOpen={unfunded > 0}
-      status={unfunded > 0 ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">{unfunded} without authorization</span> : undefined}
-      summary={assignments.data ? `${open.length} current or upcoming` : undefined}>
-      {body}
-    </SummarySection>
+    <section aria-label="Current assignments" className={cardClass}>
+      <div className="flex min-h-[58px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-og-line px-[18px] py-2.5 max-md:px-3.5">
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-[15px] font-bold">Current assignments</h2>
+          <InfoTip label="About assignments">An assignment lets the caregiver see this person&apos;s clients and verify visits for that service between its first and last day. It gives no access until they have signed in and are Approved or Active.</InfoTip>
+        </div>
+        {weekMinutes === null ? null : <p className="min-w-0 flex-1 text-[13px] text-og-sub" data-testid="week-hours">{Math.round(weekMinutes / 6) / 10} scheduled hours this week, {limited ? "your offices" : "all services and offices"}</p>}
+        <div className="ml-auto flex flex-wrap gap-2">
+          {canManage ? <button type="button" className={rowButton} aria-expanded={adding} onClick={() => { setAdding((x) => !x); setAdded(null); setEndedText(null); }}>{adding ? "Close" : "Assign"}</button> : null}
+          {canSchedule ? <Link to="/schedule" className={rowButton}>Open schedule</Link> : null}
+        </div>
+      </div>
+      <div className="px-[18px] empty:hidden max-md:px-3.5">
+        {adding ? <AddAssignmentForm caregiverRecordId={caregiverRecordId} onDone={(result) => { setAdding(false); setAdded(result); }} /> : null}
+        {added !== null ? (
+          <p role="status" className={`my-2 text-sm ${added.covered ? "text-emerald-800" : "font-semibold text-red-700"}`}>
+            {added.grantsAccess ? "Assigned." : "Planned. Access starts once the caregiver has signed in and is Approved or Active."}
+            {added.covered ? "" : " No current authorization covers it; visits will be refused until one is added."}
+          </p>
+        ) : null}
+        {endedText ? <p role="status" className="my-2 text-sm text-emerald-800">{endedText}</p> : null}
+        {assignments.isLoading ? <p className="py-2 text-sm text-slate-500">Loading…</p> : null}
+        {assignments.isError ? <p role="alert" className="py-2 text-sm text-red-700">{(assignments.error as Error).message}</p> : null}
+        {assignments.data && open.length === 0 ? <p className="py-2 text-sm text-slate-600">No current or upcoming assignments.</p> : null}
+      </div>
+      {open.length > 0 ? (
+        <table role="table" aria-label="Current assignments" className="w-full border-collapse text-left text-sm max-md:block">
+          <thead role="rowgroup" className="max-md:sr-only">
+            <tr role="row" className="border-b border-og-line">
+              {["Client", "Service", "Weekly schedule", "Next visit", ...(showOffice ? ["Office"] : [])].map((h) => <th key={h} role="columnheader" scope="col" className="px-[18px] py-2 text-xs font-semibold text-og-sub">{h}</th>)}
+            </tr>
+          </thead>
+          <tbody role="rowgroup" className="max-md:block">
+            {open.map((a) => <CaregiverAssignmentRow key={a.assignmentId} a={a} canManage={canManage} onDone={(t) => { setEndedText(t); setAdded(null); }}
+              cells={[["Service", <span key="s" className="inline-flex items-center"><ServiceSwatch color={colorOf(a.serviceId)} />{a.serviceName}</span>], ["Weekly schedule", weekly(a)], ["Next visit", next(a)], ...(showOffice ? [["Office", officeOf(a)] as const] : [])]} chip={chip} />)}
+          </tbody>
+        </table>
+      ) : null}
+      {ended.length > 0 ? (
+        <div className="border-t border-og-line px-[18px] py-1 max-md:px-3.5">
+          <button type="button" className="min-h-[28px] text-sm text-slate-700 underline [@media(pointer:coarse)]:min-h-[44px]" aria-expanded={showEnded} onClick={() => setShowEnded((x) => !x)}>
+            {showEnded ? "Hide" : "Show"} ended assignments ({ended.length})
+          </button>
+          {showEnded ? <ul className="mb-2 divide-y divide-slate-200 rounded-md border border-slate-200 bg-og-card">{ended.map((a) => <AssignmentRow key={a.assignmentId} a={a} side="caregiver" canManage={false} />)}</ul> : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function CaregiverAssignmentRow({ a, canManage, onDone, cells, chip }: { a: Assignment; canManage: boolean; onDone: (text: string) => void; cells: ReadonlyArray<readonly [string, ReactNode]>; chip: string }) {
+  const [ending, setEnding] = useState(false);
+  const noAuthText = "No current authorization covers this client and service. Add one or visits are refused.";
+  const plannedText = "Planned: no access yet. It starts once the caregiver has signed in and is Approved or Active.";
+  return (
+    <tr role="row" className="border-b border-og-line align-middle last:border-0 max-md:block max-md:px-3.5 max-md:py-2.5">
+      <th role="rowheader" scope="row" className="px-[18px] py-2.5 align-middle font-semibold max-md:block max-md:p-0 max-md:pb-1 max-md:text-[15px]">
+        <Link className="hover:underline" to={`/clients/${a.clientId}`}>{nameWithCode(a.clientName, a.clientCode, a.duplicateName)}</Link>
+        <div className="font-normal">
+          {a.state === "upcoming" ? <span className={`${chip} ${STATE_BADGE.upcoming}`}>Starts {fmtDate(a.effectiveStart)}</span> : null}
+          {a.grantsAccess === false ? <span title={plannedText} className={`${chip} bg-amber-100 text-amber-900`}><span aria-hidden="true">⚠ </span>No access yet<span className="sr-only">. {plannedText}</span></span> : null}
+          {!a.hasAuthorization ? <span title={noAuthText} className={`${chip} bg-red-100 text-red-800`}><span aria-hidden="true">⚠ </span>No authorization<span className="sr-only">. {noAuthText}</span></span> : null}
+          <details className="text-xs">
+            <summary className="inline-flex min-h-[24px] cursor-pointer items-center text-og-sub underline [@media(pointer:coarse)]:min-h-[44px]">{canManage ? "Relationship and end" : "Relationship"}</summary>
+            <p className="text-og-sub">From {fmtDate(a.effectiveStart)}{a.effectiveEnd ? ` to ${fmtDate(a.effectiveEnd)}` : ""}</p>
+            <RelationshipField a={a} canManage={canManage} />
+            {canManage && !ending ? <button type="button" className="mt-1 inline-flex min-h-[44px] items-center text-sm font-medium text-slate-800 underline md:min-h-[32px]" onClick={() => setEnding(true)}>{a.state === "upcoming" ? "Cancel" : "End"}</button> : null}
+            {ending ? <EndForm a={a} onDone={(t) => { setEnding(false); onDone(t); }} /> : null}
+          </details>
+        </div>
+      </th>
+      {cells.map(([l, v]) => <td key={l} role="cell" data-l={l} className={CELL}><div className="min-w-0">{v}</div></td>)}
+    </tr>
   );
 }

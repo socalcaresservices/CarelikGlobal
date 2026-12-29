@@ -12,7 +12,7 @@ import { WORK_STATUS_LABEL } from "../care-team-admin";
 import { OVERRIDE_BADGE_TEXT, type ReadinessItem } from "./readiness-data";
 import { NoRestriction, RecordRow, RecordTable, StatusChip, cardClass, linkButton, rowButton } from "../profile-ui";
 import { useSchedulingHold } from "./readiness-holds";
-import { chipFor } from "./readiness-chip";
+import { chipFor, dateLine } from "./readiness-chip";
 import { OverrideDetails } from "./readiness-override";
 import { ShiftExceptionDialog, ShiftExceptions } from "./shift-exception";
 import { useShiftExceptions } from "./shift-exception-data";
@@ -31,17 +31,6 @@ function useRefreshReadiness() {
   };
 }
 
-/** The Date column. Dates come from the server as YYYY-MM-DD and are never passed through a time zone. For a verified CPR or TB the server's date is the expiry. */
-function dateLine(i: ReadinessItem): string {
-  if (i.state === "met") {
-    const when = i.metOn ? reportDate(i.metOn) : "";
-    if (i.requirement === "cpr" || i.requirement === "tb") return when ? `Valid through ${when}` : "";
-    return [when, i.actorName].filter(Boolean).join(", ");
-  }
-  if (i.extra.issueStatus === "expired" && i.extra.validUntil) return `Expired ${reportDate(i.extra.validUntil)}`;
-  if (!i.dueDate) return "";
-  return i.state === "overdue" ? `Was due ${reportDate(i.dueDate)}` : `Due ${reportDate(i.dueDate)}`;
-}
 /** The server's own words, kept under the date when they say more than the status does. */
 const extraDetail = (i: ReadinessItem, chip: string) => (i.state !== "met" && i.detail && !["not uploaded", "not recorded", chip.toLowerCase()].includes(i.detail.toLowerCase()) ? i.detail : null);
 const Small = ({ children }: { children: ReactNode }) => <p className="text-xs font-normal text-og-sub">{children}</p>;
@@ -131,6 +120,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
       {issue && !ovr && !["missing", "awaiting_review"].includes(item.extra.issueStatus ?? "")
         ? <StatusChip tone={chip.tone} testId="issue-label">{issue}</StatusChip>
         : <StatusChip tone={chip.tone}>{chip.mark ? <span aria-hidden="true">{chip.mark} </span> : null}{chip.label}</StatusChip>}
+      {signin && item.state !== "met" ? <InfoTip label="About app sign-in">Confirm the email, send the invitation, then ask them to sign in once. Resend if it expired; check spam first.</InfoTip> : null}
     </div>
   );
   const date = (
@@ -139,9 +129,8 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
       {received && dateLine(item) ? <Small>{dateLine(item)}</Small> : null}
       {detail ? <Small>{detail}</Small> : null}
       {signin && item.extra.override ? <span className="inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid="override-badge">{OVERRIDE_BADGE_TEXT}</span> : null}
-      {signin && item.state !== "met" && canOverride && !backgroundClear ? <div data-testid="override-needs-background"><HelpLine>The first sign-in can be waived only after the background check is clear. There is no override for the background check.</HelpLine></div> : null}
+      {signin && item.state !== "met" && canOverride && !backgroundClear ? <div data-testid="override-needs-background"><HelpLine label="No override without a background check">The first sign-in can be waived only after the background check is clear. There is no override for the background check.</HelpLine></div> : null}
       {signin && item.extra.lastSentAt ? <Small>Last sent {formatDateTime(item.extra.lastSentAt)}</Small> : null}
-      {signin && item.state !== "met" ? <InfoTip label="About app sign-in">Confirm the email, send the invitation, then ask them to sign in once. Resend if it expired; check spam first.</InfoTip> : null}
     </>
   );
   // The server says what blocks. A server with 0170 sends extra.waiver and decides blocking itself; without it the agency's old switch still applies.

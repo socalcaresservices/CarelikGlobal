@@ -112,7 +112,7 @@ After two failed tries with the same approach, find the cause or change approach
 | A4 | Top bar matches: Office picker, Search, Notifications, Help. | all | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Office picker: branch claude/january-office-access. Help shows only where a page has help text |
 | A5 | In narrow windows, show the sidebar or the Menu button, never both. | phone | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture narrow widths |
 | A6 | No "Saved" badges and no Edit button on every row, anywhere in these screens. | C1 | IN PROGRESS | No Saved badges on C1 or C3 captures; editors open from one Edit profile button. Left: check the other screens |
-| A7 | Service colors, caregiver color and status colors stay separate. Every color also has a text label. | C3, C5 | IN PROGRESS | Service color plus name on Services (S5). Caregiver color and status chips carry text. Left: swatches on the Readiness services table (service-approvals.tsx, service-gate track) and C5 |
+| A7 | Service colors, caregiver color and status colors stay separate. Every color also has a text label. | C3, C5 | IN PROGRESS | Service color plus name on Services (S5). Caregiver color and status chips carry text. C5 shows service color plus name and caregiver color dot plus name. Left: swatches on the Readiness services table (service-approvals.tsx, service-gate track) |
 | A8 | Wording matches the pictures. US spelling: "authorized". | all | IN PROGRESS | Readiness, Offices and Services wording updated. Left: dates show MM/DD/YYYY where mockups show "Nov 23, 2026"; compare the other screens |
 | A9 | Existing light, dark and Appearance choices still work. Match the pictures in the teal theme. | all | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture light, dark and teal |
 
@@ -140,10 +140,10 @@ After two failed tries with the same approach, find the cause or change approach
 | P4 | Several additional offices and several preferred counties, each with a search box. Counties are optional and never block an assignment. | C2 | IN PROGRESS | Several offices and counties with one profile; no search boxes (C2) |
 | P5 | Travel radius and Travel coverage. SoCal Care Services starts at 40 miles. These are preferences, not blocks. | C1, C2 | IN PROGRESS | Travel radius (agency starting value 40, changed on Agency and offices) and Travel coverage, preferences only; no matching or scheduling rule reads them. Migration 0172 (pending), switch officeProfile off. Left: C2 edit layout |
 | P6 | Office history opens on demand with effective dates. Nothing is lost from the current history. | C1 | IN PROGRESS | "Office history (n)" opens on demand with date and person; the list also holds county and color changes; newest 50 |
-| P7 | Readiness has one table for requirements and one for services. Remove the copy on the Assignments tab. | C3 | IN PROGRESS | One requirements table and one services table. Left: confirm the copy on the Assignments tab is gone |
-| P8 | Assignments shows clients, service, weekly schedule, next visit and total weekly hours across all services and offices. The Office column shows only when the caregiver has more than one office. | C5 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: C5 comparison |
-| P9 | Weekly availability, availability requests, skills, preferences and identification color are visible without opening panels. | C5 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: C5 comparison |
-| P10 | Documents and Readiness use the same data and always show the same status. Uploads, versions and history are kept. | C6 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. An upload waiting for review now links from Readiness to document review. Left: C6 comparison |
+| P7 | Readiness has one table for requirements and one for services. Remove the copy on the Assignments tab. | C3 | IN PROGRESS | One requirements table and one services table. Copy removed from Assignments on branch (workforce.test.tsx updated to match the mockup). caregiver-qualifications.tsx is now unused, not deleted. Left: owner check |
+| P8 | Assignments shows clients, service, weekly schedule, next visit and total weekly hours across all services and offices. The Office column shows only when the caregiver has more than one office. | C5 | IN PROGRESS | Built to C5 on branch, compared at 1440x900 and 390 on synthetic data. Differences: Assign button, ⓘ icons, access chips and "Relationship and end" on each row are kept. Left: owner check |
+| P9 | Weekly availability, availability requests, skills, preferences and identification color are visible without opening panels. | C5 | IN PROGRESS | Built to C5 on branch. "Scheduling preferences" shows the travel radius and coverage (the only preference the API holds). Left: owner check |
+| P10 | Documents and Readiness use the same data and always show the same status. Uploads, versions and history are kept. | C6 | IN PROGRESS | Built to C6 on branch: status, date and verifier come from the same readiness items as Readiness. Differences: no version-history route in the API, so "Show file versions" lists only the current version number and date; "Upload document" opens the Documents page. Left: owner check. An upload waiting for review links to document review. |
 
 ### D. Status and compliance rules
 
@@ -158,7 +158,7 @@ After two failed tries with the same approach, find the cause or change approach
 | D7 | (new) A block stops assigning shifts. It never stops a caregiver from recording a visit that is already happening, and never changes a recorded visit. | - | IN PROGRESS | Migration 0170 (local tests): only an inactive profile or a background check not approved refuses a new live visit; other blocks are flagged. Missing authorization still refuses. Left: end-to-end start paths, release |
 | D8 | (new) The background check must be approved before a caregiver can work. This is always on: it does not depend on the enforcement switch, and nobody can set it to "not required" or mark it only received. | C7 | IN PROGRESS | Migration 0170 (local tests): the background rule cannot be set to "not required"; Mark received is CPR and TB only. Left: visit start (D7), standing assignments, screens |
 | D9 | (new) List every caregiver the CPR/TB rule would block and their future shifts. Do not cancel or change those shifts; show them as needing review. The Owner sees this list before the rule reaches production. | - | IN PROGRESS | Query `step1/D9-cpr-tb-blocked.sql` runs on synthetic data. Left: run on TEST, show the Owner the list, mark shifts as needing review |
-| D10 | Mark received: Owner, Administrator or Manager records that a CPR or TB document came in but is not uploaded yet. Save who and when. It does not count as verified and does not lift a block. Keep it in Action Needed until the document is uploaded and verified. | C3, C6 | IN PROGRESS | Who and when saved and now shown on Readiness; received does not lift the block. Button needs switch cprTbReceived; name and date need officeProfile (0172). Left: keep it in Action Needed, C6 |
+| D10 | Mark received: Owner, Administrator or Manager records that a CPR or TB document came in but is not uploaded yet. Save who and when. It does not count as verified and does not lift a block. Keep it in Action Needed until the document is uploaded and verified. | C3, C6 | IN PROGRESS | Who and when saved and now shown on Readiness; received does not lift the block. Button needs switch cprTbReceived; name and date need officeProfile (0172). C6 shows "Received, upload needed". Left: Action Needed lists only holds and blocked shifts, so keeping a received, non-blocking document there needs a database change (not made) |
 
 ### E. Service check and override
 
@@ -247,7 +247,7 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | A4 | IN PROGRESS | partial | web suite (search, notifications, help) | compared, differences | no |
 | A5 | IN PROGRESS | yes | web suite | not captured | no |
 | A6 | IN PROGRESS | partial | web suite | compared, differences | no |
-| A7 | IN PROGRESS | partial | services-concurrent-care.test.tsx (S5 colors) | compared, differences | no |
+| A7 | IN PROGRESS | partial | services-concurrent-care.test.tsx (S5 colors), web suite | compared, differences | no |
 | A8 | IN PROGRESS | partial | web suite | compared, differences | no |
 | A9 | IN PROGRESS | yes | web suite | not captured | no |
 | B1 | IN PROGRESS | partial | web suite, unsaved-changes.test.tsx; local browser | compared, differences | no |
@@ -265,10 +265,10 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | P4 | IN PROGRESS | partial | office-assignments.test.tsx | not captured | no |
 | P5 | IN PROGRESS | yes | office-profile-0172.db.test.ts, office-assignments.test.tsx | compared, differences | no |
 | P6 | IN PROGRESS | yes | office-assignments.test.tsx | compared, differences | no |
-| P7 | IN PROGRESS | partial | care-team.test.tsx, readiness-ui.test.tsx | compared, differences | no |
-| P8 | IN PROGRESS | partial | web suite | not captured | no |
-| P9 | IN PROGRESS | partial | web suite | not captured | no |
-| P10 | IN PROGRESS | partial | web suite | not captured | no |
+| P7 | IN PROGRESS | partial | workforce.test.tsx, readiness-ui.test.tsx, web suite | compared, differences | no |
+| P8 | IN PROGRESS | partial | assignments.test.tsx, web suite; local harness | compared, differences | no |
+| P9 | IN PROGRESS | partial | readiness-ui.test.tsx, office-assignments.test.tsx, web suite; local harness | compared, differences | no |
+| P10 | IN PROGRESS | partial | caregiver-profile.test.tsx, web suite; local harness | compared, differences | no |
 | D1 | IN PROGRESS | yes | blocks-0170.db.test.ts | compared, differences | no |
 | D2 | IN PROGRESS | partial | blocks-0170.db.test.ts (still asserts the Owner extension release) | compared, differences | no |
 | D3 | IN PROGRESS | yes | blocks-0170.db.test.ts, override-framework-0163.db.test.ts | compared, differences | no |
@@ -356,8 +356,8 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | C2 | compared, differences | compared, differences | One Save changes (c108b2e7). Three name fields (API), home location editable, extra help text and Clear contact email, Change office saves at once |
 | C3 | compared, differences | compared, differences | Banner and CPR row follow the newer rules (received blocks); extra Extend and Owner exception actions; App sign-in row; no service color squares; dates MM/DD/YYYY |
 | C4 | NOT STARTED | No picture | |
-| C5 | NOT STARTED | NOT STARTED | |
-| C6 | NOT STARTED | NOT STARTED | |
+| C5 | compared, differences | compared, differences | Local harness, synthetic data, 2026-12-29; not owner verified |
+| C6 | compared, differences | compared, differences | Local harness, synthetic data, 2026-12-29; not owner verified |
 | C8 | compared, differences | No picture | Same header and Save state as C2; same differences |
 | C9 | NOT STARTED | No picture | |
 | S1 | NOT STARTED | NOT STARTED | |

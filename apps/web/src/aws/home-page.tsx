@@ -184,8 +184,8 @@ function FinancialTab({ moneyBars, missingRates, style, colors, loading, failed 
         <DashboardVisual title="Approved billing and potential unused value" style={style} colors={colors} current="bar"
           data={moneyBars.map(({ label, cents }) => ({ label, value: cents, display: moneyLabel(cents) ?? "Unavailable" }))} />
         {moneyBars.length === 0 ? <p className="text-sm text-og-sub">No rated authorizations cover this month, so no dollar figures are available.</p> : null}
-        {moneyBars.length === 1 ? <HelpLine>Only available dollar amounts are shown.</HelpLine> : null}
-        <InfoTip label="About these figures">Potential value is an estimate of unused hours at the recorded rates. It is an opportunity, not revenue or cash. Approved billing does not show payment received.</InfoTip>
+        {moneyBars.length === 1 ? <HelpLine label="Some amounts missing">Only available dollar amounts are shown.</HelpLine> : null}
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>How potential value is estimated</span><InfoTip label="About these figures">Potential value is an estimate of unused hours at the recorded rates. It is an opportunity, not revenue or cash. Approved billing does not show payment received.</InfoTip></div>
         <Link className={linkClass} to="/reporting?tab=hours&rows=left" data-testid="drill-unused-value">See the rows behind the unused value (hours left × rate)</Link>
         <Link className={linkClass} to="/reporting?tab=billing">Billing readiness</Link>
         {missingRates > 0 ? <p className="text-sm text-amber-900">{missingRates} authorizations lack a rate. The estimate may be incomplete.</p> : null}
@@ -308,10 +308,9 @@ export function AwsHomePage() {
       {rows.length > 0 ? <section aria-label="Hours and money to watch" className={`grid gap-3 lg:grid-cols-2 ${isOwnerFinance ? "xl:grid-cols-3" : ""}`}>
         <Link className="text-xs font-semibold text-og-link underline col-span-full" to="/settings/appearance">Chart appearance</Link>
         <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4">
-          <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Hours available to schedule</h2><InfoTip label="About Hours available to schedule">Hours still available in the selected month.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Hours available to schedule</h2><InfoTip label="About Hours available to schedule">Hours still available in the selected month. Pending and reserved hours are already accounted for.</InfoTip></div>
           <p className="text-2xl font-bold tabular-nums text-og-ink">{hoursLabel(availableMinutes)}</p>
           <Link className={linkClass} to="/reporting?tab=hours&rows=left" data-testid="drill-available">See the authorization rows behind this</Link>
-          <InfoTip label="About these figures">Hours still available in the selected month. Pending and reserved hours are already accounted for.</InfoTip>
           {remainingByService.length > 0 ? <DashboardVisual title="Unused hours by service" style={chartStyle} colors={colors} current="segmented"
             data={remainingByService.map((row) => ({ ...row, display: hoursLabel(row.value) }))} /> : null}
           <p className="text-sm text-og-sub">{ending} {ending === 1 ? "authorization ends" : "authorizations end"} within 30 days. Review end dates to see which unused hours may expire.</p>
@@ -322,10 +321,9 @@ export function AwsHomePage() {
           <Link className={linkClass} to="/?tab=financial" data-testid="to-financial-tab">Open the Financial tab</Link>
         </article> : null}
         <article className="space-y-3 rounded-og border border-og-line bg-og-card p-4">
-          <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Worked vs authorized hours</h2><InfoTip label="About Worked vs authorized hours">Worked hours compared with authorized hours.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Worked vs authorized hours</h2><InfoTip label="About Worked vs authorized hours">Worked hours compared with authorized hours, by service. Hours not yet worked may already be reserved for upcoming shifts.</InfoTip></div>
           <p className="text-sm font-semibold tabular-nums text-og-ink">{workedLabel} worked · {hoursLabel(sum(rows, "authorizedMinutes"))} authorized</p>
           <Link className={linkClass} to="/reporting?tab=hours&rows=worked" data-testid="drill-worked">See the rows behind worked and authorized</Link>
-          <InfoTip label="About these figures">Compare services for the selected month. Hours not yet worked may already be reserved for upcoming shifts.</InfoTip>
           <figure aria-label="Worked and authorized hours by service">
             <ul className="space-y-3">
               {rows.map((row) => {

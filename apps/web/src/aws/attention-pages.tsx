@@ -88,7 +88,7 @@ export function NeedsAttentionPage() {
         </>
       ) : null}
       <Disclosure summary="How this list is chosen">
-        <HelpLine>A shift or visit counts once. Critical: care blocked or at risk now. Urgent: a risk within {q.data?.urgentWindowHours ?? URGENT_WINDOW_HOURS} hours. Later shifts are under Upcoming staffing.</HelpLine>
+        <HelpLine>A shift or visit counts once. Critical: care blocked or at risk now (an uncovered shift counts once it has started). Urgent: a risk within {q.data?.urgentWindowHours ?? URGENT_WINDOW_HOURS} hours. Later shifts are under Upcoming staffing.</HelpLine>
       </Disclosure>
     </div>
   );
@@ -206,7 +206,8 @@ export function VisitQueuePage() {
             {list(routine)}
           </section>
           <Disclosure summary="About these counts">
-            <HelpLine>Each visit counts once. A decision means admin review, a late answer or a confirmation over 48 hours overdue. {v.awaitingResponse > 0 ? `${v.awaitingResponse} awaiting the client, not counted. ` : ""}Approval is not submission.</HelpLine>
+            <HelpLine>Each visit counts once. "Needs a decision" means admin review, a late answer or a confirmation over 48 hours overdue; review waiting 24 hours or more is marked Urgent. {v.awaitingResponse > 0 ? `${v.awaitingResponse} in review with a request sent to the client: a reminder, not counted. ` : ""}Approval is not submission.</HelpLine>
+            <HelpLine label="What is not counted">Pending confirmation and Ready for billing approval are routine follow-up, never added to that number or to Needs attention now. "Issues" counts every reason on a visit that needs review, so it can exceed the number of visits.</HelpLine>
           </Disclosure>
         </>
       ) : null}

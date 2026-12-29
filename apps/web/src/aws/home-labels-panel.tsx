@@ -288,7 +288,7 @@ export function AssignLabel({ locationId, street, onDone }: { locationId: string
         <input value={value} onChange={(e) => setValue(e.target.value)} className={input} placeholder={LABEL_ID_EXAMPLE} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-describedby="sticker-help sticker-check" />
       </label>
       <div id="sticker-help" className="flex items-center gap-1.5 text-xs text-slate-600">
-        <span>Sticker ID or link</span><InfoTip label="About sticker IDs and links">Enter the printed ID (OGL- and 8 characters) or the sticker link from its tag or QR code. A phone chip serial number does not work. Register stickers first.</InfoTip>
+        <span>Sticker ID or link</span><InfoTip label="About sticker IDs and links">Enter the printed ID (OGL- and 8 letters or digits, never I, O, 0 or 1) or the sticker link (https://, ending # and a long code). A chip serial number does not work. Register it first under Operations, Home stickers.</InfoTip>
       </div>
       <p id="sticker-check" role="status" className={"text-sm " + (parsed.kind === "invalid" ? "text-red-700" : "text-emerald-700")}>
         {parsed.kind === "invalid" ? parsed.message : parsed.kind === "code" ? `Sticker ID ${parsed.code} looks right.` : parsed.kind === "link" ? "Sticker link looks right." : ""}
@@ -328,8 +328,8 @@ export function LabelInventory() {
   return (
     <section aria-label="Home label inventory" className="space-y-3">
       {canManage ? <Card>
-        <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Register stickers</h2><InfoTip label="About Register stickers"><span data-testid="sticker-steps"><strong>Register</strong> here. <strong>Print or program</strong>: open a sticker, then <em>Print, copy link or change</em>. <strong>Assign</strong>: open the client, <em>Service address and home label</em>.</span></InfoTip></div>
-        <HelpLine>Each sticker gets a unique ID and its own link. The supplier file lists IDs only: no client names or addresses.</HelpLine>
+        <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Register stickers</h2><InfoTip label="About Register stickers"><span data-testid="sticker-steps"><strong>Register</strong> here. <strong>Print or program</strong>: <em>Print, copy link or change</em>, then <em>Preview or print</em>, or <em>Copy link for tag programming</em> and write it to the NFC tag. <strong>Assign</strong>: client, <em>Service address and home label</em>.</span></InfoTip></div>
+        <HelpLine label="What the supplier gets">Each sticker gets a unique ID and its own link. The supplier file lists IDs only: no client names or addresses.</HelpLine>
         <label className="mt-2 block text-sm font-medium">How many<input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} className={input} /></label>
         <Button type="button" className="mt-2" disabled={!/^\d+$/.test(count) || Number(count) < 1 || Number(count) > 500} onClick={() => void register()}>Register stickers</Button>
         {batch ? <p className="mt-2 text-sm" role="status">{batch.length} stickers registered. <button type="button" className="underline" onClick={supplierFile}>Download the supplier file (IDs only)</button></p> : null}

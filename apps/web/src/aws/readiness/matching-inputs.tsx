@@ -8,6 +8,7 @@ import { useAwsApi } from "../aws-workspace";
 import { actionError } from "./format";
 import { useGuardedMutate } from "./use-guarded";
 import { InfoTip } from "../ui/info-tip";
+import { linkButton } from "../profile-ui";
 import { UnsavedNote } from "../unsaved-changes-ui";
 import { confirmLeave, saveFailed, useUnsavedChanges } from "../unsaved-changes";
 
@@ -63,19 +64,18 @@ export function CaregiverExperience({ caregiverRecordId }: { caregiverRecordId: 
   const [saved, setSaved] = useState(false);
   const q = useQuery({ queryKey: ["caregiver-experience", activeOrganizationId, caregiverRecordId], queryFn: async () => (await api.get<{ experience: Experience }>(`/v1/caregivers/${caregiverRecordId}/experience`, { organizationId: activeOrganizationId })).experience, enabled: !!activeOrganizationId });
   const reviewed = q.data?.reviewed;
-  const summaryText = q.data ? (q.data.tags.length ? q.data.tags.map((t) => t.label).join(", ") : "Not provided") : undefined;
-  return <SummarySection title="Experience" help="Experience the agency has confirmed, used in matching." testId="caregiver-experience"
-    status={q.data ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${reviewed ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{reviewed ? "Reviewed" : "Needs review"}</span> : undefined}
-    summary={summaryText}><div className="space-y-2">
+  return <div data-testid="caregiver-experience" className="space-y-2">
+    <div className="flex flex-wrap items-center gap-1.5"><h3 className="text-[13px] font-bold text-og-accent">Experience and skills</h3><InfoTip label="About Experience and skills">Experience the agency has confirmed, used in matching.</InfoTip>
+      {q.data && !reviewed && q.data.tags.length ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Needs review</span> : null}</div>
     {q.isLoading ? <p role="status">Loading…</p> : null}
     {q.isError || tags.isError ? <p role="alert">{actionError(q.error ?? tags.error, "Experience could not be loaded.")}</p> : null}
     {q.data ? <>
-      {q.data.tags.length ? <ul className="text-sm">{q.data.tags.map((t) => <li key={t.tagId}>{t.label} · {t.status === "reported" ? "Caregiver-reported" : t.status === "confirmed" ? "Confirmed" : "Not confirmed"}</li>)}</ul> : <p className="text-sm text-slate-600">Not provided</p>}
-      {hasPermission("matching.manage") && tags.data ? <><Button type="button" variant="secondary" aria-expanded={editing} onClick={() => { setEditing((v) => !v); setSaved(false); }}>{editing ? "Close review" : "Review experience"}</Button>
+      {q.data.tags.length ? <ul className="text-sm font-semibold">{q.data.tags.map((t) => <li key={t.tagId}>{t.label} · {t.status === "reported" ? "Caregiver-reported" : t.status === "confirmed" ? "Confirmed" : "Not confirmed"}</li>)}</ul> : <p className="text-sm font-semibold">Not provided yet</p>}
+      {hasPermission("matching.manage") && tags.data ? <><button type="button" className={linkButton} aria-expanded={editing} aria-label={editing ? "Close review" : "Review experience"} onClick={() => { setEditing((v) => !v); setSaved(false); }}>{editing ? "Close" : "Edit"}</button>
         {editing ? <><ExperienceForm caregiverRecordId={caregiverRecordId} tags={tags.data} current={q.data} onDone={() => { setEditing(false); setSaved(true); void qc.invalidateQueries({ queryKey: ["caregiver-experience"] }); void qc.invalidateQueries({ queryKey: ["care-matches"] }); }} /><NewTag /></> : null}</> : null}
     </> : null}
     {saved ? <p role="status" className="text-sm">Experience review saved.</p> : null}
-  </div></SummarySection>;
+  </div>;
 }
 
 function RequirementsForm({ clientId, tags, current, onDone }: { clientId: string; tags: Tag[]; current: Requirement[]; onDone: () => void }) {

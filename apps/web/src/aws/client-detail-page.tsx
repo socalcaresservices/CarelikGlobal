@@ -164,8 +164,7 @@ function StatusCard({ c }: { c: AdminClient }) {
   }
   const options = (["active", "inactive", "discharged"] as const).filter((x) => x !== c.status);
   return (
-    <SummarySection title="Status" help="The client's status and what it allows." status={<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[c.status]}`}>{STATUS_LABEL[c.status]}</span>}>
-      <HelpLine details={"Their records and history are kept."}>Inactive and discharged clients cannot be scheduled or visited.</HelpLine>
+    <SummarySection title="Status" help="The client's status and what it allows. Inactive and discharged clients cannot be scheduled or visited. Their records and history are kept." status={<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[c.status]}`}>{STATUS_LABEL[c.status]}</span>}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-3 space-y-3">
         <fieldset>
           <legend className="text-sm font-medium text-slate-700">Change to</legend>
@@ -185,7 +184,7 @@ function StatusCard({ c }: { c: AdminClient }) {
             </ul>
             {impact.data.draftVisits > 0 ? <p role="alert" className="font-medium text-red-800">A visit is in progress. End or close it first; the status cannot change until then.</p> : null}
             <label className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={endWork} onChange={(e) => { setEndWork(e.target.checked); key.current = newIdempotencyKey(); }} />End the future work now (cancel those shifts and release the hours, end the recurring schedules and assignments)</label>
-            <HelpLine>The profile, completed visits, signatures, billing and documents are kept. You can reactivate the client later.</HelpLine>
+            <HelpLine label="What is kept">The profile, completed visits, signatures, billing and documents are kept. You can reactivate the client later.</HelpLine>
           </div>
         ) : null}
         <div>
@@ -321,7 +320,7 @@ function AmendForm({ current, onDone, renewal = false }: { current: Authorizatio
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-3 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
-      {renewal ? <div data-testid="renewal-steps"><HelpLine><strong>Renewal.</strong> Enter the new terms (dates start the day after this one ends), save, then review affected shifts and visits on Authorization changes. Nothing that was held or scheduled is restored or released automatically.</HelpLine></div> : null}
+      {renewal ? <div data-testid="renewal-steps"><HelpLine><strong>Renewal.</strong> Enter the new terms (dates start the day after this one ends), save, then review affected shifts and visits on Authorization changes. Nothing that was held or scheduled is restored or released automatically; a person decides each one.</HelpLine></div> : null}
       <HelpLine className="sm:col-span-2">Saves version {current.versionNumber + 1}; version {current.versionNumber} stays in the history. Visits already billed are not changed.</HelpLine>
       <TermsFields t={t} set={set} idPrefix={idp} />
       <div className="sm:col-span-2"><label htmlFor={`${idp}-reason`} className="block text-sm font-medium text-slate-700">Reason for the amendment</label><input id={`${idp}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>

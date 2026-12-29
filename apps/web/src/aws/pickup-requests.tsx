@@ -71,7 +71,7 @@ export function PickupRequestsPanel({ onDone }: { onDone: (text: string) => void
   const ordered = [...groups.values()].map((g) => [...g].sort((a, b) => Date.parse(a.requestedAt) - Date.parse(b.requestedAt)));
   return (
     <section className="space-y-2" data-testid="pickup-requests" aria-labelledby="pickup-heading">
-      <div className="flex items-center gap-1.5"><h2 id="pickup-heading" className="text-base font-semibold text-slate-950">Caregiver requests for open shifts ({list.data.length})</h2><InfoTip label="About this section">Caregivers asking to take an open shift. The office confirms one. Nobody is assigned until you confirm.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h2 id="pickup-heading" className="text-base font-semibold text-slate-950">Caregiver requests for open shifts ({list.data.length})</h2><InfoTip label="About this section">Caregivers asking to take an open shift. Only the office confirms. Nobody is assigned until you confirm; confirming checks compliance, availability, other shifts, hour limits and authorization again.</InfoTip></div>
       <ul className="space-y-2">
         {ordered.map((g) => {
           const first = g[0]!; const defaultId = g.find(isEligible)?.requestId ?? null;

@@ -96,7 +96,7 @@ function CancelRequestForm({ doc, onDone, onClose }: { doc: StaffDocument; onDon
 }
 
 /** Upload form: the file is stored and recorded by the server before success is shown. */
-function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (savedMessage: string) => void }) {
+export function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (savedMessage: string) => void }) {
   const { t, cg } = useCgT();
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
@@ -154,7 +154,7 @@ function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (savedMessage
   );
 }
 
-function OpenFileButton({ versionId }: { versionId: string }) {
+export function OpenFileButton({ versionId, label, className }: { versionId: string; label?: string; className?: string }) {
   const { t, cg, language } = useCgT();
   const api = useAwsApi();
   const [state, setState] = useState<{ busy: boolean; error: string | null; url: string | null; type: string | null }>({ busy: false, error: null, url: null, type: null });
@@ -171,8 +171,8 @@ function OpenFileButton({ versionId }: { versionId: string }) {
   }
   return (
     <div>
-      <button type="button" onClick={() => void open()} disabled={state.busy} className={actionBtn}>
-        {state.busy ? t("cg.shell.docs.opening") : t("cg.shell.docs.view")}
+      <button type="button" onClick={() => void open()} disabled={state.busy} className={className ?? actionBtn}>
+        {state.busy ? t("cg.shell.docs.opening") : label ?? t("cg.shell.docs.view")}
       </button>
       {state.error ? <p role="alert" className="mt-1 text-sm text-red-700">{state.error}</p> : null}
       {state.url ? (
@@ -592,7 +592,7 @@ export function DocumentsPage() {
       {canManage ? (
         <Disclosure summary="Document types and reminder days" className="rounded-og border border-og-line bg-og-card px-3">
           <div className="space-y-3 pb-2">
-            <InfoTip label="Help">Set expiry only where the document has one. Reminder periods follow your agency's own requirements.</InfoTip>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>Expiry and reminders</span><InfoTip label="Help">Set expiry only where the document has one. Reminder periods follow your agency's own requirements.</InfoTip></div>
             <TypesForm types={types.data ?? []} onDone={refresh} />
             <ReminderDaysForm types={types.data ?? []} onDone={refresh} />
           </div>

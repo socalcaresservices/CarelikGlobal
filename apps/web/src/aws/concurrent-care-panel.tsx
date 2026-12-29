@@ -241,7 +241,7 @@ export function ConcurrentCarePanel() {
   return (
     <Card className="space-y-3 p-3" data-testid="cc-panel">
       <div>
-        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Concurrent Care (two caregivers at once)</h2><InfoTip label="About Concurrent Care (two caregivers at once)">Lets two caregivers work with one client at once. Each client and service also needs management approval, which does not make time billable or use extra authorized hours.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Concurrent Care (two caregivers at once)</h2><InfoTip label="About Concurrent Care (two caregivers at once)">Lets two caregivers work with one client at once. Each client and service also needs approval from authorized management, which does not make either caregiver's time billable or use extra payer-authorized hours.</InfoTip></div>
       </div>
       <div role="tablist" className="flex gap-3 border-b border-slate-200 text-sm">
         {([["queue", `Needs attention${attention.length ? ` (${attention.length})` : ""}`], ["approvals", "Approvals"], ["reasons", "Reasons and settings"]] as const).map(([k, l]) => (

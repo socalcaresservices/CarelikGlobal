@@ -208,11 +208,11 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
         </div>
       ) : (
         <>
-          {refusal ? <div role="alert" data-testid="assignment-outcome" className="text-sm font-semibold text-red-800 sm:col-span-2">{refusal}</div> : <div className="sm:col-span-2"><InfoTip>Authorized time is confirmed when you schedule.</InfoTip></div>}
+          {refusal ? <div role="alert" data-testid="assignment-outcome" className="text-sm font-semibold text-red-800 sm:col-span-2">{refusal}</div> : <div className="sm:col-span-2"><div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>Authorized time</span><InfoTip>Authorized time is confirmed when you schedule.</InfoTip></div></div>}
         </>
       )}
       {prefilled.length > 0 ? <p data-testid="prefill-note" className="text-xs text-slate-700 sm:col-span-2">Filled in from the client&apos;s record: {prefilled.join(" and ")}. Change anything you need to.</p> : null}
-      <HelpLine details={"An end time earlier than the start means the next day. The hours are reserved against the client's current authorization and refused if not enough time is left this month."}>Times are the agency&apos;s local time.</HelpLine>
+      <HelpLine label="Time zone" details={"An end time earlier than the start means the next day. The hours are reserved against the client's current authorization and refused if not enough time is left this month."}>Times are the agency&apos;s local time.</HelpLine>
       {state.error && !authRefusal ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <Button type="submit" className="min-h-11" disabled={state.busy || (isLong && !longConfirmed) || (!!form.caregiverRecordId && ready === false)}>{state.busy ? "Scheduling…" : "Schedule shift"}</Button>
@@ -409,8 +409,8 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
 
       {s.availabilityOverride ? <p className="font-medium text-amber-900">Assigned with Admin override (availability was No Match){s.availabilityOverrideReason ? `: ${s.availabilityOverrideReason}` : ""}</p> : null}
       {s.makeupForShiftId ? <p className="font-medium text-violet-900">Make-up visit for missed time</p> : null}
-      {s.seriesId ? <InfoTip label="Help">Repeats on a schedule. Changes here affect this date only; change the series under Recurring shifts.</InfoTip> : null}
-      {s.fromCareRequest ? <HelpLine>From a Care Request; manage it on the <Link className="underline" to="/schedule/shift-requests">Care Requests</Link> page.</HelpLine> : null}
+      {s.seriesId ? <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>Recurring shift</span><InfoTip label="Help">Repeats on a schedule. Changes here affect this date only; change the series under Recurring shifts.</InfoTip></div> : null}
+      {s.fromCareRequest ? <HelpLine label="From a Care Request">From a Care Request; manage it on the <Link className="underline" to="/schedule/shift-requests">Care Requests</Link> page.</HelpLine> : null}
     </>
   );
   const hasNotes = !!s.availabilityOverride || !!s.makeupForShiftId || !!s.seriesId || s.fromCareRequest;
@@ -644,11 +644,11 @@ export function SchedulePage() {
         <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-3 text-sm font-semibold text-og-ink">
           <span aria-hidden="true">{exceptionsUnavailable ? "!" : exceptionCount > 0 ? "▲" : "✓"}</span>
           {exceptionsUnavailable ? "Some items could not be loaded. They are not zero." : exceptionCount > 0 ? `${exceptionCount} need action` : "Nothing needs action"}
-          {!exceptionsUnavailable && exceptionCount > 0 ? <span className="font-normal text-og-sub">{uncovered.length} unfilled (upcoming) · {pastCount} past {pastCount === 1 ? "shift" : "shifts"} to review{notSignedIn.length > 0 ? ` · ${notSignedIn.length} not signed in` : ""}</span> : null}
+          {!exceptionsUnavailable && exceptionCount > 0 ? <span className="font-normal text-og-sub">{uncovered.length} unfilled (upcoming) · {pastCount} past {pastCount === 1 ? "shift" : "shifts"} to review <InfoTip label="About past shifts">Historical backlog: the same items the Dashboard lists under Historical backlog.</InfoTip>{notSignedIn.length > 0 ? ` · ${notSignedIn.length} not signed in` : ""}</span> : null}
         </summary>
         <div className="space-y-3 border-t border-amber-300 bg-og-card px-3 py-2">
           <TierLine scope={`${countScope}, any date (the same counts as the Dashboard)`} />
-          <div data-testid="schedule-scope"><HelpLine>Below: unfilled shifts for the {unit} shown (Upcoming), and every past shift awaiting review (Historical backlog). The counts above are {countScope === "Agency-wide" ? "agency-wide" : countScope === "Selected office" ? "for the selected office" : "for your offices"} and open the full list, each row with the client's calendar.</HelpLine></div>
+          <div data-testid="schedule-scope"><HelpLine label="What is listed below">Below: unfilled shifts for the {unit} shown (Upcoming), and every past shift awaiting review (Historical backlog). The counts above are {countScope === "Agency-wide" ? "agency-wide" : countScope === "Selected office" ? "for the selected office" : "for your offices"} and open the full list, each row with the client's calendar.</HelpLine></div>
           {canManage ? <div id="pickups"><PickupRequestsPanel onDone={showNotice} /></div> : null}
           <section aria-labelledby="upcoming-heading" className="space-y-1">
             <div className="flex flex-wrap items-baseline gap-x-3">

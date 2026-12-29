@@ -123,7 +123,7 @@ export function OfficeSmsPanel() {
       <fieldset className="mt-2"><legend className="text-sm font-medium">Which texts</legend>
         {flag("recruitOn", "Open-shift offers")}{flag("receiptOn", "Call-out receipts")}{flag("cancelOn", "Cancellation notices")}{flag("confirmOn", "Confirmation to the person chosen")}{flag("officeOn", "Call-out and escalation alerts to on-call numbers")}
       </fieldset>
-      <HelpLine>Quiet hours hold texts to caregivers until they end, except receipts and shifts starting within 12 hours. Texts sent in the last 24 hours: {s.sentToday}.</HelpLine>
+      <HelpLine label="Quiet hours">Quiet hours hold texts to caregivers until they end, except receipts and shifts starting within 12 hours. Texts sent in the last 24 hours: {s.sentToday}.</HelpLine>
       {isOwner ? <div className="mt-2 flex items-center gap-3"><Button type="button" className="min-h-11" disabled={!draft} onClick={() => void save()} data-testid="sms-save">Save text settings</Button></div> : <p className="mt-1 text-xs text-og-sub">Only the agency owner can change these.</p>}
       {note ? <p role={note.ok ? "status" : "alert"} className={`mt-1 text-sm ${note.ok ? "text-og-sub" : "text-red-700"}`}>{note.text}</p> : null}
       <div className="flex items-center gap-1.5 mt-3"><h3 className="text-sm font-semibold">On-call numbers (call-out and escalation alerts)</h3><InfoTip label="About On-call numbers (call-out and escalation alerts)">Numbers that receive call-out and escalation alerts.</InfoTip></div>

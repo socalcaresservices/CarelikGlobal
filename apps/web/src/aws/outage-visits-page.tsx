@@ -114,7 +114,7 @@ function EntryForm({ onDone }: { onDone: (text: string) => void }) {
         <input id="ov-signer" value={f.signer} onChange={(e) => set("signer", e.target.value)} className={inputClass} /></div>
       <div><label htmlFor="ov-notes" className="block text-sm font-medium text-slate-700">Notes (optional)</label>
         <input id="ov-notes" value={f.notes} onChange={(e) => set("notes", e.target.value)} className={inputClass} /></div>
-      <Hint details="A Time Out earlier than the Time In means the next day. The visit is stored as written on the form, marked as entered by you, in administrator review with 0 billable minutes." className="sm:col-span-2">Enter times in the agency's local time. Review the paper form before any billing.</Hint>
+      <Hint label="Before you enter" details="A Time Out earlier than the Time In means the next day. The visit is stored as written on the form, marked as entered by you, in administrator review with 0 billable minutes." className="sm:col-span-2">Enter times in the agency's local time. Review the paper form before any billing.</Hint>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
       <div className="sm:col-span-2"><Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={state.busy}>{state.busy ? "Entering…" : "Enter outage record"}</Button></div>
     </form>

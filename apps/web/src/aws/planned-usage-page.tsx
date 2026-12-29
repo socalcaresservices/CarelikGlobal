@@ -125,7 +125,7 @@ export function PlannedUsagePage() {
   return (
     <div className="space-y-3">
       <div>
-        <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-og-ink">Planned usage</h1><InfoTip label="About Planned usage">An authorisation is a maximum, not a requirement. At risk and behind pace use the planned target only. Advisory only: nothing here schedules anyone, changes an authorisation, contacts a family or changes billing.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-og-ink">Planned usage</h1><InfoTip label="About Planned usage">An authorisation is a maximum, not a requirement to use it all. At risk and behind pace use the planned target only. Advisory only: nothing here schedules anyone, changes an authorisation, contacts a family or changes billing.</InfoTip></div>
       </div>
       <KpiRow>
         <KpiCard label="Authorised (maximum)" value={dur(authorized)} note={`${all.length} client-service lines`} />

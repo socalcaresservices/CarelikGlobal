@@ -308,7 +308,7 @@ function LetterheadPreview({ offices, mainOfficeId }: { offices: OfficeRow[]; ma
             {!street && !contact ? <p className="mt-1 text-[13px] text-og-sub">No address, phone or email added yet.</p> : null}
           </div>
           {office && !officeStreet ? <p className="text-[13px] text-amber-900">{office.name} has no address yet, so its reports use the agency&apos;s address.</p> : null}
-          <HelpLine>A printed report for one client uses that client&apos;s office address. Other reports use the agency&apos;s address.</HelpLine>
+          <HelpLine label="Report addresses">A printed report for one client uses that client&apos;s office address. Other reports use the agency&apos;s address.</HelpLine>
         </div>
       ) : null}
     </section>

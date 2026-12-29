@@ -210,7 +210,7 @@ export function BillingRoundingSettingsPage() {
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Billing rounding policies</h1><InfoTip label="About Billing rounding policies">Payer rounding rules, saved as versions. None unless you add one; clock times and payroll never change. Follow the payer's own rules. Never exceeds authorized minutes.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Billing rounding policies</h1><InfoTip label="About Billing rounding policies">Payer rounding rules, saved as versions. None unless you add one; clock times and payroll never change. Follow the payer's own rules: a choice here does not change what the payer accepts. Never exceeds authorized minutes.</InfoTip></div>
       {canManage ? (
         <Card>
           <div className="flex items-center gap-1.5 mb-2"><h2 className="text-base font-semibold">New policy version</h2><InfoTip label="About New policy version">Adds a rounding rule for one payer and service from an effective date.</InfoTip></div>

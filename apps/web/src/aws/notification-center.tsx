@@ -230,7 +230,7 @@ function OfficeSection() {
           <label className="block text-sm">Subject line
             <input className={inputClass} value={s.subjectTemplate} onChange={(e) => setDraft({ ...s, subjectTemplate: e.target.value })} data-testid="set-subject" />
           </label>
-          <InfoTip label="About the subject line">Must include {"{city}"} (the service city). Also available: {"{date}"}, {"{time}"}, {"{service}"}. Preview: {previewSubject(s.subjectTemplate)}</InfoTip>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>Subject line variables</span><InfoTip label="About the subject line">Must include {"{city}"} (the service city). Also available: {"{date}"}, {"{time}"}, {"{service}"}. Preview: {previewSubject(s.subjectTemplate)}</InfoTip></div>
           {audiences.data && audiences.data.length > 0 ? (
             <fieldset className="space-y-1" data-testid="office-audiences">
               <legend className="text-sm font-semibold text-og-ink">Per office (overrides the setting above)</legend>

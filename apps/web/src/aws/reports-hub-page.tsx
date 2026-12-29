@@ -52,7 +52,7 @@ function ReconciliationCheck({ month }: { month: string }) {
   return (
     <div data-testid="reconcile" className={`space-y-2 rounded-md border p-2 text-sm ${ok ? "border-og-line" : "border-red-600 bg-og-alert"}`}>
       <p className="font-semibold text-og-ink">{ok ? "✓ The Dashboard and the Reports agree for this month." : `● The Dashboard and the Reports differ for this month (${sm.differing} ${sm.differing === 1 ? "check" : "checks"}).`}</p>
-      <HelpLine>{sm.agreeing} agree · {sm.differing} differ · {sm.unavailable} could not be checked. Where two views measure different things the reason is given and no pass or fail is claimed. Each figure links to the records behind it.</HelpLine>
+      <HelpLine label="About these checks">{sm.agreeing} agree · {sm.differing} differ · {sm.unavailable} could not be checked. Where two views measure different things the reason is given and no pass or fail is claimed. Each figure links to the records behind it.</HelpLine>
       <ul className="divide-y divide-og-line" data-testid="reconcile-checks">
         {checks.map((c) => (
           <li key={c.id} className="space-y-0.5 py-1" data-testid={`check-${c.id}`} data-status={c.status}>

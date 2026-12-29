@@ -257,8 +257,8 @@ export function ReadinessCard() {
       <section aria-label="Service checks" className="space-y-1">
         {sc.state === "Off"
           ? <CompactAlert summary={sc.offHeadline}>{sc.offMessage}</CompactAlert>
-          : <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">{`${sc.label}: ${sc.state}`}<InfoTip>A caregiver needs an approval for a service before being assigned to it.</InfoTip></p>}
-        <InfoTip label="About this switch">Does not switch off other checks. This switch never turns off CPR, TB, availability or any other check.</InfoTip>
+          : null}
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">{sc.state === "Off" ? "What this switch changes" : `${sc.label}: ${sc.state}`}<InfoTip label="About this switch">A caregiver needs an approval for a service before being assigned to it. This switch never turns off CPR, TB, availability or any other check.</InfoTip></p>
       </section>
 
       <section aria-label="Checks status" className="space-y-2">
