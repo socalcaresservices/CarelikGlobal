@@ -47,8 +47,10 @@ describe("client service address rules (alerts on)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     expect(await screen.findByText("Enter the 5-digit ZIP code of the service address.")).toBeInTheDocument();
     fireEvent.change(zip, { target: { value: "92596" } });
+    expect(screen.getByRole("button", { name: "Save details" })).toBeDisabled();   // back to what is saved: nothing to save
+    fireEvent.change(zip, { target: { value: "92563" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
-    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path === `/v1/clients/${CL}/details`)?.body).toMatchObject({ city: "Winchester", serviceZip: "92596" }), { timeout: 15000 });
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path === `/v1/clients/${CL}/details`)?.body).toMatchObject({ city: "Winchester", serviceZip: "92563" }), { timeout: 15000 });
   }, 40000);
 });
 

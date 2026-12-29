@@ -15,7 +15,7 @@ import { OfficeAssignmentsControl, AssignmentHistory } from "./office-assignment
 import { InfoTip } from "./ui/info-tip";
 import { HelpLine } from "./ui/help-line";
 import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
-import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
+import { UnsavedNote } from "./unsaved-changes-ui";
 
 const LOCATION_FORM = "service-location-form";
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base min-h-[44px] md:min-h-[36px]";
@@ -63,7 +63,6 @@ export function ServiceLocationCard({ clientId }: { clientId: string }) {
   const suggestion = l.countySuggestion && !form.county ? l.countySuggestion : null;
   return (
     <Card className="p-3" id="service-location" data-testid="service-location">
-      <LeaveGuard page="this client" />
       <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Service location</h2><InfoTip label="About Service location">Where care is delivered and which office manages the client&apos;s shifts.</InfoTip></div>
       {!editing ? (
         <>
