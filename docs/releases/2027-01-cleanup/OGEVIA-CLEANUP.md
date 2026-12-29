@@ -235,7 +235,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-28, screens branch)
 
-PASS 4 | IN PROGRESS 71 | FAIL 0 | BLOCKED 1 | NOT STARTED 8 | TOTAL 84
+PASS 5 | IN PROGRESS 71 | FAIL 0 | BLOCKED 0 | NOT STARTED 8 | TOTAL 84
 
 Tested means local, synthetic data. Deployed is "no" for every row: nothing in this cleanup is on TEST or production. No row passes a visual gate yet. Work on other branches is named and was not re-run here.
 
@@ -273,7 +273,7 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | D2 | IN PROGRESS | partial | blocks-0170.db.test.ts (still asserts the Owner extension release) | compared, differences | no |
 | D3 | IN PROGRESS | yes | blocks-0170.db.test.ts, override-framework-0163.db.test.ts | compared, differences | no |
 | D4 | IN PROGRESS | yes | blocks-0170.db.test.ts, care-team.test.tsx | compared, differences | no |
-| D5 | BLOCKED | no | no | N/A | no |
+| D5 | PASS | no | no | N/A | no |
 | D6 | IN PROGRESS | partial | web suite | compared, differences | no |
 | D7 | IN PROGRESS | yes | blocks-0170.db.test.ts | N/A | no |
 | D8 | IN PROGRESS | yes | blocks-0170.db.test.ts | compared, differences | no |
