@@ -239,94 +239,94 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 PASS 8 | BUILT 50 | PARTIAL 26 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
-Tested means local, synthetic data. Deployed is "no" for every row: nothing in this cleanup is on TEST or production. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
+Tested means local, synthetic data. Deployed "TEST de47e966" means that code was applied to TEST on 2026-12-29 (relayed; switches officeAccess, officeProfile and cprTbReceived are OFF, so rows that need them are not usable there). Later commits are not on TEST, and nothing is on production. Owner acceptance so far is limited to the five checks in `TEST-APPROVAL-2026-12-29.md`. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
 | ID | Status | Coded | Tested | Visual | Deployed |
 |---|---|---|---|---|---|
-| A1 | PARTIAL | partial | no | C1, C3, S4, S5 compared, differences; rest not captured | no |
-| A2 | PARTIAL | partial | partial: 390 px, no sideways scroll on C1, C3, S4, S5 | C1, C3, S4, S5 compared, differences | no |
-| A3 | BUILT | partial | web suite (nav tests) | compared, differences | no |
-| A4 | BUILT | partial | web suite (search, notifications, help) | compared, differences | no |
-| A5 | BUILT | yes | web suite | not captured | no |
-| A6 | PARTIAL | partial | web suite | compared, differences | no |
-| A7 | PARTIAL | partial | services-concurrent-care.test.tsx (S5 colors), web suite | compared, differences | no |
-| A8 | PARTIAL | partial | web suite | compared, differences | no |
-| A9 | BUILT | yes | web suite | not captured | no |
-| B1 | BUILT | partial | web suite, unsaved-changes.test.tsx; local browser | compared, differences | no |
-| B2 | PARTIAL | partial | unsaved-changes.test.tsx, office-assignments.test.tsx; local browser | compared, differences | no |
-| B3 | PARTIAL | partial | web suite | not captured | no |
-| B4 | PARTIAL | partial | web suite | not captured | no |
-| B5 | PARTIAL | partial | unsaved-changes.test.tsx, web suite | compared, differences | no |
-| B6 | PARTIAL | partial | unsaved-changes.test.tsx; local browser | compared, differences | no |
-| B7 | PARTIAL | partial | unsaved-changes.test.tsx (organization switch and sign out not tested; not checked in a real browser) | not captured | no |
-| B8 | PARTIAL | partial | record-changed-elsewhere.db.test.ts, unsaved-changes.test.tsx | not captured | no |
-| B9 | PARTIAL | partial | web suite (listed forms only) | not captured | no |
-| P1 | PARTIAL | partial | web suite | compared, differences | no |
-| P2 | BUILT | yes | web suite | compared, differences | no |
-| P3 | BUILT | yes | office-assignments.test.tsx, web suite | compared, differences | no |
-| P4 | PARTIAL | partial | office-assignments.test.tsx | not captured | no |
-| P5 | BUILT | yes | office-profile-0172.db.test.ts, office-assignments.test.tsx | compared, differences | no |
-| P6 | BUILT | yes | office-assignments.test.tsx | compared, differences | no |
-| P7 | BUILT | partial | workforce.test.tsx, readiness-ui.test.tsx, web suite | compared, differences | no |
-| P8 | BUILT | partial | assignments.test.tsx, web suite; local harness | compared, differences | no |
-| P9 | BUILT | partial | readiness-ui.test.tsx, office-assignments.test.tsx, web suite; local harness | compared, differences | no |
-| P10 | BUILT | partial | caregiver-profile.test.tsx, web suite; local harness | compared, differences | no |
-| D1 | BUILT | yes | blocks-0170.db.test.ts | compared, differences | no |
-| D2 | BUILT | partial | blocks-0170.db.test.ts (still asserts the Owner extension release) | compared, differences | no |
-| D3 | BUILT | yes | blocks-0170.db.test.ts, override-framework-0163.db.test.ts | compared, differences | no |
-| D4 | BUILT | yes | blocks-0170.db.test.ts, care-team.test.tsx | compared, differences | no |
+| A1 | PARTIAL | partial | no | C1, C3, S4, S5 compared, differences; rest not captured | TEST de47e966 |
+| A2 | PARTIAL | partial | partial: 390 px, no sideways scroll on C1, C3, S4, S5 | C1, C3, S4, S5 compared, differences | TEST de47e966 |
+| A3 | BUILT | partial | web suite (nav tests) | compared, differences | TEST de47e966 |
+| A4 | BUILT | partial | web suite (search, notifications, help) | compared, differences | TEST de47e966 |
+| A5 | BUILT | yes | web suite | not captured | TEST de47e966 |
+| A6 | PARTIAL | partial | web suite | compared, differences | TEST de47e966 |
+| A7 | PARTIAL | partial | services-concurrent-care.test.tsx (S5 colors), web suite | compared, differences | TEST de47e966 |
+| A8 | PARTIAL | partial | web suite | compared, differences | TEST de47e966 |
+| A9 | BUILT | yes | web suite | not captured | TEST de47e966 |
+| B1 | BUILT | partial | web suite, unsaved-changes.test.tsx; local browser | compared, differences | TEST de47e966 |
+| B2 | PARTIAL | partial | unsaved-changes.test.tsx, office-assignments.test.tsx; local browser | compared, differences | TEST de47e966 (earlier screens only) |
+| B3 | PARTIAL | partial | web suite | not captured | TEST de47e966 (earlier screens only) |
+| B4 | PARTIAL | partial | web suite | not captured | TEST de47e966 (earlier screens only) |
+| B5 | PARTIAL | partial | unsaved-changes.test.tsx, web suite | compared, differences | TEST de47e966 (earlier screens only) |
+| B6 | PARTIAL | partial | unsaved-changes.test.tsx; local browser | compared, differences | TEST de47e966 (earlier screens only) |
+| B7 | PARTIAL | partial | unsaved-changes.test.tsx (organization switch and sign out not tested; not checked in a real browser) | not captured | TEST de47e966 (earlier screens only) |
+| B8 | PARTIAL | partial | record-changed-elsewhere.db.test.ts, unsaved-changes.test.tsx | not captured | TEST de47e966 |
+| B9 | PARTIAL | partial | web suite (listed forms only) | not captured | TEST de47e966 (earlier screens only) |
+| P1 | PARTIAL | partial | web suite | compared, differences | TEST de47e966 |
+| P2 | BUILT | yes | web suite | compared, differences | TEST de47e966 |
+| P3 | BUILT | yes | office-assignments.test.tsx, web suite | compared, differences | TEST de47e966 |
+| P4 | PARTIAL | partial | office-assignments.test.tsx | not captured | TEST de47e966 |
+| P5 | BUILT | yes | office-profile-0172.db.test.ts, office-assignments.test.tsx | compared, differences | TEST de47e966 |
+| P6 | BUILT | yes | office-assignments.test.tsx | compared, differences | TEST de47e966 |
+| P7 | BUILT | partial | workforce.test.tsx, readiness-ui.test.tsx, web suite | compared, differences | TEST de47e966 |
+| P8 | BUILT | partial | assignments.test.tsx, web suite; local harness | compared, differences | TEST de47e966 |
+| P9 | BUILT | partial | readiness-ui.test.tsx, office-assignments.test.tsx, web suite; local harness | compared, differences | TEST de47e966 |
+| P10 | BUILT | partial | caregiver-profile.test.tsx, web suite; local harness | compared, differences | TEST de47e966 |
+| D1 | BUILT | yes | blocks-0170.db.test.ts | compared, differences | TEST de47e966 |
+| D2 | BUILT | partial | blocks-0170.db.test.ts (still asserts the Owner extension release) | compared, differences | TEST de47e966 |
+| D3 | BUILT | yes | blocks-0170.db.test.ts, override-framework-0163.db.test.ts | compared, differences | TEST de47e966 |
+| D4 | BUILT | yes | blocks-0170.db.test.ts, care-team.test.tsx | compared, differences | TEST de47e966 |
 | D5 | PASS | no | no | N/A | no |
-| D6 | PARTIAL | partial | web suite | compared, differences | no |
-| D7 | BUILT | yes | blocks-0170.db.test.ts | N/A | no |
-| D8 | BUILT | yes | blocks-0170.db.test.ts | compared, differences | no |
-| D9 | PARTIAL | yes | query on synthetic data | N/A | no |
-| D10 | BUILT | yes | blocks-0170.db.test.ts, office-profile-0172.db.test.ts, care-team.test.tsx | compared, differences | no |
-| E1 | BUILT | yes | query on synthetic data | N/A | no |
-| E2 | BUILT | yes | service-gate-0170, office-gaps-0175 | not captured | no |
+| D6 | PARTIAL | partial | web suite | compared, differences | TEST de47e966 |
+| D7 | BUILT | yes | blocks-0170.db.test.ts | N/A | TEST de47e966 |
+| D8 | BUILT | yes | blocks-0170.db.test.ts | compared, differences | TEST de47e966 |
+| D9 | PARTIAL | yes | query on synthetic data | N/A | TEST de47e966 |
+| D10 | BUILT | yes | blocks-0170.db.test.ts, office-profile-0172.db.test.ts, care-team.test.tsx | compared, differences | TEST de47e966 |
+| E1 | BUILT | yes | query on synthetic data | N/A | TEST de47e966 |
+| E2 | BUILT | yes | service-gate-0170, office-gaps-0175 | not captured | TEST de47e966 |
 | E3 | PASS | no | no | N/A | no |
-| E4 | BUILT | yes | override-framework-0163.db.test.ts, blocks-0170.db.test.ts | not captured | no |
-| E5 | BUILT | partial | override-framework-0163.db.test.ts, one-shift-exception-0173.db.test.ts | compared, differences | no |
-| E6 | PASS | yes | january-protect-records.db.test.ts | N/A | no |
-| E7 | BUILT | partial | query on synthetic data | N/A | no |
-| E8 | PASS | yes | query on local database | N/A | no |
-| F1 | PASS | yes | account-status.test.ts | N/A | no |
-| F2 | PARTIAL | partial | staff-pages.test.tsx | not captured | no |
-| F3 | PARTIAL | partial | staff-pages.test.tsx | not captured | no |
-| F4 | PARTIAL | partial | staff-pages.test.tsx | not captured | no |
-| F5 | BUILT | yes | staff-duplicates.test.tsx | not captured | no |
-| F6 | BUILT | yes | staff-pages.test.tsx | not captured | no |
-| F7 | PARTIAL | partial | staff-pages.test.tsx, query on synthetic data | not captured | no |
-| F8 | PASS | yes | web suite | not captured | no |
-| F9 | BUILT | yes | web suite | not captured | no |
-| G1 | BUILT | yes | office-gaps-0175.db.test.ts, query on synthetic data | N/A | no |
-| G2 | BUILT | yes | office-access-0171 | not captured | no |
-| G3 | BUILT | yes | office-access-0171 | not captured | no |
-| G4 | BUILT | partial | office-assignments.test.tsx | not captured | no |
-| G5 | PARTIAL | partial | office-access-0171, sv-api office-access | N/A | no |
-| G6 | BUILT | yes | office-access.test.tsx | not captured | no |
-| G7 | PARTIAL | yes | offices.test.tsx, reports-tabs-views.test.tsx, office-profile-0172.db.test.ts | compared, differences | no |
-| G8 | BUILT | yes | office-access-0171 | not captured | no |
-| G9 | BUILT | partial | office-access-0171 | not captured | no |
-| G10 | PARTIAL | partial | client-one-office-0177, record-office.test.tsx | not captured | no |
-| G11 | PARTIAL | partial | web suite | not captured | no |
-| G12 | BUILT | yes | client-one-office-0177 | not captured | no |
-| G13 | BUILT | yes | office-access-0171 | not captured | no |
-| H1 | BUILT | yes | services-concurrent-care.test.tsx, office-profile-0172.db.test.ts | compared, differences | no |
-| H2 | BUILT | yes | concurrent-care-panel.test.tsx, services-concurrent-care.test.tsx | compared, differences | no |
-| H3 | BUILT | partial | web suite | not captured | no |
-| H4 | BUILT | partial | web suite | not captured | no |
-| H5 | BUILT | partial | sv-api office-gaps.db.test.ts, continuity.test.tsx | not captured | no |
-| H6 | BUILT | yes | continuity.test.tsx, sidebar-home.test.tsx | N/A | no |
-| H7 | PASS | yes | synthetic pack inspected | N/A | no |
-| H8 | BUILT | yes | web suite | not captured | no |
+| E4 | BUILT | yes | override-framework-0163.db.test.ts, blocks-0170.db.test.ts | not captured | TEST de47e966 |
+| E5 | BUILT | partial | override-framework-0163.db.test.ts, one-shift-exception-0173.db.test.ts | compared, differences | TEST de47e966 |
+| E6 | PASS | yes | january-protect-records.db.test.ts | N/A | TEST de47e966 |
+| E7 | BUILT | partial | query on synthetic data | N/A | TEST de47e966 |
+| E8 | PASS | yes | query on local database | N/A | TEST de47e966 |
+| F1 | PASS | yes | account-status.test.ts | N/A | TEST de47e966 |
+| F2 | PARTIAL | partial | staff-pages.test.tsx | not captured | TEST de47e966 |
+| F3 | PARTIAL | partial | staff-pages.test.tsx | not captured | TEST de47e966 |
+| F4 | PARTIAL | partial | staff-pages.test.tsx | not captured | TEST de47e966 |
+| F5 | BUILT | yes | staff-duplicates.test.tsx | not captured | TEST de47e966 |
+| F6 | BUILT | yes | staff-pages.test.tsx | not captured | TEST de47e966 |
+| F7 | PARTIAL | partial | staff-pages.test.tsx, query on synthetic data | not captured | TEST de47e966 |
+| F8 | PASS | yes | web suite | not captured | TEST de47e966 |
+| F9 | BUILT | yes | web suite | not captured | TEST de47e966 |
+| G1 | BUILT | yes | office-gaps-0175.db.test.ts, query on synthetic data | N/A | TEST de47e966 |
+| G2 | BUILT | yes | office-access-0171 | not captured | TEST de47e966 |
+| G3 | BUILT | yes | office-access-0171 | not captured | TEST de47e966 |
+| G4 | BUILT | partial | office-assignments.test.tsx | not captured | TEST de47e966 |
+| G5 | PARTIAL | partial | office-access-0171, sv-api office-access | N/A | TEST de47e966 (not the on-call filter) |
+| G6 | BUILT | yes | office-access.test.tsx | not captured | TEST de47e966 |
+| G7 | PARTIAL | yes | offices.test.tsx, reports-tabs-views.test.tsx, office-profile-0172.db.test.ts | compared, differences | TEST de47e966 |
+| G8 | BUILT | yes | office-access-0171 | not captured | TEST de47e966 |
+| G9 | BUILT | partial | office-access-0171 | not captured | TEST de47e966 |
+| G10 | PARTIAL | partial | client-one-office-0177, record-office.test.tsx | not captured | TEST de47e966 |
+| G11 | PARTIAL | partial | web suite | not captured | TEST de47e966 |
+| G12 | BUILT | yes | client-one-office-0177 | not captured | TEST de47e966 |
+| G13 | BUILT | yes | office-access-0171 | not captured | TEST de47e966 |
+| H1 | BUILT | yes | services-concurrent-care.test.tsx, office-profile-0172.db.test.ts | compared, differences | TEST de47e966 |
+| H2 | BUILT | yes | concurrent-care-panel.test.tsx, services-concurrent-care.test.tsx | compared, differences | TEST de47e966 |
+| H3 | BUILT | partial | web suite | not captured | TEST de47e966 |
+| H4 | BUILT | partial | web suite | not captured | TEST de47e966 |
+| H5 | BUILT | partial | sv-api office-gaps.db.test.ts, continuity.test.tsx | not captured | no (built after de47e966) |
+| H6 | BUILT | yes | continuity.test.tsx, sidebar-home.test.tsx | N/A | TEST de47e966 |
+| H7 | PASS | yes | synthetic pack inspected | N/A | TEST de47e966 |
+| H8 | BUILT | yes | web suite | not captured | TEST de47e966 |
 | I1 | BUILT | no change intended | existing suites only | N/A | no |
 | I2 | BUILT | no change intended | existing suites only | N/A | no |
-| I3 | PASS | yes | db suites including office-profile-0172.db.test.ts | N/A | no |
-| I4 | BUILT | yes | web and auth suites | not captured | no |
-| I5 | BUILT | partial | office-gaps-0175.db.test.ts, office-assignments.test.tsx | not captured | no |
-| I6 | BUILT | partial | see evidence | N/A | no |
-| I7 | PARTIAL | partial | caregiver-list-paging.test.tsx | not captured | no |
-| I8 | BUILT | yes | review of pending migrations | N/A | no |
+| I3 | PASS | yes | db suites including office-profile-0172.db.test.ts | N/A | TEST de47e966 |
+| I4 | BUILT | yes | web and auth suites | not captured | TEST de47e966 |
+| I5 | BUILT | partial | office-gaps-0175.db.test.ts, office-assignments.test.tsx | not captured | TEST de47e966 |
+| I6 | BUILT | partial | see evidence | N/A | TEST de47e966 |
+| I7 | PARTIAL | partial | caregiver-list-paging.test.tsx | not captured | no (built after de47e966) |
+| I8 | BUILT | yes | review of pending migrations | N/A | TEST de47e966 |
 
 ### Dated acceptance cases (2026-12-28), each tied to stable IDs
 
