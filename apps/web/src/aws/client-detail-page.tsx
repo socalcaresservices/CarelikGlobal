@@ -35,8 +35,11 @@ import { FamilyAccessCard, FamilyAccessShortcut } from "./family-access-card";
 import { FamilyLinkSection } from "./family-link-section";
 import { useServiceLocation } from "./service-location-data";
 import { HelpLine } from "./ui/help-line";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 
-const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
+const DETAILS = "client-details-form", AUTH = "client-authorization-form";
+const same = <T extends object>(a: T, b: T) => (Object.keys(a) as Array<keyof T>).every((k) => a[k] === b[k]);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
 const fmtDate = (d: string | null) => formatDateOnly(d);
 const minutesAsHours = (m: number) => (m % 60 === 0 ? String(m / 60) : (m / 60).toFixed(2));
@@ -64,6 +67,8 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
   const nameChanged = form.first.trim().toLowerCase() !== (c.legalFirstName ?? "").trim().toLowerCase() || form.last.trim().toLowerCase() !== (c.legalLastName ?? "").trim().toLowerCase();
   const dupes = useDuplicateClients(nameChanged && editing ? form.first : "", nameChanged && editing ? form.last : "", c.clientId);
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
+  const dirty = editing && !same(form, { ...initial, zip: savedZip.data ?? "" });
+  useUnsavedChanges(dirty, DETAILS);
   const key = useRef(newIdempotencyKey());
   // The version the form was typed against (see the save): a background reload must not move it forward under the entries.
   const seen = useRef<string | null>(null);
@@ -89,7 +94,7 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
       setDupConfirmed(false);
       setState({ busy: false, error: null, done: true });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Not saved."), done: false });
+      setState({ busy: false, error: saveFailed(cause), done: false });
     }
   }
   if (!canManage) {
@@ -112,7 +117,7 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
         </dl>
         {place ? null : <div className="mt-2"><ClientOfficeControl clientId={c.clientId} /></div>}
         <button type="button" className={`mt-2 ${actionBtn}`} onClick={() => { setEditing(true); setState({ busy: false, error: null, done: false }); }}>Edit details</button>
-        {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Saved. The change is in the client&apos;s history.</p> : null}
+        {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Changes saved. The change is in the client&apos;s history.</p> : null}
       </SummarySection>
     );
   }
@@ -129,7 +134,7 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
         <div className="sm:col-span-2"><label htmlFor="edit-label" className="block text-sm font-medium text-slate-700">Label caregivers see instead of {c.clientCode} (optional)</label><input id="edit-label" value={form.label} maxLength={40} autoComplete="off" onChange={(e) => set("label")(e.target.value)} className={inputClass} /></div>
         {nameChanged ? <DuplicateWarning matches={dupes.data} confirmed={dupConfirmed} onConfirm={setDupConfirmed} /> : null}
         {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-        <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Save details"}</Button><Button type="button" variant="secondary" disabled={state.busy} onClick={() => { setEditing(false); setForm(initial); setDupConfirmed(false); setState({ busy: false, error: null, done: false }); }}>Cancel</Button></div>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save details"}</Button><Button type="button" variant="secondary" disabled={state.busy} onClick={() => confirmLeave(() => { setEditing(false); setForm({ ...initial, zip: savedZip.data ?? "" }); setDupConfirmed(false); setState({ busy: false, error: null, done: false }); }, DETAILS)}>Cancel</Button><UnsavedNote show={dirty && !state.busy} /></div>
       </form>
     </Card>
   );
@@ -145,6 +150,8 @@ function StatusCard({ c }: { c: AdminClient }) {
   const key = useRef(newIdempotencyKey());
   const [endWork, setEndWork] = useState(true);
   const closing = c.status === "active" && status !== "active";
+  const dirty = reason !== "";
+  useUnsavedChanges(dirty);
   // 0167: what ending this client's service touches, shown before anything is saved.
   const impact = useQuery({
     queryKey: ["client-closure-impact", activeOrganizationId, c.clientId],
@@ -163,7 +170,7 @@ function StatusCard({ c }: { c: AdminClient }) {
       await refresh();
       setState({ busy: false, error: null, done: true });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Status not changed."), done: false });
+      setState({ busy: false, error: saveFailed(cause), done: false });
     }
   }
   const options = (["active", "inactive", "discharged"] as const).filter((x) => x !== c.status);
@@ -195,10 +202,10 @@ function StatusCard({ c }: { c: AdminClient }) {
           <label htmlFor="status-reason" className="block text-sm font-medium text-slate-700">Reason</label>
           <input id="status-reason" value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} />
         </div>
-        <Button type="submit" variant="secondary" disabled={state.busy}>{state.busy ? "Saving…" : "Change status"}</Button>
+        <div className="flex flex-wrap items-center gap-2"><Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Change status"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
       </form>
       {state.error ? <p role="alert" className="mt-2 text-sm text-red-700">{state.error}</p> : null}
-      {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Status changed.</p> : null}
+      {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Changes saved. Status changed.</p> : null}
     </SummarySection>
   );
 }
@@ -250,6 +257,8 @@ function AddAuthorizationForm({ clientId, onDone }: { clientId: string; onDone: 
   const [rate, setRate] = useState("");
   const [t, setT] = useState<Terms>(emptyTerms);
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const dirty = service !== "" || rate !== "" || !same(t, emptyTerms);
+  useUnsavedChanges(dirty, AUTH);
   const key = useRef(newIdempotencyKey());
   const set = (k: keyof Terms) => (v: string) => { setT((x) => ({ ...x, [k]: v })); key.current = newIdempotencyKey(); };
   async function submit() {
@@ -267,7 +276,7 @@ function AddAuthorizationForm({ clientId, onDone }: { clientId: string; onDone: 
       setState({ busy: false, error: null });
       onDone();
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The authorization was not added.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   return (
@@ -287,7 +296,7 @@ function AddAuthorizationForm({ clientId, onDone }: { clientId: string; onDone: 
         </div>
       ) : null}
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      <div className="sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Adding…" : "Add authorization"}</Button></div>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Add authorization"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
     </form>
   );
 }
@@ -299,11 +308,14 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) 
 function AmendForm({ current, onDone, renewal = false }: { current: AuthorizationVersion; onDone: (r: AmendResult) => void; renewal?: boolean }) {
   const api = useAwsApi();
   const refresh = useRefreshClient();
-  const [t, setT] = useState<Terms>({
+  const [t, setT] = useState<Terms>(() => ({
     payer: current.payer, number: current.authorizationNumber ?? "", hours: minutesAsHours(current.monthlyAuthorizedMinutes),
     start: renewal ? addDays(current.periodEnd, 1) : current.periodStart, end: renewal ? addDays(current.periodEnd, 365) : current.periodEnd, received: renewal ? "" : (current.receivedDate ?? ""), source: renewal ? "" : (current.sourceReference ?? ""),
-  });
+  }));
+  const [start] = useState(t);   // what the form opened with
   const [reason, setReason] = useState("");
+  const dirty = reason !== "" || !same(t, start);
+  useUnsavedChanges(dirty, AUTH);
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const key = useRef(newIdempotencyKey());
   const set = (k: keyof Terms) => (v: string) => { setT((x) => ({ ...x, [k]: v })); key.current = newIdempotencyKey(); };
@@ -319,7 +331,7 @@ function AmendForm({ current, onDone, renewal = false }: { current: Authorizatio
       setState({ busy: false, error: null });
       onDone(r);
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The amendment was not saved.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   return (
@@ -329,7 +341,7 @@ function AmendForm({ current, onDone, renewal = false }: { current: Authorizatio
       <TermsFields t={t} set={set} idPrefix={idp} />
       <div className="sm:col-span-2"><label htmlFor={`${idp}-reason`} className="block text-sm font-medium text-slate-700">Reason for the amendment</label><input id={`${idp}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      <div className="sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : `Save version ${current.versionNumber + 1}`}</Button></div>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : `Save version ${current.versionNumber + 1}`}</Button><UnsavedNote show={dirty && !state.busy} /></div>
     </form>
   );
 }
@@ -346,13 +358,14 @@ function VoidAuthorization({ authorizationId, onClose }: { authorizationId: stri
   const { activeOrganizationId } = useOrganization();
   const [reason, setReason] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  useUnsavedChanges(reason !== "", AUTH);
   async function save() {
     setState({ busy: true, error: null });
     try {
       await api.post(`/v1/authorizations/${encodeURIComponent(authorizationId)}/void`, { organizationId: activeOrganizationId, reason: reason.trim() });
       await refresh();
       onClose();
-    } catch (cause) { setState({ busy: false, error: message(cause, "The authorization was not voided.") }); }
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause) }); }
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-2 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" aria-label="Void authorization">
@@ -360,7 +373,7 @@ function VoidAuthorization({ authorizationId, onClose }: { authorizationId: stri
       <HelpLine>Refused if visits were recorded under it or shifts still hold its hours: amend it instead.</HelpLine>
       <label htmlFor="void-reason" className="block font-medium">Reason</label>
       <input id="void-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className={inputClass} />
-      <div className="flex gap-2"><Button type="submit" variant="secondary" disabled={state.busy || reason.trim().length < 3}>{state.busy ? "Saving…" : "Void authorization"}</Button><Button type="button" variant="secondary" onClick={onClose}>Back</Button></div>
+      <div className="flex gap-2"><Button type="submit" variant="secondary" disabled={state.busy || reason.trim().length < 3}>{state.busy ? "Saving..." : "Void authorization"}</Button><Button type="button" variant="secondary" onClick={() => confirmLeave(onClose, AUTH)}>Back</Button><UnsavedNote show={reason !== "" && !state.busy} /></div>
       {state.error ? <p role="alert" className="text-red-700">{state.error}</p> : null}
     </form>
   );
@@ -448,7 +461,7 @@ function AuthorizationsCard({ clientId }: { clientId: string }) {
           <label htmlFor="balance-month" className="text-sm font-medium text-slate-700">Hours for month</label>
           <input id="balance-month" type="month" value={month} onChange={(e) => setMonth(e.target.value || agencyMonth(tz))} className="rounded-lg border border-slate-200 px-2 py-1 text-sm md:min-h-8" />
         </div>
-        {canUpdate ? <Button type="button" variant="secondary" className="md:min-h-8 md:py-0" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>{adding ? "Close" : "Add authorization"}</Button> : null}
+        {canUpdate ? <Button type="button" variant="secondary" className="md:min-h-8 md:py-0" onClick={() => confirmLeave(() => setAdding((a) => !a), AUTH)} aria-expanded={adding}>{adding ? "Close" : "Add authorization"}</Button> : null}
       </div>
       {adding ? <AddAuthorizationForm clientId={clientId} onDone={() => setAdding(false)} /> : null}
       {balances.isError ? <p role="alert" className="mt-2 text-sm text-red-700">{(balances.error as Error).message}</p> : null}
@@ -507,6 +520,7 @@ export function ClientDetailPage() {
   const canManage = hasPermission("clients.manage") && hasPermission("clients.names.manage");
   return (
     <div className="max-w-6xl space-y-3">
+      <LeaveGuard page="this client" />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link to="/clients" className={linkClass}>← All clients</Link>
         <h1 className="text-xl font-bold text-slate-950">{clientName(c) ?? "Name not set"}</h1>

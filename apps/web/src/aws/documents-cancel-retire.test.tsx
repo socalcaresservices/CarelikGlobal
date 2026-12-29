@@ -74,12 +74,15 @@ describe("cancel a document request", () => {
     expect(buttons).toHaveLength(1);   // the verified CPR has an upload: no cancel
     fireEvent.click(buttons[0]!);
     const form = screen.getByRole("form", { name: "Cancel this request" });
+    expect(within(form).getByRole("button", { name: "Cancel request" })).toBeDisabled();   // nothing entered yet
+    fireEvent.change(within(form).getByLabelText(/Reason for cancelling/), { target: { value: "ab" } });
+    expect(within(form).getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(within(form).getByRole("button", { name: "Cancel request" }));
-    expect(await within(form).findByRole("alert")).toHaveTextContent("Give a reason");
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Give a reason");   // two letters is not a reason
     fireEvent.change(within(form).getByLabelText(/Reason for cancelling/), { target: { value: "Duplicate of TB" } });
     fireEvent.click(within(form).getByRole("button", { name: "Cancel request" }));
     await waitFor(() => expect(posts).toContainEqual({ path: "/v1/documents/d1/cancel", body: { organizationId: ORG, reason: "Duplicate of TB" } }));
-    expect(await screen.findByTestId("document-saved")).toHaveTextContent("Request cancelled");
+    expect(await screen.findByTestId("document-saved")).toHaveTextContent("Changes saved. Request cancelled");
   });
   it("after a change, the readiness and compliance summaries of the same documents are refreshed too, so no other screen keeps the old state", async () => {
     const { posts, queryClient } = renderDocs(() => json(200, { status: "cancelled" }));

@@ -23,7 +23,10 @@ import { localizedFailure } from "@/lib/localized-failure";
 import { HelpLine } from "./ui/help-line";
 
 
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
+const DOC_FORM = "document-row-form";
 /** 0109 routes are released behind a switch: until then the API answers 404, which is said plainly rather than as a failure. */
 const cleanupMessage = (cause: unknown, fallback: string) =>
   cause instanceof ApiRequestError && cause.status === 404 && cause.code !== "not_found" ? "This is not available in this environment yet." : message(cause, fallback);
@@ -72,12 +75,14 @@ function CancelRequestForm({ doc, onDone, onClose }: { doc: StaffDocument; onDon
   const [reason, setReason] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const key = useRef(newIdempotencyKey());
+  const dirty = reason !== "";
+  useUnsavedChanges(dirty, DOC_FORM);
   async function submit() {
     if (reason.trim().length < 3) return setState({ busy: false, error: "Give a reason (at least 3 characters)." });
     setState({ busy: true, error: null });
     try {
       await api.post(`/v1/documents/${encodeURIComponent(doc.documentId)}/cancel`, { organizationId: activeOrganizationId, reason: reason.trim() }, { idempotencyKey: key.current });
-      onDone(`Request cancelled. ${doc.documentTypeName} for ${doc.personName} is no longer requested; the record and your reason are kept.`);
+      onDone(`Changes saved. Request cancelled. ${doc.documentTypeName} for ${doc.personName} is no longer requested; the record and your reason are kept.`);
     } catch (cause) {
       setState({ busy: false, error: cleanupMessage(cause, "The request was not cancelled. Try again.") });
     }
@@ -88,8 +93,9 @@ function CancelRequestForm({ doc, onDone, onClose }: { doc: StaffDocument; onDon
         Reason for cancelling (required)
         <input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className="mt-0.5 block w-full rounded-lg border border-slate-200 min-h-11 px-2.5 py-1.5 text-base md:min-h-0 md:text-sm" />
       </label>
-      <Button type="submit" className="min-h-[44px] md:min-h-[32px]" disabled={state.busy}>{state.busy ? "Saving…" : "Cancel request"}</Button>
-      <button type="button" className={actionBtn} onClick={onClose}>Keep request</button>
+      <Button type="submit" className="min-h-[44px] md:min-h-[32px]" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Cancel request"}</Button>
+      <button type="button" className={actionBtn} onClick={() => confirmLeave(onClose, DOC_FORM)}>Keep request</button>
+      <UnsavedNote show={dirty && !state.busy} />
       {state.error ? <p role="alert" className="basis-full text-sm text-red-700">{state.error}</p> : null}
     </form>
   );
@@ -289,16 +295,19 @@ function RequestForm({ types, people, onDone }: { types: DocumentType[]; people:
   const [due, setDue] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   const key = useRef(newIdempotencyKey());
+  const dirty = person !== "" || type !== "" || due !== "";
+  useUnsavedChanges(dirty);
   async function submit() {
     if (!person || !type) return setState({ busy: false, error: "Choose a person and a document type.", done: false });
     setState({ busy: true, error: null, done: false });
     try {
       await api.post("/v1/documents/requests", { organizationId: activeOrganizationId, caregiverRecordId: person, documentTypeId: type, dueOn: due || null }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
+      setPerson(""); setType(""); setDue("");
       setState({ busy: false, error: null, done: true });
       onDone();
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The request was not saved."), done: false });
+      setState({ busy: false, error: saveFailed(cause), done: false });
     }
   }
   return (
@@ -321,9 +330,10 @@ function RequestForm({ types, people, onDone }: { types: DocumentType[]; people:
         Due date (optional)
         <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="mt-0.5 block rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" />
       </label>
-      <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Request document"}</Button>
+      <Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Request document"}</Button>
+      <UnsavedNote show={dirty && !state.busy} />
       {state.error ? <p role="alert" className="w-full text-sm text-red-700">{state.error}</p> : null}
-      {state.done ? <p role="status" className="w-full text-sm text-emerald-800">Requested. It appears in their My documents.</p> : null}
+      {state.done ? <p role="status" className="w-full text-sm text-emerald-800">Changes saved. It appears in their My documents.</p> : null}
     </form>
   );
 }
@@ -337,6 +347,8 @@ function ReminderDaysForm({ types, onDone }: { types: DocumentType[]; onDone: ()
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const key = useRef(newIdempotencyKey());
   const expiring = types.filter((t) => t.requiresExpiry);
+  const dirty = typeId !== "" || text !== "";
+  useUnsavedChanges(dirty);
   async function save() {
     const days = text.trim() === "" && typeId ? null : parseReminderDays(text);
     if (days === null && !(text.trim() === "" && typeId)) {
@@ -346,11 +358,11 @@ function ReminderDaysForm({ types, onDone }: { types: DocumentType[]; onDone: ()
     try {
       await api.post("/v1/document-reminder-days", { organizationId: activeOrganizationId, documentTypeId: typeId || null, days }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
-      setState({ busy: false, error: null, done: days ? `Saved: ${days.join(", ")} days.` : "Saved: this type uses the agency default." });
-      setText("");
+      setState({ busy: false, error: null, done: days ? `Changes saved. ${days.join(", ")} days.` : "Changes saved. This type uses the agency default." });
+      setText(""); setTypeId("");
       onDone();
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The reminder days were not saved."), done: null });
+      setState({ busy: false, error: saveFailed(cause), done: null });
     }
   }
   return (
@@ -375,7 +387,8 @@ function ReminderDaysForm({ types, onDone }: { types: DocumentType[]; onDone: ()
           Days (e.g. 90, 60, 30, 14, 7)
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder={typeId ? "blank = agency default" : "90, 60, 30, 14, 7"} className="mt-0.5 block rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" />
         </label>
-        <Button type="submit" variant="secondary" disabled={state.busy}>Save reminder days</Button>
+        <Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save reminder days"}</Button>
+        <UnsavedNote show={dirty && !state.busy} />
       </form>
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="text-sm text-emerald-800">{state.done}</p> : null}
@@ -388,32 +401,35 @@ function TypesForm({ types, onDone }: { types: DocumentType[]; onDone: () => voi
   const { activeOrganizationId } = useOrganization();
   const [name, setName] = useState("");
   const [requiresExpiry, setRequiresExpiry] = useState(false);
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [state, setState] = useState<{ busy: boolean; error: string | null; done?: string }>({ busy: false, error: null });
   const key = useRef(newIdempotencyKey());
+  const addDirty = name !== "" || requiresExpiry;
   async function submit() {
     if (name.trim().length < 2) return setState({ busy: false, error: "Enter a document type name." });
     setState({ busy: true, error: null });
     try {
       await api.post("/v1/document-types", { organizationId: activeOrganizationId, name: name.trim(), requiresExpiry }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
+      const added = name.trim();
       setName("");
       setRequiresExpiry(false);
-      setState({ busy: false, error: null });
+      setState({ busy: false, error: null, done: `Changes saved. ${added} added.` });
       onDone();
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The type was not saved.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   const [retiring, setRetiring] = useState<DocumentType | null>(null);
   const [retireReason, setRetireReason] = useState("");
   const [retireState, setRetireState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
+  useUnsavedChanges(addDirty || retireReason !== "");
   async function retire() {
     if (!retiring) return;
     if (retireReason.trim().length < 3) return setRetireState({ busy: false, error: "Give a reason (at least 3 characters).", done: null });
     setRetireState({ busy: true, error: null, done: null });
     try {
       await api.post(`/v1/document-types/${encodeURIComponent(retiring.documentTypeId)}/retire`, { organizationId: activeOrganizationId, reason: retireReason.trim() });
-      setRetireState({ busy: false, error: null, done: `${retiring.name} is retired and can no longer be requested. Existing records are kept.` });
+      setRetireState({ busy: false, error: null, done: `Changes saved. ${retiring.name} is retired and can no longer be requested. Existing records are kept.` });
       setRetiring(null);
       setRetireReason("");
       onDone();
@@ -442,8 +458,9 @@ function TypesForm({ types, onDone }: { types: DocumentType[]; onDone: () => voi
             Reason (required)
             <input value={retireReason} maxLength={500} onChange={(e) => setRetireReason(e.target.value)} className="mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" />
           </label>
-          <Button type="submit" variant="secondary" disabled={retireState.busy}>{retireState.busy ? "Saving…" : "Retire type"}</Button>
-          <button type="button" className={actionBtn} onClick={() => setRetiring(null)}>Keep type</button>
+          <Button type="submit" variant="secondary" disabled={retireState.busy || retireReason === ""}>{retireState.busy ? "Saving..." : "Retire type"}</Button>
+          <button type="button" className={actionBtn} onClick={() => { setRetiring(null); setRetireReason(""); }}>Keep type</button>
+          <UnsavedNote show={retireReason !== "" && !retireState.busy} />
         </form>
       ) : null}
       {retireState.error ? <p role="alert" className="text-sm text-red-700">{retireState.error}</p> : null}
@@ -457,8 +474,10 @@ function TypesForm({ types, onDone }: { types: DocumentType[]; onDone: () => voi
           <input type="checkbox" className="h-5 w-5" checked={requiresExpiry} onChange={(e) => setRequiresExpiry(e.target.checked)} />
           Has an expiry date (use the date on the certificate)
         </label>
-        <Button type="submit" variant="secondary" disabled={state.busy}>Add type</Button>
+        <Button type="submit" variant="secondary" disabled={state.busy || !addDirty}>{state.busy ? "Saving..." : "Add type"}</Button>
+        <UnsavedNote show={addDirty && !state.busy} />
         {state.error ? <p role="alert" className="w-full text-sm text-red-700">{state.error}</p> : null}
+        {state.done && !addDirty ? <p role="status" className="w-full text-sm text-emerald-800">{state.done}</p> : null}
       </form>
     </div>
   );
@@ -527,6 +546,7 @@ export function DocumentsPage() {
 
   return (
     <div className="space-y-3">
+      {canManage ? <LeaveGuard page="this page" /> : null}
       <PageHeader
         title={canRead ? "Documents & compliance" : t("cg.shell.docs.title")}
         lead={canRead ? "Staff credentials and their status. Uploaded is not verified until someone reviews it." : t("cg.shell.docs.lead")}

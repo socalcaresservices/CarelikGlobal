@@ -265,14 +265,17 @@ describe("AWS build: manager review and billing-review data", () => {
     const { api } = renderAws("/settings/branding", "organization_owner");
     const hex = await screen.findByLabelText("Hex");
     await waitFor(() => expect(hex).toHaveValue("#1f5f8b"));
+    expect(screen.getByRole("button", { name: "Save branding" })).toBeDisabled();   // nothing changed yet
     fireEvent.change(hex, { target: { value: "#ffd966" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     expect(screen.getByText(/too light: needs 4\.5:1/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save branding" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose a darker color");
     expect(api.calls.some((c) => c.method === "POST" && c.path === "/v1/branding")).toBe(false);
     fireEvent.change(hex, { target: { value: "#14532d" } });
     fireEvent.click(screen.getByRole("button", { name: "Save branding" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+    expect(await screen.findByText("Changes saved. Every role sees it on next load.")).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     const post = api.calls.find((c) => c.method === "POST" && c.path === "/v1/branding")!;
     expect(post.body).toMatchObject({ organizationId: ORG, accentColor: "#14532d" });
     expect(post.headers["idempotency-key"]).toBeTruthy();

@@ -36,6 +36,6 @@ describe("schedule page", () => {
     expect(Array.from(group.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["Day", "Week", "Month", "List"]);
     fireEvent.click(screen.getByRole("button", { name: "List" }));
     expect(await screen.findByTestId("month-totals", {}, { timeout: 15000 })).toHaveTextContent(/1 shift · Scheduled 1 hr · Worked per visit records 0 min/);
-    expect(await screen.findByText(/Personal care/, {}, { timeout: 15000 })).toBeInTheDocument();
+    expect((await screen.findAllByText(/Personal care/, {}, { timeout: 15000 })).length).toBeGreaterThan(0);   // on the shift, and once more in the color legend
   }, 40000);
 });

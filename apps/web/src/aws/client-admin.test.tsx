@@ -185,7 +185,9 @@ describe("Clients screens", () => {
     const readinessReads = () => api.calls.filter((c) => c.method === "GET" && c.path === `/v1/clients/${CLIENT}/readiness`).length;
     await waitFor(() => expect(readinessReads()).toBeGreaterThan(0));
     const before = readinessReads();
+    expect(screen.getByRole("button", { name: "Save version 2" })).toBeDisabled();   // nothing changed yet
     fireEvent.change(screen.getByLabelText("Authorized hours per month"), { target: { value: "24" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save version 2" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("reason");
     fireEvent.change(screen.getByLabelText("Reason for the amendment"), { target: { value: "Reduced by the payer" } });

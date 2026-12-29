@@ -47,6 +47,7 @@ import { SortButton, SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
 import { CaregiverPicker } from "./caregiver-picker";
 import { CaregiverMarker } from "./office-assignments";
+import { ScheduleColorLegend, ScheduleColorPicker, ScheduleColorProvider, ShiftColorMark } from "./schedule-color";
 import { useNotificationCenter } from "./notification-center-data";
 import { refreshAfterShiftChange } from "./shift-refresh";
 import { type CoverShiftSummary } from "./cover-shift-status";
@@ -388,8 +389,8 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
   const adjusted = useAdjustedVisit(s.clientId, s.startsAt);
   const chip = <><span data-testid="shift-state" className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${DISPLAY_BADGE[stateKey] ?? STATE_BADGE[s.coverageState]}`}>{DISPLAY_LABEL[stateKey] ?? STATE_LABEL[s.coverageState]}</span>{adjusted ? <AdjustedTimesChip visitId={adjusted.visitId} /> : null}</>;
   const clientText = nameWithCode(s.clientName, s.clientCode, s.duplicateName);
-  const clientCell = <td className="py-1 px-2"><Link className="underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center" to={`/clients/${s.clientId}`}>{clientText}</Link><RecordOffice clientId={s.clientId} /></td>;
-  const timeCell = <td className="whitespace-nowrap py-1 px-2 font-semibold text-slate-950">{withDate ? when(s.startsAt) : time(s.startsAt)}–{time(s.endsAt)}</td>;
+  const clientCell = <td className="py-1 px-2">{withDate ? <ShiftColorMark shift={s} /> : null}<Link className="underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center" to={`/clients/${s.clientId}`}>{clientText}</Link><RecordOffice clientId={s.clientId} /></td>;
+  const timeCell = <td className="whitespace-nowrap py-1 px-2 font-semibold text-slate-950">{withDate ? null : <ShiftColorMark shift={s} />}{withDate ? when(s.startsAt) : time(s.startsAt)}–{time(s.endsAt)}</td>;
   const shiftLabel = `${clientText}, ${when(s.startsAt)}`;
   const who = s.caregiverRecordId
     ? <>{calledOut ? "Called out: " : ""}<CaregiverMarker caregiverRecordId={s.caregiverRecordId} /><Link className="underline" to={`/care-team/${s.caregiverRecordId}`}>{nameWithCode(s.caregiverName, s.caregiverCode, s.caregiverDuplicateName)}</Link>{!s.hasSignIn ? " — no sign-in yet" : ""}{viaOverride ? <> <OverrideBadge /></> : null}{!s.hasSignIn && stateOfShift(s) !== "completed" ? <span className="block text-xs text-amber-900" data-testid="cannot-verify">Cannot verify a visit in Ogevia until they sign in.</span> : null}</>
@@ -467,7 +468,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
       <li ref={rowRef as RefObject<HTMLLIElement>} id={`shift-${s.shiftId}`} data-highlight={highlight ? "true" : undefined} className={`rounded-lg border bg-og-card ${tone} ${stateOfShift(s) === "needs_coverage" ? "border-red-300" : "border-slate-200"}`}>
         <details open={expanded || action !== null} onToggle={(e) => setExpanded(e.currentTarget.open)}>
           <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 px-3 py-1">
-            <span className="min-w-0 text-sm"><span className="font-semibold text-slate-950">{withDate ? clientText : time(s.startsAt)}</span> · {withDate ? when(s.startsAt) : clientText}</span>
+            <span className="min-w-0 text-sm"><ShiftColorMark shift={s} /><span className="font-semibold text-slate-950">{withDate ? clientText : time(s.startsAt)}</span> · {withDate ? when(s.startsAt) : clientText}</span>
             {chip}
           </summary>
           <div className="space-y-1 px-3 pb-3 text-sm text-slate-800">
@@ -551,6 +552,10 @@ function ShiftList({ shifts, canManage, onDone, focusShift, autoAssign, withDate
 
 /** Staff schedule: a day, a week (the default) or a month. Two counted groups come first: upcoming shifts that need coverage, and past shifts that need review. Links from Action needed arrive with ?shift=, ?at=, ?client=, ?coverage=1, ?pickups=1 or ?reconcile=1. */
 export function SchedulePage() {
+  return <ScheduleColorProvider><SchedulePageBody /></ScheduleColorProvider>;
+}
+
+function SchedulePageBody() {
   const headerOffice = useHeaderOffice();
   const officeLimited = useOfficeAccess()?.limited === true;
   const api = useAwsApi();
@@ -704,6 +709,7 @@ export function SchedulePage() {
           : <input id="sh-from" type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className="block min-h-11 rounded-lg border border-slate-200 px-2 text-base md:min-h-8 md:py-0 md:text-sm" />}</div>
         <Button type="button" variant="secondary" className="min-h-11 md:min-h-8 md:py-0" onClick={() => setFrom(stepAnchor(view, from, 1))}>Next {unit} →</Button>
         <label className="flex min-h-11 items-center gap-1.5 text-sm text-slate-800 md:min-h-8"><input type="checkbox" className="h-4 w-4" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Needs coverage only</label>
+        {!coverageOnly ? <ScheduleColorPicker /> : null}
         <FilterBar shifts={shifts.data ?? []} filters={filters} onChange={setFilters} hidden={hiddenInHistory} />
         {canManage ? (
           <details className="relative">
@@ -715,6 +721,7 @@ export function SchedulePage() {
           </details>
         ) : null}
       </div>
+      {!coverageOnly && view !== "month" && shifts.data ? <ScheduleColorLegend shifts={filtered} /> : null}
       {!coverageOnly && monthly && shifts.data ? (
         <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800" data-testid="month-totals">
           <strong>{totals.shifts}</strong> {totals.shifts === 1 ? "shift" : "shifts"} · Scheduled <strong>{formatDuration(totals.scheduledMinutes)}</strong> · Worked per visit records <strong>{formatDuration(totals.workedMinutes)}</strong> · Unfilled <strong>{totals.unfilled}</strong> · Cancelled <strong>{totals.cancelled}</strong>
