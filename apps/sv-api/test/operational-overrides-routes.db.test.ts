@@ -94,3 +94,29 @@ describe("override decisions over HTTP", () => {
     expect(ov.body.requirementRules.length).toBeGreaterThan(0);
   });
 });
+
+describe("Owner override inside the shift save over HTTP (0176)", () => {
+  it("answers who may use it; previews; saves the new shift with the approval once; refuses everyone else", async () => {
+    const fx = await freshClient(db, w, w.caregiverA2, 1000, w.orgA, { before: 40, after: 60 });
+    await approveForService(db, w, w.caregiverA2, fx.service);
+    const record = (await db.admin.query("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA2.userId])).rows[0].id as string;
+    await call("POST /v1/operational-overrides/commands", w.ownerA, { body: { organizationId: w.orgA, action: "set_work_hour_policy", mode: "block", maxDailyMinutes: 60, maxWeeklyMinutes: 6000, basis: "Synthetic: one hour a day" } });
+    const can = async (a: Actor) => (await call("GET /v1/shift-override", a, { query: { organizationId: w.orgA } })).body.available;
+    expect([await can(w.ownerA), await can(w.managerA), await can(w.managerB)]).toEqual([true, false, false]);
+    const date = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10);
+    const target = { organizationId: w.orgA, action: "create", clientId: fx.client, serviceId: fx.service, date, startTime: "09:00", endTime: "11:00", caregiverRecordId: record };
+    const preview = await call("POST /v1/shift-override/preview", w.ownerA, { body: target });
+    expect(preview.status).toBe(200);
+    const expected = preview.body.preview.blocks.map((b: any) => `${b.check}:${b.code}`);
+    expect(expected).toEqual(["hours:daily_hour_limit"]);
+    const body = { ...target, reason: "Synthetic: care must go ahead", expected };
+    expect((await call("POST /v1/shift-override", w.managerA, { body })).status).toBe(403);
+    expect((await call("POST /v1/shift-override", w.managerB, { body })).status).toBe(404);
+    const key = randomUUID();
+    const send = () => h(event("POST /v1/shift-override", { sub: w.ownerA.sub, body, key }));
+    const [first, second] = [await send(), await send()];
+    expect([first.statusCode, second.statusCode]).toEqual([200, 200]);
+    expect(JSON.parse(second.body!).saved.shiftId).toBe(JSON.parse(first.body!).saved.shiftId);
+    expect((await db.admin.query("select count(*)::int n from ogevia.shifts where client_id = $1 and caregiver_record_id = $2", [fx.client, record])).rows[0].n).toBe(1);
+  });
+});

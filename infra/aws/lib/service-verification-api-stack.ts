@@ -522,6 +522,10 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.GET, path: "/v1/caregivers/{caregiverRecordId}/shift-exceptions", feature: "shiftExceptions" },
   { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/shift-exceptions", feature: "shiftExceptions" },
   { method: apigw.HttpMethod.POST, path: "/v1/shift-exceptions/{exceptionId}/revoke", feature: "shiftExceptions" },
+  // 0176: the Owner override inside the shift save. Same switch, so the screen gets the whole control or none of it (needs migration 0176).
+  { method: apigw.HttpMethod.GET, path: "/v1/shift-override", feature: "shiftExceptions" },
+  { method: apigw.HttpMethod.POST, path: "/v1/shift-override/preview", feature: "shiftExceptions" },
+  { method: apigw.HttpMethod.POST, path: "/v1/shift-override", feature: "shiftExceptions" },
   // 0172: travel preference, main office, services per office, receipt details. OFF unless features.officeProfile (needs migration 0172).
   { method: apigw.HttpMethod.GET, path: "/v1/office-profile", feature: "officeProfile" },
   { method: apigw.HttpMethod.POST, path: "/v1/office-profile", feature: "officeProfile" },

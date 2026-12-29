@@ -8,6 +8,7 @@ import { nameWithCode } from "./name-label";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { AssignmentChecks } from "./readiness/assignment-checks";
+import { useShiftOverrideAvailable } from "./readiness/shift-override-data";
 import { Button } from "@carelik/ui";
 import { formatDateOnly, formatDuration, formatWeekdayDate } from "@/lib/service-verification";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -69,6 +70,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
     ? { clientId: series.clientId, serviceId: "", caregiverRecordId: series.caregiverRecordId ?? "", weekdays: series.weekdays, startTime: hhmm(series.startTime), endTime: hhmm(series.endTime), startsOn: today > series.startsOn ? today : series.startsOn, endsOn: series.endsOn ?? "" }
     : { clientId: "", serviceId: "", caregiverRecordId: "", weekdays: [], startTime: "09:00", endTime: "11:00", startsOn: today, endsOn: "" });
   const [reason, setReason] = useState("");
+  const overrideAvailable = useShiftOverrideAvailable();
   const [seriesLongOk, setSeriesLongOk] = useState(false);
   const [rule, setRule] = useState<PatternForm>(() => {
     const p = series?.pattern;
@@ -167,6 +169,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
             <option key={c.caregiverRecordId} value={c.caregiverRecordId}>{caregiverName(c)}</option>
           ))}
         </select>
+        {overrideAvailable && form.caregiverRecordId ? <p className="mt-1 text-xs text-og-sub">An Owner override covers one shift, so it is not offered for a series.</p> : null}
       </div>
       <fieldset className="sm:col-span-2">
         <legend className="text-sm font-medium text-slate-700">Repeats every</legend>
@@ -391,7 +394,8 @@ export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiver
       <LongShiftNotice startTime={form.startTime} endTime={form.endTime} confirmed={longOk} onChange={setLongOk} className="sm:col-span-3" />
       {caregiverRecordId && serviceId ? (
         <div className="sm:col-span-3">
-          <AssignmentChecks onReady={setReady} input={{ caregiverRecordId, serviceId, ...(clientId ? { clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime, context: "reschedule", excludeShiftId: shiftId }} />
+          <AssignmentChecks onReady={setReady} input={{ caregiverRecordId, serviceId, ...(clientId ? { clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime, context: "reschedule", excludeShiftId: shiftId }}
+            override={{ changeReason: form.reason, confirmLongShift: long && longOk, disabled: long && !longOk, onSaved: async () => { await refreshAfterShiftChange(queryClient); onDone("This date only was changed, with your override."); } }} />
         </div>
       ) : null}
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p> : null}

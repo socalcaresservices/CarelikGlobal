@@ -87,6 +87,7 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 
 ## Current handoff (update in place)
 
+- **Owner override in the shift save (0176), 2026-12-29:** built on create, assign and time change; local tests only; unapplied, `shiftExceptions` off, nothing deployed. Release pin to be regenerated (pending 73, last 0176, routes 434).
 _Last updated 2026-12-28, after instructions #14-15._
 
 - **Application:** `2001d8b7` on `claude/nice-lovelace-3yc8gj`, PR #185 draft: migrations 0170-0175 integrated. Nothing applied to TEST or production; not deployed.
