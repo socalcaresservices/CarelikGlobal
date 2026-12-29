@@ -112,6 +112,9 @@ export function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (saved
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   // One key per upload attempt: a retry after a lost response cannot add a second version.
   const key = useRef(newIdempotencyKey());
+  // Office staff get the shared save pattern. The caregiver app keeps its own translated prompts, so its Save stays on and explains what is missing.
+  const dirty = !!file || !!issuedOn || !!expiresOn;
+  useUnsavedChanges(!cg && dirty, DOC_FORM);
 
   async function submit() {
     if (!file) return setState({ busy: false, error: t("cg.shell.docs.upload.chooseFile") });
@@ -155,7 +158,10 @@ export function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (saved
         </label>
       </div>
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-      <Button type="submit" className="min-h-[44px] md:min-h-[32px]" disabled={state.busy}>{state.busy ? t("cg.shell.docs.upload.saving") : t("cg.shell.docs.upload.save")}</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" className="min-h-[44px] md:min-h-[32px]" disabled={state.busy || (!cg && !dirty)}>{state.busy ? t("cg.shell.docs.upload.saving") : t("cg.shell.docs.upload.save")}</Button>
+        <UnsavedNote show={!cg && dirty && !state.busy} />
+      </div>
     </form>
   );
 }

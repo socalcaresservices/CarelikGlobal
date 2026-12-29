@@ -31,6 +31,7 @@ describe("Concurrent Care panel", () => {
     await openApprovals();
     fireEvent.click(await screen.findByRole("tab", { name: "Approvals" }, { timeout: 15000 }));
     const form = await screen.findByTestId("cc-approval-form");
+    expect(within(form).getByRole("button", { name: "Approve overlapping care" })).toBeDisabled();   // nothing entered yet
     const reason = within(form).getByLabelText("Reason") as HTMLSelectElement;
     expect(reason.value).toBe("");
     expect(within(form).getByLabelText("Note (optional)")).toBeInTheDocument();
@@ -73,6 +74,14 @@ describe("Concurrent Care panel", () => {
     await openApprovals();
     fireEvent.click(await screen.findByRole("tab", { name: "Reasons and settings" }, { timeout: 15000 }));
     expect(await screen.findByTestId("cc-reasons")).toBeInTheDocument(); expect(screen.getByTestId("cc-review-hours")).toBeInTheDocument();
+    // The review-time form follows the shared save pattern: off until something changes, then "Unsaved changes".
+    const hours = within(screen.getByTestId("cc-review-hours"));
+    expect(hours.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    fireEvent.change(hours.getByLabelText(/reviewed within/), { target: { value: "12" } });
+    expect(hours.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    expect(hours.getByText("Unsaved changes")).toBeInTheDocument();
+    fireEvent.change(hours.getByLabelText(/reviewed within/), { target: { value: "24" } });
+    expect(hours.getByRole("button", { name: "Save changes" })).toBeDisabled();
   }, 60000);
   it("an agency without the feature, or a person with no Concurrent Care permission, sees no panel", async () => {
     renderAws("/services", ["authorizations.read"], base(overview(), { "GET /v1/concurrent-care": () => json(403, { error: { code: "forbidden", message: "no" } }) }), "manager");
