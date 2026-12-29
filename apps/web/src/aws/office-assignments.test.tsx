@@ -121,10 +121,10 @@ describe("Caregiver profile", () => {
     expect(list).toHaveTextContent("Temecula Office");
     expect(within(list).getAllByText("Primary")).toHaveLength(1);
     fireEvent.click(within(list).getByRole("button", { name: "Make primary" }));
-    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/offices`, body: { organizationId: ORG, primaryOfficeId: MOV, secondaryOfficeIds: [TEM] } }));
+    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/offices`, body: { organizationId: ORG, primaryOfficeId: MOV, secondaryOfficeIds: [TEM], expectedOfficeIds: expect.any(Array) } }));
     expect(await within(officesRow).findByText("Changes saved.")).toBeInTheDocument();
     fireEvent.click(within(list).getByRole("button", { name: "Remove Moreno Valley Office" }));
-    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/offices`, body: { organizationId: ORG, primaryOfficeId: TEM, secondaryOfficeIds: [] } }));
+    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/offices`, body: { organizationId: ORG, primaryOfficeId: TEM, secondaryOfficeIds: [], expectedOfficeIds: expect.any(Array) } }));
     expect(screen.queryByLabelText("Add an office")).not.toBeInTheDocument();   // both active offices are already assigned and the retired one cannot take new assignments
     const countiesRow = screen.getByTestId("row-counties");
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
@@ -133,7 +133,7 @@ describe("Caregiver profile", () => {
     fireEvent.change(screen.getByLabelText("Search counties to add"), { target: { value: "Orange" } });
     expect(posts.filter((p) => p.path.endsWith("/service-counties"))).toEqual([]);   // nothing is sent before Save changes
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/service-counties`, body: { organizationId: ORG, counties: ["Riverside", "Orange"] } }));
+    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/service-counties`, body: { organizationId: ORG, counties: ["Riverside", "Orange"], expectedCounties: ["Riverside", "San Bernardino"] } }));
     expect(screen.queryByRole("radiogroup", { name: "Caregiver Color" })).not.toBeInTheDocument();   // the palette is no longer on the main profile
   });
   it("the optional Schedule color is one row under Assignments & availability; the colour saves red, yellow or blue and the swatch beside the name stays", async () => {

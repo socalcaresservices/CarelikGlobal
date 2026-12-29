@@ -303,6 +303,8 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "secondaryOfficeIds") return [];
   if (name === "county") return "Riverside";
   if (name === "counties") return ["Riverside"];
+  // B8: the set a screen says it started from, well-formed so the probe reaches the database check
+  if (name === "expectedOfficeIds" || name === "expectedCounties") return [];
   if (name === "color") return "blue";
   if (name === "subjectType" && !/operational-overrides/.test(route)) return "client";
   if (name === "subjectId") return ids.clientId;

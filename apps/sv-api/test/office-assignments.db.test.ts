@@ -50,6 +50,19 @@ describe("office assignment routes", () => {
     expect(f.caregiverOffices.filter((x: any) => x.caregiverRecordId === cg).map((x: any) => [x.officeId, x.isPrimary])).toEqual([[south, true], [north, false]]);
     expect(f.clientOffices.filter((x: any) => x.clientId === w.clientA1).map((x: any) => [x.officeId, x.isPrimary])).toEqual([[north, true]]);
   });
+  it("B8: offices and counties saved from a stale screen are refused; a retry of a save that worked is not", async () => {
+    const post = (route: string, body: Record<string, unknown>) => call(route, w.managerA, { path: { caregiverRecordId: cg }, body: { organizationId: w.orgA, ...body } });
+    const offices = "POST /v1/caregivers/{caregiverRecordId}/offices", counties = "POST /v1/caregivers/{caregiverRecordId}/service-counties";
+    // stored now: South primary, North secondary
+    expect((await post(offices, { primaryOfficeId: south, secondaryOfficeIds: [], expectedOfficeIds: [south, north] })).body.status).toBe("set");
+    expect((await post(offices, { primaryOfficeId: south, secondaryOfficeIds: [], expectedOfficeIds: [south, north] })).status).toBe(200);
+    const stale = await post(offices, { primaryOfficeId: north, secondaryOfficeIds: [south], expectedOfficeIds: [south, north] });
+    expect(stale.status).toBe(409); expect(stale.body.error.message).toMatch(/Someone else changed/);
+    expect((await post(offices, { primaryOfficeId: south, secondaryOfficeIds: [north], expectedOfficeIds: [south] })).status).toBe(200);
+    expect((await post(counties, { counties: ["Riverside"], expectedCounties: [] })).status).toBe(200);
+    expect((await post(counties, { counties: ["Orange"], expectedCounties: [] })).status).toBe(409);
+    expect((await post(counties, { counties: [], expectedCounties: ["Riverside"] })).status).toBe(200);
+  });
   it("service counties and caregiver colour save; a caregiver cannot read the facets; another agency's records and offices are refused (404/403)", async () => {
     expect((await call("POST /v1/clients/{clientId}/service-county", w.managerA, { path: { clientId: w.clientA1 }, body: { organizationId: w.orgA, county: "San Bernardino" } })).body.status).toBe("set");
     expect((await call("POST /v1/caregivers/{caregiverRecordId}/service-counties", w.managerA, { path: { caregiverRecordId: cg }, body: { organizationId: w.orgA, counties: ["Riverside", "San Diego"] } })).body.status).toBe("set");
