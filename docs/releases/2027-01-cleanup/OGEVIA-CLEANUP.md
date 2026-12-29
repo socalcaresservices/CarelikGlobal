@@ -233,6 +233,8 @@ After two failed tries with the same approach, find the cause or change approach
 
 The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
+**Original 71-item package:** reconciled 2026-12-29 (`ORIGINAL-71-PACKAGE.md`): all 71 IDs are in these 84 rows; where wording differs, later Owner decisions and this tracker win.
+
 ### Gate status by ID (2026-12-29, integration branch)
 
 PASS 8 | BUILT 50 | PARTIAL 26 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84

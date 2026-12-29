@@ -4,9 +4,8 @@
 
 ## Before anything runs
 1. The Owner gives a TEST approval naming the commit, operator and time window.
-2. The CPR certificate check below (D5) is done.
-3. The release pin matches the commit (`PINS OK` in step 1).
-4. Read "Not verified" at the end: nothing here has run in AWS.
+2. The release pin matches the commit (`PINS OK` in step 1).
+3. Read "Not verified" at the end: nothing here has run in AWS.
 
 ## Order
 `REL` is the final 40-character commit; `APP_BASE` is the application commit in the latest `PROPOSED_INTEGRATED_PINS_<sha>.json` under `docs/releases/2026-12-21-service-delivery-utilisation/`. Code goes first because 0170 requires `packages/shared` to be deployed before it is applied. **The new API and web on a 0169 database have not been tested as a whole.** Run steps 2 to 4 in one window: between 0170 and `shiftExceptions` the Owner has no override.
@@ -26,7 +25,7 @@ bash $TC/TEST_DB_SESSION.sh psql -X -f $C/override-review/OVERRIDE_REVIEW.sql
 ```
 `step1/E2-office-eligibility.sql` needs 0171 and 0172, so it runs after step 3. Output holds names: keep it in CloudShell, never in the repository or chat. Also record who has `caregiver_office_role` set, and check their permissions on screen after step 3.
 
-**D5, CPR extension certificate check (before 0170).** TEST has one running CPR date extension (recorded 2026-12-01, reason "test", to 2027-11-14) with one future shift on 2026-12-29 when it was read. Find the record in section E of the override review (or D9). Open that caregiver's CPR certificate in the app and compare its expiry date. If valid, have it uploaded and verified; if not, accept that new shifts are refused after 0170. The extension does not lift the block. Change no dates by hand. No names in this repository (it is public).
+**Note (D5).** 0170 blocks new shifts for the record with the running "test" CPR extension until a document is verified. The extension does not lift the block; change no dates by hand. The certificate check is no longer a precondition for TEST (Owner, relayed 2026-12-29).
 
 **2. API and web, January switches OFF** (writes TEST)
 ```bash
