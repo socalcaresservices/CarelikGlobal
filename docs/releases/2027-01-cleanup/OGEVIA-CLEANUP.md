@@ -214,7 +214,7 @@ After two failed tries with the same approach, find the cause or change approach
 | H3 | Planned usage lists clients with a target and shows one message for those without. Remove the empty chart. | S6 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. |
 | H4 | Continuity becomes Outage backup. Old link redirects. Every current rule on that page is kept. | S7 | IN PROGRESS | Menu says Outage backup; address is still /continuity |
 | H5 | Only Owner and Manager can download the backup, for offices they may see. Save who and when, and show it on the page. | S7 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Office limit not applied |
-| H6 | If none was downloaded in 24 hours, show one line in Action Needed for owners and managers. No Dashboard banner. | - | NOT STARTED | Not built |
+| H6 | If none was downloaded in 24 hours, show one line in Action Needed for owners and managers. No Dashboard banner. | - | IN PROGRESS | One line on Action needed for Owner and manager when no backup in 24 hours (or never); Dashboard banner removed; `continuity.test.tsx`, `sidebar-home.test.tsx`. Web only, not counted in the Action needed total. Left: owner check, release |
 | H7 | Report what client information the backup contains, whether the file is encrypted, and which offices it covers. | - | PASS | STEP-1-REPORT.md (H7); synthetic pack downloaded from the local app and inspected; office filter absent in `create_continuity_pack` (0079) |
 | H8 | Business Compliance page is unchanged and still opens from Setup. | S1 | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. |
 
@@ -314,7 +314,7 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | H3 | IN PROGRESS | partial | web suite | not captured | no |
 | H4 | IN PROGRESS | partial | web suite | not captured | no |
 | H5 | IN PROGRESS | partial | web suite | not captured | no |
-| H6 | NOT STARTED | no | no | not captured | no |
+| H6 | IN PROGRESS | yes | continuity.test.tsx, sidebar-home.test.tsx | N/A | no |
 | H7 | PASS | yes | synthetic pack inspected | N/A | no |
 | H8 | IN PROGRESS | yes | web suite | not captured | no |
 | I1 | IN PROGRESS | no change intended | existing suites only | N/A | no |
