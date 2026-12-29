@@ -408,7 +408,7 @@ describe("Services", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("1 to 20 letters");
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "RSP" } });
     fireEvent.click(screen.getByRole("button", { name: "Add service" }));
-    expect(await screen.findByText("Service added.")).toBeInTheDocument();
+    expect(await screen.findByText("Changes saved. Service added.")).toBeInTheDocument();
     expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/services")!.body).toMatchObject({ code: "RSP", name: "Synthetic Respite" });
     fireEvent.click(screen.getByRole("button", { name: /^Edit Personal care/ }));
     fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));

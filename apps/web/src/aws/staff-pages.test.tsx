@@ -200,7 +200,7 @@ describe("Staff", () => {
     fireEvent.change(within(form).getByLabelText("Contact email"), { target: { value: "quinn.contact@example.test" } });
     fireEvent.change(within(form).getByLabelText("Phone"), { target: { value: "555 0102" } });
     fireEvent.click(within(form).getByRole("button", { name: "Add office staff" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Staff added.");
+    await waitFor(() => expect(screen.getAllByRole("status").map((e) => e.textContent)).toContain("Staff added."));
     expect(lastPost(api, "/v1/staff")?.body).toEqual({ organizationId: ORG, displayName: "Quinn Newhire", staffTypeId: T_OFFICE, contactEmail: "quinn.contact@example.test", phone: "555 0102" });
   });
 
@@ -224,7 +224,7 @@ describe("Staff", () => {
     const edit = await screen.findByRole("form", { name: "Edit staff" });
     expect(within(edit).getByLabelText("Contact email")).toHaveValue("nia.contact@example.test");
     fireEvent.change(within(edit).getByLabelText("Status"), { target: { value: "inactive" } });
-    fireEvent.click(within(edit).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(edit).getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(lastPost(api, `/v1/staff/${PROFILE_NEW}`)?.body).toMatchObject({ status: "inactive", displayName: "Nia NoAccess" }));
 
     fireEvent.click(within(await rowOf("Nia NoAccess")).getByRole("button", { name: "Invite: Nia NoAccess" }));
@@ -233,7 +233,7 @@ describe("Staff", () => {
     fireEvent.change(within(invite).getByLabelText("Sign-in email"), { target: { value: "nia.signin@example.test" } });
     fireEvent.change(within(invite).getByLabelText("Role"), { target: { value: "scheduler" } });
     fireEvent.click(within(invite).getByRole("button", { name: "Send invitation" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(/Invitation recorded\. If this email already has an Ogevia sign-in, the person is asked to accept/);
+    await waitFor(() => expect(screen.getAllByRole("status").some((e) => /Invitation recorded\. If this email already has an Ogevia sign-in, the person is asked to accept/.test(e.textContent ?? ""))).toBe(true));
     expect(lastPost(api, `/v1/staff/${PROFILE_NEW}/invitation`)?.body).toEqual({ organizationId: ORG, email: "nia.signin@example.test", role: "scheduler" });
   });
 
@@ -243,6 +243,25 @@ describe("Staff", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Resend invitation" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Invitation sent again.");
     expect(lastPost(api, `/v1/staff/${PROFILE_PENDING}/invitation/resend`)?.body).toEqual({ organizationId: ORG });
+  });
+
+  it("the person forms follow the shared save pattern: off until something changes, Unsaved changes, and a warning before entries are dropped", async () => {
+    const api = renderAt("/staff", "organization_owner");
+    fireEvent.click((await manage("Synthetic Manager")).getByRole("button", { name: "Change role: Synthetic Manager" }));
+    const form = await screen.findByRole("form", { name: "Change role" });
+    const submit = within(form).getByRole("button", { name: "Change role" });
+    expect(submit).toBeDisabled();
+    expect(within(form).queryByText("Unsaved changes")).not.toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText("Reason"), { target: { value: "Covering the front desk" } });
+    expect(within(form).getByText("Unsaved changes")).toBeInTheDocument();
+    fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    const warn = await screen.findByRole("alertdialog");
+    fireEvent.click(within(warn).getByRole("button", { name: "Keep editing" }));
+    expect(within(form).getByLabelText("Reason")).toHaveValue("Covering the front desk");
+    fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard changes" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Change role" })).not.toBeInTheDocument());
+    expect(lastPost(api, `/v1/staff-roles/${MGR}`)).toBeUndefined();
   });
 
   it("changing a role needs a different role and a reason; yourself and the Owner cannot be changed; a refusal from the server is shown", async () => {
@@ -259,7 +278,7 @@ describe("Staff", () => {
     expect(await within(form).findByRole("alert")).toHaveTextContent("The Owner role is protected");
     fireEvent.change(within(form).getByLabelText("Reason"), { target: { value: "New duties" } });
     fireEvent.click(submit);
-    expect(await screen.findByRole("status")).toHaveTextContent("Role changed.");
+    await waitFor(() => expect(screen.getAllByRole("status").map((e) => e.textContent)).toContain("Changes saved. Role changed."));
     expect(lastPost(api, `/v1/staff-roles/${MGR}`)?.body).toEqual({ organizationId: ORG, role: "scheduler", reason: "New duties" });
   });
 

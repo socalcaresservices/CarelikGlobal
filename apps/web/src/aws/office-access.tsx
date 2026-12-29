@@ -28,7 +28,7 @@ export function OfficeSelector() {
     <label className="flex items-center gap-1 text-sm text-og-sub">
       Office
       <select
-        className="min-h-[44px] max-w-[11rem] rounded-lg border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[40px]"
+        className="min-h-[44px] max-w-[11rem] rounded-lg border border-og-line bg-og-card px-2 text-sm font-semibold text-og-ink md:min-h-[38px] md:min-w-[150px]"
         value={stale ? "" : value}
         onChange={(e) => { selectOffice(activeOrganizationId, e.target.value); void qc.invalidateQueries(); }}
       >

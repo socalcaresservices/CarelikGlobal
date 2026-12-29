@@ -58,14 +58,20 @@ describe("Planned usage", () => {
     const { calls } = renderAws("/planned-usage", PERMS, base([row()], { "POST /v1/utilisation/plans": () => json(200, { saved: true }) }));
     fireEvent.click(await screen.findByRole("button", { name: "Edit plan" }));
     const input = await screen.findByLabelText(/Planned hours for Sam Synthetic, Respite/);
+    expect(screen.getByRole("button", { name: "Save target" })).toBeDisabled();   // nothing changed yet
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     fireEvent.change(input, { target: { value: "abc" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save target" }));
-    expect(await screen.findByText(/Enter the planned hours as a number/)).toBeInTheDocument();
+    expect(await screen.findByText(/Unable to save\. Your entries are still here\. Enter the planned hours as a number/)).toBeInTheDocument();
+    expect(input).toHaveValue("abc");
     expect(calls.some((c) => c.path === "/v1/utilisation/plans")).toBe(false);
     fireEvent.change(input, { target: { value: "42.5" } });
     fireEvent.click(screen.getByRole("button", { name: "Save target" }));
     await waitFor(() => expect(calls.some((c) => c.path === "/v1/utilisation/plans")).toBe(true));
     expect(calls.find((c) => c.path === "/v1/utilisation/plans")!.body).toMatchObject({ clientId: "c1", serviceId: "s1", plannedMinutes: 2550, pattern: "even" });
+    expect(await screen.findByText("Changes saved")).toBeInTheDocument();   // only after the server answered
+    expect(screen.getByRole("button", { name: "Save target" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Clear target" }));
     await waitFor(() => expect(calls.filter((c) => c.path === "/v1/utilisation/plans")).toHaveLength(2));
     expect(calls.filter((c) => c.path === "/v1/utilisation/plans")[1]!.body).toMatchObject({ plannedMinutes: null });
