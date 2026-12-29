@@ -2,7 +2,7 @@
 // Every control stays out of sight unless the facets actually loaded (`ready`), because with the switch off the routes do not exist.
 import { useHeaderOfficeOnly } from "./office-access-data";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { CA_COUNTIES } from "./ca-counties";
@@ -12,7 +12,8 @@ import { caregiverColor } from "./caregiver-colors";
 import { useAwsApi } from "./aws-workspace";
 import { type OfficeRow, useOffices, usePeopleFacets } from "./offices-data";
 import { HelpLine } from "./ui/help-line";
-import { saveFailed } from "./unsaved-changes";
+import { saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { UnsavedNote } from "./unsaved-changes-ui";
 
 const selectClass = "mt-1 min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-base md:min-h-[36px]";
 
@@ -31,11 +32,22 @@ export function OfficeNames({ ids, offices }: { ids: readonly string[] | undefin
 
 interface SaveState { busy: boolean; error: string | null; saved: boolean }
 const IDLE: SaveState = { busy: false, error: null, saved: false };
-/** These controls save as soon as a choice is made: say so while it happens, confirm only after the server answered, and show the reason when it did not. */
+/** Say so while it saves, confirm only after the server answered, and show the reason when it did not. */
 function SaveLine({ state }: { state: SaveState }) {
   if (state.error) return <p role="alert" className="mt-1 text-red-700">{state.error}</p>;
   if (state.busy) return <p role="status" className="mt-1 text-slate-600">Saving...</p>;
   return state.saved ? <p role="status" className="mt-1 text-emerald-800">Changes saved.</p> : null;
+}
+/** The shared save pattern for a choice: Save is off until the choice differs from what is saved; Cancel puts the saved value back. */
+function ChoiceActions({ dirty, busy, onSave, onCancel, what }: { dirty: boolean; busy: boolean; onSave: () => void; onCancel: () => void; what: string }) {
+  useUnsavedChanges(dirty);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <Button type="button" disabled={busy || !dirty} onClick={onSave} aria-label={`Save changes: ${what}`}>{busy ? "Saving..." : "Save changes"}</Button>
+      {dirty && !busy ? <Button type="button" variant="secondary" onClick={onCancel} aria-label={`Cancel: ${what}`}>Cancel</Button> : null}
+      <UnsavedNote show={dirty && !busy} />
+    </div>
+  );
 }
 
 /** Assigned Offices for one client or caregiver: zero, one or many; when any exist exactly one is primary (the first added by default). */
@@ -71,6 +83,7 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
   const addable = offices.filter((o) => o.isActive && !ids.includes(o.officeId));
   const oneOnly = kind === "client";   // a client has one office (0177); an older record with several can only be reduced
   const label = (id: string) => offices.find((o) => o.officeId === id);
+  const addLabel = ids.length === 0 ? "Assign an office" : oneOnly ? "Change office" : "Add an office";
 
   return (
     <div className="text-sm" data-testid="office-assignments">
@@ -93,13 +106,14 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
         </ul>
       )}
       {canEdit && addable.length > 0 && !(oneOnly && ids.length > 1) ? (
-        <div className="mt-2 flex flex-wrap items-end gap-2">
-          <label className="text-sm font-medium text-slate-700">{ids.length === 0 ? "Assign an office" : oneOnly ? "Change office" : "Add an office"}
-            <select value={adding} disabled={state.busy} onChange={(e) => add(e.target.value)} className={`${selectClass} block`}>
+        <div className="mt-2">
+          <label className="text-sm font-medium text-slate-700">{addLabel}
+            <select value={adding} disabled={state.busy} onChange={(e) => { setAdding(e.target.value); setState(IDLE); }} className={`${selectClass} block`}>
               <option value="">Choose an office</option>
               {addable.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}
             </select>
           </label>
+          <ChoiceActions dirty={adding !== ""} busy={state.busy} onSave={() => add(adding)} onCancel={() => setAdding("")} what={addLabel} />
         </div>
       ) : null}
       <SaveLine state={state} />
@@ -115,8 +129,11 @@ export function ClientServiceCountyControl({ clientId }: { clientId: string }) {
   const { available } = useOffices();
   const facets = usePeopleFacets(available);
   const [state, setState] = useState<SaveState>(IDLE);
+  const saved = facets.ready ? facets.clientCounty.get(clientId) ?? "" : "";
+  const [draft, setDraft] = useState(saved);
+  useEffect(() => { setDraft(saved); }, [saved]);
   if (!available || !facets.ready) return null;
-  const current = facets.clientCounty.get(clientId) ?? "";
+  const current = draft;
   const canEdit = hasPermission("clients.manage");
   async function choose(county: string) {
     setState({ busy: true, error: null, saved: false });
@@ -130,12 +147,13 @@ export function ClientServiceCountyControl({ clientId }: { clientId: string }) {
     <div className="text-sm">
       <label htmlFor="client-service-county" className="block font-medium text-slate-700">Service County</label>
       {canEdit ? (
-        <select id="client-service-county" value={current} disabled={state.busy} onChange={(e) => void choose(e.target.value)} className={selectClass}>
+        <select id="client-service-county" value={current} disabled={state.busy} onChange={(e) => { setDraft(e.target.value); setState(IDLE); }} className={selectClass}>
           <option value="">Not set</option>
           {CA_COUNTIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       ) : <p id="client-service-county" className="mt-1 text-slate-800">{current || "Not set"}</p>}
       <HelpLine>Where the client receives services. Not taken from the address.</HelpLine>
+      {canEdit ? <ChoiceActions dirty={draft !== saved} busy={state.busy} onSave={() => void choose(draft)} onCancel={() => setDraft(saved)} what="Service County" /> : null}
       <SaveLine state={state} />
     </div>
   );
@@ -149,8 +167,10 @@ export function CaregiverColorControl({ caregiverRecordId }: { caregiverRecordId
   const { available } = useOffices();
   const facets = usePeopleFacets(available);
   const [state, setState] = useState<SaveState>(IDLE);
+  const saved = facets.ready ? facets.caregiverColor.get(caregiverRecordId) ?? null : null;
+  const [draft, setDraft] = useState<string | null>(saved);
+  useEffect(() => { setDraft(saved); }, [saved]);
   if (!available || !facets.ready || !hasPermission("caregivers.manage")) return null;
-  const current = facets.caregiverColor.get(caregiverRecordId) ?? null;
   async function choose(color: string | null) {
     setState({ busy: true, error: null, saved: false });
     try {
@@ -161,8 +181,9 @@ export function CaregiverColorControl({ caregiverRecordId }: { caregiverRecordId
   }
   return (
     <div className="text-sm">
-      <CaregiverColorPicker value={current} onChange={(c) => void choose(c)} disabled={state.busy} />
+      <CaregiverColorPicker value={draft} onChange={(c) => { setDraft(c); setState(IDLE); }} disabled={state.busy} />
       <HelpLine>Shown beside the caregiver&apos;s name on lists, the schedule and the Reports chart. It does not change any status or hours.</HelpLine>
+      <ChoiceActions dirty={draft !== saved} busy={state.busy} onSave={() => void choose(draft)} onCancel={() => setDraft(saved)} what="Caregiver Color" />
       <SaveLine state={state} />
     </div>
   );

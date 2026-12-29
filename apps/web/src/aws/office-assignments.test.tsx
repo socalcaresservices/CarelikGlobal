@@ -142,10 +142,16 @@ describe("Caregiver profile", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Edit schedule color" }));
     const group = await screen.findByRole("radiogroup", { name: "Caregiver Color" });
     for (const c of ["Red", "Yellow", "Blue"]) expect(within(group).getByRole("radio", { name: new RegExp(c) })).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "Save changes: Caregiver Color" });
+    expect(save).toBeDisabled();   // nothing chosen yet
     fireEvent.click(within(group).getByRole("radio", { name: /Blue/ }));
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(posts.some((p) => p.path === `/v1/caregivers/${CG1}/color`)).toBe(false);   // choosing does not save
+    fireEvent.click(save);
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/color`, body: { organizationId: ORG, color: "blue" } }));
     expect(await screen.findByText("Changes saved.")).toBeInTheDocument();   // shown only after the server answered
     fireEvent.click(within(group).getByRole("radio", { name: "No color" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes: Caregiver Color" }));
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/color`, body: { organizationId: ORG, color: null } }));
     expect(screen.getAllByTestId("caregiver-swatch").length).toBeGreaterThan(0);   // the saved colour shows beside the name in the heading
   });
