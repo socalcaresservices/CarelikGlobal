@@ -1,4 +1,4 @@
-# TEST release approval (relayed)
+# TEST release approval
 
 **Source:** relayed by session_01FCn44NfFsnLfLX4KUJS9DK, which reports the Owner replied "Approve TEST release" on 2026-12-29. The lead has not heard it from the Owner directly; confirm before the operator runs it.
 
@@ -11,7 +11,7 @@
 | Operator and time window | Not yet named |
 | Not covered | Any later commit |
 
-Status: approved as relayed.
+Status: approved. **Confirmed by the Owner directly to the lead on 2026-12-29** ("test, approve test release"), for `de47e966`.
 
 ## Run progress (relayed by the same session; not seen by the lead)
 - The Owner is running it. Step 2 (januaryCode, `de47e966`) deployed; post-deploy check OK with the ledger at 0169.
