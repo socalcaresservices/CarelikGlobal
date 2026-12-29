@@ -302,7 +302,7 @@ export function AssignmentsCard({ clientId }: { clientId: string }) {
 const minutesOf = (x: Shift) => x.scheduledMinutes ?? Math.max(0, Math.round((Date.parse(x.endsAt) - Date.parse(x.startsAt)) / 60000));
 const sameService = (a: Assignment, x: { clientId: string; serviceId?: string | null; serviceName: string | null }) =>
   x.clientId === a.clientId && (x.serviceId ? x.serviceId === a.serviceId : x.serviceName === a.serviceName);
-const dayDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const dayDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric", timeZone: "UTC" });
 const CELL = "px-[18px] py-2.5 align-middle max-md:grid max-md:grid-cols-[126px_minmax(0,1fr)] max-md:gap-x-2.5 max-md:px-0 max-md:py-1 max-md:before:text-[13px] max-md:before:text-og-sub max-md:before:content-[attr(data-l)]";
 
 /**

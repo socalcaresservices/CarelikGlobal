@@ -81,7 +81,7 @@ export function formatDateRangeSummary(dates: string[]): string {
   if (dates.length === 0) return "";
   const first = parseLocalDate(dates[0]!);
   const last = parseLocalDate(dates[dates.length - 1]!);
-  const fmt = (date: Date) => date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const fmt = (date: Date) => date.toLocaleDateString(undefined, { month: "2-digit", day: "2-digit", year: "numeric" });
   return dates.length === 1 ? fmt(first) : `${fmt(first)}–${fmt(last)}`;
 }
 

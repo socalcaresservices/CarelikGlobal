@@ -188,7 +188,7 @@ describe("Care Team", () => {
     const rows = within(list).getByRole("table", { name: "Requirements" }).querySelectorAll("tbody");
     expect(Array.from(rows).map((r) => r.getAttribute("data-requirement"))).toEqual(["background", "training", "signin", "cpr", "tb", "approve"]);
     expect(within(list).getByText("No email on file")).toBeInTheDocument();
-    expect(within(list).getAllByText("Due Oct 31, 2026")).toHaveLength(2);
+    expect(within(list).getAllByText("Due 10/31/2026")).toHaveLength(2);
     // Approve is disabled and says why; no form ever opens that then errors
     const approve = within(list).getByRole("button", { name: "Approve" });
     expect(approve).toBeDisabled();
@@ -331,7 +331,7 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
     fireEvent.click(within(cprRow).getAllByRole("button", { name: "Extend" }).at(-1)!);
     await waitFor(() => expect(api.calls.some((c) => c.path.endsWith("/cpr-tb/extend"))).toBe(true));
     expect(api.calls.find((c) => c.path.endsWith("/cpr-tb/extend"))!.body).toEqual({ organizationId: ORG, requirement: "cpr", newDueDate: "2026-11-15", reason: "Clinic booked (synthetic)" });
-    await waitFor(() => expect(cprRow).toHaveTextContent("Due Nov 15, 2026"));
+    await waitFor(() => expect(cprRow).toHaveTextContent("Due 11/15/2026"));
   });
 
   it("after 0170 a manager can mark CPR received and extend; without the new permission the button is not offered", async () => {
@@ -354,7 +354,7 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
   };
   it("a received document says who recorded it, is not verified and keeps blocking", async () => {
     const row = await cprRowWith({ blocksShifts: true, extra: { waiver: "received", issueStatus: "missing" } });
-    await waitFor(() => expect(row).toHaveTextContent(/Received Oct 12, 2026.*Mia Manager/));
+    await waitFor(() => expect(row).toHaveTextContent(/Received 10\/12\/2026.*Mia Manager/));
     expect(row).toHaveTextContent("Received, upload needed");
     expect(row).toHaveTextContent("Blocks shifts");
     expect(row).not.toHaveTextContent("Verified");

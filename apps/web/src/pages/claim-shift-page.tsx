@@ -16,7 +16,7 @@ interface ClaimView {
 function formatWindow(startsAt: string, endsAt: string) {
   const start = new Date(startsAt);
   const end = new Date(endsAt);
-  const day = start.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const day = start.toLocaleDateString("en-US", { weekday: "long", month: "2-digit", day: "2-digit", year: "numeric" });
   const startTime = start.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   const endTime = end.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   return `${day}, ${startTime} - ${endTime}`;

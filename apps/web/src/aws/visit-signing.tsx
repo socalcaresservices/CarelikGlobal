@@ -14,7 +14,7 @@ interface Session { sessionId: string; expiresAt: string; serviceDate: string; t
 const ROLES = [["client", "cg.visit.sg.role.client"], ["parent", "cg.visit.role.parent"], ["guardian", "cg.visit.role.guardian"], ["authorized_representative", "cg.visit.role.rep"]] as const satisfies ReadonlyArray<readonly [string, MessageKey]>;
 const LATER = [["signing_later", "cg.visit.sg.later.signing_later"], ["client_unavailable", "cg.visit.sg.later.client_unavailable"], ["declined", "cg.visit.sg.later.declined"]] as const satisfies ReadonlyArray<readonly [string, MessageKey]>;
 const fmt = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const day = (iso: string, locale?: string) => new Date(iso).toLocaleDateString(locale ?? [], { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+const day = (iso: string, locale?: string) => new Date(iso).toLocaleDateString(locale ?? [], { weekday: "long", month: "2-digit", day: "2-digit", year: "numeric" });
 
 export function VisitSigning({ organizationId, visitId, onDone }: { organizationId: string; visitId: string; onDone: (outcome: "signed" | "later") => void }) {
   const { t, language, locale } = useI18n();

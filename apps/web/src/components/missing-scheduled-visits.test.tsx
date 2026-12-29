@@ -68,10 +68,10 @@ describe("missing scheduled records",()=>{
     const r4=await screen.findByTestId("missing-visit-row");
     expect(r4).toHaveTextContent("SYN-001"); expect(r4).not.toHaveTextContent("Name not on file");   // a role that never sees names keeps the code, with no false "missing" message
   });
-  it("shows the date as Dec 21, 2026 and the time range in the agency's zone, never a raw timestamp",async()=>{
+  it("shows the date as 12/21/2026 and the time range in the agency's zone, never a raw timestamp",async()=>{
     show();
     const r=await screen.findByTestId("missing-visit-row");
-    expect(r).toHaveTextContent(/Oct 20, 2026/); expect(r).toHaveTextContent(/9:00 AM – 11:00 AM/); expect(r.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+    expect(r).toHaveTextContent(/10\/20\/2026/); expect(r).toHaveTextContent(/9:00 AM – 11:00 AM/); expect(r.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
   });
   it("the date opens the shift on the Schedule, where its own actions are", async () => {
     list.mockResolvedValue([row]);

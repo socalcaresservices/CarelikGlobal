@@ -14,7 +14,7 @@ import { HelpLine } from "./ui/help-line";
 
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
 const fail = (cause: unknown) => (cause instanceof Error && cause.message ? cause.message : "Could not save. Check your connection and try again.");
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "");
+const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { month: "2-digit", day: "2-digit", year: "numeric" }) : "");
 
 type Layout = "discreet" | "agency" | "large";
 const LAYOUTS: Array<[Layout, string]> = [["discreet", "Discreet (Ogevia)"], ["agency", "Agency name and color"], ["large", "Large, high contrast"]];

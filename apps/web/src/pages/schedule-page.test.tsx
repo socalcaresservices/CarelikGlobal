@@ -432,7 +432,7 @@ describe("SchedulePage", () => {
       fireEvent.change(screen.getByLabelText("Until"), { target: { value: "2026-09-04" } });
 
       await waitFor(() =>
-        expect(screen.getByText(/6 shifts will be created: Aug 24–Sep 4, Mon\/Wed\/Fri, 15:00–20:00/)).toBeInTheDocument()
+        expect(screen.getByText(/6 shifts will be created: 08\/24\/2026–09\/04\/2026, Mon\/Wed\/Fri, 15:00–20:00/)).toBeInTheDocument()
       );
 
       fireEvent.click(screen.getByRole("button", { name: "Schedule shifts" }));

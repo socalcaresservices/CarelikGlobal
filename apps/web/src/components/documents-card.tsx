@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { Button, Card, StatusBadge, type StatusTone } from "@carelik/ui";
 import type { DocumentRequestStatus, DocumentRequestSubjectType } from "@carelik/shared";
+import { formatNumericDate } from "@/lib/service-verification";
 import { supabase } from "@/lib/supabase";
 
 // Extracted out of the old applicant-detail-page.tsx (dead code - no
@@ -344,7 +345,7 @@ export function DocumentsCard({
                     <p className="mt-1 text-xs text-slate-400">
                       {row.batch_reminders_sent} reminder{row.batch_reminders_sent === 1 ? "" : "s"} sent
                       {row.batch_last_reminder_sent_at
-                        ? ` · last on ${new Date(row.batch_last_reminder_sent_at).toLocaleDateString()}`
+                        ? ` · last on ${formatNumericDate(row.batch_last_reminder_sent_at)}`
                         : ""}
                     </p>
                   ) : null}

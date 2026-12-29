@@ -24,7 +24,7 @@ export function TimeChangeNotesCard({ visitId }: { visitId: string }) {
       <h2 className="text-base font-semibold text-og-ink">Why the times changed</h2>
       <ul className="mt-1 space-y-1 text-sm text-og-ink">
         {q.data.map((n) => (
-          <li key={n.id}>{n.reason} <span className="text-og-sub">· {new Date(n.recordedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{n.clientRequested ? " · client asked" : ""}{n.verbal ? " · verbal" : ""}</span></li>
+          <li key={n.id}>{n.reason} <span className="text-og-sub">· {new Date(n.recordedAt).toLocaleString("en-US", { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" })}{n.clientRequested ? " · client asked" : ""}{n.verbal ? " · verbal" : ""}</span></li>
         ))}
       </ul>
     </Card>

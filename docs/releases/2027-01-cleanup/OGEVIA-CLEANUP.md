@@ -113,7 +113,7 @@ After two failed tries with the same approach, find the cause or change approach
 | A5 | In narrow windows, show the sidebar or the Menu button, never both. | phone | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture narrow widths |
 | A6 | No "Saved" badges and no Edit button on every row, anywhere in these screens. | C1 | BUILT | No Saved badges and no per-row Edit on C1-C6, S1, S3, S5-S7; S4 and S5 have per-row Edit as their mockups do (UX session, 2026-12-29). Left: owner sign-off |
 | A7 | Service colors, caregiver color and status colors stay separate. Every color also has a text label. | C3, C5 | BUILT | Every swatch has a text label and no empty pill on C5, C6, S1, S3-S7; Readiness services table has swatches (UX session, 2026-12-29). Left: owner sign-off |
-| A8 | Wording matches the pictures. US spelling: "authorized". | all | PARTIAL | Readiness, Offices and Services wording updated. Left: dates show MM/DD/YYYY where mockups show "Nov 23, 2026"; compare the other screens |
+| A8 | Wording matches the pictures. US spelling: "authorized". | all | BUILT | Dates read 12/29/2026 everywhere in the web app (OD-1229-02); other wording compared per screen (UX session, 2026-12-29). Left: owner sign-off; server-written emails and exports not checked |
 | A9 | Existing light, dark and Appearance choices still work. Match the pictures in the teal theme. | all | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture light, dark and teal |
 
 ### B. Editing and saving
@@ -237,7 +237,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 8 | BUILT 63 | PARTIAL 13 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
+PASS 8 | BUILT 64 | PARTIAL 12 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
 Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was on TEST on 2026-12-29 (relayed; switches shiftExceptions, cprTbReceived, officeAccess and officeProfile ON; office limits not turned on). The rebuilt person panel followed in `b9f89e17` (`TEST-APPROVAL-2026-12-29-3.md`), not yet accepted. Nothing is on production. Owner acceptance so far is limited to the checks listed in the two `TEST-APPROVAL-2026-12-29*.md` files. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -250,7 +250,7 @@ Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was
 | A5 | BUILT | yes | web suite | not captured | TEST ef7a1ec9 |
 | A6 | BUILT | partial | local browser | compared, differences | TEST ef7a1ec9 |
 | A7 | BUILT | partial | local browser, web suite | compared, differences | TEST ef7a1ec9 |
-| A8 | PARTIAL | partial | web suite | compared, differences | TEST ef7a1ec9 |
+| A8 | BUILT | partial | web suite | compared, differences | TEST ef7a1ec9 |
 | A9 | BUILT | yes | web suite | not captured | TEST ef7a1ec9 |
 | B1 | BUILT | partial | web suite, unsaved-changes.test.tsx; local browser | compared, differences | TEST ef7a1ec9 |
 | B2 | BUILT | partial | web suite | compared, differences | TEST ef7a1ec9 |

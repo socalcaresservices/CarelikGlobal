@@ -1030,7 +1030,7 @@ describe("ServiceVerificationReportsPage", () => {
     expect(rows).toHaveLength(2);
     // One row per exception: Client | Caregiver | Service | Date | Scheduled time | Exception | Action, with a readable date and no raw timestamp.
     expect(within(exceptionCard).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Client", "Caregiver", "Service", "Date", "Scheduled time", "Exception", "Action"]);
-    expect(rows[0]!.textContent).toMatch(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
+    expect(rows[0]!.textContent).toMatch(/\d{2}\/\d{2}\/\d{4}/);
     expect(rows[0]!.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
     expect(rows[0]!).toHaveTextContent(visitRow.caregiver_name); expect(rows[0]!).toHaveTextContent(visitRow.service_name);
   });

@@ -1,3 +1,4 @@
+import { formatNumericDate } from "@/lib/service-verification";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -152,7 +153,7 @@ describe("BillingSummaryCard", () => {
     renderCard();
 
     await waitFor(() => expect(screen.getByText("Active")).toBeInTheDocument());
-    expect(screen.getByText(new Date("2026-10-15T00:00:00Z").toLocaleDateString())).toBeInTheDocument();
+    expect(screen.getByText(formatNumericDate("2026-10-15T00:00:00Z"))).toBeInTheDocument();
     expect(screen.queryByText(new Date("2020-01-01").toLocaleDateString())).not.toBeInTheDocument();
   });
 
@@ -162,7 +163,7 @@ describe("BillingSummaryCard", () => {
     renderCard();
 
     await waitFor(() => expect(screen.getByText("Active")).toBeInTheDocument());
-    expect(screen.getByText(new Date("2026-03-01").toLocaleDateString())).toBeInTheDocument();
+    expect(screen.getByText(formatNumericDate("2026-03-01"))).toBeInTheDocument();
   });
 
   it("shows a Manage billing button once Stripe is configured, and opens the portal", async () => {

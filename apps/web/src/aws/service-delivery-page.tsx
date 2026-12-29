@@ -17,7 +17,7 @@ import { KpiCard, KpiRow, StackBar } from "./utilisation-ui";
 import { InfoTip } from "./ui/info-tip";
 
 const field = "block max-w-full min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric" });
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "—");
 const GRID = "md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] md:items-start md:gap-x-3";
 interface Note { id: string; recorded_at: string; recorded_by_name: string; recorded_by_caregiver: boolean; client_requested: boolean; reason: string }
@@ -42,7 +42,7 @@ function TimeChangePanel({ row, org, canRecord }: { row: DeliveryRow; org: strin
     <div className="mt-1 space-y-2 rounded-md bg-og-bg p-2 md:col-span-full" data-testid="time-change-panel">
       <p className="text-xs text-og-sub">Scheduled {clock(row.startsAt)}–{clock(row.endsAt)}; actual {clock(row.actualStart)}–{clock(row.actualEnd)}. Recording a reason changes neither the schedule nor the visit.</p>
       {(notes.data ?? []).length > 0 ? <ul className="space-y-0.5 text-sm" data-testid="time-change-history">{notes.data!.map((n) => (
-        <li key={n.id}>{n.reason} <span className="text-og-sub">· {n.recorded_by_name}{n.recorded_by_caregiver ? " (caregiver)" : " (office)"} · {new Date(n.recorded_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{n.client_requested ? " · client asked" : ""}</span></li>
+        <li key={n.id}>{n.reason} <span className="text-og-sub">· {n.recorded_by_name}{n.recorded_by_caregiver ? " (caregiver)" : " (office)"} · {new Date(n.recorded_at).toLocaleString("en-US", { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" })}{n.client_requested ? " · client asked" : ""}</span></li>
       ))}</ul> : null}
       {canRecord ? (
         <form className="flex flex-wrap items-end gap-2" aria-label={`Why the times changed for ${clientLabel(row) ?? "this client"}`} onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 3) save.mutate(); else setNote("Say why the times changed (at least 3 characters)."); }}>

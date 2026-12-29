@@ -9,7 +9,7 @@ import { HelpLine } from "./ui/help-line";
 
 const field = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 const lab = "block text-sm font-medium text-slate-700";
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 
 /** For the caregiver: report care that was actually delivered when the normal visit screen cannot be used. The office reviews it. It is never billable by itself and never authorizes future care. */
 export function CareReportPage() {

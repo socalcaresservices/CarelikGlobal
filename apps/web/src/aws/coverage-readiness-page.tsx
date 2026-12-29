@@ -11,7 +11,7 @@ import { ExportMenu } from "./export-menu";
 import { InfoTip } from "./ui/info-tip";
 import { HelpLine } from "./ui/help-line";
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Whole agency");
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" }) : "Whole agency");
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
 function FixLink({ issue, canClients }: { issue: CoverageIssue; canClients: boolean }) {

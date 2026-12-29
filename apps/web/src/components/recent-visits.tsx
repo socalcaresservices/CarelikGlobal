@@ -33,7 +33,7 @@ export function RecentVisits({ backend, organizationId, userId, clientNames }: {
             <div className="min-w-0">
               <p className="font-medium text-slate-900">{caregiverClientShort(clientNames.get(v.client_id), v.client_code)} · {v.service_name}</p>
               <p className="text-slate-600">
-                {new Date(v.time_in).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" })}
+                {new Date(v.time_in).toLocaleDateString(locale, { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric" })}
                 {v.worked_minutes != null ? ` · ${t("cg.recent.worked", { d: formatDuration(v.worked_minutes) })}` : ""}
               </p>
             </div>
