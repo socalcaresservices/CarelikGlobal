@@ -13,10 +13,12 @@ import { useOffices, usePeopleFacets } from "./offices-data";
 import { defaultMonth, hoursText, minutesFromHours, percentText, reasonWord, statusWord, type UtilRow, type UtilSettings } from "./planned-usage-model";
 import { InfoTip } from "./ui/info-tip";
 import { HelpLine } from "./ui/help-line";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 
 const field = "block min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
 const dur = (m: number | null | undefined) => (m === null || m === undefined ? "—" : formatDuration(m));
-const failText = (e: unknown) => (e instanceof Error && e.message ? e.message : "That did not save. Try again.");
+const failText = saveFailed;
 
 function SettingsEditor({ settings, org, onSaved }: { settings: UtilSettings; org: string; onSaved: () => void }) {
   const api = useAwsApi();
@@ -24,6 +26,7 @@ function SettingsEditor({ settings, org, onSaved }: { settings: UtilSettings; or
   const [risk, setRisk] = useState(String(settings.atRiskPercent));
   const [behind, setBehind] = useState(String(settings.behindPacePercent));
   const [note, setNote] = useState<string | null>(null);
+  const [base, setBase] = useState({ days, risk, behind });   // what the server last confirmed
   const save = useMutation({
     mutationFn: async () => {
       const list = days.split(",").map((d) => d.trim()).filter(Boolean).map(Number);
@@ -32,16 +35,18 @@ function SettingsEditor({ settings, org, onSaved }: { settings: UtilSettings; or
       if (!Number.isInteger(r) || r < 1 || r > 100 || !Number.isInteger(b) || b < 1 || b > 100) throw new Error("The percentages must be whole numbers from 1 to 100.");
       await api.post("/v1/utilisation/settings", { organizationId: org, checkpointDays: list, atRiskPercent: r, behindPacePercent: b });
     },
-    onSuccess: () => { setNote("Saved."); onSaved(); },
+    onSuccess: () => { setNote("Changes saved"); setBase({ days, risk, behind }); onSaved(); },
     onError: (e) => setNote(failText(e)),
   });
+  const dirty = days !== base.days || risk !== base.risk || behind !== base.behind;
+  useUnsavedChanges(dirty);
   return (
     <form className="mt-2 flex flex-wrap items-end gap-3" aria-label="Utilisation thresholds" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
       <label className="text-xs font-semibold text-og-sub">Checkpoint days<input className={`${field} mt-1 w-40`} value={days} onChange={(e) => setDays(e.target.value)} /></label>
       <label className="text-xs font-semibold text-og-sub">At risk below (% of planned)<input className={`${field} mt-1 w-28`} inputMode="numeric" value={risk} onChange={(e) => setRisk(e.target.value)} /></label>
       <label className="text-xs font-semibold text-og-sub">Behind pace by more than (%)<input className={`${field} mt-1 w-28`} inputMode="numeric" value={behind} onChange={(e) => setBehind(e.target.value)} /></label>
-      <Button type="submit" disabled={save.isPending}>Save thresholds</Button>
-      {note ? <p role="status" className="text-sm text-og-sub">{note}</p> : null}
+      <Button type="submit" disabled={save.isPending || !dirty}>{save.isPending ? "Saving..." : "Save thresholds"}</Button>
+      {save.isError && note ? <p role="alert" className="text-sm text-red-800">{note}</p> : dirty && !save.isPending ? <UnsavedNote show /> : note ? <p role="status" className="text-sm text-og-sub">{note}</p> : null}
     </form>
   );
 }
@@ -52,13 +57,16 @@ function PlanEditor({ row, org, onSaved }: { row: UtilRow; org: string; onSaved:
   const [hours, setHours] = useState(hoursText(row.plannedMinutes));
   const [pattern, setPattern] = useState(row.planPattern === "scheduled" ? "scheduled" : "even");
   const [note, setNote] = useState<string | null>(null);
+  const [base, setBase] = useState({ hours, pattern });   // what the server last confirmed
+  const dirty = hours !== base.hours || pattern !== base.pattern;
+  useUnsavedChanges(dirty);
   const save = useMutation({
     mutationFn: async (clear: boolean) => {
       const minutes = clear ? null : minutesFromHours(hours);
       if (minutes === undefined) throw new Error("Enter the planned hours as a number, for example 40 or 12.5.");
       await api.post("/v1/utilisation/plans", { organizationId: org, clientId: row.clientId, serviceId: row.serviceId, plannedMinutes: minutes, pattern });
     },
-    onSuccess: (_d, clear) => { setNote(clear ? "Target cleared." : "Saved."); if (clear) setHours(""); onSaved(); },
+    onSuccess: (_d, clear) => { setNote(clear ? "Changes saved. Target cleared." : "Changes saved"); const h = clear ? "" : hours; if (clear) setHours(""); setBase({ hours: h, pattern }); onSaved(); },
     onError: (e) => setNote(failText(e)),
   });
   return (
@@ -68,9 +76,9 @@ function PlanEditor({ row, org, onSaved }: { row: UtilRow; org: string; onSaved:
       <select className={field} aria-label="How planned hours are spread" value={pattern} onChange={(e) => setPattern(e.target.value)}>
         <option value="even">Even across the month</option><option value="scheduled">Follow the schedule</option>
       </select>
-      <Button type="button" disabled={save.isPending} onClick={() => save.mutate(false)}>Save target</Button>
+      <Button type="button" disabled={save.isPending || !dirty} onClick={() => save.mutate(false)}>{save.isPending ? "Saving..." : "Save target"}</Button>
       {row.hasPlannedTarget ? <Button type="button" disabled={save.isPending} onClick={() => save.mutate(true)}>Clear target</Button> : null}
-      {note ? <span role="status" className="text-xs text-og-sub">{note}</span> : null}
+      {save.isError && note ? <span role="alert" className="text-xs text-red-800">{note}</span> : dirty && !save.isPending ? <UnsavedNote show /> : note ? <span role="status" className="text-xs text-og-sub">{note}</span> : null}
     </div>
   );
 }
@@ -130,6 +138,7 @@ export function PlannedUsagePage() {
     : "md:grid md:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,2.8fr)] md:items-center md:gap-x-4";
   return (
     <div className="space-y-3.5">
+      <LeaveGuard />
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1.5"><h1 className="text-[22px] font-bold leading-tight text-og-ink">Planned usage</h1><InfoTip label="About Planned usage">An authorisation is a maximum, not a requirement to use it all. At risk and behind pace use the planned target only. Advisory only: nothing here schedules anyone, changes an authorisation, contacts a family or changes billing.</InfoTip></div>
         <label className="ml-auto flex items-center gap-2 text-xs font-semibold text-og-sub">Month<input type="month" className={field} value={month} onChange={(e) => setMonth(e.target.value)} /></label>
@@ -170,7 +179,7 @@ export function PlannedUsagePage() {
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-og-ink"><Link className="hover:underline" to={`/clients/${r.clientId}`}>{name}</Link> · {r.serviceName}</p>
                         <p className="text-xs text-og-sub">{r.needsAttention ? <span aria-hidden="true">● </span> : null}{statusWord(r.status)}{r.attentionReasons.length > 0 ? `: ${r.attentionReasons.map(reasonWord).join("; ")}` : ""}</p>
-                        {canPlan ? <button type="button" className="min-h-11 text-xs font-semibold text-og-link underline md:min-h-6" aria-expanded={editing === id} onClick={() => setEditing(editing === id ? null : id)}>Edit plan</button> : null}
+                        {canPlan ? <button type="button" className="min-h-11 text-xs font-semibold text-og-link underline md:min-h-6" aria-expanded={editing === id} onClick={() => confirmLeave(() => setEditing(editing === id ? null : id))}>Edit plan</button> : null}
                       </div>
                       {showOffice ? <Cell label="Office">{officeName(r.clientId)}</Cell> : null}
                       <Cell label="Target">{r.hasPlannedTarget ? dur(r.plannedMinutes) : "—"}</Cell>
