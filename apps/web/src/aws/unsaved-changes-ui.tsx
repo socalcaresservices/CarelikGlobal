@@ -1,6 +1,7 @@
 // The "Unsaved changes" line (C8) and the leave warning (C9). The app uses BrowserRouter (no data router, so no useBlocker): while <LeaveGuard/>
 // is mounted it holds back the router's push/replace, browser Back/Forward and page unload. Buttons that close an editor call confirmLeave().
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { UNSAFE_NavigationContext, useLocation, type To } from "react-router-dom";
 import { Button } from "@carelik/ui";
 import { Dialog, rowButton } from "./profile-ui";
@@ -13,7 +14,8 @@ export function UnsavedNote({ show, className = "" }: { show: boolean; className
 const historyIndex = () => (window.history.state as { idx?: number } | null)?.idx;
 const pathOf = (to: To) => (typeof to === "string" ? to : `${to.pathname ?? ""}${to.search ?? ""}${to.hash ?? ""}`);
 
-export function LeaveGuard() {
+/** `page` names what is being edited on screens other than the caregiver profile (the C9 mockup wording stays the default). */
+export function LeaveGuard({ page = "this profile" }: { page?: string }) {
   const { navigator } = useContext(UNSAFE_NavigationContext);
   const location = useLocation();
   const here = useRef("");
@@ -60,13 +62,17 @@ export function LeaveGuard() {
   }, [navigator]);
 
   if (!pending) return null;
-  return (
+  // Rendered on the page body, above a side panel: a form inside a Drawer must not cover its own warning.
+  return createPortal(
+    <div className="og-app relative z-[60]">
     <Dialog title="Leave without saving?" role="alertdialog" onClose={keep}>
-      <p className="text-sm">Your changes to this profile have not been saved.</p>
+      <p className="text-sm">Your changes to {page} have not been saved.</p>
       <div className="flex flex-wrap justify-end gap-2 pt-1">
         <button type="button" className={rowButton} onClick={() => { setPending(null); pending(); }}>Discard changes</button>
         <Button type="button" autoFocus className="max-md:min-h-[44px]" onClick={keep}>Keep editing</Button>
       </div>
     </Dialog>
+    </div>,
+    document.body,
   );
 }

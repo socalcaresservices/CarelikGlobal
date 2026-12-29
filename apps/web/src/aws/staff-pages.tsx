@@ -240,7 +240,7 @@ export function StaffPage() {
 
   return (
     <div className="space-y-3.5">
-      <LeaveGuard />
+      <LeaveGuard page="this person" />
       <PeopleHeader tab="people" onDone={finish} onAddStaff={() => { setPanel({ kind: "add" }); setDone(null); }} />
       {done ? <p role="status" className="rounded-md bg-emerald-50 px-3 py-1.5 text-sm text-emerald-900">{done}</p> : null}
       {adding ? <div className={`${setupCard} p-3.5`}><ProfileForm title="Add office staff" types={activeTypes} onDone={async (t) => { closeAdd(); await finish(t); }} onCancel={closeAdd} /></div> : null}

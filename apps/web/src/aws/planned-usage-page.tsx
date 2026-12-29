@@ -138,7 +138,7 @@ export function PlannedUsagePage() {
     : "md:grid md:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,2.8fr)] md:items-center md:gap-x-4";
   return (
     <div className="space-y-3.5">
-      <LeaveGuard />
+      <LeaveGuard page="this page" />
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1.5"><h1 className="text-[22px] font-bold leading-tight text-og-ink">Planned usage</h1><InfoTip label="About Planned usage">An authorisation is a maximum, not a requirement to use it all. At risk and behind pace use the planned target only. Advisory only: nothing here schedules anyone, changes an authorisation, contacts a family or changes billing.</InfoTip></div>
         <label className="ml-auto flex items-center gap-2 text-xs font-semibold text-og-sub">Month<input type="month" className={field} value={month} onChange={(e) => setMonth(e.target.value)} /></label>
