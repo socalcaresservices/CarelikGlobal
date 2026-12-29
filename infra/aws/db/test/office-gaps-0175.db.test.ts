@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { asActor, createTestDb, endedVisit, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const UP = new URL("0175_office_gaps.sql", PENDING);
@@ -296,5 +296,51 @@ describe("rollback", () => {
     await asPublic((c) => c.query("select * from ogevia_api.system_coverage_digest_claim(1)"));
     await runSql(readFileSync(UP, "utf8"));
     await refused(shift(cN, cg.s), NOT_ASSIGNED);
+  });
+});
+
+// G1: the before-and-after list the Owner reads before turning limits on.
+describe("who gains or loses sight of each office", () => {
+  it("the Owner keeps every office; a person keeps only the offices granted", async () => {
+    const sql = readFileSync(new URL("../../../../docs/releases/2027-01-cleanup/step1/G1-gain-loss.sql", import.meta.url), "utf8").replaceAll(":'org_id'", `'${w.orgA}'`);
+    const rows = await q(sql);
+    const name = async (a: Actor) => (await q("select display_name from ogevia.app_users where id = $1", [a.userId]))[0].display_name as string;
+    const of = async (a: Actor) => { const n = await name(a); return Object.fromEntries(rows.filter((r) => r.person === n).map((r) => [r.office, r.with_limits_on])); };
+    expect(await of(w.ownerA)).toEqual({ North: "sees and edits", South: "sees and edits" });
+    expect(await of(w.managerA)).toEqual({ North: "sees and edits", South: "LOSES" });
+    expect(await of(w.caregiverA1)).toEqual({});
+  });
+});
+
+// I5: one caregiver record, two offices, two services. Nothing is split into a second profile and the hours add up.
+describe("one caregiver across two offices and two services", () => {
+  it("keeps one profile; scheduled and worked hours add up across both", async () => {
+    await enforce(false);
+    const cpr = (await q("select id from ogevia.document_types where organization_id = $1 and name = 'CPR card'", [w.orgA]))[0].id as string;
+    const tb = (await q("select id from ogevia.document_types where organization_id = $1 and name = 'TB result'", [w.orgA]))[0].id as string;
+    const both = await eligible("Both", { cpr, tb });
+    await offices("caregiver", both, north, [south]);
+    const second = (await q("insert into ogevia.services (organization_id, code, name) values ($1,'PAS','Synthetic Personal Care') returning id", [w.orgA]))[0].id as string;
+    await q(`insert into ogevia.client_authorizations (organization_id, client_id, service_id, payer, monthly_authorized_minutes, period_start, period_end)
+             values ($1,$2,$3,'SYNTHETIC-PAYER',600000, $4::date - 40, $4::date + 300)`, [w.orgA, cS, second, today]);
+    await call(w.ownerA, "select ogevia_api.approve_caregiver_service($1,$2,$3,$4::date,null,'Synthetic approval')", [w.orgA, both, second, today]);
+
+    const on = await day(40);
+    await call(w.ownerA, "select * from ogevia_api.create_shift($1,$2,$3,$4::date,'09:00','11:00',$5,null)", [w.orgA, cN, service, on, both]);
+    await call(w.ownerA, "select * from ogevia_api.create_shift($1,$2,$3,$4::date,'13:00','16:00',$5,null)", [w.orgA, cS, second, on, both]);
+    const load = await call<any>(w.ownerA, "select * from ogevia_api.list_caregiver_load($1,$2::date,$2::date)", [w.orgA, on]);
+    const mine = load.filter((r) => r.caregiver_record_id === both);
+    expect(mine).toHaveLength(1);
+    expect(Number(mine[0].scheduled_minutes)).toBe(300);
+
+    const signIn = (await q("select u.id, u.cognito_sub from ogevia.app_users u join ogevia.caregiver_records r on r.linked_user_id = u.id where r.id = $1", [both]))[0];
+    const actor = { userId: signIn.id as string, sub: signIn.cognito_sub as string };
+    for (const [client, svc, minutes] of [[cN, service, 60], [cS, second, 90]] as const) {
+      await call(w.ownerA, "select * from ogevia_api.create_assignment($1,$2,$3,$4,$5::date,null,null)", [w.orgA, both, client, svc, today]);
+      await endedVisit(db, actor, w, minutes, w.orgA, client, svc, "Synthetic unscheduled visit");
+    }
+    const worked = await q("select service_id, sum(worked_minutes)::int as minutes from ogevia.service_visits where organization_id = $1 and caregiver_record_id = $2 group by service_id", [w.orgA, both]);
+    expect(Object.fromEntries(worked.map((r) => [r.service_id, r.minutes]))).toEqual({ [service]: 60, [second]: 90 });
+    expect((await q("select count(*)::int as n from ogevia.caregiver_records where organization_id = $1 and last_name = 'Both'", [w.orgA]))[0].n).toBe(1);
   });
 });

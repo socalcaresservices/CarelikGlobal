@@ -158,7 +158,7 @@ After two failed tries with the same approach, find the cause or change approach
 | D7 | (new) A block stops assigning shifts. It never stops a caregiver from recording a visit that is already happening, and never changes a recorded visit. | - | BUILT | Local tests only; not on TEST or production. `january-protect-records` (clearance lost mid-visit: visit ends, recorded visits unchanged, new start refused), `blocks-0170`, `service-gate-0170`. Left: QR/NFC and label punch start paths with a block, end to end; release |
 | D8 | (new) The background check must be approved before a caregiver can work. This is always on: it does not depend on the enforcement switch, and nobody can set it to "not required" or mark it only received. | C7 | BUILT | Local tests only; not on TEST or production. `blocks-0170`, `january-protect-records`. Left: screens and C7 wording; release |
 | D9 | (new) List every caregiver the CPR/TB rule would block and their future shifts. Do not cancel or change those shifts; show them as needing review. The Owner sees this list before the rule reaches production. | - | PARTIAL | `blocks-0170` list passes; query `step1/D9-cpr-tb-blocked.sql`. Left: run on TEST and show the Owner; Compliance holds marks expired or expiring CPR/TB shifts, not shown to mark every blocked shift for review |
-| D10 | Mark received: Owner, Administrator or Manager records that a CPR or TB document came in but is not uploaded yet. Save who and when. It does not count as verified and does not lift a block. Keep it in Action Needed until the document is uploaded and verified. | C3, C6 | PARTIAL | Who and when saved and shown; received does not lift the block (`blocks-0170`, `office-profile-0172`). Left: not proven that a received document stays in Action Needed until verified; C3, C6 |
+| D10 | Mark received: Owner, Administrator or Manager records that a CPR or TB document came in but is not uploaded yet. Save who and when. It does not count as verified and does not lift a block. Keep it in Action Needed until the document is uploaded and verified. | C3, C6 | BUILT | `blocks-0170` (received keeps the hold open and on the compliance list until verified), `office-profile-0172`. Left: C3, C6 visual; TEST |
 
 ### E. Service check and override
 
@@ -191,7 +191,7 @@ After two failed tries with the same approach, find the cause or change approach
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
-| G1 | Before and after list: who gains or loses sight of each office. List staff with no office, clients with no office and clients with more than one. | - | PARTIAL | `step1/G1-offices.sql` lists people and clients with no or several offices. Left: before and after gain/loss list; TEST run |
+| G1 | Before and after list: who gains or loses sight of each office. List staff with no office, clients with no office and clients with more than one. | - | BUILT | `step1/G1-offices.sql` (no or several offices) and `step1/G1-gain-loss.sql` (who keeps or loses each office, tested in `office-gaps-0175`). Left: run on TEST |
 | G2 | One setting decides what staff see: the offices they are added to. Add a person to an office and they see it. Remove them and they stop seeing it right away. The Owner always sees every office. | S2, S3 | BUILT | Local tests only; not on TEST or production. `office-access-0171`, sv-api office-access (switch off). Left: S2, S3; release |
 | G3 | Only the Owner, or someone the Owner already lets manage staff, can add or remove offices for a person. Nobody can add an office to themselves. | S2 | BUILT | Local tests only; not on TEST or production. `office-access-0171` (who can grant; nobody changes their own). Left: S2 |
 | G4 | A caregiver works across approved offices and services with one profile, and sees only their own assignments. Families see only their own client. | C1, C5, S3 | BUILT | sv-api tenant-isolation-sweep (caregiver sees own only), family suites. Left: C1, C5, S3 |
@@ -226,7 +226,7 @@ After two failed tries with the same approach, find the cause or change approach
 | I2 | Original EVV punches, visit records, Sandata integration, payroll records, caregiver profiles, client information, audit history and approvals are unchanged. Compare record counts and samples before and after. | - | BUILT | `january-protect-records` (existing rows unchanged, synthetic data). Sandata not exercised. Left: counts and samples on TEST before and after |
 | I3 | Tenant isolation: another agency's people, offices, files and backup cannot be opened. | - | PASS | sv-api tenant-isolation-sweep (every route with all pending migrations, files and backup), `continuity`, `office-access-0171`, `one-shift-exception-0173`. Local, synthetic data |
 | I4 | Sign-in, invitations, password and code recovery, and the English/Spanish sign-in page still work. | - | BUILT | packages/auth suites, login-page and login-route tests, caregiver-signin-admin. Left: real invitation and recovery on TEST |
-| I5 | One caregiver works two offices and two services without a second profile, and payroll hours add up across both. | C5 | PARTIAL | One profile with two offices (sv-api office-assignments). Left: a test of payroll hours adding across two offices and two services; C5 |
+| I5 | One caregiver works two offices and two services without a second profile, and payroll hours add up across both. | C5 | BUILT | One profile, two offices, two services: scheduled and worked hours add up (`office-gaps-0175`). Left: C5 visual; TEST |
 | I6 | Existing tests, type check, lint and build pass. | - | BUILT | Integration branch after the 2026-12-29 merges: lint, typecheck, build pass; web 2,073; sv-api 163; shared 120; ui 73; auth 157; infra unit 1,194 (with the regenerated pin); database suites 2,014 (infra) and 378 (sv-api). With the 0089-0102 layer loaded, infra database suites have 40 older failures that assume the chain ends at 0088 or that the layer is absent. Left: repeat at the release commit |
 | I7 | Pages stay usable with 300 or more caregivers. Lists do not load everything at once. | S1 | NOT STARTED | Caregiver and staff lists load everything; no load test |
 | I8 | (new) No destructive migration and no deletion of production data, at any step. New tables and columns only add; anything retired is kept and hidden. | - | BUILT | January pending migrations delete or change no existing row and drop no column (`january-protect-records`, review of 0176 and 0177). Holds only once the release is done as planned |
@@ -235,7 +235,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 8 | BUILT 46 | PARTIAL 29 | BLOCKED 0 | NOT STARTED 1 | TOTAL 84
+PASS 8 | BUILT 49 | PARTIAL 26 | BLOCKED 0 | NOT STARTED 1 | TOTAL 84
 
 Tested means local, synthetic data. Deployed is "no" for every row: nothing in this cleanup is on TEST or production. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -278,7 +278,7 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | D7 | BUILT | yes | blocks-0170.db.test.ts | N/A | no |
 | D8 | BUILT | yes | blocks-0170.db.test.ts | compared, differences | no |
 | D9 | PARTIAL | yes | query on synthetic data | N/A | no |
-| D10 | PARTIAL | yes | blocks-0170.db.test.ts, office-profile-0172.db.test.ts, care-team.test.tsx | compared, differences | no |
+| D10 | BUILT | yes | blocks-0170.db.test.ts, office-profile-0172.db.test.ts, care-team.test.tsx | compared, differences | no |
 | E1 | BUILT | yes | query on synthetic data | N/A | no |
 | E2 | BUILT | yes | service-gate-0170, office-gaps-0175 | not captured | no |
 | E3 | PASS | no | no | N/A | no |
@@ -296,7 +296,7 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | F7 | PARTIAL | partial | staff-pages.test.tsx, query on synthetic data | not captured | no |
 | F8 | PASS | yes | web suite | not captured | no |
 | F9 | BUILT | yes | web suite | not captured | no |
-| G1 | PARTIAL | yes | query on synthetic data | N/A | no |
+| G1 | BUILT | yes | office-gaps-0175.db.test.ts, query on synthetic data | N/A | no |
 | G2 | BUILT | yes | office-access-0171 | not captured | no |
 | G3 | BUILT | yes | office-access-0171 | not captured | no |
 | G4 | BUILT | partial | office-assignments.test.tsx | not captured | no |
@@ -321,7 +321,7 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | I2 | BUILT | no change intended | existing suites only | N/A | no |
 | I3 | PASS | yes | db suites including office-profile-0172.db.test.ts | N/A | no |
 | I4 | BUILT | yes | web and auth suites | not captured | no |
-| I5 | PARTIAL | partial | office-assignments.test.tsx | not captured | no |
+| I5 | BUILT | partial | office-gaps-0175.db.test.ts, office-assignments.test.tsx | not captured | no |
 | I6 | BUILT | partial | see evidence | N/A | no |
 | I7 | NOT STARTED | no | no | not captured | no |
 | I8 | BUILT | yes | review of pending migrations | N/A | no |

@@ -214,9 +214,13 @@ describe("background check (D3, D8)", () => {
     expect(await openHold(rec)).toBe(1);
     await received(rec, "cpr"); await received(rec, "tb");
     expect(await openHold(rec)).toBe(1);
+    // D10: a received document stays on the list Action Needed opens until it is verified.
+    const listed = async () => ((await call(w.ownerA, "select ogevia_api.list_compliance_holds($1) as h", [w.orgA]))[0].h.holds as { caregiverRecordId: string }[]).some((h) => h.caregiverRecordId === rec);
+    expect(await listed()).toBe(true);
     await documentFor(rec, cpr, "verified", -1, 300); await documentFor(rec, tb, "verified", -1, 300);
     await evaluate(rec);
     expect(await openHold(rec)).toBe(0);
+    expect(await listed()).toBe(false);
   });
 });
 
