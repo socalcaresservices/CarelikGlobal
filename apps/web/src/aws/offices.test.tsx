@@ -20,7 +20,7 @@ const OFFICES = [
   { officeId: SOUTH, name: "South Office", isActive: false, clientCount: 0 },
 ];
 
-function renderAt(path: string, opts: { perms: string[]; offices?: "on" | "off"; clientOffice?: string | null; facets?: "on" | "off"; routes?: Record<string, unknown> }) {
+function renderAt(path: string, opts: { perms: string[]; offices?: "on" | "off"; clientOffice?: string | null; facets?: "on" | "off"; routes?: Record<string, unknown>; failPost?: string }) {
   const posts: Array<{ path: string; body: unknown }> = [];
   let assigned = opts.clientOffice ?? null;
   const facetsOn = (opts.facets ?? opts.offices) === "on";
@@ -28,6 +28,7 @@ function renderAt(path: string, opts: { perms: string[]; offices?: "on" | "off";
     const url = new URL(String(input));
     if (init?.method === "POST") {
       const body = JSON.parse(String(init.body)); posts.push({ path: url.pathname, body });
+      if (opts.failPost === url.pathname) return json(409, { error: { code: "conflict", message: "Synthetic refusal." } });
       if (url.pathname === `/v1/clients/${CLIENT}/offices`) { const b = body as { primaryOfficeId: string | null }; assigned = b.primaryOfficeId; return json(200, { status: "set" }); }
       if (url.pathname.endsWith("/office")) { assigned = (body as { officeId: string | null }).officeId; return json(200, { status: assigned ? "set" : "cleared" }); }
       if (url.pathname === "/v1/offices") return json(200, { officeId: "new" });
@@ -252,6 +253,18 @@ describe("Settings > Offices: main office, active counts, per-office letterhead,
     fireEvent.click(within(list).getByLabelText("Main office"));
     fireEvent.click(screen.getByRole("button", { name: "Save office" }));
     await waitFor(() => expect(posts).toContainEqual({ path: "/v1/office-profile", body: { organizationId: ORG, mainOfficeId: SOUTH } }));
+  });
+  it("when the office saves but the main office choice does not, it says which part saved and keeps the form open (B6)", async () => {
+    const { posts } = renderAt("/settings/offices", { perms: ["organization.update", "visits.read"], offices: "on", routes, failPost: "/v1/office-profile" });
+    const list = await screen.findByRole("table", { name: "Offices" }, { timeout: 15000 });
+    fireEvent.click(within(list).getByRole("button", { name: "Edit South Office" }));
+    fireEvent.change(within(list).getByLabelText("City"), { target: { value: "Vista" } });
+    fireEvent.click(within(list).getByLabelText("Main office"));
+    fireEvent.click(screen.getByRole("button", { name: "Save office" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Office details saved. Main office not saved. Your unsaved entries are still here. Main office: Synthetic refusal.");
+    expect(posts.map((p) => p.path)).toEqual([`/v1/offices/${SOUTH}/update`, "/v1/office-profile"]);
+    expect(within(list).getByLabelText("Main office")).toBeChecked();   // the entry that did not save is still there
+    expect(screen.queryByText(/^Changes saved/)).not.toBeInTheDocument();
   });
   it("saves the agency's starting travel radius and refuses a value out of range", async () => {
     const { posts } = open();

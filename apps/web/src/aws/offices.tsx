@@ -23,6 +23,7 @@ import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
 const DEFAULT_ACCENT = "#0f172a";   // what the header uses when no accent colour is saved
+const PART_SAVED = Symbol("part saved");   // marks an error whose message already says which part saved
 const NOT_WORKING = new Set(["inactive", "applicant", "interview", "offer"]);
 
 /** People working at or served by each office now: not inactive or still applying caregivers, and active clients. Null until every list has loaded. */
@@ -70,7 +71,7 @@ export function OfficesPage() {
   async function run(task: () => Promise<unknown>, done: string) {
     setState({ busy: true, error: null, done: null });
     try { await task(); await refresh(); setState({ busy: false, error: null, done }); }
-    catch (cause) { setState({ busy: false, error: saveFailed(cause), done: null }); }
+    catch (cause) { setState({ busy: false, error: cause instanceof Error && cause.cause === PART_SAVED ? cause.message : saveFailed(cause), done: null }); }
   }
   const add = () => {
     if (name.trim().length < 2) { setState({ busy: false, error: "Enter an office name of at least 2 characters.", done: null }); return; }
@@ -79,7 +80,12 @@ export function OfficesPage() {
       createKey.current = newIdempotencyKey();
       // The address and county are optional at creation; they are saved on the same office record with the edit route.
       if (draft.address.trim() || draft.city.trim() || draft.zip.trim() || draft.county) {
-        await api.post(`/v1/offices/${created.officeId}/update`, { organizationId: activeOrganizationId, name: name.trim(), addressLine1: draft.address.trim() || null, city: draft.city.trim() || null, postalCode: draft.zip.trim() || null, county: draft.county || null });
+        try { await api.post(`/v1/offices/${created.officeId}/update`, { organizationId: activeOrganizationId, name: name.trim(), addressLine1: draft.address.trim() || null, city: draft.city.trim() || null, postalCode: draft.zip.trim() || null, county: draft.county || null }); }
+        catch (cause) {
+          // The office exists now; its address and county do not. Close the add form so a second office is not created, and say which part saved.
+          setName(""); setDraft({ address: "", city: "", zip: "", county: "" }); setAdding(false); await refresh().catch(() => undefined);
+          throw new Error(`Office added. Address and county not saved: use Edit on the new office to add them.${cause instanceof Error && cause.message ? ` ${cause.message}` : ""}`, { cause: PART_SAVED });
+        }
       }
       setName(""); setDraft({ address: "", city: "", zip: "", county: "" }); setAdding(false);
     }, "Changes saved. Office added.");
@@ -95,7 +101,21 @@ export function OfficesPage() {
       : { organizationId: activeOrganizationId, reason: text };
     const main = profile && editing.kind === "edit" && editing.main !== (profile.mainOfficeId === editing.id)
       ? { organizationId: activeOrganizationId, ...(editing.main ? { mainOfficeId: editing.id } : { clearMainOffice: true }) } : null;
-    void run(async () => { await api.post(path, body); if (main) await api.post("/v1/office-profile", main); setEditing(null); }, editing.kind === "edit" ? "Changes saved. Its clients and caregivers keep their assignments." : "Changes saved. Office retired.");
+    const done = editing.kind === "edit" ? "Changes saved. Its clients and caregivers keep their assignments." : "Changes saved. Office retired.";
+    if (!main) return void run(async () => { await api.post(path, body); setEditing(null); }, done);
+    // Two saves (the office, then the agency's main office): when only the first lands, say which part saved and keep the form open.
+    void (async () => {
+      setState({ busy: true, error: null, done: null });
+      try { await api.post(path, body); }
+      catch (cause) { setState({ busy: false, error: saveFailed(cause), done: null }); return; }
+      try { await api.post("/v1/office-profile", main); }
+      catch (cause) {
+        await refresh().catch(() => undefined);
+        setState({ busy: false, error: `Office details saved. Main office not saved. Your unsaved entries are still here.${cause instanceof Error && cause.message ? ` Main office: ${cause.message}` : ""}`, done: null });
+        return;
+      }
+      await refresh().catch(() => undefined); setEditing(null); setState({ busy: false, error: null, done });
+    })();
   };
   const reactivate = (id: string) => void run(() => api.post(`/v1/offices/${id}/reactivate`, { organizationId: activeOrganizationId }), "Changes saved. Office reactivated.");
   const countyField = (value: string, onChange: (v: string) => void) => (
