@@ -37,7 +37,7 @@ async function openAssign() {
   await drawer.findByTestId("assignment-outcome");
   return drawer;
 }
-const reason = (scope: ReturnType<typeof within> | typeof screen, text: string) => fireEvent.change(scope.getByLabelText("Override reason (required)"), { target: { value: text } });
+const reason = (scope: ReturnType<typeof within> | typeof screen, text: string) => fireEvent.change(scope.getByLabelText("Reason (required)"), { target: { value: text } });
 
 describe("Owner override where the shift is saved", () => {
   it("assignment: lists every block and the one-shift scope; one reason and one action save the shift with the approvals", async () => {
@@ -46,13 +46,18 @@ describe("Owner override where the shift is saved", () => {
     const box = within(await drawer.findByRole("group", { name: "Owner override" }));
     expect(box.getByText("Synthetic daily limit.", { exact: false })).toBeInTheDocument();
     expect(box.getByText("Synthetic requirement not confirmed.", { exact: false })).toBeInTheDocument();
-    expect(box.getByTestId("override-scope")).toHaveTextContent(/This shift only: .*09:00 to 10:00, Synthetic Caregiver, Synthetic Client, Personal care/);
+    const summary = box.getByTestId("override-scope");
+    for (const part of ["Synthetic Caregiver", "Synthetic Client", "Personal care", "Mon, Jan 7 · 9 to 10 AM"]) expect(summary).toHaveTextContent(part);
+    expect(box.getByText(/^For this shift only\./)).toHaveTextContent("The caregiver's status does not change.");
+    expect(box.getAllByTestId("override-block")).toHaveLength(2);
+    expect(box.getAllByText("Can be overridden")).toHaveLength(2);
+    expect(box.getByRole("button", { name: "Choose another caregiver" })).toBeInTheDocument();
     expect(drawer.getByTestId("assignment-outcome")).toHaveClass("sr-only");       // not repeated on screen, still announced
     expect(drawer.getByTestId("assignment-outcome")).toHaveTextContent("Blocked");
-    expect(box.getByRole("button", { name: "Allow and save" })).toBeDisabled();       // a reason is required
+    expect(box.getByRole("button", { name: "Override and assign" })).toBeDisabled();       // a reason is required
     expect(drawer.getByRole("button", { name: "Assign" })).toBeDisabled();
     reason(box, "Synthetic: care must go ahead");
-    fireEvent.click(box.getByRole("button", { name: "Allow and save" }));
+    fireEvent.click(box.getByRole("button", { name: "Override and assign" }));
     expect(await screen.findByText("Caregiver assigned with your override.")).toBeInTheDocument();
     const sent = calls.filter((c) => c.path === "/v1/shift-override" && c.method === "POST");
     expect(sent).toHaveLength(1);
@@ -65,7 +70,7 @@ describe("Owner override where the shift is saved", () => {
     const box = within(await screen.findByRole("group", { name: "Owner override" }));
     expect(box.getByTestId("override-scope")).toHaveTextContent("Synthetic Client");
     expect(box.getByTestId("override-scope")).not.toHaveTextContent("CL-1");
-    expect(box.getByText("Details").closest("div")).toContainElement(box.getByRole("heading", { name: "Owner override" }));
+    expect(box.getByText("Details").closest("div")).toContainElement(box.getByRole("heading", { name: "Override" }));
     expect(screen.getAllByText("Details")).toHaveLength(1);
   });
   it("a new shift is approved and saved directly, without first saving it open", async () => {
@@ -79,7 +84,8 @@ describe("Owner override where the shift is saved", () => {
     fireEvent.change(screen.getByLabelText("Caregiver (optional)"), { target: { value: CG } });
     const box = within(await screen.findByRole("group", { name: "Owner override" }));
     reason(box, "Synthetic: care must go ahead");
-    fireEvent.click(box.getByRole("button", { name: "Allow and save" }));
+    expect(fireEvent.keyDown(box.getByLabelText("Reason (required)"), { key: "Enter" })).toBe(false);   // Enter must not submit the shift form
+    fireEvent.click(box.getByRole("button", { name: "Override and assign" }));
     expect(await screen.findByText(/^Shift scheduled with your override\./)).toBeInTheDocument();
     expect(calls.find((c) => c.path === "/v1/shift-override" && c.method === "POST")?.body).toMatchObject({ action: "create", clientId: CLIENT, serviceId: SVC, caregiverRecordId: CG });
     expect(calls.some((c) => c.path === "/v1/shifts" && c.method === "POST")).toBe(false);
@@ -89,8 +95,8 @@ describe("Owner override where the shift is saved", () => {
     const drawer = await openAssign();
     const box = within(await drawer.findByRole("group", { name: "Owner override" }));
     expect(box.getByText("Cannot be overridden")).toBeInTheDocument();
-    expect(box.queryByRole("button", { name: "Allow and save" })).not.toBeInTheDocument();
-    expect(box.queryByLabelText("Override reason (required)")).not.toBeInTheDocument();
+    expect(box.queryByRole("button", { name: "Override and assign" })).not.toBeInTheDocument();
+    expect(box.queryByLabelText("Reason (required)")).not.toBeInTheDocument();
   });
   it("says when an earlier approval ends, and shows a refusal from the server", async () => {
     setup({ earlier: true, refuse: "What blocks this shift has changed. Review it again." });
@@ -98,7 +104,7 @@ describe("Owner override where the shift is saved", () => {
     const box = within(await drawer.findByRole("group", { name: "Owner override" }));
     expect(box.getByText("The earlier approval ends and stays in history.")).toBeInTheDocument();
     reason(box, "Synthetic reason");
-    fireEvent.click(box.getByRole("button", { name: "Allow and save" }));
+    fireEvent.click(box.getByRole("button", { name: "Override and assign" }));
     expect(await box.findByText("What blocks this shift has changed. Review it again.")).toBeInTheDocument();
   });
   it.each([
@@ -110,6 +116,6 @@ describe("Owner override where the shift is saved", () => {
     await openAssign();
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole("group", { name: "Owner override" })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Allow and save" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Override and assign" })).not.toBeInTheDocument());
   });
 });

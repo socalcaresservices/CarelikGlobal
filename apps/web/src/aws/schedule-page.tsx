@@ -176,7 +176,7 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
     }
   }
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-3 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
+    <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-3 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 [&:has([data-testid=owner-override])_button[type=submit]]:hidden">
       <div className="sm:col-span-2">
         <label htmlFor="sh-client" className="block text-sm font-medium text-slate-700">Client</label>
         <select id="sh-client" value={form.clientId} onChange={(e) => { setCaregiverChosen(false); set("clientId", e.target.value); }} className={inputClass}>
@@ -206,7 +206,7 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
       {form.caregiverRecordId && form.serviceId ? (
         <div className="sm:col-span-2">
           <AssignmentChecks onReady={setReady} outcome={refusal} note="Authorized time is confirmed when you schedule." input={{ caregiverRecordId: form.caregiverRecordId, serviceId: form.serviceId, ...(form.clientId ? { clientId: form.clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime }}
-            override={{ clientName: chosenClient ? nameWithCode(clientName(chosenClient), chosenClient.clientCode, chosenClient.duplicateName) : undefined, confirmLongShift: isLong && longConfirmed, disabled: isLong && !longConfirmed, onSaved: async (s) => { await refresh(); setState({ busy: false, error: null }); onDone(`Shift scheduled with your override. ${hours(s.reservedMinutes ?? 0)} reserved; ${hours(Number(s.remainingMinutes ?? 0))} of authorized time left this month.`); } }} />
+            override={{ clientName: chosenClient ? nameWithCode(clientName(chosenClient), chosenClient.clientCode, chosenClient.duplicateName) : undefined, confirmLongShift: isLong && longConfirmed, disabled: isLong && !longConfirmed, onChooseAnother: () => { setCaregiverChosen(true); set("caregiverRecordId", ""); document.getElementById("sh-caregiver")?.focus(); }, onSaved: async (s) => { await refresh(); setState({ busy: false, error: null }); onDone(`Shift scheduled with your override. ${hours(s.reservedMinutes ?? 0)} reserved; ${hours(Number(s.remainingMinutes ?? 0))} of authorized time left this month.`); } }} />
         </div>
       ) : (
         <>
@@ -283,7 +283,7 @@ function ShiftActions({ s, action, onClose, onDone }: { s: Shift; action: Exclud
     );
   }
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-2 grid gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-2">
+    <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-2 grid gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-2 [&:has([data-testid=owner-override])_button[type=submit]]:hidden">
       {action === "assign" && s.serviceId && (hasPermission("matching.read") || hasPermission("shifts.manage")) ? (
         <div className="sm:col-span-2"><ReplacementSuggestions shift={s} onChoose={(rec) => { setPick(rec); key.current = newIdempotencyKey(); }} /></div>
       ) : null}
@@ -298,7 +298,7 @@ function ShiftActions({ s, action, onClose, onDone }: { s: Shift; action: Exclud
       {action === "assign" && pick && s.serviceId ? (
         <div className="sm:col-span-2">
           <AssignmentChecks onReady={setReady} input={{ caregiverRecordId: pick, serviceId: s.serviceId, clientId: s.clientId, startsAt: s.startsAt, endsAt: s.endsAt, context: "reschedule", excludeShiftId: s.shiftId }}
-            override={{ clientName: s.clientName ? nameWithCode(s.clientName, s.clientCode, s.duplicateName) : undefined, changeReason: reason, onSaved: async () => { await refresh(); onDone("Caregiver assigned with your override."); } }} />
+            override={{ clientName: s.clientName ? nameWithCode(s.clientName, s.clientCode, s.duplicateName) : undefined, changeReason: reason, onChooseAnother: () => { setPick(""); key.current = newIdempotencyKey(); document.getElementById(`${id}-cg`)?.focus(); }, onSaved: async () => { await refresh(); onDone("Caregiver assigned with your override."); } }} />
         </div>
       ) : null}
       {action !== "assign" || covered ? (
@@ -447,6 +447,8 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
   );
   const formsDrawer = (
     <Drawer open={action !== null && forms !== null} title={action ? `${ACTION_TITLE[action]}: ${shiftLabel}` : "Shift"} help="The shift's details and the actions available on it." onClose={() => setAction(null)}>
+      {/* The override box carries its own summary (mockup C4), so this one steps aside while it is up. */}
+      <div className="[&:has([data-testid=owner-override])>dl]:hidden">
       <dl data-testid="shift-drawer-summary" className="mb-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-slate-600">Client</dt><dd className="font-medium text-slate-950">{clientText}</dd>
         <dt className="text-slate-600">When</dt><dd>{when(s.startsAt)}, {time(s.startsAt)}–{time(s.endsAt)}</dd>
@@ -455,6 +457,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
         <dt className="text-slate-600">Status</dt><dd>{DISPLAY_LABEL[stateKey] ?? STATE_LABEL[s.coverageState]}</dd>
       </dl>
       {forms}
+      </div>
     </Drawer>
   );
 
