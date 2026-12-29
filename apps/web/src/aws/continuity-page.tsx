@@ -77,7 +77,7 @@ export function ContinuityPage() {
         )}
         <p className="min-w-0 flex-[1_1_260px] text-sm">{line}</p>
         <InfoTip label="What is in the file">The next 14 days of shifts, this month’s authorized and remaining hours, active clients, the Care Team and outage records. It opens in any browser without Ogevia.</InfoTip>
-        <Button className="min-h-11 w-full sm:min-h-[38px] sm:w-auto" disabled={busy} onClick={() => void download()}>
+        <Button className="min-h-11 sm:min-h-[38px]" disabled={busy} onClick={() => void download()}>
           {busy ? "Preparing…" : "Download backup"}
         </Button>
         {done ? <p role="status" className="w-full text-sm text-emerald-800">{done}</p> : null}

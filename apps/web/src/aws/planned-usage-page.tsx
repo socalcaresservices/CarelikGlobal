@@ -162,7 +162,7 @@ export function PlannedUsagePage() {
               <>
                 <span className="whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900"><span aria-hidden="true">! </span>{untargeted} of {all.length} have no target</span>
                 <span className="min-w-0 flex-[1_1_260px] text-sm">Without a target, Ogevia cannot tell who is falling behind.</span>
-                <Button type="button" className="min-h-11 w-full sm:min-h-[38px] sm:w-auto" aria-pressed={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? "Show targets only" : canPlan ? "Set targets" : "Show all"}</Button>
+                <Button type="button" className="min-h-11 sm:min-h-[38px]" aria-pressed={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? "Show targets only" : canPlan ? "Set targets" : "Show all"}</Button>
               </>
             ) : <span className="min-h-[38px] flex-1 text-sm font-semibold leading-[38px]">Every line has a target</span>}
           </div>
