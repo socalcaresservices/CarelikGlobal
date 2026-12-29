@@ -1,3 +1,5 @@
+import { useUnsavedChanges } from "./unsaved-changes";
+import { UnsavedNote } from "./unsaved-changes-ui";
 import { useState } from "react";
 import { Button, Card } from "@carelik/ui";
 import { isSwitchedOff } from "./home-labels-data";
@@ -5,6 +7,7 @@ import { ATTENTION_LABEL, BILLING_LABEL, STATUS_LABEL, useConcurrentCare, useCon
 import { InfoTip } from "./ui/info-tip";
 import { HelpLine } from "./ui/help-line";
 
+const CC_FORM = "concurrent-care-form";
 const field = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 const lab = "block text-xs font-medium text-slate-600";
 const err = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
@@ -62,7 +65,10 @@ function ApprovalForm({ ov, urgent }: { ov: CcOverview; urgent: boolean }) {
   const [ev, setEv] = useState({ type: "", ref: "", text: "" });
   const [st, setSt] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   const reason = reasons.find((r) => r.id === f.reasonId);
-  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  const set = (k: keyof typeof f) => (v: string) => { setSt((x) => (x.done ? { ...x, done: false } : x)); setF((x) => ({ ...x, [k]: v })); };
+  // Entries that would be lost on leaving. The dates and the overlap limit start filled in, so they do not count.
+  const dirty = !st.done && [f.clientId, f.serviceId, f.reasonId, f.detail, f.what, f.why].some((v) => v.trim() !== "");
+  useUnsavedChanges(dirty, CC_FORM);
   async function submit() {
     if (!f.clientId || !f.serviceId || !reason) return setSt({ busy: false, error: "Choose the client, the service and a reason.", done: false });
     if (reason.requires_detail && f.detail.trim().length < 3) return setSt({ busy: false, error: "This reason needs an explanation.", done: false });
@@ -103,7 +109,10 @@ function ApprovalForm({ ov, urgent }: { ov: CcOverview; urgent: boolean }) {
       )}
       {st.error ? <p role="alert" className="text-sm text-red-700">{st.error}</p> : null}
       {st.done ? <p role="status" className="text-sm text-green-800">Changes saved.</p> : null}
-      <Button type="submit" disabled={st.busy}>{urgent ? "Record urgent overlap" : "Approve overlapping care"}</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={st.busy || !dirty}>{st.busy ? "Saving..." : urgent ? "Record urgent overlap" : "Approve overlapping care"}</Button>
+        <UnsavedNote show={dirty && !st.busy} />
+      </div>
     </form>
   );
 }
@@ -193,17 +202,21 @@ function ReasonsEditor({ ov }: { ov: CcOverview }) {
 
 function ReviewHours({ ov }: { ov: CcOverview }) {
   const run = useCcCommand();
-  const [hours, setHours] = useState(String(ov.review_hours ?? 24)); const [note, setNote] = useState("");
+  const saved = String(ov.review_hours ?? 24);
+  const [hours, setHours] = useState(saved); const [note, setNote] = useState("");
+  const dirty = hours !== saved || note.trim() !== "";
+  useUnsavedChanges(dirty, CC_FORM);
   const [st, setSt] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   async function save() {
     setSt({ busy: true, error: null, done: false });
-    try { await run({ action: "set_review_hours", hours: Number(hours), note: note.trim() || "Review time updated" }); setSt({ busy: false, error: null, done: true }); } catch (e) { setSt({ busy: false, error: err(e, "Not saved."), done: false }); }
+    try { await run({ action: "set_review_hours", hours: Number(hours), note: note.trim() || "Review time updated" }); setNote(""); setSt({ busy: false, error: null, done: true }); } catch (e) { setSt({ busy: false, error: err(e, "Not saved."), done: false }); }
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="flex flex-wrap items-end gap-2" data-testid="cc-review-hours">
       <label className={lab}>Urgent overlaps must be reviewed within (hours)<input type="number" min={1} max={168} className={field} value={hours} onChange={(e) => setHours(e.target.value)} /></label>
       <label className={lab}>Note<input className={field} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      <Button type="submit" variant="secondary" disabled={st.busy}>Save</Button>
+      <Button type="submit" variant="secondary" disabled={st.busy || !dirty}>{st.busy ? "Saving..." : "Save changes"}</Button>
+      <UnsavedNote show={dirty && !st.busy} />
       {st.error ? <p role="alert" className="w-full text-sm text-red-700">{st.error}</p> : null}{st.done ? <p role="status" className="w-full text-sm text-green-800">Changes saved.</p> : null}
       <HelpLine>This is the agency's internal review time. It is separate from any incident-reporting deadline that applies to an event.</HelpLine>
     </form>
