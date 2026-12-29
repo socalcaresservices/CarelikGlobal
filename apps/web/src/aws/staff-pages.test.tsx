@@ -245,41 +245,72 @@ describe("Staff", () => {
     expect(lastPost(api, `/v1/staff/${PROFILE_PENDING}/invitation/resend`)?.body).toEqual({ organizationId: ORG });
   });
 
-  it("the person forms follow the shared save pattern: off until something changes, Unsaved changes, and a warning before entries are dropped", async () => {
+  it("the person panel follows the shared save pattern: one Save, off until something changes, Unsaved changes, and a warning before entries are dropped", async () => {
     const api = renderAt("/staff", "organization_owner");
-    fireEvent.click((await manage("Synthetic Manager")).getByRole("button", { name: "Change role: Synthetic Manager" }));
-    const form = await screen.findByRole("form", { name: "Change role" });
-    const submit = within(form).getByRole("button", { name: "Change role" });
-    expect(submit).toBeDisabled();
-    expect(within(form).queryByText("Unsaved changes")).not.toBeInTheDocument();
-    fireEvent.change(within(form).getByLabelText("Reason"), { target: { value: "Covering the front desk" } });
-    expect(within(form).getByText("Unsaved changes")).toBeInTheDocument();
-    fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    const panel = await manage("Synthetic Manager");
+    const save = panel.getByRole("button", { name: "Save changes" });
+    expect(save).toBeDisabled();
+    expect(panel.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    expect(panel.queryByLabelText("Reason for the role change")).toBeNull();   // asked for only when the role changes
+    fireEvent.change(panel.getByLabelText("Role"), { target: { value: "scheduler" } });
+    expect(panel.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(save).toBeEnabled();
+    fireEvent.change(panel.getByLabelText("Reason for the role change"), { target: { value: "Covering the front desk" } });
+    fireEvent.click(panel.getByRole("button", { name: "Cancel" }));
     const warn = await screen.findByRole("alertdialog");
     fireEvent.click(within(warn).getByRole("button", { name: "Keep editing" }));
-    expect(within(form).getByLabelText("Reason")).toHaveValue("Covering the front desk");
-    fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(panel.getByLabelText("Role")).toHaveValue("scheduler");
+    expect(panel.getByLabelText("Reason for the role change")).toHaveValue("Covering the front desk");
+    fireEvent.click(panel.getByRole("button", { name: "Cancel" }));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard changes" }));
-    await waitFor(() => expect(screen.queryByRole("form", { name: "Change role" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Manage Synthetic Manager" })).not.toBeInTheDocument());
     expect(lastPost(api, `/v1/staff-roles/${MGR}`)).toBeUndefined();
   });
 
   it("changing a role needs a different role and a reason; yourself and the Owner cannot be changed; a refusal from the server is shown", async () => {
     const api = renderAt("/staff", "organization_owner");
-    expect((await manage("Synthetic Admin")).queryByRole("button", { name: /Change role/ })).toBeNull();   // yourself / the Owner role
-    fireEvent.click((await manage("Synthetic Manager")).getByRole("button", { name: "Change role: Synthetic Manager" }));
-    const form = await screen.findByRole("form", { name: "Change role" });
-    const submit = within(form).getByRole("button", { name: "Change role" });
-    expect(submit).toBeDisabled();   // same role, no reason
-    fireEvent.change(within(form).getByLabelText("Role"), { target: { value: "scheduler" } });
-    expect(submit).toBeDisabled();   // still no reason
-    fireEvent.change(within(form).getByLabelText("Reason"), { target: { value: "FAIL" } });
-    fireEvent.click(submit);
-    expect(await within(form).findByRole("alert")).toHaveTextContent("The Owner role is protected");
-    fireEvent.change(within(form).getByLabelText("Reason"), { target: { value: "New duties" } });
-    fireEvent.click(submit);
-    await waitFor(() => expect(screen.getAllByRole("status").map((e) => e.textContent)).toContain("Changes saved. Role changed."));
+    const own = await manage("Synthetic Admin");
+    expect(own.queryByRole("combobox", { name: "Role" })).toBeNull();   // yourself / the Owner role: shown, not changeable
+    const panel = await manage("Synthetic Manager");
+    const save = panel.getByRole("button", { name: "Save changes" });
+    expect(save).toBeDisabled();   // same role
+    fireEvent.change(panel.getByLabelText("Role"), { target: { value: "scheduler" } });
+    fireEvent.click(save);   // no reason yet
+    expect(await panel.findByRole("alert")).toHaveTextContent("Give the reason for the role change");
+    expect(lastPost(api, `/v1/staff-roles/${MGR}`)).toBeUndefined();
+    fireEvent.change(panel.getByLabelText("Reason for the role change"), { target: { value: "FAIL" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(panel.getByRole("alert")).toHaveTextContent("The Owner role is protected"));
+    expect(panel.getByLabelText("Role")).toHaveValue("scheduler");   // the entries are still there
+    fireEvent.change(panel.getByLabelText("Reason for the role change"), { target: { value: "New duties" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.getAllByRole("status").map((e) => e.textContent)).toContain("Changes saved."));
     expect(lastPost(api, `/v1/staff-roles/${MGR}`)?.body).toEqual({ organizationId: ORG, role: "scheduler", reason: "New duties" });
+  });
+
+  it("the job title is saved with the same Save; for an account without a profile it adds the profile", async () => {
+    const api = renderAt("/staff", "organization_owner");
+    const panel = await manage("Synthetic Manager");
+    expect(panel.getByLabelText("Job title")).toHaveValue("");   // Not added yet
+    fireEvent.change(panel.getByLabelText("Job title"), { target: { value: T_OFFICE } });
+    fireEvent.click(panel.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(lastPost(api, `/v1/staff-members/${MGR}/profile`)?.body).toEqual({ organizationId: ORG, staffTypeId: T_OFFICE }));
+    expect(lastPost(api, `/v1/staff-roles/${MGR}`)).toBeUndefined();   // the role was not touched
+    await waitFor(() => expect(screen.getAllByRole("status").map((e) => e.textContent)).toContain("Changes saved."));
+  });
+
+  it("when the role saves and the job title does not, the panel says which part is saved and keeps the title entry", async () => {
+    const api = renderAt("/staff", "organization_owner");
+    const panel = await manage("Abe Active");
+    fireEvent.change(panel.getByLabelText("Role"), { target: { value: "manager" } });
+    fireEvent.change(panel.getByLabelText("Reason for the role change"), { target: { value: "Promoted" } });
+    fireEvent.change(panel.getByLabelText("Job title"), { target: { value: T_OFFICE } });
+    fireEvent.click(panel.getByRole("button", { name: "Save changes" }));   // the fake server has no route for this profile's save
+    await waitFor(() => expect(panel.getByRole("alert")).toHaveTextContent("The role is saved. The job title is not:"));
+    expect(lastPost(api, "/v1/staff-roles/bbbbbbbb-0000-4000-8000-000000000003")?.body).toMatchObject({ role: "manager", reason: "Promoted" });
+    expect(lastPost(api, `/v1/staff/${PROFILE_ACTIVE}`)?.body).toMatchObject({ displayName: "Abe Active", staffTypeId: T_OFFICE, status: "active" });
+    expect(panel.getByLabelText("Job title")).toHaveValue(T_OFFICE);
+    expect(screen.getAllByRole("status").map((e) => e.textContent)).not.toContain("Changes saved.");
   });
 
   it("disable access reuses the accounts rule: a reason is required", async () => {

@@ -1,7 +1,7 @@
 import { InviteLanguageSelect } from "./invite-language";
 import { reportDate, reportTime } from "./report-format";
 import { inviteLanguageBody, type InviteLanguage } from "./invite-language-model";
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MobileSortControl, SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
@@ -85,7 +85,7 @@ function useStaffTypes(enabled: boolean) {
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
 // Setup > People (mockup S1): one title, two tabs (People, Roles and access), filter chips and one row per person with one next step.
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
-type ActionKind = "manage" | "edit" | "invite" | "role" | "access" | "history" | "member";
+type ActionKind = "manage" | "edit" | "invite" | "access" | "history";
 type Panel = { kind: "add" } | { kind: ActionKind; row: StaffRow };
 
 const ALL = "all";
@@ -369,11 +369,9 @@ function PersonRow({ row, open, step, offices, work, caregiver, canManage, canAc
       {/* One person, one panel (mockup S2): everything for this person opens beside the list, not inside it. */}
       <Drawer open={!!open} title={row.displayName} onClose={() => confirmLeave(onClose, PERSON_FORM)}>
         {open ? <div data-testid="person-panel">
-        {open.kind === "manage" ? <ManagePanel row={row} caregiver={caregiver} canManage={canManage} canAccounts={canAccounts} canCaregivers={canCaregivers} types={types} onOpen={onOpen} onClose={onClose} /> : null}
+        {open.kind === "manage" ? <ManagePanel row={row} caregiver={caregiver} canManage={canManage} canAccounts={canAccounts} canCaregivers={canCaregivers} types={types} onOpen={onOpen} onClose={onClose} onDone={onDone} /> : null}
         {open.kind === "edit" ? <ProfileForm title="Edit staff" row={row} types={types} onDone={onDone} onCancel={onClose} /> : null}
-        {open.kind === "member" ? <MemberForm row={row} types={types} onDone={onDone} onCancel={onClose} /> : null}
         {open.kind === "invite" ? <InviteForm row={row} onDone={onDone} onCancel={onClose} /> : null}
-        {open.kind === "role" ? <RoleForm row={row} onDone={onDone} onCancel={onClose} /> : null}
         {open.kind === "access" ? <AccessForm row={row} onDone={onDone} onCancel={onClose} /> : null}
         {open.kind === "history" ? <History row={row} onClose={onClose} /> : null}
         </div> : null}
@@ -386,53 +384,117 @@ const PERSON_FORM = "person-form";
 const panelBlock = "space-y-1.5";
 const panelLabel = "text-[13px] font-semibold text-og-ink";
 
-/** Everything that can be done with one person, and the contact details the table no longer has columns for. */
-function ManagePanel({ row, caregiver, canManage, canAccounts, canCaregivers, types, onOpen, onClose }: {
+/**
+ * One person, one panel (mockup S2): role, job title, offices, sign-in, and one Cancel / Save changes for the role and the job title.
+ * A role change still needs its reason (the server records it); office access and sign-in keep their own rules and save where they are changed.
+ */
+function ManagePanel({ row, caregiver, canManage, canAccounts, canCaregivers, types, onOpen, onClose, onDone }: {
   row: StaffRow; caregiver: Caregiver | undefined; canManage: boolean; canAccounts: boolean; canCaregivers: boolean; types: StaffType[];
-  onOpen: (kind: ActionKind) => void; onClose: () => void;
+  onOpen: (kind: ActionKind) => void; onClose: () => void; onDone: (text: string) => Promise<void>;
 }) {
+  const api = useAwsApi();
+  const qc = useQueryClient();
+  const { activeOrganizationId } = useOrganization();
   const isProfile = row.profileId !== null, isMember = row.staffKey.startsWith("member:");
   const changeableRole = !row.isSelf && row.userId !== null && row.systemRole !== null && (row.systemRole === "caregiver" || (ASSIGNABLE_ROLES as readonly string[]).includes(row.systemRole));
   const hasAccount = row.accessStatus === "active" || row.accessStatus === "invitation_pending" || row.accessStatus === "disabled";
   const notSignedIn = row.accessStatus === "none" || row.accessStatus === "invitation_pending";
+  const roleEditable = canManage && changeableRole;
+  const titleEditable = canManage && types.length > 0 && (isProfile || isMember);
+  const [role, setRole] = useState(row.systemRole ?? "");
+  const [reason, setReason] = useState("");
+  const [title, setTitle] = useState(row.staffTypeId ?? "");
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  useEffect(() => { setRole(row.systemRole ?? ""); setTitle(row.staffTypeId ?? ""); }, [row.systemRole, row.staffTypeId]);
+  const roleChanged = roleEditable && role !== (row.systemRole ?? "");
+  const titleChanged = titleEditable && title !== (row.staffTypeId ?? "");
+  const dirty = roleChanged || titleChanged;
+  useUnsavedChanges(dirty, PERSON_FORM);
+  // The current title stays selectable even if it was deactivated since; new choices are the active titles only.
+  const titles = row.staffTypeId && !types.some((t) => t.id === row.staffTypeId) ? [{ id: row.staffTypeId, name: row.staffTypeName ?? "Current title" }, ...types] : types;
+  async function save() {
+    if (roleChanged && reason.trim().length < 3) return setState({ busy: false, error: "Give the reason for the role change (at least 3 characters)." });
+    setState({ busy: true, error: null });
+    let roleSaved = false;
+    try {
+      if (roleChanged) {
+        await api.post(`/v1/staff-roles/${row.userId}`, { organizationId: activeOrganizationId, role, reason: reason.trim() });
+        roleSaved = true;
+      }
+      if (titleChanged) {
+        await (isProfile
+          ? api.post(`/v1/staff/${row.profileId}`, { organizationId: activeOrganizationId, displayName: row.displayName, staffTypeId: title, contactEmail: row.contactEmail, phone: row.phone, status: row.status })
+          : api.post(`/v1/staff-members/${row.userId}/profile`, { organizationId: activeOrganizationId, staffTypeId: title }));
+      }
+      await onDone("Changes saved.");
+    } catch (cause) {
+      if (roleSaved) {   // part of it is saved: say which part, and show the saved role
+        setReason("");
+        await qc.invalidateQueries({ queryKey: staffKey(activeOrganizationId) });
+        setState({ busy: false, error: `The role is saved. The job title is not: ${saveFailed(cause)}` });
+      } else setState({ busy: false, error: saveFailed(cause) });
+    }
+  }
   const btn = (label: string, kind: ActionKind, shown = label) => (
-    <button type="button" className={setupButton} aria-label={`${label}: ${row.displayName}`} onClick={() => onOpen(kind)}>{shown}</button>
+    <button type="button" className={setupButton} aria-label={`${label}: ${row.displayName}`} onClick={() => confirmLeave(() => onOpen(kind), PERSON_FORM)}>{shown}</button>
   );
+  const field = "block w-full min-h-[44px] rounded-lg border border-slate-300 bg-og-card px-2.5 text-sm md:min-h-[38px]";
   return (
-    <section aria-label={`Manage ${row.displayName}`} className="space-y-4 text-sm">
-      <div className={panelBlock}>
-        <p className={panelLabel}>Role</p>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-medium text-og-ink">{roleName(row.systemRole)}</span>{canManage && changeableRole ? btn("Change role", "role") : null}</p>
-      </div>
-      <div className={panelBlock}>
-        <p className={panelLabel}>Job title</p>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-medium text-og-ink">{row.staffTypeName ?? "Not added yet"}</span>
-          {canManage && isProfile ? btn("Edit", "edit") : null}
-          {canManage && isMember && types.length > 0 ? btn("Add profile", "member") : null}
-        </p>
-        <p className="text-[13px] text-og-sub">
-          <span>Email: {row.contactEmail ?? "Not added yet"}</span>{" · "}
-          <span>Phone: {row.phone ?? "Not added yet"}</span>{" · "}
-          <span>{row.status === "inactive" ? "Inactive record" : "Active record"}</span>
-        </p>
-      </div>
-      {row.userId ? <PersonOfficeAccess userId={row.userId} personName={row.displayName} /> : null}
-      <div className={`${panelBlock} border-t border-og-line pt-3`}>
-        <p className="flex items-center justify-between gap-2"><span className={panelLabel}>Sign-in</span><span className={SIGN_IN[row.accessStatus].pill}>{SIGN_IN[row.accessStatus].label}</span></p>
-        <div className="flex flex-wrap items-center gap-2">
-          {canManage && isProfile && row.accessStatus === "none" && row.status === "active" ? btn("Invite", "invite") : null}
-          {canManage && isProfile && row.accessStatus === "invitation_pending" ? btn("Resend invite", "invite", "Invite again") : null}
-          {canAccounts && row.userId && !row.isSelf && hasAccount
-            ? btn(row.accessStatus === "disabled" ? "Enable access" : "Disable access", "access", row.accessStatus === "disabled" ? "Turn sign-in on" : "Turn sign-in off") : null}
+    <section aria-label={`Manage ${row.displayName}`}>
+      <form aria-label={`Details of ${row.displayName}`} className="space-y-4 text-sm" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <div className={panelBlock}>
+          <div className="flex items-center gap-1.5"><label htmlFor="person-role" className={panelLabel}>Role</label><InfoTip label="About Role">Decides what they can see and do.</InfoTip></div>
+          {roleEditable ? (
+            <select id="person-role" value={role} disabled={state.busy} onChange={(e) => { setRole(e.target.value); setState({ busy: false, error: null }); }} className={field}>
+              {row.caregiverRecordId ? <option value="caregiver">Caregiver only</option> : null}{ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}
+            </select>
+          ) : <p id="person-role" className="font-medium text-og-ink">{roleName(row.systemRole)}</p>}
+          {roleChanged ? (
+            <label className="block text-[13px] font-medium text-og-ink">Reason for the role change
+              <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} disabled={state.busy} className={`${inputClass} text-sm`} />
+            </label>
+          ) : null}
         </div>
-        {!isProfile && row.caregiverRecordId && notSignedIn
-          ? <SendSignInLink caregiverRecordId={row.caregiverRecordId} hasContact={caregiver?.hasContact ?? !!row.contactEmail} canManage={canCaregivers} lastSentAt={caregiver?.invitationLastSentAt ?? null} /> : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-3 border-t border-og-line pt-3">
-        {isProfile ? btn("History", "history") : null}
-        {row.caregiverRecordId ? <Link className={setupLink} to={`/care-team/${row.caregiverRecordId}`}>Open caregiver</Link> : null}
-        <button type="button" className={setupLink} onClick={onClose}>Close</button>
-      </div>
+        <div className={panelBlock}>
+          <div className="flex items-center gap-1.5"><label htmlFor="person-title" className={panelLabel}>Job title</label><InfoTip label="About Job title">Label only. It gives no access.</InfoTip></div>
+          {titleEditable ? (
+            <select id="person-title" value={title} disabled={state.busy} onChange={(e) => { setTitle(e.target.value); setState({ busy: false, error: null }); }} className={field}>
+              {row.staffTypeId ? null : <option value="">Not added yet</option>}
+              {titles.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          ) : <p id="person-title" className="font-medium text-og-ink">{row.staffTypeName ?? "Not added yet"}</p>}
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-og-sub">
+            <span>Email: {row.contactEmail ?? "Not added yet"}</span>{" · "}
+            <span>Phone: {row.phone ?? "Not added yet"}</span>{" · "}
+            <span>{row.status === "inactive" ? "Inactive record" : "Active record"}</span>
+            {canManage && isProfile ? btn("Edit", "edit", "Edit name and contact") : null}
+          </p>
+        </div>
+        {row.userId ? <PersonOfficeAccess userId={row.userId} personName={row.displayName} /> : null}
+        <div className={`${panelBlock} border-t border-og-line pt-3`}>
+          <p className="flex items-center justify-between gap-2"><span className={panelLabel}>Sign-in</span><span className={SIGN_IN[row.accessStatus].pill}>{SIGN_IN[row.accessStatus].label}</span></p>
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage && isProfile && row.accessStatus === "none" && row.status === "active" ? btn("Invite", "invite") : null}
+            {canManage && isProfile && row.accessStatus === "invitation_pending" ? btn("Resend invite", "invite", "Invite again") : null}
+            {canAccounts && row.userId && !row.isSelf && hasAccount
+              ? btn(row.accessStatus === "disabled" ? "Enable access" : "Disable access", "access", row.accessStatus === "disabled" ? "Turn on sign-in" : "Turn off sign-in") : null}
+          </div>
+          {!isProfile && row.caregiverRecordId && notSignedIn
+            ? <SendSignInLink caregiverRecordId={row.caregiverRecordId} hasContact={caregiver?.hasContact ?? !!row.contactEmail} canManage={canCaregivers} lastSentAt={caregiver?.invitationLastSentAt ?? null} /> : null}
+        </div>
+        {isProfile || row.caregiverRecordId ? (
+          <div className="flex flex-wrap items-center gap-3 border-t border-og-line pt-3">
+            {isProfile ? btn("History", "history") : null}
+            {row.caregiverRecordId ? <Link className={setupLink} to={`/care-team/${row.caregiverRecordId}`}>Open caregiver</Link> : null}
+          </div>
+        ) : null}
+        {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-og-line pt-3">
+          <UnsavedNote show={dirty && !state.busy} className="mr-auto" />
+          <Button type="button" variant="secondary" disabled={state.busy} onClick={() => confirmLeave(onClose, PERSON_FORM)}>{roleEditable || titleEditable ? "Cancel" : "Close"}</Button>
+          {roleEditable || titleEditable ? <Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save changes"}</Button> : null}
+        </div>
+      </form>
     </section>
   );
 }
@@ -492,26 +554,6 @@ function ProfileForm({ title, row, types, onDone, onCancel }: { title: string; r
       {save.isError ? <p role="alert" className="text-sm text-red-700">{saveFailed(save.error)}</p> : null}
       <FormActions pending={save.isPending} label={row ? "Save changes" : "Add office staff"} onCancel={onCancel} disabled={!name.trim() || !typeId}
         dirty={name !== (row?.displayName ?? "") || chosenType !== (row?.staffTypeId ?? "") || email !== (row?.contactEmail ?? "") || phone !== (row?.phone ?? "") || status !== (row?.status ?? "active")} />
-    </form>
-  );
-}
-
-function MemberForm({ row, types, onDone, onCancel }: { row: StaffRow; types: StaffType[]; onDone: (t: string) => Promise<void>; onCancel: () => void }) {
-  const api = useAwsApi();
-  const { activeOrganizationId } = useOrganization();
-  const [typeId, setTypeId] = useState(types[0]?.id ?? "");
-  const save = useMutation({
-    mutationFn: () => api.post(`/v1/staff-members/${row.userId}/profile`, { organizationId: activeOrganizationId, staffTypeId: typeId }),
-    onSuccess: () => onDone("Profile added."),
-  });
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label="Add profile">
-      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Add profile for {row.displayName}</h2><InfoTip label="About this section">Adds a staff profile for this account.</InfoTip></div>
-      <label className="block text-sm font-medium text-slate-800">Staff type
-        <select value={typeId} onChange={(e) => setTypeId(e.target.value)} className={inputClass}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-      </label>
-      {save.isError ? <p role="alert" className="text-sm text-red-700">{saveFailed(save.error)}</p> : null}
-      <FormActions pending={save.isPending} label="Add profile" onCancel={onCancel} disabled={!typeId} dirty={typeId !== (types[0]?.id ?? "") ? true : "action"} />
     </form>
   );
 }
@@ -626,31 +668,6 @@ function BulkInvite({ rows, onDone }: { rows: StaffRow[]; onDone: (text: string)
         </div>
       ) : null}
     </section>
-  );
-}
-
-function RoleForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: string) => Promise<void>; onCancel: () => void }) {
-  const api = useAwsApi();
-  const { activeOrganizationId } = useOrganization();
-  const [role, setRole] = useState(row.systemRole ?? "staff");
-  const [reason, setReason] = useState("");
-  const save = useMutation({
-    mutationFn: () => api.post(`/v1/staff-roles/${row.userId}`, { organizationId: activeOrganizationId, role, reason: reason.trim() }),
-    onSuccess: () => onDone("Changes saved. Role changed."),
-  });
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label="Change role">
-      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Change the role of {row.displayName}</h2><InfoTip label="About this section">Changes what this person may see and do.</InfoTip></div>
-      {row.caregiverRecordId ? <HelpLine>Office roles keep caregiver access under the same sign-in.</HelpLine> : null}
-      <label className="block text-sm font-medium text-slate-800">Role
-        <select value={role} onChange={(e) => setRole(e.target.value)} className={inputClass}>{row.caregiverRecordId ? <option value="caregiver">Caregiver only</option> : null}{ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}</select>
-      </label>
-      <label className="block text-sm font-medium text-slate-800">Reason
-        <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} className={inputClass} />
-      </label>
-      {save.isError ? <p role="alert" className="text-sm text-red-700">{saveFailed(save.error)}</p> : null}
-      <FormActions pending={save.isPending} label="Change role" onCancel={onCancel} disabled={role === row.systemRole || reason.trim().length < 3} dirty={role !== (row.systemRole ?? "staff") || reason !== ""} />
-    </form>
   );
 }
 

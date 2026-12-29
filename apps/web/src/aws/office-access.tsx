@@ -110,7 +110,7 @@ export function PersonOfficeAccess({ userId, personName }: { userId: string; per
   const events = history.data ?? [];
   return (
     <section aria-label={`Office access for ${personName}`} className="space-y-1.5 text-[13px]">
-      <p className="font-medium text-og-ink">Office access</p>
+      <p className="text-[13px] font-semibold text-og-ink">Offices</p>
       {person.isSelf ? <p className="text-og-sub">You cannot change your own office access.</p> : null}
       {access.grantable.length === 0 ? <p className="text-og-sub">You have no office to give.</p> : null}
       {access.grantable.map((o) => {
@@ -131,7 +131,8 @@ export function PersonOfficeAccess({ userId, personName }: { userId: string; per
       {error ? <p role="alert" className="text-red-800">{error}</p> : null}
       {events[0] ? (
         <div className="text-og-sub">
-          {all ? <ul>{events.map((h, i) => <li key={i}>{line(h)}</li>)}</ul> : <p>Latest change: {line(events[0])}</p>}
+          <p className="text-[13px] font-semibold text-og-ink">Office history</p>
+          {all ? <ul>{events.map((h, i) => <li key={i}>{line(h)}</li>)}</ul> : <p>{line(events[0])}</p>}
           {events.length > 1 ? <button type="button" className={setupLink} aria-expanded={all} onClick={() => setAll((x) => !x)}>{all ? "Show latest only" : "See all"}</button> : null}
         </div>
       ) : null}
