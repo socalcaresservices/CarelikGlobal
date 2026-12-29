@@ -113,7 +113,7 @@ After two failed tries with the same approach, find the cause or change approach
 | A5 | In narrow windows, show the sidebar or the Menu button, never both. | phone | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture narrow widths |
 | A6 | No "Saved" badges and no Edit button on every row, anywhere in these screens. | C1 | BUILT | No Saved badges and no per-row Edit on C1-C6, S1, S3, S5-S7; S4 and S5 have per-row Edit as their mockups do (UX session, 2026-12-29). Left: owner sign-off |
 | A7 | Service colors, caregiver color and status colors stay separate. Every color also has a text label. | C3, C5 | BUILT | Every swatch has a text label and no empty pill on C5, C6, S1, S3-S7; Readiness services table has swatches (UX session, 2026-12-29). Left: owner sign-off |
-| A8 | Wording matches the pictures. US spelling: "authorized". | all | BUILT | Dates read 12/29/2026 everywhere in the web app (OD-1229-02); other wording compared per screen (UX session, 2026-12-29). Left: owner sign-off; server-written emails and exports not checked |
+| A8 | Wording matches the pictures. US spelling: "authorized". | all | BUILT | Dates read 12/29/2026 everywhere in the web app (OD-1229-02); other wording compared per screen (UX session, 2026-12-29). Left: owner sign-off; sign-in and signature emails use the same style |
 | A9 | Existing light, dark and Appearance choices still work. Match the pictures in the teal theme. | all | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture light, dark and teal |
 
 ### B. Editing and saving

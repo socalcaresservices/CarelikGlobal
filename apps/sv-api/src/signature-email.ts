@@ -4,7 +4,7 @@ export interface SignatureEmailInput { readonly agencyName: string; readonly url
 export interface ComposedEmail { readonly subject: string; readonly text: string; readonly html: string }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const day = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const day = (d: Date) => d.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric", timeZone: "UTC" });
 
 export function composeSignatureEmail(input: SignatureEmailInput): ComposedEmail {
   const when = day(input.expiresAt);
