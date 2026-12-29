@@ -50,7 +50,7 @@ function RevokeOverrideDialog({ override, requirement, onClose }: { override: Re
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className={rowButton} onClick={onClose}>Cancel</button>
-        <Button type="button" disabled={state.busy} onClick={() => void submit()}>{state.busy ? "Saving…" : "Revoke override"}</Button>
+        <Button type="button" disabled={state.busy} onClick={() => void submit()}>{state.busy ? "Saving..." : "Revoke override"}</Button>
       </div>
     </Dialog>
   );

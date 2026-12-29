@@ -94,7 +94,7 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
           ) : null}
           {decide.isError ? <p role="alert" className="text-sm text-red-700">{actionError(decide.error, "The decision was not saved. Try again.")}</p> : null}
           <Button type="button" variant={choice === "decline" ? "danger" : "primary"} disabled={decide.isPending || (choice === "decline" && note.trim().length < 3)} onClick={() => decide.mutate(choice)}>
-            {decide.isPending ? "Saving…" : choice === "decline" ? "Save: decline" : "Save: approve"}
+            {decide.isPending ? "Saving..." : choice === "decline" ? "Save: decline" : "Save: approve"}
           </Button>
         </div>
       ) : <p className="text-sm text-slate-600">Only an administrator can approve or decline.</p>}

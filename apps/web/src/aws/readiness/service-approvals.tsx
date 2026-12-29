@@ -100,7 +100,7 @@ function ApproveForm({ caregiverRecordId, service = "", onDone }: { caregiverRec
         <textarea value={reason} onChange={(e) => { setReason(e.target.value); touch(); }} rows={2} maxLength={500} className={inputClass} />
       </label>
       {approve.isError ? <p role="alert" className="text-sm text-red-700">{actionError(approve.error, "The approval could not be saved.")}</p> : null}
-      <Button type="submit" disabled={disabled}>{approve.isPending ? "Saving…" : "Approve"}</Button>
+      <Button type="submit" disabled={disabled}>{approve.isPending ? "Saving..." : "Approve"}</Button>
     </form>
   );
 }
@@ -297,7 +297,7 @@ export function ServicesReviewPage() {
           {confirming ? <p role="alert" className="text-sm font-medium text-amber-950">You are approving exactly {picked.size} caregiver and service pair{picked.size === 1 ? "" : "s"}. Nothing else is approved.</p> : null}
           {approve.isError ? <p role="alert" className="text-sm text-red-700">{actionError(approve.error, "The approvals could not be saved.")}</p> : null}
           {confirming
-            ? <Button type="button" disabled={approve.isPending || reason.trim().length < 3} onClick={() => approve.mutate()}>{approve.isPending ? "Saving…" : `Confirm ${picked.size}`}</Button>
+            ? <Button type="button" disabled={approve.isPending || reason.trim().length < 3} onClick={() => approve.mutate()}>{approve.isPending ? "Saving..." : `Confirm ${picked.size}`}</Button>
             : <Button type="button" disabled={reason.trim().length < 3 || !from} onClick={() => setConfirming(true)}>Approve</Button>}
         </Card>
       ) : null}
