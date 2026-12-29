@@ -46,7 +46,7 @@ for MIG in 0170 0171 0172 0173 0174 0175 0176 0177; do
   MIG=$MIG bash $R preflight && MIG=$MIG bash $R probe && MIG=$MIG bash $R apply || break      # type APPLY-<MIG>-TEST each time
 done
 ```
-Then run E1, E2, E7, D9 and G10 again.
+Then run E1, E2, E7, D9, G10 and `step1/G1-gain-loss.sql` again.
 
 **4. Turn on `shiftExceptions`** (needed for acceptance: without it the Owner has no override)
 ```bash

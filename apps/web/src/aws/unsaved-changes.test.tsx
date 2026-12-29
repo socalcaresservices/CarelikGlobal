@@ -72,6 +72,18 @@ describe("one Save changes for every changed field", () => {
     expect(screen.getByRole("button", { name: "Edit profile" })).toBeInTheDocument();
   });
 
+  it("sends the version of the record it was editing, so a newer change is not overwritten", async () => {
+    let sent: unknown;
+    const { first, save } = await editName(full({
+      "GET /v1/caregivers": () => json(200, { caregivers: [{ ...caregiver, updatedAt: "2026-12-01T10:00:00.000Z" }] }),
+      [`POST /v1/caregivers/${CG}/details`]: (req) => { sent = req.body; return json(200, {}); },
+    }));
+    type(first, "Changed");
+    fireEvent.click(save);
+    expect(await screen.findByText("Changes saved")).toBeInTheDocument();
+    expect(sent).toMatchObject({ firstName: "Changed", expectedUpdatedAt: "2026-12-01T10:00:00.000Z" });
+  });
+
   it("says which part saved and which did not, keeps the unsaved entries and retries only those", async () => {
     let refuse = true;
     const { first, save, calls } = await editName(full({ [`POST /v1/caregivers/${CG}/hire-date`]: () => (refuse ? json(403, { error: { code: "forbidden", message: "Only an administrator can change a recorded hire date." } }) : json(200, {})) }));

@@ -10,6 +10,8 @@ import { useAwsApi } from "./aws-workspace";
 export type ClientStatus = "active" | "inactive" | "discharged";
 
 export interface AdminClient {
+  /** When the record was last changed; sent back on save so a newer change is never overwritten. */
+  updatedAt?: string | null;
   clientId: string;
   clientCode: string;
   caregiverDisplayCode: string | null;
