@@ -418,7 +418,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
   );
   const hasNotes = !!s.availabilityOverride || !!s.makeupForShiftId || !!s.seriesId || s.fromCareRequest;
   const forms = action === "reschedule" ? (
-    <RescheduleForm shiftId={s.shiftId} localDate={s.localDate} startsAt={s.startsAt} endsAt={s.endsAt} caregiverRecordId={s.caregiverRecordId ?? null} serviceId={s.serviceId ?? null} clientId={s.clientId} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} />
+    <RescheduleForm shiftId={s.shiftId} localDate={s.localDate} startsAt={s.startsAt} endsAt={s.endsAt} caregiverRecordId={s.caregiverRecordId ?? null} serviceId={s.serviceId ?? null} clientId={s.clientId} clientLabel={s.clientName ? clientText : undefined} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} />
   ) : action === "makeup" ? (
     <MakeupForm shiftId={s.shiftId} caregiverRecordId={s.caregiverRecordId} defaultDate={s.localDate} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} />
   ) : action ? <ShiftActions s={s} action={action} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} /> : null;
