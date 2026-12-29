@@ -16,7 +16,7 @@ Status: approved. **Confirmed by the Owner directly to the lead on 2026-12-29** 
 
 ## Result (relayed by session_01FCn44NfFsnLfLX4KUJS9DK; output not seen by the lead)
 - `de47e966` deployed (januaryCode). Migrations 0170-0177 applied, each VERIFIED (ledger 176 rows, last 0177). Snapshot `ogevia-test-pre-0145-202612291651`. `shiftExceptions` ON (421 routes). Other January switches OFF.
-- Step 2 post-deploy check OK. **Final post-deploy check after step 4: pending.** 12-point checklist: only the items below.
+- Step 2 post-deploy check OK, and the final check after step 4: `POST-DEPLOY CHECK OK (release de47e966, serviceDelivery on)`, run by the Owner. 12-point checklist: only the items below.
 - Before step 3: D9 listed 9 rows (test accounts only, one existing shift); E1 0 and 0.
 - Production untouched and not approved. Commits after `de47e966` are not on TEST.
 
