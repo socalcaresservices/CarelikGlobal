@@ -11,6 +11,8 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { PageHeader } from "./ui/page-header";
 import { InfoTip } from "./ui/info-tip";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 
 type DocumentStatus = "Overdue" | "Due soon" | "Needs review" | "Current";
 interface BusinessDocument {
@@ -147,7 +149,10 @@ export function BusinessCompliancePage() {
   const status = params.get("status");
   const [editing, setEditing] = useState<BusinessDocument | "new" | null>(null);
   const [form, setForm] = useState(empty);
+  const [initial, setInitial] = useState(empty);
   const [notice, setNotice] = useState("");
+  const dirty = !!editing && (Object.keys(form) as Array<keyof typeof form>).some((k) => form[k] !== initial[k]);
+  useUnsavedChanges(dirty);
   const save = useMutation({
     mutationFn: ({ record, review }: { record?: BusinessDocument; review?: boolean }) =>
       api.post("/v1/business-documents", {
@@ -155,7 +160,7 @@ export function BusinessCompliancePage() {
         id: record?.id, updatedAt: record?.updatedAt, review: review === true,
       }),
     onSuccess: async (_result, vars) => {
-      setNotice(vars.review ? "Review recorded." : "Document details saved.");
+      setNotice(vars.review ? "Changes saved. Review recorded." : "Changes saved. Document details saved.");
       setEditing(null);
       await qc.invalidateQueries({ queryKey: key });
     },
@@ -163,16 +168,18 @@ export function BusinessCompliancePage() {
   if (!allowed) return <p className="text-sm text-og-sub">You do not have access to business compliance.</p>;
   const start = (record: BusinessDocument | "new") => {
     save.reset(); setNotice(""); setEditing(record);
-    setForm(record === "new" ? empty : {
+    const next = record === "new" ? empty : {
       name: record.name, responsiblePerson: record.responsiblePerson ?? "",
       dueOn: record.dueOn?.slice(0, 10) ?? "", notes: record.notes ?? "",
-    });
+    };
+    setForm(next); setInitial(next);
   };
   const docs = query.data ?? [];
   const visible = docs.filter((row) => !status || matchesStatus(row, status, today));
   return <div className="max-w-5xl space-y-4">
     <PageHeader title="Business Compliance" lead="Track agency documents, renewals, and reviews."
-      action={<Button onClick={() => start("new")} disabled={save.isPending}>Add document record</Button>} />
+      action={<Button onClick={() => confirmLeave(() => start("new"))} disabled={save.isPending}>Add document record</Button>} />
+    <LeaveGuard page="this page" />
     <div className="flex flex-wrap gap-2" aria-label="Filter business documents">
       {[null, ...statuses, "Missing attachment"].map((value) => <button type="button" key={value ?? "all"} aria-pressed={status === value}
         onClick={() => setParams(value ? { status: value } : {})}
@@ -183,7 +190,7 @@ export function BusinessCompliancePage() {
     {notice ? <p role="status">{notice}</p> : null}
     {query.isLoading ? <p role="status">Loading documents…</p> : null}
     {query.isError ? <p role="alert">Business documents could not be loaded. <button className="underline" onClick={() => void query.refetch()}>Retry</button></p> : null}
-    {save.isError ? <p role="alert">{save.error.message}</p> : null}
+    {save.isError ? <p role="alert">{saveFailed(save.error)}</p> : null}
     {editing ? <form className="grid gap-3 rounded-og border border-og-line bg-og-card p-4 sm:grid-cols-2"
       onSubmit={(event) => { event.preventDefault(); if (!save.isPending) save.mutate(editing === "new" ? {} : { record: editing }); }}>
       <div className="flex items-center gap-1.5 sm:col-span-2"><h2 className="text-lg font-bold sm:col-span-2">{editing === "new" ? "New document record" : "Edit document record"}</h2><InfoTip label={`About ${editing === "new" ? "New document record" : "Edit document record"}`}>The document&apos;s details, dates and responsible person.</InfoTip></div>
@@ -195,8 +202,8 @@ export function BusinessCompliancePage() {
         onChange={(e) => setForm({ ...form, dueOn: e.target.value })} /></label>
       <label className="sm:col-span-2">Notes<textarea className={inputClass} maxLength={2000} value={form.notes}
         onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
-      <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save record"}</Button>
-        <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => { setEditing(null); save.reset(); }}>Cancel</Button></div>
+      <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={save.isPending || !dirty}>{save.isPending ? "Saving..." : "Save record"}</Button>
+        <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => confirmLeave(() => { setEditing(null); save.reset(); })}>Cancel</Button><UnsavedNote show={dirty && !save.isPending} /></div>
     </form> : null}
     {query.data && visible.length === 0 ? <p className="text-sm text-og-sub">{status ? "No documents match this status." : "No records yet. Add a document to start tracking it."}</p> : null}
     {visible.length ? <ul className="divide-y divide-og-line rounded-og border border-og-line bg-og-card" aria-label="Business documents">
@@ -209,7 +216,7 @@ export function BusinessCompliancePage() {
         </div>
         <p>{record.dueOn ? `Due ${record.dueOn.slice(0, 10)}` : "No due date"}{renewalStatus(record, today) === "Due soon" && record.dueOn ? <span className="block font-semibold">Renewal in {Math.round((Date.parse(record.dueOn.slice(0, 10)) - Date.parse(today)) / 86_400_000)} days</span> : null}</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={save.isPending} onClick={() => start(record)}>Edit</Button>
+          <Button variant="secondary" disabled={save.isPending} onClick={() => confirmLeave(() => start(record))}>Edit</Button>
           {needsReview(record) ? <Button variant="secondary" disabled={save.isPending || !!editing}
             onClick={() => { setNotice(""); save.mutate({ record, review: true }); }}>Mark reviewed</Button> : null}
         </div>

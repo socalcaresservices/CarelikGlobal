@@ -9,10 +9,11 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { FAMILY_RELATIONSHIPS, relationshipLabel } from "./family-portal";
 import { InfoTip } from "./ui/info-tip";
+import { saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { UnsavedNote } from "./unsaved-changes-ui";
 
 interface Person { representativeId: string; entitlementId: string; displayName: string | null; loginEmail: string; status: "invited" | "active"; canViewHours: boolean; invitedAt: string; sendCount: number; firstSignedInAt: string | null; relationship?: string | null; relationshipOther?: string | null; canSign?: boolean }
 interface Details { relationship: string; relationshipOther: string; canSign: boolean; canViewHours: boolean }
-const msg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
 /** A shortcut near the top of the client profile to the one Family access card below. It shares the card's query (one request) and shows only where the card itself shows: no second record, no second list. */
 export function FamilyAccessShortcut({ clientId }: { clientId: string }) {
@@ -32,13 +33,15 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
   const q = useQuery({ queryKey: key, retry: false, enabled: hasPermission("care_requests.manage"), queryFn: () => api.get<{ people: Person[] }>(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId }) });
   const [email, setEmail] = useState(""); const [name, setName] = useState(""); const [hours, setHours] = useState(false); const [rel, setRel] = useState(""); const [other, setOther] = useState(""); const [sign, setSign] = useState(false); const [lang, setLang] = useState<InviteLanguage>(""); const [note, setNote] = useState<string | null>(null);
   const done = useRef<HTMLParagraphElement>(null);
+  const inviteDirty = email !== "" || name !== "" || rel !== "" || other !== "" || sign || hours;
+  useUnsavedChanges(inviteDirty);
   const refresh = () => cache.invalidateQueries({ queryKey: key });
   const invite = useMutation({
     mutationFn: () => api.post(`/v1/clients/${clientId}/family-access`, { organizationId: activeOrganizationId, email, displayName: name || undefined, canViewHours: hours, relationship: rel, relationshipOther: rel === "other" ? other : undefined, canSign: sign, ...inviteLanguageBody(lang) }),
     onSuccess: () => { setNote(`Invitation sent to ${email.trim()}.`); setEmail(""); setName(""); setHours(false); setRel(""); setOther(""); setSign(false); void refresh(); },
   });
   const resend = useMutation({ mutationFn: (p: Person) => api.post(`/v1/family-access/${p.representativeId}/resend`, { organizationId: activeOrganizationId }), onSuccess: () => { setNote("Invitation sent again."); void refresh(); } });
-  const saveDetails = useMutation({ mutationFn: (v: { p: Person; d: Details }) => api.post(`/v1/family-access/entitlements/${v.p.entitlementId}/details`, { organizationId: activeOrganizationId, relationship: v.d.relationship, relationshipOther: v.d.relationship === "other" ? v.d.relationshipOther : undefined, canSign: v.d.canSign, canViewHours: v.d.canViewHours }), onSuccess: () => { setNote("Saved. The change is recorded in the history."); void refresh(); } });
+  const saveDetails = useMutation({ mutationFn: (v: { p: Person; d: Details }) => api.post(`/v1/family-access/entitlements/${v.p.entitlementId}/details`, { organizationId: activeOrganizationId, relationship: v.d.relationship, relationshipOther: v.d.relationship === "other" ? v.d.relationshipOther : undefined, canSign: v.d.canSign, canViewHours: v.d.canViewHours }), onSuccess: () => { setNote("Changes saved. The change is recorded in the history."); void refresh(); } });
   const revoke = useMutation({ mutationFn: (p: Person) => api.post(`/v1/family-access/entitlements/${p.entitlementId}/revoke`, { organizationId: activeOrganizationId }), onSuccess: () => { setNote("Access removed. They can no longer sign in to this client."); void refresh(); } });
   if (!hasPermission("care_requests.manage") || q.isError || q.isPending || !Array.isArray(q.data?.people)) return null;      // not allowed, or the feature is not switched on in this environment
   const err = invite.error ?? resend.error ?? saveDetails.error ?? revoke.error;
@@ -58,10 +61,11 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
         <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Authorised to sign completed visits (a relationship alone never allows this)</label>
         <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={hours} onChange={(e) => setHours(e.target.checked)} /> Allow this person to see authorised and remaining hours (hours only, never rates)</label>
         <div className="sm:col-span-2"><InviteLanguageSelect id="family-invite-language" value={lang} onChange={setLang} /></div>
-        <Button type="submit" disabled={invite.isPending || !email || !rel || (rel === "other" && other.trim().length < 2)} className="min-h-11 sm:col-span-2">{invite.isPending ? "Sending…" : "Send invitation"}</Button>
+        <Button type="submit" disabled={invite.isPending || !email || !rel || (rel === "other" && other.trim().length < 2)} className="min-h-11">{invite.isPending ? "Saving..." : "Send invitation"}</Button>
+        <div className="flex items-center"><UnsavedNote show={inviteDirty && !invite.isPending} /></div>
       </form>
       {note ? <p ref={done} role="status" className="mt-2 text-sm text-teal-800">{note}</p> : null}
-      {err ? <p role="alert" className="mt-2 rounded-xl bg-red-50 p-2 text-sm">{msg(err, "That did not work. Nothing was changed.")}</p> : null}
+      {err ? <p role="alert" className="mt-2 rounded-xl bg-red-50 p-2 text-sm">{saveFailed(err)}</p> : null}
     </Card>
   );
 }
@@ -71,6 +75,7 @@ function PersonRow({ p, saving, resending, removing, onSave, onResend, onRemove 
   const start: Details = { relationship: p.relationship ?? "", relationshipOther: p.relationshipOther ?? "", canSign: p.canSign === true, canViewHours: p.canViewHours };
   const [d, setD] = useState<Details>(start);
   const dirty = d.relationship !== start.relationship || d.relationshipOther !== start.relationshipOther || d.canSign !== start.canSign || d.canViewHours !== start.canViewHours;
+  useUnsavedChanges(dirty);
   const valid = d.relationship !== "" && (d.relationship !== "other" || d.relationshipOther.trim().length >= 2);
   return (
     <li className="space-y-2 py-3 text-sm" data-testid="family-person">
@@ -87,7 +92,7 @@ function PersonRow({ p, saving, resending, removing, onSave, onResend, onRemove 
         <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={d.canSign} disabled={d.relationship === ""} onChange={(e) => setD({ ...d, canSign: e.target.checked })} /> Authorised to sign completed visits</label>
         <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={d.canViewHours} onChange={(e) => setD({ ...d, canViewHours: e.target.checked })} /> Can see hours</label>
       </div>
-      {dirty ? <Button type="button" className="min-h-11" disabled={saving || !valid} onClick={() => onSave(d)}>{saving ? "Saving…" : "Save changes"}</Button> : null}
+      <div className="flex flex-wrap items-center gap-2"><Button type="button" className="min-h-11" disabled={saving || !dirty || !valid} onClick={() => onSave(d)}>{saving ? "Saving..." : "Save changes"}</Button><UnsavedNote show={dirty && !saving} /></div>
     </li>
   );
 }

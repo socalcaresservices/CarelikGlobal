@@ -18,6 +18,8 @@ import { nameWithCode } from "./name-label";
 import { clientName, STATUS_BADGE, STATUS_LABEL, useClients, useClientTypes, type AdminClient, type ClientStatus } from "./client-admin";
 import { defaultView, filterClients, hasCurrentAuthorization, readViewPreference, sortClients, WIDE_SCREEN_QUERY, writeViewPreference, type AuthorizationFilter, type ClientSort, type ClientView } from "./client-view";
 import { actionBtn } from "./ui-classes";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 import { NewRecordOffice, OfficeCountyFilters, OfficeNames } from "./office-assignments";
 import { countyMatches, officeMatches, severalOffices, type OfficeRow, useNewClientOffice, useOffices, usePeopleFacets } from "./offices-data";
 
@@ -72,6 +74,7 @@ export function ClientTypeField({ value, onChange, id }: { value: string; onChan
   );
 }
 
+const ADD_CLIENT_FORM = "add-client-form";
 function AddClientForm({ onDone }: { onDone: (clientId: string) => void }) {
   const api = useAwsApi();
   const queryClient = useQueryClient();
@@ -84,6 +87,9 @@ function AddClientForm({ onDone }: { onDone: (clientId: string) => void }) {
   const [dupConfirmed, setDupConfirmed] = useState(false);
   const dupes = useDuplicateClients(form.first, form.last);
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [addedNotDraft, setAddedNotDraft] = useState<string | null>(null);   // the client was added but the draft step failed
+  const dirty = !addedNotDraft && (Object.values(form).some((v) => v !== "") || picked !== null || draft);
+  useUnsavedChanges(dirty, ADD_CLIENT_FORM);
   const key = useRef(newIdempotencyKey());
   const set = (k: keyof typeof form) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); key.current = newIdempotencyKey(); };
   async function submit() {
@@ -100,14 +106,16 @@ function AddClientForm({ onDone }: { onDone: (clientId: string) => void }) {
         city: form.city.trim() || null, ...(rules ? { serviceZip: form.zip.trim() } : {}), clientTypeId: form.type || null, caregiverLabel: form.label.trim() || null, ...(office ? { officeId: office } : {}),
       }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
-      if (draft) await api.post(`/v1/clients/${encodeURIComponent(r.client.clientId)}/stage`, { organizationId: activeOrganizationId, stage: "draft", note: null }, { idempotencyKey: newIdempotencyKey() });
+      let draftFailed: string | null = null;
+      if (draft) await api.post(`/v1/clients/${encodeURIComponent(r.client.clientId)}/stage`, { organizationId: activeOrganizationId, stage: "draft", note: null }, { idempotencyKey: newIdempotencyKey() }).catch((cause) => { draftFailed = cause instanceof Error && cause.message ? cause.message : "no answer from the server"; });
       await queryClient.invalidateQueries({ queryKey: ["aws-clients"] });
       await queryClient.invalidateQueries({ queryKey: ["aws-client-directory"] });
       await queryClient.invalidateQueries({ queryKey: ["people-facets"] });
+      if (draftFailed) { setAddedNotDraft(r.client.clientId); return setState({ busy: false, error: `Client added. Not saved as a draft: ${draftFailed}` }); }
       setState({ busy: false, error: null });
       onDone(r.client.clientId);
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The client was not added.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   return (
@@ -125,7 +133,7 @@ function AddClientForm({ onDone }: { onDone: (clientId: string) => void }) {
         <DuplicateWarning matches={dupes.data} confirmed={dupConfirmed} onConfirm={setDupConfirmed} />
         <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-700 sm:col-span-2"><input type="checkbox" className="h-5 w-5" checked={draft} onChange={(e) => setDraft(e.target.checked)} />Save as a draft (it cannot be scheduled until you activate it)</label>
         {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-        <div className="sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Adding…" : "Add client"}</Button></div>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">{addedNotDraft ? <Button type="button" onClick={() => onDone(addedNotDraft)}>Continue</Button> : <Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Add client"}</Button>}<UnsavedNote show={dirty && !state.busy} /></div>
       </form>
     </Card>
   );
@@ -174,9 +182,10 @@ export function ClientsPage() {
   const counts = (clients.data ?? []).reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.status]: (acc[c.status] ?? 0) + 1 }), {});
   return (
     <div className="w-full space-y-4">
+      <LeaveGuard page="this page" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Clients</h1><InfoTip label="About Clients" title="Clients">Manage client profiles and care information.</InfoTip></div>
-        {canManage ? <div className="flex flex-wrap items-center gap-3"><ImportButton kind="clients" /><Button type="button" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>{adding ? "Close" : "Add client"}</Button></div> : null}
+        {canManage ? <div className="flex flex-wrap items-center gap-3"><ImportButton kind="clients" /><Button type="button" onClick={() => confirmLeave(() => setAdding((a) => !a), ADD_CLIENT_FORM)} aria-expanded={adding}>{adding ? "Close" : "Add client"}</Button></div> : null}
       </div>
       {adding ? <AddClientForm onDone={(id) => { setAdding(false); setAdded(id); }} /> : null}
       {added ? <p role="status" className="text-sm text-emerald-800">Client added. <Link className="underline" to={`/clients/${added}`}>Add authorized hours</Link>.</p> : null}

@@ -14,8 +14,10 @@ import { useOffices } from "./offices-data";
 import { OfficeAssignmentsControl, AssignmentHistory } from "./office-assignments";
 import { InfoTip } from "./ui/info-tip";
 import { HelpLine } from "./ui/help-line";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 
-const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
+const LOCATION_FORM = "service-location-form";
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base min-h-[44px] md:min-h-[36px]";
 const labelClass = "block text-sm font-medium text-slate-700";
 
@@ -38,6 +40,8 @@ export function ServiceLocationCard({ clientId }: { clientId: string }) {
     if (available && location && wantsEdit && !editing && !openedFromLink.current) { openedFromLink.current = true; setForm({ city: location.city ?? "", zip: location.zip ?? "", county: location.county ?? "", officeId: location.office?.officeId ?? "" }); setEditing(true); }
   }, [available, location, wantsEdit, editing]);
   useEffect(() => { if (editing) first.current?.focus(); }, [editing]);
+  const dirty = editing && !!location && (form.city !== (location.city ?? "") || form.zip !== (location.zip ?? "") || form.county !== (location.county ?? "") || form.officeId !== (location.office?.officeId ?? ""));
+  useUnsavedChanges(dirty, LOCATION_FORM);
   if (!available || !location) return null;
   const l = location;
   const activeOffices = offices.filter((o) => o.isActive || o.officeId === l.office?.officeId);
@@ -54,11 +58,12 @@ export function ServiceLocationCard({ clientId }: { clientId: string }) {
       for (const k of ["service-location", "aws-clients", "aws-client-directory", "aws-client-zip", "people-facets", "client-offices", "assignment-history", "offices", "shifts", "aws-shifts"]) await queryClient.invalidateQueries({ queryKey: [k] });
       close();
       setState({ busy: false, error: null, done: true });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Not saved. Nothing changed."), done: false }); }
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), done: false }); }
   }
   const suggestion = l.countySuggestion && !form.county ? l.countySuggestion : null;
   return (
     <Card className="p-3" id="service-location" data-testid="service-location">
+      <LeaveGuard page="this client" />
       <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Service location</h2><InfoTip label="About Service location">Where care is delivered and which office manages the client&apos;s shifts.</InfoTip></div>
       {!editing ? (
         <>
@@ -74,7 +79,7 @@ export function ServiceLocationCard({ clientId }: { clientId: string }) {
             <div><dt className="flex items-center gap-1.5 text-xs font-medium text-slate-600">Coordinating office<InfoTip label="About coordinating office">Manages this client&apos;s shifts and coverage requests.</InfoTip></dt><dd>{l.office ? l.office.name : "Not set"}</dd>{l.otherOffices.length ? <dd className="text-xs text-slate-600">Also assigned: {l.otherOffices.map((o) => o.name).join(", ")}</dd> : null}</div>
           </dl>
           <Button type="button" variant={l.complete ? "secondary" : "primary"} className="mt-2 min-h-11" onClick={open} data-testid="location-edit">{l.complete ? "Edit service location" : "Complete the service address"}</Button>
-          {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Saved. The change is in the client&apos;s history.</p> : null}
+          {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Changes saved. The change is in the client&apos;s history.</p> : null}
           <details className="mt-3 text-sm"><summary className="cursor-pointer font-medium text-slate-700">All assigned offices and history</summary>
             <div className="mt-2 space-y-2"><OfficeAssignmentsControl kind="client" subjectId={clientId} /><AssignmentHistory kind="client" subjectId={clientId} /></div>
           </details>
@@ -102,7 +107,7 @@ export function ServiceLocationCard({ clientId }: { clientId: string }) {
             <HelpLine>The office is always your choice; nothing is picked for you.</HelpLine>
           </div>
           {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-          <div className="flex gap-2 sm:col-span-2"><Button type="submit" className="min-h-11" disabled={state.busy}>{state.busy ? "Saving…" : "Save service location"}</Button><Button type="button" variant="secondary" className="min-h-11" disabled={state.busy} onClick={close}>Cancel</Button></div>
+          <div className="flex gap-2 sm:col-span-2"><Button type="submit" className="min-h-11" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save service location"}</Button><Button type="button" variant="secondary" className="min-h-11" disabled={state.busy} onClick={() => confirmLeave(close, LOCATION_FORM)}>Cancel</Button><UnsavedNote show={dirty && !state.busy} /></div>
         </form>
       )}
     </Card>

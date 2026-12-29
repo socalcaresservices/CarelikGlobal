@@ -122,6 +122,7 @@ describe("Caregiver profile", () => {
     expect(within(list).getAllByText("Primary")).toHaveLength(1);
     fireEvent.click(within(list).getByRole("button", { name: "Make primary" }));
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/offices`, body: { organizationId: ORG, primaryOfficeId: MOV, secondaryOfficeIds: [TEM] } }));
+    expect(await within(officesRow).findByText("Changes saved.")).toBeInTheDocument();
     fireEvent.click(within(list).getByRole("button", { name: "Remove Moreno Valley Office" }));
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/offices`, body: { organizationId: ORG, primaryOfficeId: TEM, secondaryOfficeIds: [] } }));
     expect(screen.queryByLabelText("Add an office")).not.toBeInTheDocument();   // both active offices are already assigned and the retired one cannot take new assignments
@@ -143,6 +144,7 @@ describe("Caregiver profile", () => {
     for (const c of ["Red", "Yellow", "Blue"]) expect(within(group).getByRole("radio", { name: new RegExp(c) })).toBeInTheDocument();
     fireEvent.click(within(group).getByRole("radio", { name: /Blue/ }));
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/color`, body: { organizationId: ORG, color: "blue" } }));
+    expect(await screen.findByText("Changes saved.")).toBeInTheDocument();   // shown only after the server answered
     fireEvent.click(within(group).getByRole("radio", { name: "No color" }));
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/color`, body: { organizationId: ORG, color: null } }));
     expect(screen.getAllByTestId("caregiver-swatch").length).toBeGreaterThan(0);   // the saved colour shows beside the name in the heading

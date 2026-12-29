@@ -12,8 +12,8 @@ import { caregiverColor } from "./caregiver-colors";
 import { useAwsApi } from "./aws-workspace";
 import { type OfficeRow, useOffices, usePeopleFacets } from "./offices-data";
 import { HelpLine } from "./ui/help-line";
+import { saveFailed } from "./unsaved-changes";
 
-const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const selectClass = "mt-1 min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-base md:min-h-[36px]";
 
 /** Compact office names, primary first and marked; "Unassigned" when there are none. Retired offices keep showing on existing assignments. */
@@ -29,6 +29,15 @@ export function OfficeNames({ ids, offices }: { ids: readonly string[] | undefin
   );
 }
 
+interface SaveState { busy: boolean; error: string | null; saved: boolean }
+const IDLE: SaveState = { busy: false, error: null, saved: false };
+/** These controls save as soon as a choice is made: say so while it happens, confirm only after the server answered, and show the reason when it did not. */
+function SaveLine({ state }: { state: SaveState }) {
+  if (state.error) return <p role="alert" className="mt-1 text-red-700">{state.error}</p>;
+  if (state.busy) return <p role="status" className="mt-1 text-slate-600">Saving...</p>;
+  return state.saved ? <p role="status" className="mt-1 text-emerald-800">Changes saved.</p> : null;
+}
+
 /** Assigned Offices for one client or caregiver: zero, one or many; when any exist exactly one is primary (the first added by default). */
 export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" | "caregiver"; subjectId: string }) {
   const api = useAwsApi();
@@ -36,7 +45,7 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
   const { activeOrganizationId, hasPermission } = useOrganization();
   const { offices, available } = useOffices();
   const facets = usePeopleFacets(available);
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [state, setState] = useState<SaveState>(IDLE);
   const [adding, setAdding] = useState("");
   const canEdit = hasPermission(kind === "client" ? "clients.manage" : "caregivers.manage");
   if (!available || !facets.ready) return null;
@@ -45,15 +54,15 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
   const path = kind === "client" ? `/v1/clients/${subjectId}/offices` : `/v1/caregivers/${subjectId}/offices`;
 
   async function save(nextPrimary: string | null, nextSecondary: string[]) {
-    setState({ busy: true, error: null });
+    setState({ busy: true, error: null, saved: false });
     try {
       await api.post(path, { organizationId: activeOrganizationId, primaryOfficeId: nextPrimary, secondaryOfficeIds: nextSecondary });
       await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); await queryClient.invalidateQueries({ queryKey: ["assignment-history"] });
       await queryClient.invalidateQueries({ queryKey: ["offices"] });
       await queryClient.invalidateQueries({ queryKey: ["client-offices"] });
       setAdding("");
-      setState({ busy: false, error: null });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Check your connection and try again.") }); }
+      setState({ busy: false, error: null, saved: true });
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), saved: false }); }
   }
   const remove = (id: string) => { const rest = ids.filter((x) => x !== id); void save(rest[0] ?? null, rest.slice(1)); };
   const makePrimary = (id: string) => void save(id, ids.filter((x) => x !== id));
@@ -92,7 +101,7 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
           </label>
         </div>
       ) : null}
-      {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
+      <SaveLine state={state} />
     </div>
   );
 }
@@ -104,17 +113,17 @@ export function ClientServiceCountyControl({ clientId }: { clientId: string }) {
   const { activeOrganizationId, hasPermission } = useOrganization();
   const { available } = useOffices();
   const facets = usePeopleFacets(available);
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [state, setState] = useState<SaveState>(IDLE);
   if (!available || !facets.ready) return null;
   const current = facets.clientCounty.get(clientId) ?? "";
   const canEdit = hasPermission("clients.manage");
   async function choose(county: string) {
-    setState({ busy: true, error: null });
+    setState({ busy: true, error: null, saved: false });
     try {
       await api.post(`/v1/clients/${clientId}/service-county`, { organizationId: activeOrganizationId, county: county || null });
       await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); await queryClient.invalidateQueries({ queryKey: ["assignment-history"] });
-      setState({ busy: false, error: null });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Check your connection and try again.") }); }
+      setState({ busy: false, error: null, saved: true });
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), saved: false }); }
   }
   return (
     <div className="text-sm">
@@ -126,7 +135,7 @@ export function ClientServiceCountyControl({ clientId }: { clientId: string }) {
         </select>
       ) : <p id="client-service-county" className="mt-1 text-slate-800">{current || "Not set"}</p>}
       <HelpLine>Where the client receives services. Not taken from the address.</HelpLine>
-      {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
+      <SaveLine state={state} />
     </div>
   );
 }
@@ -138,22 +147,22 @@ export function CaregiverColorControl({ caregiverRecordId }: { caregiverRecordId
   const { activeOrganizationId, hasPermission } = useOrganization();
   const { available } = useOffices();
   const facets = usePeopleFacets(available);
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [state, setState] = useState<SaveState>(IDLE);
   if (!available || !facets.ready || !hasPermission("caregivers.manage")) return null;
   const current = facets.caregiverColor.get(caregiverRecordId) ?? null;
   async function choose(color: string | null) {
-    setState({ busy: true, error: null });
+    setState({ busy: true, error: null, saved: false });
     try {
       await api.post(`/v1/caregivers/${caregiverRecordId}/color`, { organizationId: activeOrganizationId, color });
       await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); await queryClient.invalidateQueries({ queryKey: ["assignment-history"] });
-      setState({ busy: false, error: null });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Check your connection and try again.") }); }
+      setState({ busy: false, error: null, saved: true });
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), saved: false }); }
   }
   return (
     <div className="text-sm">
       <CaregiverColorPicker value={current} onChange={(c) => void choose(c)} disabled={state.busy} />
       <HelpLine>Shown beside the caregiver&apos;s name on lists, the schedule and the Reports chart. It does not change any status or hours.</HelpLine>
-      {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
+      <SaveLine state={state} />
     </div>
   );
 }
