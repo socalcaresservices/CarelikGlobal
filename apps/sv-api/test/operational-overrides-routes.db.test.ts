@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { approveForService, createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createHandler } from "../src/handler";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { MemoryIdentityAdmin } from "../src/identity";
@@ -68,6 +68,20 @@ describe("override decisions over HTTP", () => {
     expect((await call("POST /v1/operational-overrides/commands", w.managerA, { body: body() })).status).toBe(403);
     const g = await call("GET /v1/operational-overrides", w.managerA, { query: { organizationId: w.orgA } });
     if (g.status === 200) expect(g.body.families).toEqual([]); else expect(g.status).toBe(403);
+  });
+  it("a shift refused by the work-hour limit is assigned on retry after the Owner allows it, and only that shift", async () => {
+    const fx = await freshClient(db, w, w.caregiverA2, 1000, w.orgA, { before: 40, after: 60 });
+    await approveForService(db, w, w.caregiverA2, fx.service);
+    const record = (await db.admin.query("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA2.userId])).rows[0].id as string;
+    expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: { organizationId: w.orgA, action: "set_work_hour_policy", mode: "block", maxDailyMinutes: 60, maxWeeklyMinutes: 600, basis: "Synthetic: one hour a day" } })).status).toBe(200);
+    const shiftOn = async (days: number) => (await call("POST /v1/shifts", w.managerA, { body: { organizationId: w.orgA, clientId: fx.client, serviceId: fx.service, date: new Date(Date.now() + days * 864e5).toISOString().slice(0, 10), startTime: "09:00", endTime: "11:00", caregiverRecordId: null } })).body.shift.shiftId as string;
+    const [shift, other] = [await shiftOn(8), await shiftOn(9)];
+    const assign = (id: string) => h(event("POST /v1/shifts/{shiftId}/caregiver", { sub: w.managerA.sub, path: { shiftId: id }, body: { organizationId: w.orgA, caregiverRecordId: record, reason: null }, key: randomUUID() }));
+    const refused = await assign(shift);
+    expect(refused.statusCode).toBe(422); expect(JSON.parse(refused.body!).error.code).toBe("not_ready");
+    expect((await call("POST /v1/operational-overrides/commands", w.ownerA, { body: { organizationId: w.orgA, action: "record_override", family: "hours", issueKey: "hours_limit", subjectType: "shift", subjectId: shift, originalWarning: { code: "daily_hour_limit", message: "Synthetic" }, reason: "Synthetic: care must go ahead", idempotencyKey: randomUUID() } })).status).toBe(200);
+    expect((await assign(shift)).statusCode).toBe(200);
+    expect((await assign(other)).statusCode).toBe(422);
   });
   it("the Owner sets the work-hour policy and a requirement rule; others cannot", async () => {
     const policy = { organizationId: w.orgA, action: "set_work_hour_policy", mode: "block", maxDailyMinutes: 480, maxWeeklyMinutes: 2400, basis: "Synthetic: eight hours a day" };

@@ -7,6 +7,7 @@ import { useAwsApi } from "../aws-workspace";
 import { CHECK_GROUPS, actionError, groupOutcome, type CheckRow } from "./format";
 import { InfoTip } from "../ui/info-tip";
 import { HelpLine } from "../ui/help-line";
+import { ShiftOverride } from "./shift-override";
 
 
 export interface AssignmentCheckInput {
@@ -101,6 +102,8 @@ export function AssignmentChecks({ input, onReady, outcome, note }: { input: Ass
         <ul className="mt-1 space-y-1">{rows.filter((r) => !shown.includes(r)).map(row)}</ul>
         {ev.outcome === "warning" && ev.wouldBlockAfterActivation ? <HelpLine>Warnings do not block today. They will block assignment and new visits once readiness checks are activated{rows.some((r) => r.g.key === "service" && r.o.state === "would_block") ? " and Service checks are On" : ""}.</HelpLine> : null}
       </details>
+      {/* A time change (typed date and times for an existing shift) cannot be covered: the decision keeps the recorded time. */}
+      {!input!.excludeShiftId || input!.startsAt ? <ShiftOverride key={`${input!.excludeShiftId}:${input!.caregiverRecordId}`} checks={ev.checks} caregiverRecordId={input!.caregiverRecordId} shiftId={input!.excludeShiftId ?? null} /> : null}
       {canOverride ? (
         overriding ? (
           <div role="group" className="space-y-2" aria-label="Override availability">
