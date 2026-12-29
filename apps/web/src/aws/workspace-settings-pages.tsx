@@ -12,6 +12,8 @@ import { MyReadiness } from "./readiness/caregiver-readiness";
 import { useLogo, useAwsApi, useBranding, useMyDisplayName, useSetMyDisplayName, type Branding } from "./aws-workspace";
 import { InfoTip } from "./ui/info-tip";
 import { useCgT } from "./cg-shell-i18n";
+import { saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
@@ -66,15 +68,19 @@ export function BrandingSettingsPage() {
   const branding = useBranding();
   const [name, setName] = useState("");
   const [color, setColor] = useState("#0f172a");
+  const [base, setBase] = useState<{ name: string; color: string } | null>(null);   // what the server holds, to tell whether anything changed
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   const key = useRef(newIdempotencyKey());
   useEffect(() => {
     if (branding.data) {
       setName(branding.data.displayName);
       setColor(branding.data.accentColor ?? "#0f172a");
+      setBase({ name: branding.data.displayName, color: (branding.data.accentColor ?? "#0f172a").toLowerCase() });
     }
   }, [branding.data]);
 
+  const dirty = !!base && (name !== base.name || color.toLowerCase() !== base.color);
+  useUnsavedChanges(dirty);
   if (!hasPermission("organization.update")) return <p className="text-sm text-slate-600">Only the agency Administrator can change branding.</p>;
 
   const valid = /^#[0-9a-fA-F]{6}$/.test(color);
@@ -90,15 +96,17 @@ export function BrandingSettingsPage() {
     try {
       await api.post<{ branding: Branding }>("/v1/branding", { organizationId: activeOrganizationId, displayName: name.trim(), accentColor: color.toLowerCase() }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
+      setBase({ name, color: color.toLowerCase() });
       await queryClient.invalidateQueries({ queryKey: ["aws-branding"] });
       setState({ busy: false, error: null, done: true });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Could not save branding."), done: false });
+      setState({ busy: false, error: saveFailed(cause), done: false });
     }
   }
 
   return (
     <div className="w-full space-y-3">
+      <LeaveGuard page="this page" />
       <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-slate-950">Agency branding</h1><InfoTip label="About Agency branding">The name, color and logo your agency shows.</InfoTip></div>
       <p className="text-sm"><Link to="/settings/visit-rules" className="font-medium underline">Visit rules</Link></p>
       <HelpLine details="Warning colors (such as ACTION NEEDED) stay red.">Shown to every role in your agency.</HelpLine>
@@ -131,8 +139,8 @@ export function BrandingSettingsPage() {
             </div>
           </div>
           {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-          {state.done ? <p role="status" className="text-sm text-emerald-800">Saved. Every role sees it on next load.</p> : null}
-          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Save branding"}</Button>
+          {state.done ? <p role="status" className="text-sm text-emerald-800">Changes saved. Every role sees it on next load.</p> : null}
+          <div className="flex flex-wrap items-center gap-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save branding"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
         </form>
       </Card>
       <LogoSettings />
@@ -152,17 +160,21 @@ function LetterheadSettings() {
   const { activeOrganizationId } = useOrganization();
   const branding = useBranding();
   const [form, setForm] = useState<LetterheadForm>(EMPTY_LETTERHEAD);
+  const [saved, setSaved] = useState<LetterheadForm | null>(null);   // what the server holds
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   const key = useRef(newIdempotencyKey());
   useEffect(() => {
     const b = branding.data;
     if (b) {
-      setForm({
+      const next = {
         legalName: b.legalName ?? "", addressStreet: b.addressStreet ?? "", addressCity: b.addressCity ?? "", addressState: b.addressState ?? "",
         addressZip: b.addressZip ?? "", contactPhone: b.contactPhone ?? "", contactEmail: b.contactEmail ?? "",
-      });
+      };
+      setForm(next); setSaved(next);
     }
   }, [branding.data]);
+  const dirty = !!saved && (Object.keys(saved) as Array<keyof LetterheadForm>).some((k) => form[k] !== saved[k]);
+  useUnsavedChanges(dirty);
   async function submit() {
     const problem = letterheadProblem(form);
     if (problem) return setState({ busy: false, error: problem, done: false });
@@ -170,11 +182,12 @@ function LetterheadSettings() {
     try {
       await api.post("/v1/branding/letterhead", { organizationId: activeOrganizationId, ...Object.fromEntries(Object.entries(form).map(([k, x]) => [k, x.trim() || null])) }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
+      setSaved(form);
       await queryClient.invalidateQueries({ queryKey: ["aws-branding"] });
       await queryClient.invalidateQueries({ queryKey: ["organization-letterhead"] });
       setState({ busy: false, error: null, done: true });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The letterhead was not saved."), done: false });
+      setState({ busy: false, error: saveFailed(cause), done: false });
     }
   }
   return (
@@ -195,8 +208,8 @@ function LetterheadSettings() {
         ))}
         <div className="md:col-span-2">
         {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-        {state.done ? <p role="status" className="text-sm text-emerald-800">Letterhead saved. It prints on the next report.</p> : null}
-        <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Save letterhead"}</Button>
+        {state.done ? <p role="status" className="text-sm text-emerald-800">Changes saved. It prints on the next report.</p> : null}
+        <div className="flex flex-wrap items-center gap-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save letterhead"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
         </div>
       </form>
     </Card>

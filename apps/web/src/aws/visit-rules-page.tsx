@@ -13,6 +13,8 @@ import { AuditList } from "./ui/audit-list";
 import { CompactAlert } from "./ui/compact-alert";
 import { HelpLine } from "./ui/help-line";
 import { InfoTip } from "./ui/info-tip";
+import { saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 
 interface Rule {
   version: number;
@@ -39,6 +41,8 @@ export function VisitRulesPage() {
   const [reason, setReason] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const key = useRef(newIdempotencyKey());
+  const dirty = minutes !== "" || effectiveFrom !== "" || reason !== "";
+  useUnsavedChanges(dirty);
   const rules = useQuery({
     queryKey: ["aws-visit-rules", activeOrganizationId],
     queryFn: async () => (await api.get<{ rules: Rule[] }>("/v1/visit-rules", { organizationId: activeOrganizationId })).rules,
@@ -57,15 +61,16 @@ export function VisitRulesPage() {
       setEffectiveFrom("");
       setReason("");
       await queryClient.invalidateQueries({ queryKey: ["aws-visit-rules"] });
-      setState({ busy: false, error: null, done: "Saved as a new version. Visits already reviewed keep the rule they were checked against." });
+      setState({ busy: false, error: null, done: "Changes saved. Saved as a new version. Visits already reviewed keep the rule they were checked against." });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The rule was not saved."), done: null });
+      setState({ busy: false, error: saveFailed(cause), done: null });
     }
   }
 
   const current = rules.data?.find((r) => r.inEffect);
   return (
     <div className="max-w-xl space-y-3">
+      <LeaveGuard page="this page" />
       <div className="flex flex-wrap items-center gap-x-2">
         <Link to="/settings/branding" className="text-sm text-slate-600 underline">Settings</Link>
         <h1 className="text-xl font-semibold text-slate-950">Visit rules</h1>
@@ -115,7 +120,7 @@ export function VisitRulesPage() {
             <HelpLine details="A change never applies to a past date and never changes a visit that was already checked.">Applies from the start date.</HelpLine>
             {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
             {state.done ? <p role="status" className="text-sm text-emerald-800">{state.done}</p> : null}
-            <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Save as a new version"}</Button>
+            <div className="flex flex-wrap items-center gap-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save as a new version"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
           </form>
         </Card>
       ) : rules.data && rules.data.length > 0 ? (
