@@ -1,6 +1,7 @@
 // Global search (approved requirement): ONE search box in the header of every office page. It searches the people the signed-in person is allowed to see,
 // from the same directories the Clients, Care Team and Staff pages already load (so organisation scoping and permissions are the server's, not a second copy).
 // Names rank above codes. Results are grouped (Clients, Caregivers, Staff) and open the record; a client also offers its schedule. Nothing is changed from here.
+import { RecordOffice } from "./record-office";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -51,7 +52,7 @@ function Results({ needle, onPick }: { needle: string; onPick: () => void }) {
         <section aria-label="Clients"><h3 className="px-2 text-xs font-semibold uppercase tracking-wide text-og-sub">Clients</h3>
           <ul>{found.clients.map((c) => (
             <li key={c.clientId} className="flex flex-wrap items-center justify-between gap-x-3">
-              <Link className={link} to={`/clients/${c.clientId}`} onClick={onPick} data-testid="gs-client">{nameWithCode(clientName(c), c.clientCode, c.duplicateName)}</Link>
+              <Link className={link} to={`/clients/${c.clientId}`} onClick={onPick} data-testid="gs-client">{nameWithCode(clientName(c), c.clientCode, c.duplicateName)}<RecordOffice clientId={c.clientId} /></Link>
               {canSchedule ? <Link className="px-2 text-xs font-semibold underline" to={`/schedule?client=${encodeURIComponent(c.clientId)}`} onClick={onPick}>Schedule</Link> : null}
             </li>))}
           </ul></section>

@@ -1,4 +1,5 @@
 // Coverage Readiness (0128). Why an open shift may not reach any caregiver, in plain words, with what to fix and where. Nothing here sends an alert or changes a shift.
+import { RecordOffice } from "./record-office";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -74,6 +75,7 @@ export function CoverageReadinessPage() {
                 <span className="text-xs font-semibold">{i.severity === "blocking" ? "Alert will not be sent" : "Note"}</span>
               </div>
               <p className="text-sm text-slate-800">{i.shiftId ? `${when(i.startsAt)} · ${i.clientName ? (i.duplicateName ? `${i.clientName} (${i.clientCode})` : i.clientName) : i.clientCode ?? "client"}` : "Whole agency"}</p>
+              {i.shiftId ? <RecordOffice clientId={i.clientId} code={i.clientCode} /> : null}
               {detailWords(i) ? <p className="text-sm text-slate-700">{detailWords(i)}</p> : null}
               <p className="text-sm text-slate-900"><strong>To fix:</strong> {i.fix}</p>
               <FixLink issue={i} canClients={canClients} />

@@ -1,3 +1,4 @@
+import { RecordOffice } from "./record-office";
 import { LongShiftNotice } from "./long-shift-notice";
 import { LONG_SHIFT_MINUTES } from "./shift-length";
 import { useState } from "react";
@@ -226,7 +227,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
             {queue.map((r) => (
               <tr key={r.requestId} className="border-t border-slate-100 align-top">
                 <th scope="row" className="py-1.5 pr-2 text-left font-normal">
-                  <span className="block font-semibold text-slate-950">{clientLabel(r)} · {r.serviceName}</span>
+                  <span className="block font-semibold text-slate-950">{clientLabel(r)} · {r.serviceName}<RecordOffice code={r.clientCode} /></span>
                   <span className="block text-slate-700">{when(r.startsAt)} · {duration(r.requestedMinutes)}{r.shortNotice ? <span className="ml-1 font-semibold text-amber-900">short notice</span> : null}</span>
                   {r.officeReviewFlag ? <span className="block font-semibold text-red-800" data-testid="office-review-flag">Office review: {r.officeReviewFlag}</span> : null}
                 </th>

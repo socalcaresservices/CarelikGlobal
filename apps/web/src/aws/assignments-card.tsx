@@ -1,3 +1,4 @@
+import { RecordOffice } from "./record-office";
 import { useQueryClient } from "@tanstack/react-query";
 import { nameWithCode } from "./name-label";
 import { useRef, useState, type ReactNode } from "react";
@@ -227,7 +228,7 @@ function AssignmentRow({ a, side, canManage, onDone }: { a: Assignment; side: "c
   const [ending, setEnding] = useState(false);
   const who = side === "client"
     ? (a.caregiverRecordId ? <Link className="underline" to={`/care-team/${a.caregiverRecordId}`}>{nameWithCode(a.caregiverName, a.caregiverCode, a.caregiverDuplicateName)}</Link> : "Caregiver record not found")
-    : <Link className="underline" to={`/clients/${a.clientId}`}>{nameWithCode(a.clientName, a.clientCode, a.duplicateName)}</Link>;
+    : <><Link className="underline" to={`/clients/${a.clientId}`}>{nameWithCode(a.clientName, a.clientCode, a.duplicateName)}</Link><RecordOffice clientId={a.clientId} /></>;
   const noAuth = a.state !== "ended" && !a.hasAuthorization;
   const planned = a.state !== "ended" && a.grantsAccess === false;
   const noAuthText = "No current authorization covers this client and service. Add one or visits are refused.";
@@ -413,7 +414,7 @@ function CaregiverAssignmentRow({ a, canManage, onDone, cells, chip }: { a: Assi
   return (
     <tr role="row" className="border-b border-og-line align-middle last:border-0 max-md:block max-md:px-3.5 max-md:py-2.5">
       <th role="rowheader" scope="row" className="px-[18px] py-2.5 align-middle font-semibold max-md:block max-md:p-0 max-md:pb-1 max-md:text-[15px]">
-        <Link className="hover:underline" to={`/clients/${a.clientId}`}>{nameWithCode(a.clientName, a.clientCode, a.duplicateName)}</Link>
+        <Link className="hover:underline" to={`/clients/${a.clientId}`}>{nameWithCode(a.clientName, a.clientCode, a.duplicateName)}</Link><RecordOffice clientId={a.clientId} />
         <div className="font-normal">
           {a.state === "upcoming" ? <span className={`${chip} ${STATE_BADGE.upcoming}`}>Starts {fmtDate(a.effectiveStart)}</span> : null}
           {a.grantsAccess === false ? <span title={plannedText} className={`${chip} bg-amber-100 text-amber-900`}><span aria-hidden="true">⚠ </span>No access yet<span className="sr-only">. {plannedText}</span></span> : null}

@@ -1,5 +1,6 @@
 // Permanent data management (0167): clean up obsolete shifts from the schedule (cancel, archive), and the Records history page where archived, voided, closed and former records
 // are listed and can be restored. Every action needs a reason, shows its impact first, and is enforced again by the server. Nothing with worked time, signatures, payroll or billing is deleted.
+import { RecordOffice } from "./record-office";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -98,7 +99,7 @@ export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (tex
                 {eligible.map((s) => (
                   <li key={s.shiftId}>
                     <label className="flex min-h-11 items-center gap-3 px-3 py-1 text-sm"><input type="checkbox" className="h-5 w-5" checked={selected.has(s.shiftId)} onChange={() => toggle(s.shiftId)} />
-                      <span>{formatDateOnly(s.localDate)} · {s.clientName ?? s.clientCode} · {s.serviceName ?? "Service"} · {s.caregiverName ?? "No caregiver"} <span className="text-slate-600">({archivable(s) ? "cancelled" : "scheduled"})</span></span></label>
+                      <span>{formatDateOnly(s.localDate)} · {s.clientName ?? s.clientCode} · {s.serviceName ?? "Service"} · {s.caregiverName ?? "No caregiver"} <span className="text-slate-600">({archivable(s) ? "cancelled" : "scheduled"})</span><RecordOffice clientId={s.clientId} /></span></label>
                   </li>
                 ))}
               </ul>
