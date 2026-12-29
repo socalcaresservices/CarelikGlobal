@@ -57,6 +57,8 @@ describe("administrator matching inputs", () => {
     const { calls } = renderAt(`/care-team/${CG}`, { role: "organization_owner" });
     await waitFor(() => expect(screen.getByTestId("row-location")).toHaveTextContent("92592"));   // the saved value, before any editor opens
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    expect(screen.queryByLabelText("ZIP code")).not.toBeInTheDocument();   // text until Change (mockup C2)
+    fireEvent.click(await screen.findByRole("button", { name: "Change home location" }));
     expect(await screen.findByText(/Approx\. distance unavailable/)).toBeInTheDocument();
     expect(screen.getByLabelText("ZIP code")).toHaveValue("92592");
     fireEvent.change(screen.getByLabelText("ZIP code"), { target: { value: "12" } });

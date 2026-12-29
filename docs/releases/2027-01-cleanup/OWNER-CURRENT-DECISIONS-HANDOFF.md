@@ -50,6 +50,7 @@ Source for every entry unless stated: Owner PR #185 comment of 2026-12-28, https
 | OD-1228-08 | The first sign-in waiver stays. It is Owner only and applies to the whole caregiver, an exception to the one-shift rule. It lifts no CPR/TB, background or service block. Source: Owner chat, "Keep sign in waiver" | Question raised in `override-review/RETIREMENT-PLAN.md` | E5 | No code change | Decided |
 | OD-1228-09 | The Offices table counts caregivers only and the column is headed "Caregivers". Source: Owner chat, "Keep caregivers only" | Mockup S4 heading "People" | G7 | No code change; accepted difference from mockup S4 | Decided |
 | OD-1228-10 | Review lists and reports show caregivers by name, not by caregiver ID. Real output stays private, never in the repository. Source: Owner chat, "do not use caregiver id: only names" | Lists by caregiver code | D9, E1 | Queries in `step1/` and `override-review/` | Decided |
+| OD-1228-11 | No explanation or description is shown open on any page, section or tile. Each has an ⓘ help icon that holds it. Source: Owner chat, 2026-12-28, with a screenshot of Edit profile | Inline hint text; tips collected only in the header Help panel | A8 | InfoTip shows an ⓘ beside the heading; warnings and errors the person must act on stay visible as one short line | Decided |
 
 Screen wording chosen by the screens track to fit OD-1228-02 (not a new Owner decision): the holds report and chip that said "Admin Approved" now say "Owner exception".
 

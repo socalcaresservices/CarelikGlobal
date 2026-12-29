@@ -392,6 +392,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
   const [editing, setEditing] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [office, setOffice] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);   // Home location reads as text until Change is chosen (mockup C2)
   const edit = useProfileEdit(c.caregiverRecordId, {
     first: c.firstName, last: c.lastName, preferred: c.preferredName ?? "", email: contact ?? "", hireDate: hire ?? "", hireType: c.hireType ?? "", mode: c.schedulingMode ?? "fixed",
     officeIds, zip: location.data?.zip ?? "", city: location.data?.city ?? "", counties, travel,
@@ -401,7 +402,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
     queryFn: async () => (await api.get<{ status: { distanceDataLoaded: boolean } }>("/v1/location-data", { organizationId: activeOrganizationId })).status,
     enabled: editing && canLocate && !!activeOrganizationId,
   });
-  const start = () => { edit.reset(); setEditing(true); };
+  const start = () => { edit.reset(); setLocationOpen(false); setEditing(true); };
   const cancel = () => confirmLeave(() => { edit.reset(); setEditing(false); });
   const save = async () => { if (await edit.save()) setEditing(false); };
   const off = edit.busy;
@@ -437,7 +438,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
               <div data-testid="row-name">
                 <Field label="First name">{text("First name", edit.first, "first")}</Field>
                 <Field label="Last name">{text("Last name", edit.last, "last")}</Field>
-                <Field label="Preferred name">{text("Preferred name (optional)", edit.preferred, "preferred")}<span className={hint}>Optional. Past visits keep the name they were recorded with.</span></Field>
+                <Field label="Preferred name">{text("Preferred name (optional)", edit.preferred, "preferred")}<InfoTip label="About preferred name" title="Preferred name">Optional. Past visits keep the name they were recorded with.</InfoTip></Field>
               </div>
             ) : <Field label="Name" testId="row-name">{caregiverName(c)}</Field>}
             <Field label="Contact email" testId="row-contact-email">
@@ -491,7 +492,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
                   <select aria-label="Scheduling type" value={edit.mode} disabled={off} onChange={(e) => edit.set({ mode: e.target.value })} className={editInput}>
                     <option value="fixed">Fixed</option><option value="flexible">Flexible</option>
                   </select>
-                  <span className={hint}>Fixed works scheduled shifts; Flexible works authorized visits without a scheduled shift.</span>
+                  <InfoTip label="About scheduling type" title="Scheduling type">Fixed works scheduled shifts; Flexible works authorized visits without a scheduled shift.</InfoTip>
                 </>
               ) : c.schedulingMode === "flexible" ? "Flexible" : "Fixed"}
             </Field>
@@ -516,15 +517,20 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
           </div>
           {canLocate ? (
             <Field label="Home location" testId="row-location">
-              {location.isError ? <span role="alert" className="text-red-700">Could not load.</span> : !location.data ? "Loading…" : editing ? (
+              {location.isError ? <span role="alert" className="text-red-700">Could not load.</span> : !location.data ? "Loading…" : editing && (locationOpen || edit.draft.zip !== undefined || edit.draft.city !== undefined) ? (
                 <>
                   <input aria-label="ZIP code" placeholder="ZIP code" inputMode="numeric" autoComplete="off" maxLength={5} value={edit.zip} disabled={off} onChange={(e) => edit.set({ zip: e.target.value, city: undefined })} className={editInput} />
                   <input aria-label="City (optional)" placeholder="City (optional)" list="profile-cities" maxLength={100} value={edit.city} disabled={off} onChange={(e) => edit.set({ city: e.target.value })} className={editInput} />
                   <datalist id="profile-cities">{edit.cities.map((name) => <option key={name} value={name} />)}</datalist>
                   {edit.cityLookup ? <span role="status" className={hint}>{edit.cityLookup}</span> : null}
-                  <span className={hint}>{distance.data ? distance.data.distanceDataLoaded ? "Approx. distance uses ZIP centres and is not a travel limit." : "Approx. distance unavailable. No distance dataset is loaded; a ZIP alone does not provide distance." : "Distance data has not been verified."}</span>
+                  <InfoTip label="About distance" title="Distance">{distance.data ? distance.data.distanceDataLoaded ? "Approx. distance uses ZIP centres and is not a travel limit." : "Approx. distance unavailable. No distance dataset is loaded; a ZIP alone does not provide distance." : "Distance data has not been verified."}</InfoTip>
                 </>
-              ) : location.data.zip ? [location.data.city, location.data.zip].filter(Boolean).join(" · ") : muted("Not provided")}
+              ) : (
+                <>
+                  {location.data.zip ? [location.data.city, location.data.zip].filter(Boolean).join(" · ") : muted("Not provided")}
+                  {editing ? <button type="button" className={linkButton} disabled={off} aria-label="Change home location" onClick={() => setLocationOpen(true)}>Change</button> : null}
+                </>
+              )}
             </Field>
           ) : null}
           <Field label="Travel radius" testId="row-travel-radius">
@@ -546,7 +552,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
                 <select aria-label="Travel coverage" value={edit.coverage} disabled={off} onChange={(e) => edit.set({ coverage: e.target.value })} className={editInput}>
                   {Object.entries(COVERAGE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
-                <span className={hint}>Blank radius uses the agency starting value, {travel.agencyDefaultRadiusMiles} miles. These are preferences: they do not block or assign shifts.</span>
+                <InfoTip label="About travel preferences" title="Travel radius and coverage">Blank radius uses the agency starting value, {travel.agencyDefaultRadiusMiles} miles. These are preferences: they do not block or assign shifts.</InfoTip>
               </>
             ) : COVERAGE_LABEL[coverage]}
             {!editing && travel && coverage === "preferred_counties" && counties?.length === 0 ? <span className="text-xs font-medium text-amber-900">No county chosen yet</span> : null}
