@@ -188,10 +188,10 @@ begin
   v_bg := ogevia.background_clearance_state(p_organization_id, p_caregiver_record_id);
   -- 0170 (D3, D8): for scheduling, the background check is always enforced; no switch or agency rule turns it off.
   if v_bg = 'approved' then
-    return query select 'background'::text, 'ok'::text, null::text, null::text, v_scheduling or p_context = 'visit_start' or ogevia.readiness_enforced(p_organization_id, 'background', p_context, p_service_id);
+    return query select 'background'::text, 'ok'::text, null::text, null::text, v_assigning or p_context = 'visit_start' or ogevia.readiness_enforced(p_organization_id, 'background', p_context, p_service_id);
   else
     return query select 'background'::text, 'blocked'::text, 'background_' || v_bg, ogevia.readiness_message('background', 'background_' || v_bg),
-                        v_scheduling or p_context = 'visit_start' or ogevia.readiness_enforced(p_organization_id, 'background', p_context, p_service_id);
+                        v_assigning or p_context = 'visit_start' or ogevia.readiness_enforced(p_organization_id, 'background', p_context, p_service_id);
   end if;
 
   if p_service_id is null then

@@ -115,6 +115,24 @@ describe("background check (D3) and recording work already happening (D7)", () =
   });
 });
 
+describe("background check on standing assignments (D3, D8), with the enforcement switch off", () => {
+  it("is refused while clearance is not approved, and allowed once it is", async () => {
+    const rec = await recordOf(w.caregiverA3);
+    await q("update ogevia.caregiver_records set status = 'active' where id = $1", [rec]);
+    await call(w.ownerA, "select ogevia_api.verify_background_check($1,$2,'not_approved','Synthetic result',null)", [w.orgA, rec]);
+    const other = await freshClient(db, w, w.caregiverA2, 1000, w.orgA);
+    const assign = () => call(w.managerA, "select * from ogevia_api.create_assignment($1,$2,$3,$4,$5::date,null,null)", [w.orgA, rec, other.client, fx.service, today]);
+    // Everything else is met, so the background check alone decides.
+    for (const r of ["cpr", "tb"]) await call(w.ownerA, "select ogevia_api.set_worker_requirement_rule($1,$2,null,null,null,'not_required','Synthetic basis')", [w.orgA, r]);
+    await call(w.ownerA, "select ogevia_api.approve_caregiver_service($1,$2,$3,$4::date,null,'Synthetic approval')", [w.orgA, rec, fx.service, today]);
+    expect((await q("select ogevia.readiness_enforced($1,'background','assignment') e", [w.orgA]))[0].e).toBe(false);
+    await expect(assign()).rejects.toMatchObject({ code: "OGR30", message: expect.stringMatching(/background/i) });
+    expect((await q("select count(*)::int n from ogevia.caregiver_assignments where client_id = $1 and caregiver_record_id = $2", [other.client, rec]))[0].n).toBe(0);
+    await call(w.ownerA, "select ogevia_api.verify_background_check($1,$2,'approved','Synthetic clearance on file',null)", [w.orgA, rec]);
+    expect(await outcome(assign())).toBe("allowed");
+  });
+});
+
 describe("a one-shift exception changes nothing else (E6)", () => {
   it("approves nothing, adds no hours, and leaves compliance, visits, punches, billing and history as they were", async () => {
     const rec = await recordOf(w.caregiverA1);
