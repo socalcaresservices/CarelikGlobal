@@ -14,7 +14,7 @@ import { ServiceSwatch } from "./service-color";
 import { useServiceColor, useServiceOrder } from "./service-color-data";
 import { useServiceDeliveryAvailable } from "./home-labels-data";
 import { ConcurrentCarePanel } from "./concurrent-care-panel";
-import { useConcurrentCare } from "./concurrent-care-data";
+import { useConcurrentCare, useConcurrentCareHours } from "./concurrent-care-data";
 import type { ApprovalLite } from "./workforce-model";
 import * as ui from "./setup-ui";
 import { pillOff, pillOk, setupButton, setupCard, setupLink, setupPrimary } from "./setup-ui";
@@ -222,20 +222,26 @@ function ServiceRow({ s, canManage, concurrent, facts, color, offering }: { s: A
   );
 }
 
-/** Two-caregiver approvals in one strip with the pending count; View approvals opens the approvals screen unchanged. */
+/** "Two caregivers at once" in one strip that says what is waiting (mockup S5); View approvals opens the approvals screen unchanged. */
 function ConcurrentCareStrip() {
   const q = useConcurrentCare(true);
   const ov = q.data;
   const [open, setOpen] = useState(false);
+  const mayHours = !!ov && (ov.permissions.approve || ov.permissions.billing);
+  const hours = useConcurrentCareHours(`${new Date().toISOString().slice(0, 7)}-01`, mayHours);
   if (q.isLoading) return null;
   if (!ov) return <ConcurrentCarePanel />;   // switched off renders nothing; a real failure says so
   // Only an overlap that has no decision is pending; an approval that has ended or ends soon is reviewed on the approvals screen.
   const pending = (ov.attention ?? []).filter((a) => a.item === "urgent_waiting" || a.item === "approval_needed").length;
+  const summary = [
+    ov.permissions.approve ? (pending === 0 ? "Nothing is waiting for approval." : `${pending} waiting for approval.`) : null,
+    mayHours && hours.data ? (hours.data.length === 0 ? "No overlapping care this month." : "Overlapping care is recorded this month.") : null,
+  ].filter(Boolean).join(" ");
   return (
     <>
       <div className={`${setupCard} flex flex-col items-start gap-2 px-3.5 py-3 md:flex-row md:items-center md:gap-3 md:px-[18px] md:py-2.5`}>
-        <div className="flex items-center gap-1.5"><h2 className="text-[15px] font-bold text-og-ink">Two-caregiver approvals</h2><InfoTip label="About Two-caregiver approvals">Which services allow two caregivers at once.</InfoTip></div>
-        <p className="flex-1 text-[13px] text-og-sub">{ov.permissions.approve ? `${pending} pending` : null}</p>
+        <div className="flex items-center gap-1.5"><h2 className="text-[15px] font-bold text-og-ink">Two caregivers at once</h2><InfoTip label="About Two caregivers at once">Which services allow two caregivers at once.</InfoTip></div>
+        <p className="flex-1 text-[13px] text-og-sub">{summary}</p>
         <button type="button" className={setupButton} aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Hide approvals" : "View approvals"}</button>
       </div>
       {open ? <ConcurrentCarePanel /> : null}
