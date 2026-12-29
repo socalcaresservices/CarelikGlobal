@@ -1,27 +1,53 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { Button } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
-import { formatDateOnly } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "../aws-workspace";
-import { actionError } from "./format";
+import { actionError, timeLabel } from "./format";
 import { InfoTip } from "../ui/info-tip";
+import { ServiceSwatch } from "../service-color";
+import { useServiceColor } from "../service-color-data";
 import type { OverridePreview, OverrideSave, OverrideTarget } from "./shift-override-data";
 
+/** "Tue, Dec 29 · 4 to 7 PM". The server's local date and times; nothing is converted to another zone. */
+function shiftLabel(date: string, start: string, end: string): string {
+  const day = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+  const from = timeLabel(start).replace(":00", ""), to = timeLabel(end).replace(":00", "");
+  return `${day} · ${from.slice(-2) === to.slice(-2) && start < end ? from.slice(0, -3) : from} to ${to}${end <= start ? " (next day)" : ""}`;
+}
+
+/** What the person can do about one block. Words only: the server decides what blocks and what may be overridden. */
+const NEXT_STEPS: Record<string, string[]> = {
+  service: ["Approve the service", "choose someone else"],
+  cpr: ["Get the CPR verified", "choose someone else"],
+  tb: ["Get the TB verified", "choose someone else"],
+  availability: ["Change the time", "choose someone else"],
+  hours: ["Shorten the shift", "choose someone else"],
+  client: ["Confirm the client requirement", "choose someone else"],
+  authorization: ["Shorten the shift", "ask for an authorization change"],
+  conflict: ["Change the time", "choose someone else"],
+  background: ["Resolve the background check", "choose someone else"],
+  client_hold: ["Ask for the hold to be lifted"],
+  record: ["Use an active client and service"],
+  started: ["Choose a shift that has not started"],
+};
+function nextAction(check: string, overridable: boolean): string {
+  const steps = [...(NEXT_STEPS[check] ?? ["Choose someone else"]), ...(overridable ? ["use an override"] : [])];
+  if (steps.length === 1) return `${steps[0]}.`;
+  return `${steps.slice(0, -1).join(", ")}${steps.length > 2 ? "," : ""} or ${steps.at(-1)}.`;
+}
+
 /**
- * The Owner's override, inline where a shift is saved: new shift, caregiver assignment and time change (0176).
- * The server lists every block, says which can be allowed, and saves the shift and the approvals together or not at all.
- * Nothing here appears unless the server says the whole control is installed and switched on.
+ * The Owner's override, inline where a shift is saved: new shift, caregiver assignment and time change (0176), laid out as mockup C4:
+ * short summary, one box per blocking reason, then the reason and the actions. The server lists every block, says which can be allowed,
+ * and saves the shift and the approvals together or not at all. Nothing here appears unless the server says the whole control is installed and switched on.
  */
-/**
- * The Owner's override, inline where a shift is saved: new shift, caregiver assignment and time change (0176).
- * The server lists every block, says which can be allowed, and saves the shift and the approvals together or not at all.
- */
-export function ShiftOverride({ target, preview, save: context, note, details }: { target: OverrideTarget; preview: OverridePreview; save: OverrideSave; note?: string | undefined; details?: ReactNode }) {
+export function ShiftOverride({ target, serviceId, preview, save: context, note, details }: { target: OverrideTarget; serviceId: string; preview: OverridePreview; save: OverrideSave; note?: string | undefined; details?: ReactNode }) {
   const api = useAwsApi();
   const qc = useQueryClient();
   const { activeOrganizationId } = useOrganization();
+  const color = useServiceColor();
   const [reason, setReason] = useState("");
   const blocks = preview.blocks.filter((b) => !b.inForce);
   const allAllowed = blocks.every((b) => b.allowed);
@@ -38,39 +64,50 @@ export function ShiftOverride({ target, preview, save: context, note, details }:
     onSuccess: async (saved) => { await context.onSaved(saved); },
     onError: () => { void qc.invalidateQueries({ queryKey: ["shift-override"] }); },
   });
+  const summary: [string, ReactNode][] = [
+    ["Caregiver", preview.caregiverName],
+    ["Client", context.clientName ?? preview.clientCode ?? "client"],
+    ["Service", <><ServiceSwatch color={color(serviceId)} />{preview.serviceName ?? "service"}</>],
+    ["Shift", shiftLabel(preview.date, preview.startTime, preview.endTime)],
+  ];
   return (
-    <div role="group" aria-label="Owner override" data-testid="owner-override" className="space-y-1.5 border-t border-slate-200 pt-1.5 text-sm">
-      <div className="flex flex-wrap items-center gap-x-1.5">
-        <h4 className="font-semibold text-og-ink">Owner override</h4>
-        <InfoTip label="About the Owner override">Allows the listed restrictions for this one shift. The shift and the approval are saved together. Your reason is kept on record. Limits, documents and approvals are not changed. Changing the time or caregiver ends the approval.</InfoTip>
-        {note ? <span className="text-xs text-slate-600">{note}</span> : null}
-        {details}
-      </div>
-      <ul className="space-y-0.5">
+    <div role="group" aria-label="Owner override" data-testid="owner-override" className="space-y-2.5 pt-1 text-sm">
+      <dl data-testid="override-scope" className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1">
+        {summary.map(([term, value]) => (
+          <Fragment key={term}>
+            <dt className="text-og-sub">{term}</dt>
+            <dd className="flex min-w-0 flex-wrap items-center gap-x-1.5 break-words font-semibold text-og-ink">{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      <ul className="space-y-2">
         {blocks.map((b) => (
-          <li key={`${b.check}:${b.code}`} className="break-words text-slate-900">
-            {b.message} <span className={b.allowed ? "text-xs font-semibold text-amber-900" : "text-xs font-semibold text-red-800"}>{b.allowed ? "Can be allowed" : "Cannot be overridden"}</span>
+          <li key={`${b.check}:${b.code}`} data-testid="override-block" className="break-words rounded-lg bg-red-100 px-3.5 py-2.5 text-red-900">
+            <strong className="block">{b.message}</strong>
+            <span className="block">{nextAction(b.check, b.allowed && allAllowed)}</span>
+            <span className="block text-xs font-semibold">{b.allowed ? "Can be overridden" : "Cannot be overridden"}</span>
           </li>
         ))}
       </ul>
-      {allAllowed ? (
-        <>
-          <p className="break-words text-slate-700" data-testid="override-scope">
-            <span className="font-medium">This shift only:</span> {formatDateOnly(preview.date)}, {preview.startTime} to {preview.endTime}, {preview.caregiverName}, {context.clientName ?? preview.clientCode ?? "client"}, {preview.serviceName ?? "service"}
-          </p>
-          {preview.endsEarlierApproval ? <p className="text-slate-700">The earlier approval ends and stays in history.</p> : null}
-          <label className="block font-medium text-slate-800">Override reason (required)
-            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={1000} className="mt-1 block w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm font-normal" />
-          </label>
-          {save.isError ? <p role="alert" className="text-red-700">{actionError(save.error, "Nothing was saved.")}</p> : null}
-          <Button type="button" className="min-h-11" disabled={save.isPending || context.disabled || reason.trim().length < 5} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Allow and save"}</Button>
-        </>
-      ) : (
-        <>
-          <p className="font-medium text-red-800">This cannot be saved with an override.</p>
-          {save.isError ? <p role="alert" className="text-red-700">{actionError(save.error, "Nothing was saved.")}</p> : null}
-        </>
-      )}
+      <div className="space-y-1.5 border-t border-slate-200 pt-2.5">
+        <div className="flex flex-wrap items-center gap-x-1.5">
+          <h4 className="font-bold text-og-ink">Override</h4>
+          <InfoTip label="About the override">For this shift only. The caregiver&apos;s status does not change. Your name, the time and the reason are saved. The shift and approval are saved together. Changing the time or caregiver ends the approval.</InfoTip>
+          {note ? <span className="text-xs text-slate-600">{note}</span> : null}
+          {details}
+        </div>
+        {allAllowed ? (
+          <>
+            {preview.endsEarlierApproval ? <p className="text-slate-700">The earlier approval ends and stays in history.</p> : null}
+            <input aria-label="Reason (required)" placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); /* never submits the surrounding shift form */ }} maxLength={1000} className="block min-h-11 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-base md:text-sm" />
+          </>
+        ) : <p className="font-medium text-red-800">This cannot be saved with an override.</p>}
+        {save.isError ? <p role="alert" className="text-red-700">{actionError(save.error, "Nothing was saved.")}</p> : null}
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        {context.onChooseAnother ? <Button type="button" variant="secondary" className="min-h-11" disabled={save.isPending} onClick={context.onChooseAnother}>Choose another caregiver</Button> : null}
+        {allAllowed ? <Button type="button" className="min-h-11" disabled={save.isPending || context.disabled || reason.trim().length < 5} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : target.action === "reschedule" ? "Override and save" : "Override and assign"}</Button> : null}
+      </div>
     </div>
   );
 }

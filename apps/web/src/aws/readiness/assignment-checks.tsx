@@ -84,15 +84,15 @@ export function AssignmentChecks({ input, onReady, outcome, note, override: save
   const canOverride = availability.state === "blocked" && !!input?.clientId && hasPermission("availability.override") && !owner.available;
   const result = checksOutcome(ev);
   const box = !!(owner.preview && target);
-  // The override box lists the blocks itself, so the "Blocked: ..." line is then for screen readers only.
-  const summaryTone = box && ev.outcome === "blocked" ? "sr-only" : OUTCOME_TONE[result.tone];
   const rows = GROUPS.map((g) => ({ g, o: groupOutcome(ev.checks, g) }));
   const shown = rows.filter(({ o }) => o.state !== "ok" && o.state !== "not_checked");
+  // The override box or the blocked boxes state the reasons, so the "Blocked: ..." line is then for screen readers only.
+  const summaryTone = ev.outcome === "blocked" && (box || shown.some(({ o }) => o.state === "blocked")) ? "sr-only" : OUTCOME_TONE[result.tone];
   const row = ({ g, o }: (typeof rows)[number]) => {
     const tone = o.state === "blocked" ? "text-red-800" : o.state === "would_block" ? "text-amber-900" : "text-slate-800";
     return (
-      <li key={g.key} className="text-sm">
-        <span className="font-medium text-slate-900">{g.title}: </span>
+      <li key={g.key} className={o.state === "blocked" ? "rounded-lg bg-red-100 px-3.5 py-2.5 text-sm" : "text-sm"}>
+        <span className={o.state === "blocked" ? "font-bold text-red-900" : "font-medium text-slate-900"}>{g.title}: </span>
         {o.state === "ok" || o.state === "not_checked" ? <span className={tone}>{STATE_TEXT[o.state]}</span> : (
           <span className={tone}>
             {o.messages.join(" ")}
@@ -100,6 +100,7 @@ export function AssignmentChecks({ input, onReady, outcome, note, override: save
             {o.state === "overridden" && !o.messages.some((m) => m.includes("Owner exception")) ? <span className="block text-xs text-slate-600">Approved by an administrator for this assignment only.</span> : null}
           </span>
         )}
+        {o.state === "blocked" ? <span className="block text-red-900">Fix this or choose another caregiver.</span> : null}
       </li>
     );
   };
@@ -117,7 +118,7 @@ export function AssignmentChecks({ input, onReady, outcome, note, override: save
       {outcome ? <p className={`text-xs ${summaryTone}`}>{result.text}</p> : note && !box ? <InfoTip>{note}</InfoTip> : null}
       {shown.length > 0 && !owner.preview ? <ul className="space-y-1">{shown.map(row)}</ul> : null}
       {box ? null : details}
-      {owner.preview && target ? <ShiftOverride key={JSON.stringify(target)} target={target} preview={owner.preview} save={saveWithOverride!} note={outcome ? undefined : note} details={details} /> : null}
+      {owner.preview && target ? <ShiftOverride key={JSON.stringify(target)} target={target} serviceId={input!.serviceId} preview={owner.preview} save={saveWithOverride!} note={outcome ? undefined : note} details={details} /> : null}
       {owner.error ? <p role="alert" className="text-sm text-red-700">{actionError(owner.error, "The override could not be checked.")}</p> : null}
       {canOverride ? (
         overriding ? (
