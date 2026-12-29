@@ -11,4 +11,9 @@
 | Operator and time window | Not yet named |
 | Not covered | Any later commit |
 
-Status: approved as relayed, **not run**.
+Status: approved as relayed.
+
+## Run progress (relayed by the same session; not seen by the lead)
+- The Owner is running it. Step 2 (januaryCode, `de47e966`) deployed; post-deploy check OK with the ledger at 0169.
+- Preflight: D9 9 rows (test accounts only, one existing shift); E1 0 and 0.
+- Step 3 (snapshot, 0170-0177) and step 4: given to the Owner, **not confirmed**.

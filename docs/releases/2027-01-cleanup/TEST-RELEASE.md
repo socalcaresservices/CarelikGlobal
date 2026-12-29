@@ -13,6 +13,10 @@
 **0. Phase A and B** (`docs/TESTING_AND_RELEASE_PROCESS.md`) on `REL`. Also run `OGEVIA_TEST_WITH_LIVE=1 pnpm --filter @carelik/infra-aws test:db`; its known failures are listed in `LIVE-LAYER-FAILURES.md`.
 
 **1. Read-only preflight** (CloudShell, account 300094796789, us-west-2, clean checkout of `REL`)
+
+CloudShell home is 1 GB and too small: clone into `/tmp/ogevia`, and keep `WORK` and `RT2N8_DIR` under `/tmp`. `/tmp` does not survive the CloudShell session, so **download each `RT2N8_DIR` (the rollback capture) after steps 2 and 4** (zip it, then Actions, Download file).
+
+The organization id: `bash $TC/TEST_DB_SESSION.sh psql -X -At -c "select id, slug, display_name from ogevia.organizations"`.
 ```bash
 export REPO=$PWD REL=$(git rev-parse HEAD) APP_BASE=<pin application commit>
 export PIN=$PWD/docs/releases/2026-12-21-service-delivery-utilisation/PROPOSED_INTEGRATED_PINS_${APP_BASE:0:8}.json
@@ -29,8 +33,8 @@ bash $TC/TEST_DB_SESSION.sh psql -X -f $C/override-review/OVERRIDE_REVIEW.sql
 
 **2. API and web, January switches OFF** (writes TEST)
 ```bash
-export OGEVIA_RELEASE_COMMIT=$REL OGEVIA_APP_BASE=$REL WORK=$HOME/ogevia-work OGEVIA_DEPLOY_APPROVAL=<reference> OGEVIA_EXTRA_RECIPIENT=<the live TEST addresses>
-export RT2N8_DIR=$HOME/ogevia-rollback-refs/january-code-$(date +%Y%m%d%H%M); mkdir -p $WORK
+export OGEVIA_RELEASE_COMMIT=$REL OGEVIA_APP_BASE=$REL WORK=/tmp/ogevia-work OGEVIA_DEPLOY_APPROVAL=<reference> OGEVIA_EXTRA_RECIPIENT=<the live TEST addresses>
+export RT2N8_DIR=/tmp/ogevia-rollback-refs/january-code-$(date +%Y%m%d%H%M); mkdir -p $WORK
 export OGEVIA_SWITCHES_ON=<every switch ON on TEST today, including serviceDelivery> OGEVIA_SD_ACCESS=<current SERVICE_DELIVERY_ACCESS on the Handler>
 OGEVIA_SWITCH=januaryCode bash $TC/TEST_R2_N8_SWITCH.sh      # type DEPLOY-TEST-januaryCode
 bash docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh $REL on      # ledger still 0169
@@ -49,7 +53,7 @@ Then run E1, E2, E7, D9, G10 and `step1/G1-gain-loss.sql` again.
 
 **4. Turn on `shiftExceptions`** (needed for acceptance: without it the Owner has no override)
 ```bash
-export RT2N8_DIR=$HOME/ogevia-rollback-refs/january-shiftexceptions-$(date +%Y%m%d%H%M)
+export RT2N8_DIR=/tmp/ogevia-rollback-refs/january-shiftexceptions-$(date +%Y%m%d%H%M)
 OGEVIA_SWITCH=shiftExceptions bash $TC/TEST_R2_N8_SWITCH.sh      # 6 routes; type DEPLOY-TEST-shiftExceptions
 OGEVIA_SWITCHES_ON=$OGEVIA_SWITCHES_ON,shiftExceptions bash docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh $REL on
 ```
