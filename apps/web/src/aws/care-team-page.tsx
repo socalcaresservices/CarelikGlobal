@@ -331,7 +331,7 @@ type ProfileTabId = (typeof PROFILE_TABS)[number]["id"];
 const isProfileTab = (v: string | null): v is ProfileTabId => PROFILE_TABS.some((t) => t.id === v);
 
 const muted = (t: string) => <span className="font-medium text-og-sub">{t}</span>;
-const SUMMARY_AS_LINK = "[&_summary]:font-semibold [&_summary]:text-og-accent [&_summary]:underline [&_summary]:underline-offset-[3px]";
+const SUMMARY_AS_LINK = "[&_summary]:font-semibold [&_summary]:text-og-accent [&_summary]:underline [&_summary]:underline-offset-[3px] [&_summary]:list-none [&_summary::-webkit-details-marker]:hidden";
 
 /**
  * Overview (mockups C1 and C2): saved values in three columns; Edit profile turns the ordinary fields into one form with one Save changes.
