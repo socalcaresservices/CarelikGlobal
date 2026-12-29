@@ -22,7 +22,7 @@ async function held(): Promise<Held> {
     await c.query("begin");
     await c.query("set local role ogevia_owner");
     await c.query("select ogevia_api.begin_request($1, gen_random_uuid())", [dual.sub]);
-    allowed = (await c.query("select k from unnest($2::text[]) k where ogevia.has_permission($1, k) order by 1", [w.orgA, keys])).rows.map((r) => r.k as string);
+    allowed = (await c.query("select k from unnest($2::text[]) k where ogevia.has_permission($1, k)", [w.orgA, keys])).rows.map((r) => r.k as string).sort();
     await c.query("commit");
   } finally { c.release(); }
   const mine = (await call(dual, "select * from ogevia_api.get_my_context()")).find((r: any) => r.organization_id === w.orgA);
