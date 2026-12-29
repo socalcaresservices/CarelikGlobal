@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { formatDateOnly } from "@/lib/service-verification";
@@ -18,7 +18,7 @@ import type { OverridePreview, OverrideSave, OverrideTarget } from "./shift-over
  * The Owner's override, inline where a shift is saved: new shift, caregiver assignment and time change (0176).
  * The server lists every block, says which can be allowed, and saves the shift and the approvals together or not at all.
  */
-export function ShiftOverride({ target, preview, save: context, note }: { target: OverrideTarget; preview: OverridePreview; save: OverrideSave; note?: string | undefined }) {
+export function ShiftOverride({ target, preview, save: context, note, details }: { target: OverrideTarget; preview: OverridePreview; save: OverrideSave; note?: string | undefined; details?: ReactNode }) {
   const api = useAwsApi();
   const qc = useQueryClient();
   const { activeOrganizationId } = useOrganization();
@@ -44,6 +44,7 @@ export function ShiftOverride({ target, preview, save: context, note }: { target
         <h4 className="font-semibold text-og-ink">Owner override</h4>
         <InfoTip label="About the Owner override">Allows the listed restrictions for this one shift. The shift and the approval are saved together. Your reason is kept on record. Limits, documents and approvals are not changed. Changing the time or caregiver ends the approval.</InfoTip>
         {note ? <span className="text-xs text-slate-600">{note}</span> : null}
+        {details}
       </div>
       <ul className="space-y-0.5">
         {blocks.map((b) => (

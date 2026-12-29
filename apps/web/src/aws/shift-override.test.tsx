@@ -15,12 +15,12 @@ const HOURS = block("hours", "daily_hour_limit", "Synthetic daily limit.");
 const CLIENT_REQ = block("client", "experience_missing", "Synthetic requirement not confirmed.");
 const BACKGROUND = block("background", "background_not_recorded", "Synthetic background.", false);
 
-function setup(o: { blocks?: unknown[]; permissions?: string[]; available?: boolean; refuse?: string; earlier?: boolean } = {}) {
+function setup(o: { blocks?: unknown[]; permissions?: string[]; available?: boolean; refuse?: string; earlier?: boolean; caregiver?: boolean } = {}) {
   const blocks = o.blocks ?? [HOURS];
   return renderAws("/schedule", ["shifts.manage", "caregivers.manage", "assignments.manage", "visits.read", "visits.manage", "authorizations.read", "clients.names.read", ...(o.permissions ?? ["overrides.manage"])], {
     "GET /v1/services": () => json(200, { services: [{ serviceId: SVC, code: "PCS", name: "Personal care", isActive: true }] }),
     "GET /v1/clients": () => json(200, { clients: [{ clientId: CLIENT, clientCode: "CL-1", firstName: "Synthetic", lastName: "Client", status: "active" }] }),
-    "GET /v1/shifts": () => json(200, { shifts: [{ shiftId: SHIFT, clientId: CLIENT, clientCode: "CL-1", clientName: "Synthetic Client", serviceId: SVC, serviceCode: "PCS", serviceName: "Personal care", localDate: later(25).slice(0, 10), startsAt: later(25), endsAt: later(26), coverageState: "needs_coverage", caregiverRecordId: null, caregiverCode: null, caregiverName: null, hasSignIn: true, reservedMinutes: 60, fromCareRequest: false, hasVisit: false, lastCalloutReason: null }] }),
+    "GET /v1/shifts": () => json(200, { shifts: [{ shiftId: SHIFT, clientId: CLIENT, clientCode: "CL-1", clientName: "Synthetic Client", serviceId: SVC, serviceCode: "PCS", serviceName: "Personal care", localDate: later(25).slice(0, 10), startsAt: later(25), endsAt: later(26), coverageState: o.caregiver ? "covered" : "needs_coverage", caregiverRecordId: o.caregiver ? CG : null, caregiverCode: o.caregiver ? "CG-1" : null, caregiverName: o.caregiver ? "Synthetic Caregiver" : null, hasSignIn: true, reservedMinutes: 60, fromCareRequest: false, hasVisit: false, lastCalloutReason: null }] }),
     "GET /v1/caregivers": () => json(200, { caregivers: [{ caregiverRecordId: CG, caregiverCode: "CG-1", firstName: "Synthetic", lastName: "Caregiver", preferredName: null, status: "active", hasSignIn: true, signInStatus: "active", activeAssignments: 1, openVisits: 0 }] }),
     "POST /v1/readiness/evaluate": () => json(200, { evaluation: { startsAt: "x", endsAt: "y", ready: false, wouldBlockAfterActivation: false, outcome: "blocked", summary: "Blocked", checks: [] } }),
     "GET /v1/shift-override": () => (o.available === false ? json(404, { error: { code: "not_found", message: "No such endpoint." } }) : json(200, { available: true })),
@@ -57,6 +57,16 @@ describe("Owner override where the shift is saved", () => {
     const sent = calls.filter((c) => c.path === "/v1/shift-override" && c.method === "POST");
     expect(sent).toHaveLength(1);
     expect(sent[0]!.body).toMatchObject({ action: "assign", shiftId: SHIFT, caregiverRecordId: CG, reason: "Synthetic: care must go ahead", expected: ["hours:daily_hour_limit", "client:experience_missing"] });
+  });
+  it("time change: names the client in the scope, and Details sits beside the heading", async () => {
+    setup({ caregiver: true });
+    fireEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change time" }));
+    const box = within(await screen.findByRole("group", { name: "Owner override" }));
+    expect(box.getByTestId("override-scope")).toHaveTextContent("Synthetic Client");
+    expect(box.getByTestId("override-scope")).not.toHaveTextContent("CL-1");
+    expect(box.getByText("Details").closest("div")).toContainElement(box.getByRole("heading", { name: "Owner override" }));
+    expect(screen.getAllByText("Details")).toHaveLength(1);
   });
   it("a new shift is approved and saved directly, without first saving it open", async () => {
     const { calls } = setup();

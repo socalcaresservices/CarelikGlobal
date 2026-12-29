@@ -356,8 +356,8 @@ export function SeriesList({ today, onDone }: { today: string; onDone: (text: st
 }
 
 /** One occurrence only: new date/time; the reservation moves with it (server-checked). */
-export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiverRecordId, serviceId, clientId, onClose, onDone }: {
-  shiftId: string; localDate: string; startsAt: string; endsAt: string; caregiverRecordId?: string | null; serviceId?: string | null; clientId?: string | null; onClose: () => void; onDone: (text: string) => void;
+export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiverRecordId, serviceId, clientId, clientLabel, onClose, onDone }: {
+  shiftId: string; localDate: string; startsAt: string; endsAt: string; caregiverRecordId?: string | null; serviceId?: string | null; clientId?: string | null; clientLabel?: string | undefined; onClose: () => void; onDone: (text: string) => void;
 }) {
   const api = useAwsApi();
   const queryClient = useQueryClient();
@@ -395,7 +395,7 @@ export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiver
       {caregiverRecordId && serviceId ? (
         <div className="sm:col-span-3">
           <AssignmentChecks onReady={setReady} input={{ caregiverRecordId, serviceId, ...(clientId ? { clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime, context: "reschedule", excludeShiftId: shiftId }}
-            override={{ changeReason: form.reason, confirmLongShift: long && longOk, disabled: long && !longOk, onSaved: async () => { await refreshAfterShiftChange(queryClient); onDone("This date only was changed, with your override."); } }} />
+            override={{ clientName: clientLabel, changeReason: form.reason, confirmLongShift: long && longOk, disabled: long && !longOk, onSaved: async () => { await refreshAfterShiftChange(queryClient); onDone("This date only was changed, with your override."); } }} />
         </div>
       ) : null}
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p> : null}
