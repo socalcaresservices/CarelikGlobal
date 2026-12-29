@@ -4,8 +4,7 @@
 
 ## Stop: fix these first
 1. **Fixed in this branch, not applied anywhere: caregivers with an office role.** 0171 had dropped TEST's 0101 rule (`rp.role in (m.role, m.caregiver_office_role)`), so those people lost every permission, and its rollback did not restore it. 0171, its rollback and the 0171/0175 office-limit rules now use the office role. While limits are on such a person is limited like that role; their own caregiver work stays open (`office-role-kept.db.test.ts`, `office-gaps.db.test.ts`). Every other function that 0089-0102 define and a later pending file redefines was compared: no other unintended loss found, so no 0178. 0171 and 0175 changed, so **regenerate the release pin**.
-2. **0177 is not in this branch** (`claude/january-office-rows`, checked at `f6c922cc`). Merge it, then regenerate the release pin.
-3. **The apply tooling stops at 0169** (see Gaps).
+2. **Done 2026-12-29:** 0177 and the TEST tooling for 0170 to 0177 are merged on `claude/january-ui-integration`, and the release pin is regenerated (latest `PROPOSED_INTEGRATED_PINS_*.json`). Gaps 1 to 4 below describe the state before that merge. The "Verified locally" section was not repeated after it.
 
 ## Order
 `REL` is the final 40-character commit (after item 2), with its pin `PROPOSED_INTEGRATED_PINS_<REL or app commit>.json`. Code goes first because 0170 requires `packages/shared` to be deployed before it is applied. **The new API and web on a 0169 database have not been tested as a whole.**
