@@ -77,12 +77,20 @@ describe("Settings > Offices", () => {
     const { posts } = renderAt("/settings/offices", { perms: ["organization.update", "visits.read"], offices: "on" });
     const list = await screen.findByRole("table", { name: "Offices" }, { timeout: 15000 });
     fireEvent.click(within(list).getByRole("button", { name: "Edit North Office" }));
+    expect(screen.getByRole("button", { name: "Save office" })).toBeDisabled();   // shared save pattern: off until something changes
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     fireEvent.change(within(list).getByLabelText("Address"), { target: { value: "1 Test Way" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole("button", { name: "Cancel" }));
+    const warn = screen.getByRole("alertdialog", { name: "Leave without saving?" });
+    fireEvent.click(within(warn).getByRole("button", { name: "Keep editing" }));
+    expect(within(list).getByLabelText("Address")).toHaveValue("1 Test Way");
     fireEvent.change(within(list).getByLabelText("City"), { target: { value: "Temecula" } });
     fireEvent.change(within(list).getByLabelText("ZIP"), { target: { value: "92590" } });
     fireEvent.change(within(list).getByLabelText("County"), { target: { value: "Riverside" } });
     fireEvent.click(screen.getByRole("button", { name: "Save office" }));
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/offices/${NORTH}/update`, body: { organizationId: ORG, name: "North Office", addressLine1: "1 Test Way", city: "Temecula", postalCode: "92590", county: "Riverside" } }));
+    expect(await screen.findByText("Changes saved. Its clients and caregivers keep their assignments.")).toBeInTheDocument();
   });
   it("a retired office can be reactivated", async () => {
     const { posts } = renderAt("/settings/offices", { perms: ["organization.update", "visits.read"], offices: "on" });
@@ -95,6 +103,8 @@ describe("Settings > Offices", () => {
     const list = await screen.findByRole("table", { name: "Offices" }, { timeout: 15000 });
     fireEvent.click(within(list).getByRole("button", { name: "Edit North Office" }));
     fireEvent.click(within(list).getByRole("button", { name: "Retire" }));
+    expect(screen.getByRole("button", { name: "Retire office" })).toBeDisabled();   // off until a reason is typed
+    fireEvent.change(screen.getByLabelText("Reason for retiring (required)"), { target: { value: "ab" } });
     fireEvent.click(screen.getByRole("button", { name: "Retire office" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A reason is required.");
     expect(posts).toEqual([]);

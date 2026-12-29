@@ -3,7 +3,7 @@
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-accent";
 
 export const setupCard = "min-w-0 rounded-[10px] border border-og-line bg-og-card";
-export const setupCardHead = "flex min-h-[58px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-og-line px-3.5 py-2.5 md:px-[18px]";
+export const setupCardHead = "flex min-h-[58px] flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-og-line px-3.5 py-2.5 md:px-[18px]";
 export const setupCardTitle = "flex-1 text-[15px] font-bold text-og-ink";
 export const setupTitle = "min-w-0 flex-[1_1_200px] text-[22px] font-bold text-og-ink";
 

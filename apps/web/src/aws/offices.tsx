@@ -18,8 +18,9 @@ import { useOfficeProfile, useRefreshOfficeProfile } from "./office-profile-data
 import { InvitationLook } from "./invitation-look";
 import { InfoTip } from "./ui/info-tip";
 import { HelpLine } from "./ui/help-line";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 
-const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
 const DEFAULT_ACCENT = "#0f172a";   // what the header uses when no accent colour is saved
 const NOT_WORKING = new Set(["inactive", "applicant", "interview", "offer"]);
@@ -56,6 +57,12 @@ export function OfficesPage() {
   const [draft, setDraft] = useState({ address: "", city: "", zip: "", county: "" });
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const createKey = useRef(newIdempotencyKey());
+  const addDirty = adding && (name !== "" || draft.address !== "" || draft.city !== "" || draft.zip !== "" || draft.county !== "");
+  const edited = editing ? offices.find((o) => o.officeId === editing.id) : undefined;
+  const editDirty = !!editing && (editing.kind === "retire" ? editing.text !== ""
+    : !edited || editing.text !== edited.name || editing.address !== (edited.addressLine1 ?? "") || editing.city !== (edited.city ?? "") || editing.zip !== (edited.postalCode ?? "")
+      || editing.county !== (edited.county ?? "") || (!!profile && editing.main !== (profile.mainOfficeId === editing.id)));
+  useUnsavedChanges(addDirty || editDirty);
 
   if (!hasPermission("organization.update")) return <p className="text-sm text-slate-600">Only the agency Administrator can manage offices.</p>;
 
@@ -63,7 +70,7 @@ export function OfficesPage() {
   async function run(task: () => Promise<unknown>, done: string) {
     setState({ busy: true, error: null, done: null });
     try { await task(); await refresh(); setState({ busy: false, error: null, done }); }
-    catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Check your connection and try again."), done: null }); }
+    catch (cause) { setState({ busy: false, error: saveFailed(cause), done: null }); }
   }
   const add = () => {
     if (name.trim().length < 2) { setState({ busy: false, error: "Enter an office name of at least 2 characters.", done: null }); return; }
@@ -75,7 +82,7 @@ export function OfficesPage() {
         await api.post(`/v1/offices/${created.officeId}/update`, { organizationId: activeOrganizationId, name: name.trim(), addressLine1: draft.address.trim() || null, city: draft.city.trim() || null, postalCode: draft.zip.trim() || null, county: draft.county || null });
       }
       setName(""); setDraft({ address: "", city: "", zip: "", county: "" }); setAdding(false);
-    }, "Office added.");
+    }, "Changes saved. Office added.");
   };
   const submitEdit = () => {
     if (!editing) return;
@@ -88,9 +95,9 @@ export function OfficesPage() {
       : { organizationId: activeOrganizationId, reason: text };
     const main = profile && editing.kind === "edit" && editing.main !== (profile.mainOfficeId === editing.id)
       ? { organizationId: activeOrganizationId, ...(editing.main ? { mainOfficeId: editing.id } : { clearMainOffice: true }) } : null;
-    void run(async () => { await api.post(path, body); if (main) await api.post("/v1/office-profile", main); setEditing(null); }, editing.kind === "edit" ? "Office saved. Its clients and caregivers keep their assignments." : "Office retired.");
+    void run(async () => { await api.post(path, body); if (main) await api.post("/v1/office-profile", main); setEditing(null); }, editing.kind === "edit" ? "Changes saved. Its clients and caregivers keep their assignments." : "Changes saved. Office retired.");
   };
-  const reactivate = (id: string) => void run(() => api.post(`/v1/offices/${id}/reactivate`, { organizationId: activeOrganizationId }), "Office reactivated.");
+  const reactivate = (id: string) => void run(() => api.post(`/v1/offices/${id}/reactivate`, { organizationId: activeOrganizationId }), "Changes saved. Office reactivated.");
   const countyField = (value: string, onChange: (v: string) => void) => (
     <label className="text-sm font-medium text-slate-700">County
       <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}><option value="">Not set</option>{CA_COUNTIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
@@ -99,13 +106,14 @@ export function OfficesPage() {
 
   return (
     <div className="space-y-3.5">
+      <LeaveGuard page="this page" />
       <div className="flex items-center gap-1.5"><h1 className="text-[22px] font-bold text-og-ink">Agency and offices</h1><InfoTip label="About Agency and offices">The agency&apos;s offices, contact details, letterhead and invitation look.</InfoTip></div>
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="text-sm text-emerald-800">{state.done}</p> : null}
       <section className={setupCard}>
         <div className={setupCardHead}>
           <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>Offices</h2><InfoTip label="About Offices">Offices with their active caregivers and clients.</InfoTip></div>
-          {available && !adding ? <button type="button" className={setupPrimary} onClick={() => { setAdding(true); setState({ busy: false, error: null, done: null }); }}>Add office</button> : null}
+          {available && !adding ? <button type="button" className={setupPrimary} onClick={() => confirmLeave(() => { setEditing(null); setAdding(true); setState({ busy: false, error: null, done: null }); })}>Add office</button> : null}
         </div>
         {loading ? <p className="px-[18px] py-3 text-sm text-slate-500">Loading…</p> : null}
         {!loading && !available ? <p role="status" className="px-[18px] py-3 text-sm text-slate-700">Offices are not available in this environment yet.</p> : null}
@@ -124,8 +132,9 @@ export function OfficesPage() {
               <input value={draft.zip} maxLength={10} onChange={(e) => setDraft({ ...draft, zip: e.target.value })} className={inputClass} />
             </label>
             {countyField(draft.county, (county) => setDraft({ ...draft, county }))}
-            <button type="submit" className={setupPrimary} disabled={state.busy}>Add office</button>
-            <button type="button" className={setupButton} onClick={() => setAdding(false)}>Cancel</button>
+            <button type="submit" className={setupPrimary} disabled={state.busy || !addDirty}>{state.busy ? "Saving..." : "Add office"}</button>
+            <button type="button" className={setupButton} disabled={state.busy} onClick={() => confirmLeave(() => { setAdding(false); setName(""); setDraft({ address: "", city: "", zip: "", county: "" }); })}>Cancel</button>
+            <UnsavedNote show={addDirty && !state.busy} />
           </form>
         ) : null}
         {available && offices.length === 0 ? <p className="px-[18px] py-3 text-sm text-slate-600">No offices yet.</p> : null}
@@ -155,7 +164,7 @@ export function OfficesPage() {
                       <td className={ui.td} data-label="Action">
                         <span>
                           {o.isActive
-                            ? <button type="button" className={setupLink} aria-label={`Edit ${o.name}`} onClick={() => setEditing({ id: o.officeId, kind: "edit", text: o.name, address: o.addressLine1 ?? "", city: o.city ?? "", zip: o.postalCode ?? "", county: o.county ?? "", main: profile?.mainOfficeId === o.officeId })}>Edit</button>
+                            ? <button type="button" className={setupLink} aria-label={`Edit ${o.name}`} onClick={() => confirmLeave(() => { setAdding(false); setEditing({ id: o.officeId, kind: "edit", text: o.name, address: o.addressLine1 ?? "", city: o.city ?? "", zip: o.postalCode ?? "", county: o.county ?? "", main: profile?.mainOfficeId === o.officeId }); })}>Edit</button>
                             : <button type="button" className={setupLink} aria-label={`Reactivate ${o.name}`} disabled={state.busy} onClick={() => reactivate(o.officeId)}>Reactivate</button>}
                         </span>
                       </td>
@@ -182,9 +191,10 @@ export function OfficesPage() {
                                 {profile ? <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={editing.main} onChange={(e) => setEditing({ ...editing, main: e.target.checked })} />Main office</label> : null}
                               </>
                             ) : <HelpLine>A retired office keeps its history and assignments but can no longer be chosen.</HelpLine>}
-                            <button type="submit" className={setupPrimary} disabled={state.busy}>{editing.kind === "edit" ? "Save office" : "Retire office"}</button>
-                            <button type="button" className={setupButton} onClick={() => setEditing(null)}>Cancel</button>
-                            {editing.kind === "edit" ? <button type="button" className={setupLink} onClick={() => setEditing({ ...editing, kind: "retire", text: "" })}>Retire</button> : null}
+                            <button type="submit" className={setupPrimary} disabled={state.busy || !editDirty}>{state.busy ? "Saving..." : editing.kind === "edit" ? "Save office" : "Retire office"}</button>
+                            <button type="button" className={setupButton} disabled={state.busy} onClick={() => confirmLeave(() => setEditing(null))}>Cancel</button>
+                            {editing.kind === "edit" ? <button type="button" className={setupLink} onClick={() => confirmLeave(() => setEditing({ ...editing, kind: "retire", text: "" }))}>Retire</button> : null}
+                            <UnsavedNote show={editDirty && !state.busy} />
                           </form>
                         </td>
                       </tr>
@@ -249,13 +259,15 @@ function TravelDefault({ className }: { className: string }) {
   const refresh = useRefreshOfficeProfile();
   const [value, setValue] = useState<string | null>(null);
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
+  const dirty = !!profile && value !== null && value !== String(profile.defaultTravelRadiusMiles);
+  useUnsavedChanges(dirty);
   if (!profile) return null;
   async function save() {
     const miles = Number(value);
     if (!value?.trim() || !Number.isInteger(miles) || miles < 0 || miles > 200) return setState({ busy: false, error: "Enter a travel radius from 0 to 200 miles.", done: false });
     setState({ busy: true, error: null, done: false });
     try { await api.post("/v1/office-profile", { organizationId: activeOrganizationId, defaultTravelRadiusMiles: miles }); await refresh(); setValue(null); setState({ busy: false, error: null, done: true }); }
-    catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Your entry is still here."), done: false }); }
+    catch (cause) { setState({ busy: false, error: saveFailed(cause), done: false }); }
   }
   return (
     <div className={className}>
@@ -267,8 +279,9 @@ function TravelDefault({ className }: { className: string }) {
         ) : (
           <form noValidate aria-label="Starting travel radius" className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <input aria-label="Starting travel radius (miles)" type="number" min={0} max={200} value={value} onChange={(e) => setValue(e.target.value)} className="min-h-[44px] w-24 rounded-lg border border-slate-300 px-2.5 text-base" />
-            <button type="submit" className={setupPrimary} disabled={state.busy}>Save</button>
-            <button type="button" className={setupButton} onClick={() => setValue(null)}>Cancel</button>
+            <button type="submit" className={setupPrimary} disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save"}</button>
+            <button type="button" className={setupButton} disabled={state.busy} onClick={() => confirmLeave(() => setValue(null))}>Cancel</button>
+            <UnsavedNote show={dirty && !state.busy} />
           </form>
         )}
         {state.error ? <p role="alert" className="text-[13px] font-medium text-red-700">{state.error}</p> : null}
