@@ -59,6 +59,29 @@ OGEVIA_SWITCHES_ON=$OGEVIA_SWITCHES_ON,shiftExceptions bash docs/releases/2026-1
 ```
 The other three stay OFF until separately approved: `cprTbReceived` (1 route; 0170), `officeAccess` (4; 0171, 0175), `officeProfile` (6; 0172). Each is run the same way, with every switch already ON listed in `OGEVIA_SWITCHES_ON`.
 
+## Next TEST release (after `de47e966`): code, then three switches
+No new migration. **Needs its own approval.** `<REL>` is the 40-character commit named in that approval.
+```bash
+cd /tmp && git clone https://github.com/socalcaresservices/CarelikGlobal.git ogevia && cd ogevia && git checkout -q <REL>
+export REPO=$PWD REL=$(git rev-parse HEAD) TC=docs/releases/2026-11-20-test-plan/toolchain
+export OGEVIA_RELEASE_COMMIT=$REL OGEVIA_APP_BASE=$REL WORK=/tmp/ogevia-work OGEVIA_DEPLOY_APPROVAL=<reference> OGEVIA_EXTRA_RECIPIENT=<the live TEST addresses>
+export OGEVIA_SWITCHES_ON=<every switch ON on TEST today, including serviceDelivery AND shiftExceptions> OGEVIA_SD_ACCESS=<current SERVICE_DELIVERY_ACCESS>
+mkdir -p $WORK
+CHECK=docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh
+export RT2N8_DIR=/tmp/ogevia-rollback-refs/next-code-$(date +%Y%m%d%H%M)
+OGEVIA_SWITCH=januaryCode bash $TC/TEST_R2_N8_SWITCH.sh && bash $CHECK $REL on      # type DEPLOY-TEST-januaryCode
+```
+Then, for office limits and office screens, one at a time:
+```bash
+for SW in cprTbReceived officeAccess officeProfile; do
+  export RT2N8_DIR=/tmp/ogevia-rollback-refs/next-$SW-$(date +%Y%m%d%H%M)
+  OGEVIA_SWITCH=$SW bash $TC/TEST_R2_N8_SWITCH.sh || break      # type DEPLOY-TEST-<switch>
+  export OGEVIA_SWITCHES_ON=$OGEVIA_SWITCHES_ON,$SW
+  bash $CHECK $REL on || break
+done
+```
+Download the `/tmp/ogevia-rollback-refs` folders before closing CloudShell. Turning the `officeAccess` switch on limits nobody: the Owner still turns limits on per agency, after reading `step1/G1-gain-loss.sql`.
+
 ## Owner acceptance checklist
 On the demo site, with test records only. Mark each Yes or No.
 
