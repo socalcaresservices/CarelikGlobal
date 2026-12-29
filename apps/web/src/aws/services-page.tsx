@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 import { Button } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
@@ -19,7 +21,6 @@ import { pillOff, pillOk, setupButton, setupCard, setupLink, setupPrimary } from
 import { InfoTip } from "./ui/info-tip";
 import { HelpLine } from "./ui/help-line";
 
-const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 
 function useRefreshServices() {
@@ -37,6 +38,8 @@ function AddServiceForm({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   const key = useRef(newIdempotencyKey());
+  const dirty = code !== "" || name !== "";
+  useUnsavedChanges(dirty);
   async function submit() {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$/.test(code.trim())) return setState({ busy: false, error: "The code must be 1 to 20 letters, numbers, dots, dashes or underscores.", done: false });
     if (name.trim().length < 2) return setState({ busy: false, error: "Enter the service name.", done: false });
@@ -48,7 +51,7 @@ function AddServiceForm({ onClose }: { onClose: () => void }) {
       await refresh();
       setState({ busy: false, error: null, done: true });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The service was not added."), done: false });
+      setState({ busy: false, error: saveFailed(cause), done: false });
     }
   }
   return (
@@ -58,8 +61,8 @@ function AddServiceForm({ onClose }: { onClose: () => void }) {
         <div><label htmlFor="svc-code" className="block text-sm font-medium text-slate-700">Code</label><input id="svc-code" value={code} maxLength={20} autoComplete="off" onChange={(e) => { setCode(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
         <div className="sm:col-span-2"><label htmlFor="svc-name" className="block text-sm font-medium text-slate-700">Name</label><input id="svc-name" value={name} maxLength={80} onChange={(e) => { setName(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
         {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p> : null}
-        {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-3">Service added.</p> : null}
-        <div className="flex flex-wrap gap-2 sm:col-span-3"><button type="submit" className={setupPrimary} disabled={state.busy}>{state.busy ? "Adding…" : "Add service"}</button><button type="button" className={setupButton} onClick={onClose}>Close</button></div>
+        {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-3">Changes saved. Service added.</p> : null}
+        <div className="flex flex-wrap gap-2 sm:col-span-3"><button type="submit" className={setupPrimary} disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Add service"}</button><button type="button" className={setupButton} disabled={state.busy} onClick={() => confirmLeave(onClose)}>Close</button><UnsavedNote show={dirty && !state.busy} /></div>
       </form>
     </section>
   );
@@ -74,6 +77,8 @@ function ConcurrentCareControl({ s, allowed }: { s: AgencyService; allowed: bool
   const [reason, setReason] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const key = useRef(newIdempotencyKey());
+  const dirty = open && reason !== "";
+  useUnsavedChanges(dirty);
   async function save() {
     if (reason.trim().length < 3) return setState({ busy: false, error: "Give a reason for the change." });
     setState({ busy: true, error: null });
@@ -82,7 +87,7 @@ function ConcurrentCareControl({ s, allowed }: { s: AgencyService; allowed: bool
       key.current = newIdempotencyKey();
       await queryClient.invalidateQueries({ queryKey: ["service-concurrent-care"] });
       setOpen(false); setReason(""); setState({ busy: false, error: null });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Not saved.") }); }
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause) }); }
   }
   return (
     <div className="mt-2 text-sm" data-testid="concurrent-care">
@@ -91,8 +96,9 @@ function ConcurrentCareControl({ s, allowed }: { s: AgencyService; allowed: bool
       {open ? (
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-1 flex flex-wrap items-end gap-2">
           <label className="min-w-[200px] flex-1 text-xs font-medium text-slate-600">Reason<input className={inputClass} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label>
-          <Button type="submit" variant="secondary" disabled={state.busy}>{allowed ? "Turn off" : "Turn on"}</Button>
-          <button type="button" className="text-sm underline" onClick={() => setOpen(false)}>Cancel</button>
+          <Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : allowed ? "Turn off" : "Turn on"}</Button>
+          <button type="button" className="text-sm underline" disabled={state.busy} onClick={() => confirmLeave(() => { setOpen(false); setReason(""); })}>Cancel</button>
+          <UnsavedNote show={dirty && !state.busy} />
         </form>
       ) : null}
       {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
@@ -110,13 +116,14 @@ function OfficeOfferingForm({ s, offices, saved }: { s: AgencyService; offices: 
   const [picked, setPicked] = useState<string[]>(saved);
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   const changed = [...picked].sort().join() !== [...saved].sort().join();
+  useUnsavedChanges(changed);
   async function save() {
     setState({ busy: true, error: null, done: false });
     try {
       await api.post(`/v1/services/${encodeURIComponent(s.serviceId)}/offices`, { organizationId: activeOrganizationId, officeIds: picked });
       await refresh();
       setState({ busy: false, error: null, done: true });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Not saved."), done: false }); }
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), done: false }); }
   }
   return (
     <form aria-label={`Offices offering ${s.name}`} className="mt-3 text-sm" onSubmit={(e) => { e.preventDefault(); void save(); }}>
@@ -131,7 +138,8 @@ function OfficeOfferingForm({ s, offices, saved }: { s: AgencyService; offices: 
         </div>
       </fieldset>
       <HelpLine>This is for your agency&apos;s information. It approves nobody and blocks no shift.</HelpLine>
-      <button type="submit" className={`${setupButton} mt-1`} disabled={state.busy || !changed}>{state.busy ? "Saving…" : "Save offices"}</button>
+      <button type="submit" className={`${setupButton} mt-1`} disabled={state.busy || !changed}>{state.busy ? "Saving..." : "Save offices"}</button>
+      <UnsavedNote show={changed && !state.busy} />
       {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="mt-1 text-emerald-800">Changes saved</p> : null}
     </form>
@@ -148,6 +156,9 @@ function ServiceRow({ s, canManage, concurrent, facts, color, offering }: { s: A
   const [reason, setReason] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const key = useRef(newIdempotencyKey());
+  const dirty = (mode === "rename" && name !== s.name) || (mode === "status" && reason !== "");
+  useUnsavedChanges(dirty);
+  const back = () => confirmLeave(() => { setMode("view"); setName(s.name); setReason(""); });
   async function run(path: string, body: Record<string, unknown>, done: string) {
     setState({ busy: true, error: null, done: null });
     try {
@@ -156,9 +167,9 @@ function ServiceRow({ s, canManage, concurrent, facts, color, offering }: { s: A
       await refresh();
       setMode("view");
       setReason("");
-      setState({ busy: false, error: null, done });
+      setState({ busy: false, error: null, done: `Changes saved. ${done}` });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Not saved."), done: null });
+      setState({ busy: false, error: saveFailed(cause), done: null });
     }
   }
   const id = `svc-${s.serviceId.slice(0, 8)}`;
@@ -171,7 +182,7 @@ function ServiceRow({ s, canManage, concurrent, facts, color, offering }: { s: A
         <td className={ui.td} data-label="Two caregivers at once">{facts.concurrent}</td>
         <td className={ui.td} data-label="Status"><span className={s.isActive ? pillOk : pillOff}>{s.isActive ? <><span aria-hidden="true">✓</span>Active</> : "Inactive"}</span></td>
         <td className={ui.td} data-label="Action">
-          <span>{canManage ? <button type="button" className={setupLink} aria-label={`Edit ${s.name}`} aria-expanded={open} onClick={() => { setOpen((o) => !o); setMode("view"); setState({ busy: false, error: null, done: null }); }}>Edit</button> : "—"}</span>
+          <span>{canManage ? <button type="button" className={setupLink} aria-label={`Edit ${s.name}`} aria-expanded={open} onClick={() => confirmLeave(() => { setOpen((o) => !o); setMode("view"); setName(s.name); setReason(""); setState({ busy: false, error: null, done: null }); })}>Edit</button> : "—"}</span>
         </td>
       </tr>
       {canManage && open ? (
@@ -186,15 +197,17 @@ function ServiceRow({ s, canManage, concurrent, facts, color, offering }: { s: A
             {mode === "rename" ? (
               <form onSubmit={(e) => { e.preventDefault(); if (name.trim().length < 2) return setState({ busy: false, error: "Enter the service name.", done: null }); void run("name", { name: name.trim() }, "Renamed."); }} className="flex flex-wrap items-end gap-2">
                 <div className="min-w-[200px] flex-1"><label htmlFor={`${id}-name`} className="block text-xs font-medium text-slate-600">New name for {s.code}</label><input id={`${id}-name`} value={name} maxLength={80} onChange={(e) => { setName(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
-                <button type="submit" className={setupPrimary} disabled={state.busy}>Save name</button>
-                <button type="button" className={setupButton} onClick={() => setMode("view")}>Cancel</button>
+                <button type="submit" className={setupPrimary} disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save name"}</button>
+                <button type="button" className={setupButton} disabled={state.busy} onClick={back}>Cancel</button>
+                <UnsavedNote show={dirty && !state.busy} />
               </form>
             ) : null}
             {mode === "status" ? (
               <form onSubmit={(e) => { e.preventDefault(); if (reason.trim().length < 3) return setState({ busy: false, error: "Give a reason for the change.", done: null }); void run("status", { active: !s.isActive, reason: reason.trim() }, s.isActive ? "Deactivated." : "Reactivated."); }} className="flex flex-wrap items-end gap-2">
                 <div className="min-w-[200px] flex-1"><label htmlFor={`${id}-reason`} className="block text-xs font-medium text-slate-600">Reason to {s.isActive ? "deactivate" : "reactivate"} {s.code}</label><input id={`${id}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
-                <button type="submit" className={setupPrimary} disabled={state.busy}>{s.isActive ? "Deactivate" : "Reactivate"}</button>
-                <button type="button" className={setupButton} onClick={() => setMode("view")}>Cancel</button>
+                <button type="submit" className={setupPrimary} disabled={state.busy || !dirty}>{state.busy ? "Saving..." : s.isActive ? "Deactivate" : "Reactivate"}</button>
+                <button type="button" className={setupButton} disabled={state.busy} onClick={back}>Cancel</button>
+                <UnsavedNote show={dirty && !state.busy} />
               </form>
             ) : null}
             {s.isActive ? <HelpLine>Deactivating a service is refused while clients still have current authorizations for it.</HelpLine> : null}
@@ -272,6 +285,7 @@ export function ServicesPage() {
   if (!hasPermission("authorizations.read")) return <p className="text-sm text-slate-600">You do not have access to services.</p>;
   return (
     <div className="space-y-3.5">
+      <LeaveGuard />
       <header className="flex flex-wrap items-center gap-2">
         <div className="flex min-w-0 flex-[1_1_200px] items-center gap-1.5"><h1 className="text-[22px] font-bold text-og-ink">Services</h1><InfoTip label="About Services">The services the agency offers.</InfoTip></div>
         {canManage && !adding ? <button type="button" className={setupPrimary} onClick={() => setAdding(true)}>Add service</button> : null}

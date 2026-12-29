@@ -18,8 +18,12 @@ describe("Services: two caregivers at once", () => {
     const box = await screen.findByTestId("concurrent-care", {}, { timeout: 15000 });
     expect(box).toHaveTextContent("Not allowed");
     fireEvent.click(within(box).getByRole("button", { name: "Turn on" }));
+    expect(within(box).getByRole("button", { name: "Turn on" })).toBeDisabled();   // off until a reason is typed
+    fireEvent.change(within(box).getByLabelText("Reason"), { target: { value: "ab" } });
+    expect(within(box).getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(within(box).getByRole("button", { name: "Turn on" }));
     expect(await within(box).findByText(/Give a reason/)).toBeInTheDocument();
+    expect(calls.some((c) => c.path === `/v1/services/${SVC}/concurrent-care`)).toBe(false);
     fireEvent.change(within(box).getByLabelText("Reason"), { target: { value: "Two-person transfers" } });
     fireEvent.click(within(box).getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(calls.some((c) => c.path === `/v1/services/${SVC}/concurrent-care`)).toBe(true));
