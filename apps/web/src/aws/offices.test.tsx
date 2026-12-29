@@ -130,7 +130,11 @@ describe("a client's Assigned Offices", () => {
     expect(screen.getByText("Unassigned")).toBeInTheDocument();
     expect(within(select).getByRole("option", { name: "North Office" })).toBeInTheDocument();
     expect(within(select).queryByRole("option", { name: /South Office/ })).not.toBeInTheDocument();   // retired offices cannot receive new assignments
+    const save = screen.getByRole("button", { name: "Save changes: Assign an office" });
+    expect(save).toBeDisabled();
     fireEvent.change(select, { target: { value: NORTH } });
+    expect(posts.some((p) => p.path === `/v1/clients/${CLIENT}/offices`)).toBe(false);   // choosing does not save
+    fireEvent.click(save);
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/clients/${CLIENT}/offices`, body: { organizationId: ORG, primaryOfficeId: NORTH, secondaryOfficeIds: [] } }));
     expect(await screen.findByRole("list", { name: "Assigned Offices" })).toHaveTextContent("Primary");
   });
@@ -144,7 +148,15 @@ describe("a client's Assigned Offices", () => {
   it("offers a Service County list and saves the chosen county", async () => {
     const { posts } = renderAt(`/clients/${CLIENT}`, { perms: ["clients.names.read", "clients.manage", "visits.read"], offices: "on" });
     const select = await screen.findByLabelText("Service County", {}, { timeout: 15000 });
+    const save = screen.getByRole("button", { name: "Save changes: Service County" });
+    expect(save).toBeDisabled();
     fireEvent.change(select, { target: { value: "Riverside" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel: Service County" }));   // Cancel puts the saved value back and sends nothing
+    expect(select).toHaveValue("");
+    expect(posts.some((p) => p.path === `/v1/clients/${CLIENT}/service-county`)).toBe(false);
+    fireEvent.change(select, { target: { value: "Riverside" } });
+    fireEvent.click(save);
     await waitFor(() => expect(posts).toContainEqual({ path: `/v1/clients/${CLIENT}/service-county`, body: { organizationId: ORG, county: "Riverside" } }));
   });
   it("is not shown where offices are not available", async () => {
