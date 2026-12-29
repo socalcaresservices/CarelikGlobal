@@ -166,7 +166,7 @@ After two failed tries with the same approach, find the cause or change approach
 |---|---|---|---|---|
 | E1 | List current and future shifts where the caregiver is not approved for the service. Do not cancel or change them. | - | IN PROGRESS | Query `step1/E1-not-approved.sql` (shifts and standing assignments) runs in a local database test. Left: run on TEST |
 | E2 | The server blocks assigning a caregiver who is not approved for the office, the service or the assignment, on every path: manual, pickup, replacement, recurring. | C4 | IN PROGRESS | Integrated build 2001d8b7, local tests (database suites 1,987 and 374); 0170-0175 not applied to TEST or production. Service approval required on manual, replacement, pickup, series, care request and standing paths (0170); caregiver office and office service offering checked on new assignments (0175, only while office limits are on; a client or caregiver with no office is not blocked). Left: web screens for limited staff, release |
-| E3 | List every block in Ogevia today, who can override it now, and whether it is operational, legal or payer. If unsure, mark it not overridable. The Owner confirms the list. | - | BLOCKED | List written (STEP-1-REPORT.md, E3). Owner decided Dec 2026: CPR/TB and service approval can be overridden by the Owner, one shift, written reason. Needs confirmation of the other rows |
+| E3 | List every block in Ogevia today, who can override it now, and whether it is operational, legal or payer. If unsure, mark it not overridable. The Owner confirms the list. | - | PASS | List in STEP-1-REPORT.md (E3), confirmed by the Owner: five blocks overridable (OD-1228-12). The override screen for hour limit and client requirement is tracked under E4 |
 | E4 | Only the Owner can override, and only an eligible operational restriction. The right cannot be delegated to any role. Background clearance, legal and payer restrictions, authorization and billable limits and overlapping care can never be overridden. Verifying a document is a separate permission. End any override delegation held now; keep past decisions and delegation history readable. | C4, S2, S3 | IN PROGRESS | Integrated build 2001d8b7, local tests (database suites 1,987 and 374); 0170-0175 not applied to TEST or production. Only the Owner overrides; delegating scheduling overrides is refused. 0174 refuses authorization, billable-hour, overlap, background, legal and payer overrides, and earlier records of those kinds release nothing. Left: S2 and S3 compared, release |
 | E5 | An override needs a written reason and covers one shift only. Save the person, date and time, the shift, every block it covered and the reason in history that cannot be edited or deleted. The server checks the role. Today some overrides cover a whole caregiver or client; new ones must name the shift. | C4 | IN PROGRESS | Integrated build 2001d8b7, local tests (database suites 1,987 and 374); 0170-0175 not applied to TEST or production. One-shift exception with reason and unchangeable history (0173); new hours and client-requirement decisions must name one future shift (0174, no screen records them). Earlier caregiver-wide and client-wide records still release until ended: see `override-review/` (TEST list not yet run; nothing revoked). The first sign-in waiver stays caregiver-wide by Owner decision OD-1228-08. Left: TEST list and retirement approval, screen check, release |
 | E6 | An override never changes the caregiver's compliance status, approves a service, adds authorized hours, makes a visit billable, changes punches or history, or opens another agency's data. | - | IN PROGRESS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. No dedicated acceptance test |
@@ -235,7 +235,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-28, screens branch)
 
-PASS 3 | IN PROGRESS 71 | FAIL 0 | BLOCKED 2 | NOT STARTED 8 | TOTAL 84
+PASS 4 | IN PROGRESS 71 | FAIL 0 | BLOCKED 1 | NOT STARTED 8 | TOTAL 84
 
 Tested means local, synthetic data. Deployed is "no" for every row: nothing in this cleanup is on TEST or production. No row passes a visual gate yet. Work on other branches is named and was not re-run here.
 
@@ -281,7 +281,7 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | D10 | IN PROGRESS | yes | blocks-0170.db.test.ts, office-profile-0172.db.test.ts, care-team.test.tsx | compared, differences | no |
 | E1 | IN PROGRESS | yes | query on synthetic data | N/A | no |
 | E2 | IN PROGRESS | yes, on branch claude/january-service-gate | that branch's service-gate-0170.db.test.ts (not run here) | not captured | no |
-| E3 | BLOCKED | no | no | N/A | no |
+| E3 | PASS | no | no | N/A | no |
 | E4 | IN PROGRESS | yes | override-framework-0163.db.test.ts, blocks-0170.db.test.ts | not captured | no |
 | E5 | IN PROGRESS | partial | override-framework-0163.db.test.ts, one-shift-exception-0173.db.test.ts | compared, differences | no |
 | E6 | IN PROGRESS | partial | web and db suites | N/A | no |
