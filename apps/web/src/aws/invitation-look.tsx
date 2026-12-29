@@ -47,7 +47,7 @@ export function InvitationLook({ companyName }: { companyName: string }) {
     if (invalid) { setNote({ ok: false, text: invalid }); return; }
     try {
       await api.post(`/v1/offices/${current.officeId}/branding`, { organizationId: activeOrganizationId, accentColor: d.color || null, logoUrl: d.logo || null, supportEmail: d.mail || null }, { idempotencyKey: newIdempotencyKey() });
-      setDraft(null); await queryClient.invalidateQueries({ queryKey: ["office-branding"] }); setNote({ ok: true, text: "Saved. New invitations for this office's caregivers use this look." });
+      setDraft(null); await queryClient.invalidateQueries({ queryKey: ["office-branding"] }); setNote({ ok: true, text: "Changes saved. New invitations for this office's caregivers use this look." });
     } catch (cause) { setNote({ ok: false, text: cause instanceof Error ? cause.message : "Could not save. Nothing changed." }); }
   }
   return (

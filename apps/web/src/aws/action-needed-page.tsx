@@ -129,7 +129,7 @@ export function DeadlineSettings() {
             </label>
             <Button type="button" className="min-h-11" loading={state.busy} disabled={state.busy} onClick={() => void save()}>Save the deadlines</Button>
             {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-            {state.done ? <p role="status" className="text-sm text-emerald-800">Saved. The lists below use the new deadlines.</p> : null}
+            {state.done ? <p role="status" className="text-sm text-emerald-800">Changes saved. The lists below use the new deadlines.</p> : null}
           </>
         ) : <p className="text-sm text-og-sub">Client confirmation {s.confirmationOverdueHours} h · administrator review {s.reviewOverdueHours} h · document review {s.documentReviewOverdueHours} h. Only the owner can change them.</p>}
         {s.history.length ? <ul className="text-xs text-og-sub">{s.history.map((h, n) => <li key={n}>{formatNumericDate(h.changedAt)} · {h.changedByName ?? "Someone"}: {h.reason}</li>)}</ul> : null}
@@ -175,7 +175,7 @@ export function NotificationSettingsCard() {
             </label>
             <Button type="button" className="min-h-11" loading={state.busy} disabled={state.busy} onClick={() => void save(!s.urgentInApp)}>{s.urgentInApp ? "Stop Urgent notifications" : "Turn Urgent notifications on"}</Button>
             {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-            {state.done ? <p role="status" className="text-sm text-emerald-800">Saved.</p> : null}
+            {state.done ? <p role="status" className="text-sm text-emerald-800">Changes saved.</p> : null}
           </>
         ) : <p className="text-sm text-og-sub">Only the owner can change this.</p>}
       </div>

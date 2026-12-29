@@ -77,7 +77,7 @@ export function FamilySigningSettings() {
         {hasPermission("visits.manage") ? <Button type="button" disabled={invalid || save.isPending} onClick={() => save.mutate()}>Save reminders</Button> : null}
         {invalid ? <p role="alert" className="text-sm text-red-700">The second reminder must come after the first, within 30 days.</p> : null}
         {save.isError ? <p role="alert" className="text-sm text-red-700">Not saved. Try again.</p> : null}
-        {save.isSuccess ? <p role="status" className="text-sm text-teal-800">Saved.</p> : null}
+        {save.isSuccess ? <p role="status" className="text-sm text-teal-800">Changes saved.</p> : null}
       </div> : null}
     </section>
   );

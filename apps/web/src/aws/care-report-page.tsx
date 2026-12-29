@@ -57,7 +57,7 @@ export function CareReportPage() {
             <Button type="submit" className="min-h-11" disabled={busy}>{f.start ? "Send report" : "Start report"}</Button>
           </form>
         )}
-        {saved ? <p role="status" className="text-sm text-green-800">Saved.</p> : null}
+        {saved ? <p role="status" className="text-sm text-green-800">Changes saved.</p> : null}
       </Card>
       <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">My reports</h2><InfoTip label="About My reports">Reports you sent and where they stand.</InfoTip></div>
       <ul className="space-y-1 text-sm">

@@ -177,7 +177,7 @@ describe("Scheduling page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("reason");
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Agency policy (synthetic)" } });
     fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
-    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
     expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/hour-limits")!.body).toEqual({
       organizationId: ORG, caregiverRecordId: null, maxDailyMinutes: 480, maxWeeklyMinutes: 2400, mode: "report", reason: "Agency policy (synthetic)" });
     expect(await screen.findByText((_, el) => el?.tagName === "LI" && /Everyone \(agency default\).*8 hr a day.*40 hr a week.*warns only/.test(el.textContent ?? ""))).toBeInTheDocument();

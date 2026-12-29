@@ -35,7 +35,7 @@ function TimeChangePanel({ row, org, canRecord }: { row: DeliveryRow; org: strin
   });
   const save = useMutation({
     mutationFn: async () => { await api.post(`/v1/visits/${row.visitId}/time-change`, { organizationId: org, reason: reason.trim(), clientRequested: asked }, { idempotencyKey: newIdempotencyKey() }); },
-    onSuccess: () => { setNote("Saved."); setReason(""); void qc.invalidateQueries({ queryKey: ["visit-time-changes", org, row.visitId] }); void qc.invalidateQueries({ queryKey: ["service-delivery", org] }); },
+    onSuccess: () => { setNote("Changes saved."); setReason(""); void qc.invalidateQueries({ queryKey: ["visit-time-changes", org, row.visitId] }); void qc.invalidateQueries({ queryKey: ["service-delivery", org] }); },
     onError: (e) => setNote(e instanceof Error && e.message ? e.message : "That did not save. Try again."),
   });
   return (

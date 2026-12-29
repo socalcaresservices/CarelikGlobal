@@ -198,7 +198,7 @@ function OfficeSection() {
     try {
       await api.post("/v1/cover-notification-settings", { organizationId: activeOrganizationId, ...s, reason: reason.trim() }, { idempotencyKey: newIdempotencyKey() });
       setDraft(null); setReason(""); await queryClient.invalidateQueries({ queryKey: ["cover-settings"] }); await queryClient.invalidateQueries({ queryKey: ["notification-preferences"] });
-      setNote({ ok: true, text: "Saved." });
+      setNote({ ok: true, text: "Changes saved." });
     } catch (cause) { setNote({ ok: false, text: message(cause, "Could not save. Nothing changed.") }); }
   }
   async function setOverride(officeId: string, audience: "office" | "agency" | "none" | null) {
@@ -206,7 +206,7 @@ function OfficeSection() {
     try {
       await api.post(`/v1/offices/${officeId}/cover-audience`, { organizationId: activeOrganizationId, audience, reason: "Changed in Notifications settings" }, { idempotencyKey: newIdempotencyKey() });
       await queryClient.invalidateQueries({ queryKey: ["cover-office-audiences"] });
-      setNote({ ok: true, text: "Saved." });
+      setNote({ ok: true, text: "Changes saved." });
     } catch (cause) { setNote({ ok: false, text: message(cause, "Could not save. Nothing changed.") }); }
   }
   const num = (v: string, min: number, max: number, fallback: number) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : fallback; };

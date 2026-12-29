@@ -42,7 +42,7 @@ export function MySmsPanel() {
       await api.post("/v1/my-sms", { organizationId: activeOrganizationId, consent, ...(consent ? { phone, consentVersion: "v1" } : {}) }, { idempotencyKey: newIdempotencyKey() });
       await queryClient.invalidateQueries({ queryKey: ["my-sms"] });
       setPhone(""); setAgree(false);
-      setNote({ ok: true, text: consent ? "Saved. You will get open-shift texts at this number." : "You will not get texts." });
+      setNote({ ok: true, text: consent ? "Changes saved. You will get open-shift texts at this number." : "You will not get texts." });
     } catch (cause) { setNote({ ok: false, text: message(cause, "Could not save. Nothing changed.") }); }
   }
   return (
@@ -86,7 +86,7 @@ export function OfficeSmsPanel() {
     try {
       await api.post("/v1/sms-settings", { organizationId: activeOrganizationId, ...s, senderId: s.senderId ?? "" }, { idempotencyKey: newIdempotencyKey() });
       await queryClient.invalidateQueries({ queryKey: ["sms-settings"] }); setDraft(null);
-      setNote({ ok: true, text: "Saved." });
+      setNote({ ok: true, text: "Changes saved." });
     } catch (cause) { setNote({ ok: false, text: message(cause, "Could not save. Nothing changed.") }); }
   }
   async function addOnCall() {
