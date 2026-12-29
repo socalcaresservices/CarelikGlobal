@@ -106,8 +106,8 @@ After two failed tries with the same approach, find the cause or change approach
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
-| A1 | Every screen in the Reference table matches its picture at 1440 x 900. Use the measurements, colors, type and wording from the matching HTML file. | all | PARTIAL | C1, C3, S4, S5 compared at 1440 on this branch with differences left (Screen match table). Other screens not captured |
-| A2 | Every screen with a phone picture matches it at 390 wide. Tables become stacked cards, so nothing is hidden to the side. | phone | PARTIAL | 390 px captures of C1 (long, empty, edit), C3, S4, S5 show 0 px sideways scroll; long names and several counties wrap. Other screens not captured |
+| A1 | Every screen in the Reference table matches its picture at 1440 x 900. Use the measurements, colors, type and wording from the matching HTML file. | all | PARTIAL | All 11 screens captured and compared at 1440 (local; UX session, 2026-12-29). Differences left: extras kept by rule, info icons, data, and C4 and S2 structure. Left: owner sign-off on TEST |
+| A2 | Every screen with a phone picture matches it at 390 wide. Tables become stacked cards, so nothing is hidden to the side. | phone | PARTIAL | All 11 at 390, no sideways scroll, tables stack (local; UX session, 2026-12-29). Same differences as A1. Left: owner sign-off on TEST |
 | A3 | Sidebar matches: agency name, menu groups, Profile, Appearance, Sign out, collapse button. All current menu items still exist unless a line below merges them. | all | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: compare on every screen |
 | A4 | Top bar matches: Office picker, Search, Notifications, Help. | all | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Office picker: branch claude/january-office-access. Help shows only where a page has help text |
 | A5 | In narrow windows, show the sidebar or the Menu button, never both. | phone | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture narrow widths |
@@ -134,10 +134,10 @@ After two failed tries with the same approach, find the cause or change approach
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
-| P1 | Header shows name, color, employment status, hire type, assigned clients, approved services, items needing attention and compliance hold. Offices show only when the caregiver has more than one. Counts come from real data and open the right tab. | C1 | PARTIAL | Header shows name, color, status, hire type, offices and four figures (C1 capture). Left: offices only when more than one and each count opening its tab not checked |
+| P1 | Header shows name, color, employment status, hire type, assigned clients, approved services, items needing attention and compliance hold. Offices show only when the caregiver has more than one. Counts come from real data and open the right tab. | C1 | BUILT | Header shows name, color, status, hire type, offices (only when more than one, in code) and four figures; each figure opens its tab (local, 1440 and 390; UX session, 2026-12-29). Left: owner sign-off |
 | P2 | Overview has three parts: Contact and access, Employment, Offices and travel. All visible at 1440 x 900 without scrolling. | C1 | BUILT | Three parts visible at 1440x900 (C1 capture) |
 | P3 | Sign-in, employment status and primary office keep their existing separate steps, opened by one link each. | C1 | BUILT | One link each for sign-in, status and primary office |
-| P4 | Several additional offices and several preferred counties, each with a search box. Counties are optional and never block an assignment. | C2 | PARTIAL | Several offices and counties with one profile; no search boxes (C2) |
+| P4 | Several additional offices and several preferred counties, each with a search box. Counties are optional and never block an assignment. | C2 | BUILT | Several offices and counties on one profile, each with a search box (C2, local; UX session, 2026-12-29). Left: owner sign-off |
 | P5 | Travel radius and Travel coverage. SoCal Care Services starts at 40 miles. These are preferences, not blocks. | C1, C2 | BUILT | Travel radius (agency starting value 40, changed on Agency and offices) and Travel coverage, preferences only; no matching or scheduling rule reads them. Migration 0172 (pending), switch officeProfile off. Left: C2 edit layout |
 | P6 | Office history opens on demand with effective dates. Nothing is lost from the current history. | C1 | BUILT | "Office history (n)" opens on demand with date and person; the list also holds county and color changes; newest 50 |
 | P7 | Readiness has one table for requirements and one for services. Remove the copy on the Assignments tab. | C3 | BUILT | One requirements table and one services table. Copy removed from Assignments on branch (workforce.test.tsx updated to match the mockup). caregiver-qualifications.tsx is now unused, not deleted. Left: owner check |
@@ -179,7 +179,7 @@ After two failed tries with the same approach, find the cause or change approach
 |---|---|---|---|---|
 | F1 | Report why the same user shows as Owner in the sidebar and Administrator in Accounts. Fix it before F2. | - | PASS | STEP-1-REPORT.md (F1); test `account-status.test.ts` |
 | F2 | Staff, Accounts, Staff Types and Roles & Permissions become one People page. Old links redirect. | S1 | PARTIAL | One People page with People and Roles tabs. `/accounts` and `/settings/staff-types` still open the old pages: kept on purpose until People covers what they do (OD-1229-01, relayed). Left: that coverage, then redirects; S1 |
-| F3 | Each person appears once, with one next step. Filters and counts work and respect the Office picker. | S1 | PARTIAL | One row per person with one next step and filter chips (staff-pages.test.tsx). Left: that it respects the header Office picker is not verified; S1 |
+| F3 | Each person appears once, with one next step. Filters and counts work and respect the Office picker. | S1 | BUILT | One row per person with one next step and filter chips; follows the header Office box (local, synthetic: all 17, then 7 and 5 by office; UX session, 2026-12-29). Left: S1 owner sign-off |
 | F4 | Clicking a name opens one panel: role, job title, offices, delegated document permissions (Administrator and Manager only; never scheduling overrides), office history, sign-in and language. | S2 | PARTIAL | One panel with office grants (switch officeAccess off) and save behaviour. Left: delegated document permissions in the panel; S2 |
 | F5 | All records, sign-ins and history are kept. Possible duplicates are listed for the owner. Nothing merges automatically. | S1 | BUILT | `staff-duplicates-0093`, `staff-merge-0116`, sv-api staff-duplicates, staff-duplicates.test.tsx. Left: S1 |
 | F6 | Staff type becomes a job title. It is a label and gives no access. | S2 | BUILT | `staff-management` (a type named like a powerful role grants nothing), staff-pages.test.tsx. Left: S2 |
@@ -237,7 +237,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 8 | BUILT 50 | PARTIAL 26 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
+PASS 8 | BUILT 53 | PARTIAL 23 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
 Tested means local, synthetic data. Deployed "TEST de47e966" means that code was applied to TEST on 2026-12-29 (relayed; switches officeAccess, officeProfile and cprTbReceived are OFF, so rows that need them are not usable there). Later commits are not on TEST, and nothing is on production. Owner acceptance so far is limited to the five checks in `TEST-APPROVAL-2026-12-29.md`. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -261,10 +261,10 @@ Tested means local, synthetic data. Deployed "TEST de47e966" means that code was
 | B7 | PARTIAL | partial | unsaved-changes.test.tsx (organization switch and sign out not tested; not checked in a real browser) | not captured | TEST de47e966 (earlier screens only) |
 | B8 | PARTIAL | partial | record-changed-elsewhere.db.test.ts, unsaved-changes.test.tsx | not captured | TEST de47e966 |
 | B9 | PARTIAL | partial | web suite (listed forms only) | not captured | TEST de47e966 (earlier screens only) |
-| P1 | PARTIAL | partial | web suite | compared, differences | TEST de47e966 |
+| P1 | BUILT | partial | web suite, local browser | compared, differences | TEST de47e966 |
 | P2 | BUILT | yes | web suite | compared, differences | TEST de47e966 |
 | P3 | BUILT | yes | office-assignments.test.tsx, web suite | compared, differences | TEST de47e966 |
-| P4 | PARTIAL | partial | office-assignments.test.tsx | not captured | TEST de47e966 |
+| P4 | BUILT | partial | office-assignments.test.tsx, local browser | not captured | TEST de47e966 |
 | P5 | BUILT | yes | office-profile-0172.db.test.ts, office-assignments.test.tsx | compared, differences | TEST de47e966 |
 | P6 | BUILT | yes | office-assignments.test.tsx | compared, differences | TEST de47e966 |
 | P7 | BUILT | partial | workforce.test.tsx, readiness-ui.test.tsx, web suite | compared, differences | TEST de47e966 |
@@ -291,7 +291,7 @@ Tested means local, synthetic data. Deployed "TEST de47e966" means that code was
 | E8 | PASS | yes | query on local database | N/A | TEST de47e966 |
 | F1 | PASS | yes | account-status.test.ts | N/A | TEST de47e966 |
 | F2 | PARTIAL | partial | staff-pages.test.tsx | not captured | TEST de47e966 |
-| F3 | PARTIAL | partial | staff-pages.test.tsx | not captured | TEST de47e966 |
+| F3 | BUILT | partial | staff-pages.test.tsx, local browser | not captured | TEST de47e966 |
 | F4 | PARTIAL | partial | staff-pages.test.tsx | not captured | TEST de47e966 |
 | F5 | BUILT | yes | staff-duplicates.test.tsx | not captured | TEST de47e966 |
 | F6 | BUILT | yes | staff-pages.test.tsx | not captured | TEST de47e966 |
@@ -357,18 +357,18 @@ Tested means local, synthetic data. Deployed "TEST de47e966" means that code was
 | C1 | compared, differences | compared, differences | No header Office selector (office branch), Help or Sample data; dates MM/DD/YYYY; radius adds "Agency starting value"; history link has a disclosure triangle |
 | C2 | compared, differences | compared, differences | One Save changes (c108b2e7). Three name fields (API), home location editable, extra help text and Clear contact email, Change office saves at once |
 | C3 | compared, differences | compared, differences | Banner and CPR row follow the newer rules (received blocks); extra Extend and Owner exception actions; App sign-in row; no service color squares; dates MM/DD/YYYY |
-| C4 | built to the mockup, comparison not recorded | No picture | shift-override.test.tsx |
+| C4 | compared, differences | No picture | Check is inside the Add shift panel, not a centred dialog; block titles differ (local; UX session, 2026-12-29) |
 | C5 | compared, differences | compared, differences | Local harness, synthetic data, 2026-12-29; not owner verified |
 | C6 | compared, differences | compared, differences | Local harness, synthetic data, 2026-12-29; not owner verified |
 | C8 | compared, differences | No picture | Same header and Save state as C2; same differences |
-| C9 | NOT STARTED | No picture | |
-| S1 | NOT STARTED | NOT STARTED | |
-| S2 | NOT STARTED | NOT STARTED | |
-| S3 | NOT STARTED | NOT STARTED | |
+| C9 | compared, differences | No picture | Matches; dialog sits lower than the mockup (local; UX session, 2026-12-29) |
+| S1 | compared, differences | compared, differences | Extra Office access limits card and sort link (local; UX session, 2026-12-29) |
+| S2 | compared, differences | compared, differences | Separate change forms and three office levels (kept by rule); no Language or Reset password (local; UX session, 2026-12-29) |
+| S3 | compared, differences | compared, differences | Footnote in the info icon; values come from live data (local; UX session, 2026-12-29) |
 | S4 | compared, differences | compared, differences | Column says Caregivers, not People (staff offices need 0171); counts note and Travel radius row added; letterhead footnote differs; no header Office selector |
 | S5 | compared, differences | compared, differences | Service order alphabetical; message adds the two-caregiver explanation; no header Office selector |
-| S6 | NOT STARTED | NOT STARTED | |
-| S7 | NOT STARTED | NOT STARTED | |
+| S6 | compared, differences | compared, differences | Month picker, per-row Edit plan, extra monitoring lines (local; UX session, 2026-12-29) |
+| S7 | compared, differences | compared, differences | Step descriptions in info icons (local; UX session, 2026-12-29) |
 
 ## 6. Not in the mockup
 
