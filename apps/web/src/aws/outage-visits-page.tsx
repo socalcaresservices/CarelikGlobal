@@ -168,7 +168,7 @@ export function OutageVisitsPage() {
   const entered = rows.filter((r) => r.state === "entered");
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Outage records</h1><InfoTip label="About Outage records">Paper outage records, and entering them after Ogevia is back. Enter each paper outage record once, after Ogevia is back. <Link to="/continuity" className="underline">Continuity pack</Link></InfoTip></div>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Outage records</h1><InfoTip label="About Outage records">Paper outage records, and entering them after Ogevia is back. Enter each paper outage record once, after Ogevia is back. <Link to="/outage-backup" className="underline">Outage backup</Link></InfoTip></div>
       {done ? <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{done}</p> : null}
       <Card className="p-3">
         <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Reconciliation</h2><InfoTip label="About Reconciliation">Outage numbers issued, entered, not used and missing.</InfoTip></div>

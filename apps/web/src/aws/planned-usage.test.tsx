@@ -26,9 +26,11 @@ describe("Planned usage", () => {
     const table = await screen.findByTestId("planned-usage-table");
     const r = within(table).getByTestId("planned-usage-row");
     expect(r).toHaveTextContent("Sam Synthetic");
-    for (const t of ["100 hr", "50 hr", "20 hr", "80 hr", "40 hr", "At risk"]) expect(r).toHaveTextContent(t);
+    for (const t of ["50 hr", "20 hr", "40 hr", "80%", "At risk"]) expect(r).toHaveTextContent(t);
     expect(r).toHaveTextContent("Projected delivery is below the planned target");
-    expect(screen.getAllByTestId("kpi").length).toBe(5);
+    expect(screen.getAllByTestId("kpi").length).toBe(4);
+    fireEvent.click(within(r).getByRole("button", { name: "Edit plan" }));
+    expect(r).toHaveTextContent("Authorized 100 hr · Remaining 80 hr");
     fireEvent.click(screen.getByRole("button", { name: "Monitoring settings" }));
     expect(screen.getByTestId("thresholds")).toHaveTextContent(/day 10, 15, 20, 25.*85%.*15%/);
     expect(screen.getByText(/nothing here schedules anyone, changes an authorisation, contacts a family or changes billing/)).toBeInTheDocument();
@@ -37,10 +39,19 @@ describe("Planned usage", () => {
 
   it("with no planned target it shows remaining authorised time and potential unused capacity, never 'behind pace'", async () => {
     renderAws("/planned-usage", PERMS, base([row({ hasPlannedTarget: false, plannedMinutes: null, planPattern: null, expectedByNowMinutes: null, paceGapMinutes: null, status: "no_planned_target", needsAttention: false, attentionReasons: [], projectedUtilisationPercent: 40 })]));
-    const r = await screen.findByTestId("planned-usage-row");
+    expect(await screen.findByText(/1 of 1 have no target/)).toBeInTheDocument();
+    expect(screen.queryByTestId("planned-usage-row")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Set targets" }));
+    const r = screen.getByTestId("planned-usage-row");
     expect(r).toHaveTextContent("No planned target");
     expect(r).not.toHaveTextContent(/behind pace/i);
-    expect(r).toHaveTextContent("80 hr");   // authorised remaining
+    fireEvent.click(within(r).getByRole("button", { name: "Edit plan" }));
+    expect(r).toHaveTextContent("Remaining 80 hr");
+  });
+
+  it("never hides a line that needs attention just because it has no target", async () => {
+    renderAws("/planned-usage", PERMS, base([row({ hasPlannedTarget: false, plannedMinutes: null, status: "over_authorization", attentionReasons: ["over_authorization"] })]));
+    expect(await screen.findByTestId("planned-usage-row")).toHaveTextContent("Worked more than authorised");
   });
 
   it("saves a planned target with the client, service and spread, and refuses a bad amount without calling the server", async () => {

@@ -99,7 +99,7 @@ function PeopleHeader({ tab, onDone, onAddStaff }: { tab: "people" | "roles"; on
   return (
     <>
       <header className="flex flex-wrap items-center gap-x-2 gap-y-3">
-        <h1 className={setupTitle}>People</h1><InfoTip label="About People">Staff and caregivers, their roles and sign-in access.</InfoTip>
+        <div className="mr-auto flex items-center gap-1.5"><h1 className={setupTitle}>People</h1><InfoTip label="About People">Staff and caregivers, their roles and sign-in access.</InfoTip></div>
         {canManage ? (
           <>
             <span className={`contents [&>button]:inline-flex [&>button]:min-h-[44px] [&>button]:items-center [&>button]:rounded-lg [&>button]:border [&>button]:border-og-line [&>button]:bg-og-card [&>button]:px-3.5 [&>button]:text-sm [&>button]:font-semibold [&>button]:text-og-ink [&>button]:no-underline md:[&>button]:min-h-[38px]`}>
@@ -239,7 +239,6 @@ export function StaffPage() {
     <div className="space-y-3.5">
       <PeopleHeader tab="people" onDone={finish} onAddStaff={() => { setPanel({ kind: "add" }); setDone(null); }} />
       {done ? <p role="status" className="rounded-md bg-emerald-50 px-3 py-1.5 text-sm text-emerald-900">{done}</p> : null}
-      <OfficeAccessSwitch />
       {adding ? <div className={`${setupCard} p-3.5`}><ProfileForm title="Add office staff" types={activeTypes} onDone={async (t) => { closeAdd(); await finish(t); }} onCancel={closeAdd} /></div> : null}
       {all.length > 0 ? (
         <div role="group" aria-label="Show" className="flex flex-wrap gap-3">
@@ -282,6 +281,7 @@ export function StaffPage() {
           </table>
         </div>
       ) : null}
+      <OfficeAccessSwitch />
       {canManage && all.length > 0 ? <BulkInvite rows={all} onDone={finish} /> : null}
       {canManage ? <PossibleDuplicates /> : null}
       {all.length > 0 ? (
@@ -811,7 +811,7 @@ export function RolesPermissionsPage() {
         <>
           <section className={setupCard}>
             <div className={setupCardHead}>
-              <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>{summary.length === SIX_ROLES.length ? "Six roles" : "Roles"}</h2><InfoTip label={`About ${summary.length === SIX_ROLES.length ? "Six roles" : "Roles"}`}>What each access role may do.</InfoTip></div>
+              <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>{summary.length === SIX_ROLES.length ? "Six roles" : "Roles"}</h2><InfoTip label={`About ${summary.length === SIX_ROLES.length ? "Six roles" : "Roles"}`}>What each access role may do. Nobody can override the background check. Hours an Owner override schedules past an authorization are not billable. A job title never gives access.</InfoTip></div>
               <button type="button" className={setupLink} aria-expanded={showAll} onClick={() => setShowAll((o) => !o)}>{showAll ? "Hide every permission" : "See every permission"}</button>
             </div>
             <table className={ui.table} aria-label="Roles">
@@ -840,7 +840,6 @@ export function RolesPermissionsPage() {
               </tbody>
             </table>
           </section>
-          <HelpLine>Nobody can override the background check. Hours an Owner override schedules past an authorization are not billable. A job title never gives access.</HelpLine>
           {showAll ? (
             <div className={`${setupCard} relative overflow-x-auto`}>
               <p className="px-3 pt-1.5 text-xs text-slate-600"><span aria-hidden="true">✓</span> Granted · <span aria-hidden="true">–</span> Not granted</p>

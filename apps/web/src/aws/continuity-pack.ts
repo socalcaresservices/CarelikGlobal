@@ -104,9 +104,9 @@ export function useContinuityStatus() {
 }
 
 export function continuityState(status: ContinuityStatus | null | undefined): { stale: boolean; text: string } {
-  if (!status?.lastDownloadedAt) return { stale: true, text: "No continuity pack has been downloaded yet" };
+  if (!status?.lastDownloadedAt) return { stale: true, text: "No backup has been downloaded yet" };
   const h = Number(status.hoursSince);
   const ago = h < 1 ? "less than an hour ago" : `${Math.floor(h)} hours ago`;
-  return { stale: h >= STALE_AFTER_HOURS, text: `Continuity pack last downloaded ${ago} by ${status.lastDownloadedBy ?? "staff"}` };
+  return { stale: h >= STALE_AFTER_HOURS, text: `Backup last downloaded ${ago} by ${status.lastDownloadedBy ?? "staff"}` };
 }
 

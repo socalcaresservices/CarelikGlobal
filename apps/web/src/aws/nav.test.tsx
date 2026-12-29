@@ -75,7 +75,7 @@ describe("main menu: one current item", () => {
     ["/outage-visits", "Outage records"],
     ["/services", "Services"],
     ["/settings/services", "Services"],
-    ["/continuity", "Outage backup"],
+    ["/outage-backup", "Outage backup"],
     ["/settings/appearance", "Services"],
   ])("manager on %s: %s is the one current menu item, and there is no strip of tabs", async (path, item) => {
     renderAt(path, "manager");
@@ -146,7 +146,7 @@ describe("main menu structure", () => {
     }
     for (const h of ["/", "/clients", "/authorization-impacts", "/care-team", "/care-team/recruiting", "/documents", "/schedule", "/schedule/shift-requests",
       "/service-verification/reports?view=calendar", "/service-verification/reports?view=overview", "/billing-review", "/service-verification/reports", "/service-verification/reports?view=exceptions",
-      "/outage-visits", "/settings/services", "/continuity"]) expect(seen, h).toContain(h);
+      "/outage-visits", "/settings/services", "/outage-backup"]) expect(seen, h).toContain(h);
   });
 
   it("the current group opens by itself, a group the person opened stays open as they move, and a group closed by hand stays closed until the page moves into it again", async () => {

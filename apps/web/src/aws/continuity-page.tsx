@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -7,7 +7,6 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { buildContinuityHtml, continuityFileName, continuityState, outageNumber, useContinuityStatus, type ContinuityPack } from "./continuity-pack";
 import { formatDateTime } from "@/lib/service-verification";
-import { Hint } from "./hint";
 import { InfoTip } from "./ui/info-tip";
 
 
@@ -29,7 +28,7 @@ export function ContinuityStatusCard() {
         <div className="flex items-center gap-1.5"><h3 id="outage-readiness-heading" className="inline font-semibold text-og-ink">Outage readiness</h3><InfoTip label="About Outage readiness">Outage numbers issued and entered, and what is still missing.</InfoTip></div>
         <span className={s.stale ? "font-semibold text-amber-900" : "text-og-sub"}> · {s.stale ? <span aria-hidden="true">▲ </span> : null}{s.text}.</span>
       </div>
-      <Link to="/continuity" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-og-link underline md:min-h-[32px]">Continuity pack</Link>
+      <Link to="/outage-backup" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-og-link underline md:min-h-[32px]">Outage backup</Link>
     </section>
   );
 }
@@ -45,7 +44,7 @@ export function ContinuityPage() {
   const [done, setDone] = useState<string | null>(null);
 
   if (!hasPermission("continuity.export")) {
-    return <Card className="p-3"><p className="text-sm">Only an Administrator or a manager can download the continuity pack.</p></Card>;
+    return <Card className="p-3"><p className="text-sm">Only an Administrator or a manager can download the outage backup.</p></Card>;
   }
   const s = continuityState(status.data);
 
@@ -68,21 +67,46 @@ export function ContinuityPage() {
     }
   }
 
+  const pill = status.isError ? "Unknown" : !status.data?.lastDownloadedAt ? "No backup yet" : s.stale ? "Backup is old" : "Up to date";
+  const line = status.isError ? "Status could not be loaded."
+    : status.isLoading ? "Checking the last download."
+    : !status.data?.lastDownloadedAt ? "No one has downloaded a backup." : `${s.text}.`;
+  const warn = status.isError || s.stale;
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Continuity pack</h1><InfoTip label="About Continuity pack">A downloadable file for working without Ogevia during an outage.</InfoTip></div>
-      <Card className={`p-3 ${s.stale ? "border-2 border-orange-500 bg-og-alert" : ""}`}>
-        <p className={`text-base ${s.stale ? "font-bold text-amber-900" : ""}`}>{status.isError ? "Status could not be loaded." : `${s.text}.`}</p>
-        <Hint label="What is in the file" details="Hours are this month's authorized and remaining hours; clients are the active ones; outage records are the numbered visit records. It shows the exact time its data was taken.">One file with the next 14 days of shifts, hours, clients, the Care Team and outage records. It opens in any browser without Ogevia.</Hint>
-        <Button className="mt-3 min-h-11 w-full sm:w-auto" disabled={busy} onClick={() => void download()}>
-          {busy ? "Preparing…" : "Download continuity pack"}
+    <div className="space-y-3.5">
+      <div className="flex items-center gap-1.5"><h1 className="text-[22px] font-bold leading-tight">Outage backup</h1><InfoTip label="About Outage backup">What staff use to keep working if Ogevia is down.</InfoTip></div>
+      <Card className="flex flex-wrap items-center gap-x-3 gap-y-2 px-[18px] py-4">
+        {status.isLoading ? null : (
+          <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${warn ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900"}`}>
+            {warn ? <span aria-hidden="true">! </span> : null}{pill}
+          </span>
+        )}
+        <p className="min-w-0 flex-[1_1_260px] text-sm">{line}</p>
+        <InfoTip label="What is in the file">The next 14 days of shifts, this month’s authorized and remaining hours, active clients, the Care Team and outage records. It opens in any browser without Ogevia.</InfoTip>
+        <Button className="min-h-11 w-full sm:min-h-[38px] sm:w-auto" disabled={busy} onClick={() => void download()}>
+          {busy ? "Preparing…" : "Download backup"}
         </Button>
-        {done ? <p role="status" className="mt-2 text-sm text-emerald-800">{done}</p> : null}
-        {error ? <p role="alert" className="mt-2 text-sm text-red-700">{error}</p> : null}
+        {done ? <p role="status" className="w-full text-sm text-emerald-800">{done}</p> : null}
+        {error ? <p role="alert" className="w-full text-sm text-red-700">{error}</p> : null}
       </Card>
-      <Card className="p-3 text-sm text-slate-700">
-        <div className="flex items-center gap-1.5"><p className="font-semibold text-slate-900">Your agency must</p><InfoTip label="Rules for the continuity pack">Keep the file on approved encrypted storage, for authorized staff only. Download at least daily; delete the old one. In an outage, use the next unused outage number. Afterwards enter each record once; duplicates are refused.</InfoTip></div>
+      <Card className="grid grid-cols-1 lg:grid-cols-3">
+        <Step when="Every day" title="Download a new backup" detail="Delete the old one. Keep it only on encrypted storage your agency approves, for authorized staff." />
+        <Step when="Ogevia is down" title="Write each visit on an outage record" detail="Use the next unused number." />
+        <Step when="Ogevia is back" title="Enter each record once" detail="Ogevia refuses a number that was already used.">
+          {hasPermission("visits.manage") ? <Link to="/outage-visits" className="inline-flex min-h-11 items-center text-sm font-semibold text-og-link underline underline-offset-4 md:min-h-8">Enter outage visits</Link> : null}
+        </Step>
       </Card>
+    </div>
+  );
+}
+
+function Step({ when, title, detail, children }: { when: string; title: string; detail: string; children?: ReactNode }) {
+  return (
+    <div className="min-w-0 border-t border-og-line p-3.5 first:border-t-0 lg:border-l lg:border-t-0 lg:px-[18px] lg:py-4 lg:first:border-l-0">
+      <h2 className="mb-1.5 text-[13px] font-bold text-og-link">{when}</h2>
+      <div className="flex items-center gap-1.5 text-sm font-semibold"><span>{title}</span><InfoTip label={title}>{detail}</InfoTip></div>
+      {children}
     </div>
   );
 }
