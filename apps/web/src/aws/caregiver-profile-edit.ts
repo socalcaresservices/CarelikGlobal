@@ -80,14 +80,14 @@ export function useProfileEdit(caregiverRecordId: string, saved: SavedProfile, e
     invalid: !hireDate ? "Choose the hire date." : reason.trim().length < 3 ? "Give a reason for the hire date." : null,
   });
   if (saved.officeIds && primary && !same(secondary, saved.officeIds.slice(1))) changes.push({
-    label: "Additional offices", path: `${base}/offices`, done: ["officesAdded", "officesRemoved"], body: { ...org, primaryOfficeId: primary, secondaryOfficeIds: secondary },
+    label: "Additional offices", path: `${base}/offices`, done: ["officesAdded", "officesRemoved"], body: { ...org, primaryOfficeId: primary, secondaryOfficeIds: secondary, expectedOfficeIds: saved.officeIds },
   });
   if (zip !== saved.zip || city.trim() !== saved.city) changes.push({
     label: "Home location", path: `${base}/zip`, done: ["zip", "city"], body: { ...org, zip, city: city.trim() || null },
     invalid: !/^\d{5}$/.test(zip) ? "Enter a 5-digit ZIP code." : null,
   });
   if (saved.counties && !same(counties, saved.counties)) changes.push({
-    label: "Preferred counties", path: `${base}/service-counties`, done: ["countiesAdded", "countiesRemoved"], body: { ...org, counties },
+    label: "Preferred counties", path: `${base}/service-counties`, done: ["countiesAdded", "countiesRemoved"], body: { ...org, counties, expectedCounties: saved.counties },
   });
   if (saved.travel) {
     const radiusMiles = radius.trim() === "" ? null : Number(radius);

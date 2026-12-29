@@ -310,6 +310,21 @@ async function refuseIfChanged(db: Queryable, list: string, org: string, idKey: 
   if (current && new Date(current.updatedAt).getTime() !== new Date(expected).getTime() && !alreadySaved(current))
     throw new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
 }
+/** B8 for sets that are replaced whole (offices, counties): refused when the stored set is neither what the screen started from nor already what it is saving. */
+async function refuseIfSetChanged(db: Queryable, org: string, caregiver: string, facet: "caregiverOffices" | "caregiverCounties", field: "officeId" | "county", expected: string[], saving: string[]) {
+  await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${caregiver}`]);
+  const facets = (await first(db, "select ogevia_api.list_people_facets($1) as f", [org])).f as Record<string, Record<string, string>[]>;
+  const current = (facets[facet] ?? []).filter((r) => r.caregiverRecordId === caregiver).map((r) => r[field]!);
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  if (!same(current, expected) && !same(current, saving))
+    throw new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
+}
+/** The optional list a screen says it started from; absent means an older screen, accepted as before. */
+function expectedList(value: unknown, name: string): string[] | null {
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value) || value.length > 80) throw new ApiError(400, "bad_request", `${name} must be a short list`);
+  return value.map((x) => text(x, name, 40, { required: true })!);
+}
 function caregiverNames(body: Record<string, unknown>) {
   return {
     first: text(body.firstName, "firstName", 80, { required: true }),
@@ -4610,7 +4625,12 @@ export const ROUTES: Record<string, Route> = {
       const body = parseBody(event.body, event.isBase64Encoded);
       const primary = body.primaryOfficeId === null || body.primaryOfficeId === undefined ? null : uuid(body.primaryOfficeId, "primaryOfficeId");
       const secondary = body.secondaryOfficeIds === undefined || body.secondaryOfficeIds === null ? [] : Array.isArray(body.secondaryOfficeIds) && body.secondaryOfficeIds.length <= 20 ? body.secondaryOfficeIds.map((x) => uuid(x, "secondaryOfficeIds")) : (() => { throw new ApiError(400, "bad_request", "secondaryOfficeIds must be a short list"); })();
-      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_person_offices($1,'caregiver',$2,$3,$4::uuid[]) as r", [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), primary, secondary])).r) };
+      const org = uuid(body.organizationId, "organizationId"), caregiver = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const expected = expectedList(body.expectedOfficeIds, "expectedOfficeIds");
+      return { status: await tx(async (db) => {
+        if (expected) await refuseIfSetChanged(db, org, caregiver, "caregiverOffices", "officeId", expected, primary ? [primary, ...secondary] : secondary);
+        return (await first(db, "select ogevia_api.set_person_offices($1,'caregiver',$2,$3,$4::uuid[]) as r", [org, caregiver, primary, secondary])).r;
+      }) };
     },
   },
 
@@ -4627,7 +4647,12 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const counties = body.counties === undefined || body.counties === null ? [] : Array.isArray(body.counties) && body.counties.length <= 58 ? body.counties.map((x) => text(x, "counties", 40, { required: true })!) : (() => { throw new ApiError(400, "bad_request", "counties must be a list of at most 58 counties"); })();
-      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_caregiver_service_counties($1,$2,$3::text[]) as r", [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), counties])).r) };
+      const org = uuid(body.organizationId, "organizationId"), caregiver = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const expected = expectedList(body.expectedCounties, "expectedCounties");
+      return { status: await tx(async (db) => {
+        if (expected) await refuseIfSetChanged(db, org, caregiver, "caregiverCounties", "county", expected, counties);
+        return (await first(db, "select ogevia_api.set_caregiver_service_counties($1,$2,$3::text[]) as r", [org, caregiver, counties])).r;
+      }) };
     },
   },
 
