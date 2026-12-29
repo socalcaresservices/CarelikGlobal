@@ -9,6 +9,7 @@ import { ApiRequestError } from "../lib/aws-api";
 import { useAwsApi } from "./aws-workspace";
 import { Drawer } from "./ui/drawer";
 import { ImportHistory } from "./import-history";
+import { HelpLine } from "./ui/help-line";
 
 type Kind = "people" | "clients";
 type Preview = {
@@ -100,9 +101,9 @@ export function ImportButton({ kind, onDone }: { kind: Kind; onDone?: (text: str
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="inline-flex min-h-[44px] items-center font-semibold text-og-accent underline md:min-h-[32px]">{copy.button}</button>
-      <Drawer open={open} title={copy.title} onClose={close}>
+      <Drawer open={open} title={copy.title} help="Adds many records from a CSV or Excel file. The file is checked before anything is created." onClose={close}>
         <div className="space-y-3 text-sm text-slate-800">
-          <p>Choose a CSV or Excel (.xlsx) file (up to 2 MB and 2,000 rows; the first sheet is read). Checking the file is a dry run: nothing is created until you confirm.</p>
+          <HelpLine>Choose a CSV or Excel (.xlsx) file (up to 2 MB and 2,000 rows; the first sheet is read). Checking the file is a dry run: nothing is created until you confirm.</HelpLine>
           <p>{copy.columns}</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="secondary" onClick={downloadTemplate}>Download CSV template</Button>

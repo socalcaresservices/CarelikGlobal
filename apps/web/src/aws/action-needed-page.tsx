@@ -11,7 +11,6 @@ import { classifyIssue, TIERS } from "./action-queue";
 import { useNow } from "./home-data";
 import { TONE } from "./attention";
 import { Disclosure } from "./ui/disclosure";
-import { ShortHelp } from "./help-text";
 import { AuditList } from "./ui/audit-list";
 import { PageHeader } from "./ui/page-header";
 import type { NotificationSettings } from "./notifications";
@@ -20,6 +19,7 @@ import { InfoTip } from "./ui/info-tip";
 import { ConcurrentCareActionSection } from "./concurrent-care-panel";
 import { OperationalExceptionsSection, OverrideSettingsSection } from "./operational-overrides-panel";
 import { useServiceDeliveryAvailable } from "./home-labels-data";
+import { HelpLine } from "./ui/help-line";
 
 const PAGE = 25;
 interface Filters { queue: string; category: string; severity: string; client: string; caregiver: string; service: string }
@@ -116,7 +116,7 @@ export function DeadlineSettings() {
   return (
     <Disclosure summary="Follow-up deadlines" >
       <div className="space-y-1.5" data-testid="deadline-settings">
-        <ShortHelp className="text-sm text-og-sub" details="These only decide when an item moves to the urgent view. A deadline never approves, signs or bills anything. A stricter payer or regulatory deadline is not set up here.">A deadline can be shorter than the default, never longer.</ShortHelp>
+        <HelpLine details={"These only decide when an item moves to the urgent view. A deadline never approves, signs or bills anything. A stricter payer or regulatory deadline is not set up here."}>A deadline can be shorter than the default, never longer.</HelpLine>
         {canEdit ? (
           <>
             {field("Client confirmation", "c", s.confirmationOverdueHours, s.defaults.confirmationOverdueHours)}
@@ -165,7 +165,7 @@ export function NotificationSettingsCard() {
   return (
     <Disclosure summary="Notifications">
       <div className="space-y-1.5" data-testid="notification-settings">
-        <ShortHelp className="text-sm text-og-sub" details="In-app only. Critical items always notify the staff who can see them. Routine items stay listed here and never notify. No email, text or push message is sent.">Urgent items: {s.urgentInApp ? "notify" : "do not notify"}.</ShortHelp>
+        <HelpLine details={"In-app only. Critical items always notify the staff who can see them. Routine items stay listed here and never notify. No email, text or push message is sent."}>Urgent items: {s.urgentInApp ? "notify" : "do not notify"}.</HelpLine>
         {canEdit ? (
           <>
             <label className="block text-sm font-medium text-og-ink">Why are you changing it? (kept on record)
@@ -247,12 +247,12 @@ export function ActionNeededPage() {
       </nav>
       {tierDef ? <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="tier-filter">
         <span className="rounded-full border border-og-ink bg-og-ink px-3 py-1 text-white">{tierDef.label}: {data ? data.issues.length : "…"}</span>
-        <span className="text-og-sub">{tierDef.hint}. The same classification as the Dashboard and Scheduling.</span>
+        <InfoTip label="About this filter">{tierDef.hint}. The same classification as the Dashboard and Scheduling.</InfoTip>
         <Link className="font-semibold text-og-link underline" to="/action-needed">Show everything</Link>
       </p> : null}
       {group ? <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="group-filter">
         <span className="rounded-full border border-og-ink bg-og-ink px-3 py-1 text-white">{group.label}: {data ? data.issues.length : "…"}</span>
-        <span className="text-og-sub">Critical and Urgent items in this group, the same list as the Dashboard chip.</span>
+        <InfoTip label="About this filter">Critical and Urgent items in this group, the same list as the Dashboard chip.</InfoTip>
         <Link className="font-semibold text-og-link underline" to="/action-needed">Show everything</Link>
       </p> : null}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-6" data-testid="issue-filters">

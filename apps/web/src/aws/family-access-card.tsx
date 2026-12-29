@@ -8,6 +8,7 @@ import { Button, Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { FAMILY_RELATIONSHIPS, relationshipLabel } from "./family-portal";
+import { InfoTip } from "./ui/info-tip";
 
 interface Person { representativeId: string; entitlementId: string; displayName: string | null; loginEmail: string; status: "invited" | "active"; canViewHours: boolean; invitedAt: string; sendCount: number; firstSignedInAt: string | null; relationship?: string | null; relationshipOther?: string | null; canSign?: boolean }
 interface Details { relationship: string; relationshipOther: string; canSign: boolean; canViewHours: boolean }
@@ -43,8 +44,7 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
   const err = invite.error ?? resend.error ?? saveDetails.error ?? revoke.error;
   return (
     <Card className="p-3" id="family-access" tabIndex={-1}>
-      <h2 className="text-base font-semibold">Family access</h2>
-      <p className="mt-1 text-sm text-slate-600">People who may sign in to see this client's schedule and make care requests. Each person has their own sign-in. Old shared links keep working until you replace them.</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Family access</h2><InfoTip label="About Family access">People who may sign in to see this client&apos;s schedule and request care. People who may sign in to see this client's schedule and make care requests. Each person has their own sign-in. Old shared links keep working until you replace them.</InfoTip></div>
       {q.data!.people.length === 0 ? <p className="mt-3 text-sm text-slate-700">Nobody has been invited yet.</p> : (
         <ul className="mt-3 divide-y divide-slate-100">
           {q.data!.people.map((p) => (

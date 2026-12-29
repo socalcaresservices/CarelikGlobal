@@ -10,6 +10,7 @@ import { useComplianceHolds } from "../compliance/queries";
 import { SummarySection } from "../ui/summary-section";
 import { SERVICE_STATE_LABEL, documentStatusLabel } from "./format";
 import { useReadiness, useServiceApprovals } from "./queries";
+import { HelpLine } from "../ui/help-line";
 
 interface Req { requirement: "cpr" | "tb"; status: string; validUntil: string | null }
 
@@ -28,7 +29,7 @@ export function CaregiverQualifications({ caregiverRecordId, employmentStatus }:
   const service = readiness.data?.serviceChecks;
   const checks = service?.alwaysBlocksAssignment ? "On" : service?.state;
   return (
-    <SummarySection title="Services and qualifications" testId="qualifications" defaultOpen
+    <SummarySection title="Services and qualifications" help="Employment status, service approvals and holds for this caregiver." testId="qualifications" defaultOpen
       summary={approvals.data ? `${rows.filter((a) => a.state === "approved").length} approved service${rows.filter((a) => a.state === "approved").length === 1 ? "" : "s"}` : undefined}>
       <dl className="mb-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
         <div><dt className="text-xs font-semibold text-slate-600">Employment status</dt><dd className="capitalize" data-testid="q-employment">{employmentStatus ? employmentStatus.replace("_", " ") : "—"}</dd></div>
@@ -45,8 +46,7 @@ export function CaregiverQualifications({ caregiverRecordId, employmentStatus }:
             <tr key={a.approvalId} className="border-b border-slate-100" data-testid="q-row"><th scope="row" className="py-1 pr-2 text-left font-medium">{a.serviceName}</th><td className="px-2 py-1">{SERVICE_STATE_LABEL[a.state] ?? a.state}</td><td className="px-2 py-1 text-slate-700">{formatDateOnly(a.effectiveFrom)}{a.effectiveUntil ? ` to ${formatDateOnly(a.effectiveUntil)}` : " onward"}</td></tr>
           ))}</tbody></table>
       ) : null}
-      <p className="mt-2 text-xs text-slate-700" data-testid="q-note">Approval for a service, employment status, documents and a hold are separate facts. None of them makes this caregiver eligible for a particular shift: eligibility is decided for one shift at a time (time, client, availability, compliance, overlap, hours).{" "}
-        {checks === "On" ? "The service-approval check is ON: the server refuses to assign a service the caregiver is not approved for." : checks === "Off" ? "The service-approval check is OFF: the server does not block an assignment for a missing approval." : "Whether the service-approval check is on cannot be read with your access, so do not assume approvals block assignment."}</p>
+      <div data-testid="q-note"><HelpLine>Approval, employment, documents and holds are separate. None of them makes this caregiver eligible for a particular shift. {checks === "On" ? "The service-approval check is ON." : checks === "Off" ? "The service-approval check is OFF." : "Do not assume approvals block assignment."}</HelpLine></div>
     </SummarySection>
   );
 }

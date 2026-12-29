@@ -25,7 +25,7 @@ export function CaregiverDocuments({ caregiverRecordId }: { caregiverRecordId?: 
   const rows = (q.data ?? []).map((r) => ({ r, s: documentStatusLabel(r.status, r.requirement, t) }));
   const todo = rows.filter((x) => !x.s.ok).length;
   return (
-    <SummarySection title={t("cg.docs.title")} defaultOpen={todo > 0}
+    <SummarySection title={t("cg.docs.title")} help={cg ? t("cg.help.documents") : "Required documents for this caregiver and their status."} helpLabel={`${t("cg.help.about")} ${t("cg.shell.docs.title")}`} defaultOpen={todo > 0}
       status={q.data ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${todo === 0 ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>{todo === 0 ? t("cg.docs.allCurrent") : t("cg.docs.toFix", { n: todo })}</span> : undefined}
       summary={q.data ? rows.map((x) => `${x.r.requirement.toUpperCase()}: ${x.s.label}`).join(" · ") : undefined}>
       {q.isLoading ? <p className="text-sm text-slate-500">{t("cg.exp.loading")}</p> : null}

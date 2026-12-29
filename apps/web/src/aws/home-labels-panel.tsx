@@ -8,6 +8,8 @@ import { Button, Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { classifyLabelInput, LABEL_ID_EXAMPLE, labelUrl, qrSignInUrl, qrStickerUrl, nfcSupported, qrScanSupported, readNfcLink, scanQrLink, useHomeLabelsAvailable, type AddressEvent, type LabelRow, type ServiceLocation } from "./home-labels-data";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
 const fail = (cause: unknown) => (cause instanceof Error && cause.message ? cause.message : "Could not save. Check your connection and try again.");
@@ -136,11 +138,10 @@ export function HomeLabelsPanel({ clientId }: { clientId: string }) {
   }
   return (
     <Card>
-      <h2 className="text-lg font-semibold">Service address and home label</h2>
-      <p className="text-sm text-slate-600">The sticker identifies this address. The caregiver's phone supplies its location at clock-in and clock-out to compare with it.</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Service address and home label</h2><InfoTip label="About Service address and home label">The addresses where care is delivered and their home stickers. The sticker identifies this address. The caregiver's phone supplies its location at clock-in and clock-out to compare with it.</InfoTip></div>
       <p className="text-sm"><Link to="/home-stickers" className="underline">Need a sticker? Register and print stickers under Home stickers</Link>, then enter its ID below.</p>
       {list.isPending ? <p>Loading…</p> : null}
-      {(list.data ?? []).some((l) => l.addressState !== undefined) ? <p className="mt-2 text-sm text-slate-700" data-testid="address-rule">Only one home address is <strong>current</strong> at a time. A second address you add is kept as an <strong>alternate</strong>: give it its own sticker, then make it current when the client moves between homes.</p> : null}
+      {(list.data ?? []).some((l) => l.addressState !== undefined) ? <div data-testid="address-rule"><HelpLine>Only one home address is <strong>current</strong> at a time. A second address you add is kept as an <strong>alternate</strong>: give it its own sticker, then make it current when the client moves between homes.</HelpLine></div> : null}
       {(list.data ?? []).filter((l) => l.kind === "home").map((l) => <LocationRow key={l.locationId} location={l} clientId={clientId} onChanged={refresh} />)}
       {(list.data ?? []).some((l) => l.addressState !== undefined) ? <AddressHistory clientId={clientId} /> : null}
       {(list.data ?? []).some((l) => l.kind === "home") ? null : list.isSuccess ? <p>No service address yet.</p> : null}
@@ -151,7 +152,7 @@ export function HomeLabelsPanel({ clientId }: { clientId: string }) {
           <label className="block text-sm font-medium">ZIP code<input inputMode="numeric" value={form.zip} onChange={(e) => setForm({ ...form, zip: e.target.value })} className={input} /></label>
         </div>
         <details><summary className="text-sm">Map position (optional)</summary>
-          <p className="text-xs text-slate-600">Without a map position the address cannot be checked against a phone location and is flagged for attention.</p>
+          <HelpLine>Without a map position the address cannot be checked against a phone location and is flagged for attention.</HelpLine>
           <div className="grid grid-cols-2 gap-2">
             <label className="block text-sm">Latitude<input value={form.latitude} onChange={(e) => setForm({ ...form, latitude: e.target.value })} className={input} inputMode="decimal" /></label>
             <label className="block text-sm">Longitude<input value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} className={input} inputMode="decimal" /></label>
@@ -239,10 +240,10 @@ function LocationRow({ location: l, clientId, onChanged }: { location: ServiceLo
       <p className="font-semibold">{l.name}{state ? <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${STATE_STYLE[state] ?? ""}`}>{STATE_LABEL[state] ?? state}</span> : null}</p>
       <p className="text-sm">{l.street}, {l.city}, {l.state} {l.zip}</p>
       {state && state !== "current" && l.inactiveReason ? <p className="text-sm text-slate-700">{l.inactiveReason}{l.inactiveAt ? ` · ${day(l.inactiveAt)}` : ""}</p> : null}
-      {l.needsAttention && state !== "historical" ? <p role="status" className="text-sm text-amber-800">This address has not been located on a map, so phone locations cannot be checked against it yet.</p> : null}
+      {l.needsAttention && state !== "historical" ? <p role="status" className="flex items-center gap-1.5 text-sm text-amber-800">Not located on a map<InfoTip label="About this warning">This address has not been located on a map, so phone locations cannot be checked against it yet.</InfoTip></p> : null}
       {l.labelId && l.labelCode
         ? <><p className="mt-1 text-sm" data-testid="label-line">Sticker {l.labelCode} · active{l.labelInstalledAt ? ` since ${day(l.labelInstalledAt)}` : ""}</p>
-          {state === "alternate" ? <p className="text-sm text-amber-900">This sticker only works when this address is the current one. Until then clock-in with it is refused.</p> : null}
+          {state === "alternate" ? <p className="flex items-center gap-1.5 text-sm text-amber-900">Sticker is off until this address is current<InfoTip label="About this warning">This sticker only works when this address is the current one. Until then clock-in with it is refused.</InfoTip></p> : null}
           <LabelActions label={{ labelId: l.labelId, labelCode: l.labelCode, status: "active", clientCode: null, locationName: l.name, locationCity: l.city, installedAt: l.labelInstalledAt, endedAt: null, replacedByCode: null, lastUsedAt: null, createdAt: "", locationNeedsAttention: null }} onChanged={onChanged} /></>
         : state === "historical" ? <p className="mt-1 text-sm text-slate-700">No sticker. Make the address current again to give it one.</p>
         : <>{open ? <AssignLabel locationId={l.locationId} street={`${l.street}, ${l.city} ${l.zip}`} onDone={() => { setOpen(false); onChanged(); }} /> : <Button type="button" className="mt-2" onClick={() => setOpen(true)}>Assign a sticker</Button>}</>}
@@ -286,13 +287,8 @@ export function AssignLabel({ locationId, street, onDone }: { locationId: string
       <label className="block text-sm font-medium">Sticker ID or sticker link
         <input value={value} onChange={(e) => setValue(e.target.value)} className={input} placeholder={LABEL_ID_EXAMPLE} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-describedby="sticker-help sticker-check" />
       </label>
-      <div id="sticker-help" className="space-y-1 text-xs text-slate-600">
-        <p>Enter <strong>either</strong>:</p>
-        <ul className="list-disc pl-5">
-          <li>the <strong>printed sticker ID</strong>: OGL- and 8 letters or digits, like <span className="font-mono">{LABEL_ID_EXAMPLE}</span> (never I, O, 0 or 1); or</li>
-          <li>the <strong>sticker link</strong> that the tag and QR code hold: it starts with https:// and ends with # and a long code. Use the buttons below to read it from the sticker.</li>
-        </ul>
-        <p>The phone chip's own serial number does not work. The sticker must already be registered under Operations → Home stickers.</p>
+      <div id="sticker-help" className="flex items-center gap-1.5 text-xs text-slate-600">
+        <span>Sticker ID or link</span><InfoTip label="About sticker IDs and links">Enter the printed ID (OGL- and 8 characters) or the sticker link from its tag or QR code. A phone chip serial number does not work. Register stickers first.</InfoTip>
       </div>
       <p id="sticker-check" role="status" className={"text-sm " + (parsed.kind === "invalid" ? "text-red-700" : "text-emerald-700")}>
         {parsed.kind === "invalid" ? parsed.message : parsed.kind === "code" ? `Sticker ID ${parsed.code} looks right.` : parsed.kind === "link" ? "Sticker link looks right." : ""}
@@ -332,13 +328,8 @@ export function LabelInventory() {
   return (
     <section aria-label="Home label inventory" className="space-y-3">
       {canManage ? <Card>
-        <h2 className="text-lg font-semibold">Register stickers</h2>
-        <ol className="mb-2 list-decimal space-y-1 pl-5 text-sm text-slate-700" data-testid="sticker-steps">
-          <li><strong>Register</strong> here: choose how many. Each gets a printed ID like <span className="font-mono">OGL-7K3M9XQ2</span> and its own link.</li>
-          <li><strong>Print or program</strong> each one: find it in the list below, open <em>Print, copy link or change</em>, then <em>Preview or print</em>. For an NFC tag, <em>Copy link for tag programming</em> and write that link to the tag.</li>
-          <li><strong>Assign</strong> it to the home: open the client, then <em>Service address and home label</em>, and enter the sticker ID.</li>
-        </ol>
-        <p className="text-sm text-slate-600">Each sticker gets a unique ID and its own link. The supplier file lists IDs only: no client names or addresses.</p>
+        <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Register stickers</h2><InfoTip label="About Register stickers"><span data-testid="sticker-steps"><strong>Register</strong> here. <strong>Print or program</strong>: open a sticker, then <em>Print, copy link or change</em>. <strong>Assign</strong>: open the client, <em>Service address and home label</em>.</span></InfoTip></div>
+        <HelpLine>Each sticker gets a unique ID and its own link. The supplier file lists IDs only: no client names or addresses.</HelpLine>
         <label className="mt-2 block text-sm font-medium">How many<input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} className={input} /></label>
         <Button type="button" className="mt-2" disabled={!/^\d+$/.test(count) || Number(count) < 1 || Number(count) > 500} onClick={() => void register()}>Register stickers</Button>
         {batch ? <p className="mt-2 text-sm" role="status">{batch.length} stickers registered. <button type="button" className="underline" onClick={supplierFile}>Download the supplier file (IDs only)</button></p> : null}

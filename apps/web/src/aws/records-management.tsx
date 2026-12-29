@@ -10,6 +10,8 @@ import { useAwsApi } from "./aws-workspace";
 import { refreshAfterShiftChange } from "./shift-refresh";
 import { clientLabel } from "./name-label";
 import type { Shift } from "./schedule-page";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:text-sm";
 const fail = (cause: unknown) => (cause instanceof Error && cause.message ? cause.message : "Not saved. Check your connection and try again.");
@@ -76,7 +78,7 @@ export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (tex
       <button type="button" className="min-h-11 text-sm font-semibold text-og-accent underline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close shift management" : "Manage shifts"}</button>
       {open ? (
         <div className="mt-2 space-y-3">
-          <p className="text-sm text-slate-700">Pick shifts no longer needed. Scheduled ones are cancelled and their authorization hours released; cancelled ones are archived and leave this schedule.</p><p className="text-sm text-slate-700">A shift with a visit, worked time, a signature or billing is never touched.</p>
+          <HelpLine>Pick shifts no longer needed. Scheduled ones are cancelled and their authorization hours released; cancelled ones are archived and leave this schedule.</HelpLine><HelpLine>A shift with a visit, worked time, a signature or billing is never touched.</HelpLine>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4" aria-label="Filter shifts">
             <label className="text-xs font-medium">From<input type="date" value={rangeFrom} onChange={(e) => { setRangeFrom(e.target.value); setSelected(new Set()); setConfirming(false); }} className={inputClass} /></label>
             <label className="text-xs font-medium">To<input type="date" value={rangeTo} onChange={(e) => { setRangeTo(e.target.value); setSelected(new Set()); setConfirming(false); }} className={inputClass} /></label>
@@ -185,8 +187,7 @@ export function RecordsHistoryPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4">
-      <h1 className="text-xl font-semibold text-slate-950">Records history</h1>
-      <p className="text-sm text-slate-700">Archived shifts, voided authorizations, inactive clients, former caregivers and closed exceptions. They stay out of the active screens and counts. Worked time, signatures, payroll and billing are never removed.</p>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-slate-950">Records history</h1><InfoTip label="About Records history">Archived shifts, voided authorizations, inactive clients, former caregivers and closed exceptions, kept out of active screens and counts. Worked time, signatures, payroll and billing are never removed.</InfoTip></div>
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm font-medium">Show<select value={kind} onChange={(e) => { setKind(e.target.value as Kind); setSelected(new Set()); setMsg(null); }} className={inputClass}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <label className="text-sm font-medium">From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} /></label>
@@ -215,8 +216,8 @@ export function RecordsHistoryPage() {
           </tbody>
         </table>
       ) : null}
-      {kind === "clients" ? <p className="text-sm text-slate-600">To return a client to service, open the client and use Status → Change to Active.</p> : null}
-      {kind === "caregivers" ? <p className="text-sm text-slate-600">To reactivate or rehire a caregiver, open the caregiver and use Manage employment status.</p> : null}
+      {kind === "clients" ? <HelpLine>To return a client to service, open the client and use Status → Change to Active.</HelpLine> : null}
+      {kind === "caregivers" ? <HelpLine>To reactivate or rehire a caregiver, open the caregiver and use Manage employment status.</HelpLine> : null}
       {can && chosen.length > 0 ? (
         <div className="space-y-2 rounded-lg border border-slate-300 bg-slate-50 p-3">
           <label className="block text-sm font-medium" htmlFor="restore-reason">Reason for restoring</label>

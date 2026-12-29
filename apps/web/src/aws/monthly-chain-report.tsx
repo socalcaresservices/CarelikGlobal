@@ -11,6 +11,7 @@ import { useAwsApi } from "./aws-workspace";
 import { clientLabel } from "./name-label";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
+import { HelpLine } from "./ui/help-line";
 
 export interface ChainRow extends HoursFields {
   clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; serviceId: string; serviceCode: string; serviceName: string; authorizationLineageId: string; authorizationVersion: number | null;
@@ -135,7 +136,7 @@ export function MonthlyChainReport({ month }: { month: string }) {
           ? <p role="status" className="text-sm font-semibold text-emerald-800" data-testid="chain-checks">All checks pass.</p>
           : <p role="alert" className="text-sm font-semibold text-red-700" data-testid="chain-checks">{failing.length} row{failing.length === 1 ? " does" : "s do"} not add up. The difference is shown on each row; do not rely on those totals.</p>
       ) : null}
-      {rows.length > 0 && sort.key ? <p className="text-xs text-slate-600 print:hidden" data-testid="chain-sorted-note">Sorted view. The exported file keeps the standard order.</p> : null}
+      {rows.length > 0 && sort.key ? <div data-testid="chain-sorted-note"><HelpLine>Sorted view. The exported file keeps the standard order.</HelpLine></div> : null}
       {rows.length > 0 ? (
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Full chain by client and service (scrolls sideways on small screens)">
           <table className="w-full min-w-[1100px] border-collapse text-sm">

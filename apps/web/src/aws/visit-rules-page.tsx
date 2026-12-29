@@ -89,7 +89,7 @@ export function VisitRulesPage() {
               This is the product’s starting value. It has <strong>not been verified</strong> against your payer’s or regional center’s rules. Set your agency’s own value below.
             </CompactAlert>
           ) : (
-            <p className="text-xs text-slate-700">Version {current.version}, set by your agency. Confirm that it matches your payer’s rules; Ogevia does not verify it.</p>
+            <HelpLine>Version {current.version}, set by your agency. Confirm that it matches your payer’s rules; Ogevia does not verify it.</HelpLine>
           )}
         </Card>
       ) : null}
@@ -97,7 +97,7 @@ export function VisitRulesPage() {
       {canChange ? (
         <Card>
           <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-2">
-            <h2 className="text-base font-semibold text-slate-950">Change the rule</h2>
+            <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Change the rule</h2><InfoTip label="About Change the rule">Saves a new version of the rule that sends visits to review.</InfoTip></div>
             <div className="flex flex-wrap gap-x-4 gap-y-2">
             <label className="block text-sm font-medium text-slate-700">
               Allowed difference (minutes)
@@ -124,7 +124,7 @@ export function VisitRulesPage() {
 
       {rules.data && rules.data.length > 0 ? (
         <section aria-labelledby="rule-history">
-          <h2 id="rule-history" className="mb-1 text-base font-semibold text-slate-950">History</h2>
+          <div className="flex items-center gap-1.5 mb-1"><h2 id="rule-history" className="text-base font-semibold text-slate-950">History</h2><InfoTip label="About History">Earlier versions of the rule.</InfoTip></div>
           <AuditList label="Rule versions" maxHeightClass="max-h-48" rows={rules.data.map((r) => ({
             id: String(r.version),
             when: r.source === "system_default" ? "Starting value" : formatDateOnly(r.effectiveFrom),

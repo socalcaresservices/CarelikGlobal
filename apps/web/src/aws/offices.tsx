@@ -8,7 +8,7 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi, useBranding, useLogo } from "./aws-workspace";
 import * as ui from "./setup-ui";
-import { pillMain, pillOff, setupButton, setupCard, setupCardHead, setupCardTitle, setupLink, setupPrimary, setupTitle } from "./setup-ui";
+import { pillMain, pillOff, setupButton, setupCard, setupCardHead, setupCardTitle, setupLink, setupPrimary } from "./setup-ui";
 import { CA_COUNTIES } from "./ca-counties";
 import { AssignmentHistory, ClientServiceCountyControl, OfficeAssignmentsControl } from "./office-assignments";
 import { officeAddressLine, useOffices, usePeopleFacets, type OfficeRow } from "./offices-data";
@@ -16,6 +16,8 @@ import { useCaregivers } from "./care-team-admin";
 import { useClients } from "./client-admin";
 import { useOfficeProfile, useRefreshOfficeProfile } from "./office-profile-data";
 import { InvitationLook } from "./invitation-look";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
@@ -97,12 +99,12 @@ export function OfficesPage() {
 
   return (
     <div className="space-y-3.5">
-      <h1 className={setupTitle}>Agency and offices</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-[22px] font-bold text-og-ink">Agency and offices</h1><InfoTip label="About Agency and offices">The agency&apos;s offices, contact details, letterhead and invitation look.</InfoTip></div>
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="text-sm text-emerald-800">{state.done}</p> : null}
       <section className={setupCard}>
         <div className={setupCardHead}>
-          <h2 className={setupCardTitle}>Offices</h2>
+          <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>Offices</h2><InfoTip label="About Offices">Offices with their active caregivers and clients.</InfoTip></div>
           {available && !adding ? <button type="button" className={setupPrimary} onClick={() => { setAdding(true); setState({ busy: false, error: null, done: null }); }}>Add office</button> : null}
         </div>
         {loading ? <p className="px-[18px] py-3 text-sm text-slate-500">Loading…</p> : null}
@@ -179,7 +181,7 @@ export function OfficesPage() {
                                 {countyField(editing.county, (county) => setEditing({ ...editing, county }))}
                                 {profile ? <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={editing.main} onChange={(e) => setEditing({ ...editing, main: e.target.checked })} />Main office</label> : null}
                               </>
-                            ) : <p className="w-full text-[13px] text-og-sub">A retired office keeps its history and assignments but can no longer be chosen.</p>}
+                            ) : <HelpLine>A retired office keeps its history and assignments but can no longer be chosen.</HelpLine>}
                             <button type="submit" className={setupPrimary} disabled={state.busy}>{editing.kind === "edit" ? "Save office" : "Retire office"}</button>
                             <button type="button" className={setupButton} onClick={() => setEditing(null)}>Cancel</button>
                             {editing.kind === "edit" ? <button type="button" className={setupLink} onClick={() => setEditing({ ...editing, kind: "retire", text: "" })}>Retire</button> : null}
@@ -193,7 +195,7 @@ export function OfficesPage() {
             </tbody>
           </table>
         ) : null}
-        {available && offices.length > 0 ? <p className="border-t border-og-line px-3.5 py-2 text-[13px] text-og-sub md:px-[18px]">{counts ? "Counts are active caregivers and active clients. A person in two offices counts in both." : "Counts include inactive records."}</p> : null}
+        {available && offices.length > 0 ? <p className="flex items-center gap-1.5 border-t border-og-line px-3.5 py-2 text-[13px] text-og-sub md:px-[18px]">{counts ? <>About these counts<InfoTip label="About the office counts">Counts are active caregivers and active clients. A person in two offices counts in both.</InfoTip></> : "Counts include inactive records."}</p> : null}
       </section>
       <div className="grid items-start gap-3.5 lg:grid-cols-2">
         <AgencyDetails />
@@ -221,7 +223,7 @@ function AgencyDetails() {
   return (
     <section className={setupCard} aria-label="Agency details">
       <div className={setupCardHead}>
-        <h2 className={setupCardTitle}>Agency details</h2>
+        <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>Agency details</h2><InfoTip label="About Agency details">The agency name and contact details used on screens and reports.</InfoTip></div>
         <Link className={setupLink} to="/settings/branding" aria-label="Edit agency details">Edit</Link>
       </div>
       {branding.isError ? <p role="alert" className="px-[18px] py-3 text-sm text-red-700">The agency details could not be loaded.</p> : null}
@@ -289,7 +291,7 @@ function LetterheadPreview({ offices, mainOfficeId }: { offices: OfficeRow[]; ma
   return (
     <section className={setupCard} aria-label="Letterhead preview">
       <div className={setupCardHead}>
-        <h2 className={setupCardTitle}>Letterhead preview</h2>
+        <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>Letterhead preview</h2><InfoTip label="About Letterhead preview">How the printed report heading will look.</InfoTip></div>
         {offices.length > 1 ? (
           <label className="flex items-center gap-2 text-[13px] text-og-sub">Office<select aria-label="Letterhead for office" value={office!.officeId} onChange={(e) => setPicked(e.target.value)} className="min-h-[44px] max-w-[190px] rounded-lg border border-slate-300 px-2.5 text-sm md:min-h-[36px]">
             {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}
@@ -306,7 +308,7 @@ function LetterheadPreview({ offices, mainOfficeId }: { offices: OfficeRow[]; ma
             {!street && !contact ? <p className="mt-1 text-[13px] text-og-sub">No address, phone or email added yet.</p> : null}
           </div>
           {office && !officeStreet ? <p className="text-[13px] text-amber-900">{office.name} has no address yet, so its reports use the agency&apos;s address.</p> : null}
-          <p className="text-[13px] text-og-sub">A printed report for one client uses that client&apos;s office address. Other reports use the agency&apos;s address.</p>
+          <HelpLine>A printed report for one client uses that client&apos;s office address. Other reports use the agency&apos;s address.</HelpLine>
         </div>
       ) : null}
     </section>

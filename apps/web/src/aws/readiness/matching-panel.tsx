@@ -5,6 +5,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "../aws-workspace";
 import { ELIGIBILITY_LABEL, actionError, scoreLabel } from "./format";
 import { InfoTip } from "../ui/info-tip";
+import { HelpLine } from "../ui/help-line";
 
 
 export interface Candidate {
@@ -34,7 +35,7 @@ function Why({ c }: { c: Candidate }) {
           </li>
         ))}
       </ul>
-      <p>Score rule {c.score.ruleVersion} ({c.score.ruleStatus}). The score only orders caregivers who are already eligible.</p>
+      <HelpLine>Score rule {c.score.ruleVersion} ({c.score.ruleStatus}). The score only orders caregivers who are already eligible.</HelpLine>
     </div>
   );
 }

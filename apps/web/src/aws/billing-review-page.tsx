@@ -19,6 +19,7 @@ import { newIdempotencyKey, type BillingApprovalRow, type BillingReviewRow } fro
 import { useServiceVerificationBackend } from "@/lib/sv-backend-supabase";
 import { useOrganization } from "@/providers/organization-provider";
 import { useClientOffices, useOffices } from "./offices-data";
+import { HelpLine } from "./ui/help-line";
 
 function monthBounds(now = new Date()) {
   const y = now.getFullYear();
@@ -392,7 +393,7 @@ export function BillingReviewPage() {
               <>
                 <p className="text-sm font-medium text-slate-900">Void the billing approval for visit {pending.approval.visitNumber ?? ""}</p>
                 <InfoTip label="What happens when you void an approval">The approval stays in History with your reason. The visit shows as Voided and can be approved again.</InfoTip>
-                <p className="text-xs text-slate-600">To correct an approved visit: void the approval first (with a reason), correct the visit, then approve it again. Nothing is deleted, and the original approval stays in the history.</p>
+                <HelpLine>To correct an approved visit: void the approval first (with a reason), correct the visit, then approve it again. Nothing is deleted, and the original approval stays in the history.</HelpLine>
                 <label className="block text-xs font-medium text-slate-600">
                   Reason (required)
                   <input value={pending.reason} maxLength={1000} onChange={(e) => setPending({ ...pending, reason: e.target.value, error: null })} className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
@@ -443,7 +444,7 @@ function VisitContext({ row, approvals, canSeeMoney, when, service }: { row: Bil
         <dt className="text-slate-600">Approved</dt><dd>{active ? formatDuration(active.approvedMinutes) : "Not approved"}</dd>
         {canSeeMoney ? <><dt className="text-slate-600">Amount</dt><dd>{active?.amountCents != null ? `$${(active.amountCents / 100).toFixed(2)}` : "—"}</dd></> : null}
       </dl>
-      <p className="text-xs text-slate-600">Eligible is what the visit allows now (signature, authorization). Approved is what a person approved, fixed at that time.</p>
+      <HelpLine>Eligible is what the visit allows now (signature, authorization). Approved is what a person approved, fixed at that time.</HelpLine>
       {sorted.length > 0 ? (
         <div data-testid="approval-history"><p className="text-xs font-semibold text-slate-800">Approval history</p>
           <ul className="mt-1 space-y-1 text-xs text-slate-700">{sorted.map((a) => <li key={a.billingApprovalId}>Approved {formatDuration(a.approvedMinutes)} by {a.approvedByName}{a.voidedAt ? `; voided by ${a.voidedByName ?? "someone"}${a.voidReason ? `: ${a.voidReason}` : ""}` : ""}</li>)}</ul></div>

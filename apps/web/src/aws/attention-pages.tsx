@@ -10,6 +10,8 @@ import { linkClass } from "./ui-classes";
 import { StatusChip } from "./ui/status-chip";
 import { actionBtnPrimary } from "./ui-classes";
 import { clientLabel } from "./name-label";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const COMPLIANCE_REASONS = new Set(["compliance_hold", "documents_not_current", "in_progress_on_hold"]);
@@ -86,7 +88,7 @@ export function NeedsAttentionPage() {
         </>
       ) : null}
       <Disclosure summary="How this list is chosen">
-        <p>An item is a shift or a visit, counted once even when it has several issues. Critical means care is blocked or at risk now (an uncovered shift is Critical once it has started); Urgent means a risk within the next {hours} hours. Shifts after the first {hours} hours are under Upcoming staffing. The {hours}-hour window is the owner's decision D10.</p>
+        <HelpLine>A shift or visit counts once. Critical: care blocked or at risk now. Urgent: a risk within {q.data?.urgentWindowHours ?? URGENT_WINDOW_HOURS} hours. Later shifts are under Upcoming staffing.</HelpLine>
       </Disclosure>
     </div>
   );
@@ -126,7 +128,7 @@ export function UpcomingStaffingPage() {
             <p className="text-sm font-semibold text-og-ink" data-testid="staffing-summary">{plural(u.count, "shift")}</p>
             {byDay(u.shifts).map(([day, items]) => (
               <section key={day} aria-label={day}>
-                <h2 className="text-sm font-semibold text-og-ink">{weekday(items[0]!.startsAt)} {day}</h2>
+                <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-og-ink">{weekday(items[0]!.startsAt)} {day}</h2><InfoTip label="About this section">Shifts on this day that need a caregiver or have a blocked one.</InfoTip></div>
                 <ul className="mt-1 divide-y divide-og-line rounded-og border border-og-line bg-og-card">
                   {items.map((s) => (
                     <li key={s.shiftId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-sm">
@@ -142,7 +144,7 @@ export function UpcomingStaffingPage() {
         )
       ) : null}
       <Disclosure summary="About this list">
-        <p>Shifts {q.data?.urgentWindowHours ?? URGENT_WINDOW_HOURS} hours away or less are under Needs attention now.</p>
+        <HelpLine>Shifts {q.data?.urgentWindowHours ?? URGENT_WINDOW_HOURS} hours away or less are under Needs attention now.</HelpLine>
       </Disclosure>
     </div>
   );
@@ -196,15 +198,15 @@ export function VisitQueuePage() {
             {v.reviewIssues > 0 ? <span className="text-og-sub"> · Issues: {v.reviewIssues}</span> : null}
           </p>
           <section aria-label="Needs a decision" className="space-y-1">
-            <h2 className="text-sm font-semibold text-og-ink">Needs a decision</h2>
+            <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-og-ink">Needs a decision</h2><InfoTip label="About Needs a decision">Visits that are waiting for a person to decide.</InfoTip></div>
             {list(decide)}
           </section>
           <section aria-label="Routine follow-up" className="space-y-1">
-            <h2 className="text-sm font-semibold text-og-ink">Routine follow-up <span className="font-normal text-og-sub">(not counted above)</span></h2>
+            <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-og-ink">Routine follow-up <span className="font-normal text-og-sub">(not counted above)</span></h2><InfoTip label="About this section">Visits with routine follow-up. They are not counted in the decisions above.</InfoTip></div>
             {list(routine)}
           </section>
           <Disclosure summary="About these counts">
-            <p>Each visit is counted once. "Needs a decision" is a visit in administrator review, a late answer, or a confirmation more than 48 hours overdue; review waiting 24 hours or more is marked Urgent. Pending confirmation and Ready for billing approval are routine follow-up and are never added to that number or to Needs attention now. "Issues" counts every reason on a visit that needs review, so it can be larger than the number of visits. {v.awaitingResponse > 0 ? `${plural(v.awaitingResponse, "visit")} in review ${v.awaitingResponse === 1 ? "has" : "have"} a request sent to the client and ${v.awaitingResponse === 1 ? "is" : "are"} shown as a reminder, not counted. ` : ""}Approval is not submission.</p>
+            <HelpLine>Each visit counts once. A decision means admin review, a late answer or a confirmation over 48 hours overdue. {v.awaitingResponse > 0 ? `${v.awaitingResponse} awaiting the client, not counted. ` : ""}Approval is not submission.</HelpLine>
           </Disclosure>
         </>
       ) : null}

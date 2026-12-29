@@ -12,7 +12,6 @@ import { Disclosure } from "./ui/disclosure";
 import { PageHeader } from "./ui/page-header";
 import { StatusChip } from "./ui/status-chip";
 import { formatDateOnly, formatDateTime } from "@/lib/service-verification";
-import { ShortHelp } from "./help-text";
 import { actionBtn, actionBtnPrimary, linkClass } from "./ui-classes";
 import { InfoTip } from "./ui/info-tip";
 import { ApiRequestError } from "@/lib/aws-api";
@@ -21,6 +20,7 @@ import { ExportMenu } from "./export-menu";
 import { useSortedRows } from "./ui/table-sort";
 import { useCgT } from "./cg-shell-i18n";
 import { localizedFailure } from "@/lib/localized-failure";
+import { HelpLine } from "./ui/help-line";
 
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -258,8 +258,8 @@ function DocumentRows({ d, canManage, canUpload, canReviewOwn, canReview, refres
       {hasExtra ? <tr>
         <td colSpan={3} className="pb-1">
           {d.latestReviewStatus === "rejected" && d.latestRejectionReason ? <p className="text-sm text-amber-900">{t("cg.shell.docs.rejected", { reason: d.latestRejectionReason })}</p> : null}
-          {awaiting && !canReview ? <p className="text-sm text-og-sub">Required CPR and TB records need Administrator verification. Review controls appear only after the requirement rules are loaded.</p> : null}
-          {reviewable && d.latestUploadedByMe ? <p className="text-xs font-semibold text-amber-900">You uploaded this version. Your approval is recorded as an Administrator self-review.</p> : null}
+          {awaiting && !canReview ? <HelpLine>Required CPR and TB records need Administrator verification. Review controls appear only after the requirement rules are loaded.</HelpLine> : null}
+          {reviewable && d.latestUploadedByMe ? <HelpLine>You uploaded this version. Your approval is recorded as an Administrator self-review.</HelpLine> : null}
           {awaiting && canReview && d.latestUploadedByMe && !canReviewOwn ? <p className="rounded-lg bg-og-page p-2 text-sm text-og-sub">You uploaded this version, so the Administrator or another manager must review it.</p> : null}
           {mode === "upload" ? <UploadForm doc={d} onDone={(m) => { setMode(null); setSaved(m); refresh(); }} /> : null}
           {mode === "cancel" ? <CancelRequestForm doc={d} onClose={() => setMode(null)} onDone={(m) => { setMode(null); setSaved(m); refresh(); }} /> : null}
@@ -355,8 +355,7 @@ function ReminderDaysForm({ types, onDone }: { types: DocumentType[]; onDone: ()
   }
   return (
     <div className="space-y-2 border-t border-slate-100 pt-3">
-      <h2 className="text-sm font-semibold text-slate-900">Reminder days before expiry</h2>
-      <ShortHelp className="text-xs text-slate-500" details="A verified document shows as Expiring once it is within the largest number of days.">These days decide when a document shows as Expiring and what Action needed shows. Ogevia does not send email or text reminders.</ShortHelp>
+      <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-900">Reminder days before expiry</h2><InfoTip label="About Reminder days before expiry">These days decide when a document shows as Expiring (within the largest number) and what Action needed shows. Ogevia does not send email or text reminders.</InfoTip></div>
       {expiring.length > 0 ? (
         <ul className="space-y-1 text-xs text-slate-700">
           {expiring.map((t) => (

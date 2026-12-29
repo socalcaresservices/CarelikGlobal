@@ -8,6 +8,7 @@ import { useAwsApi } from "./aws-workspace";
 import { buildContinuityHtml, continuityFileName, continuityState, outageNumber, useContinuityStatus, type ContinuityPack } from "./continuity-pack";
 import { formatDateTime } from "@/lib/service-verification";
 import { Hint } from "./hint";
+import { InfoTip } from "./ui/info-tip";
 
 
 /**
@@ -25,7 +26,7 @@ export function ContinuityStatusCard() {
   return (
     <section aria-labelledby="outage-readiness-heading" className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-0 rounded-og border px-3 py-1 ${s.stale ? "border-2 border-orange-500 bg-og-alert" : "border-og-line bg-og-card"}`}>
       <div className="min-w-0 py-1 text-sm">
-        <h3 id="outage-readiness-heading" className="inline font-semibold text-og-ink">Outage readiness</h3>
+        <div className="flex items-center gap-1.5"><h3 id="outage-readiness-heading" className="inline font-semibold text-og-ink">Outage readiness</h3><InfoTip label="About Outage readiness">Outage numbers issued and entered, and what is still missing.</InfoTip></div>
         <span className={s.stale ? "font-semibold text-amber-900" : "text-og-sub"}> · {s.stale ? <span aria-hidden="true">▲ </span> : null}{s.text}.</span>
       </div>
       <Link to="/continuity" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-og-link underline md:min-h-[32px]">Continuity pack</Link>
@@ -69,7 +70,7 @@ export function ContinuityPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Continuity pack</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Continuity pack</h1><InfoTip label="About Continuity pack">A downloadable file for working without Ogevia during an outage.</InfoTip></div>
       <Card className={`p-3 ${s.stale ? "border-2 border-orange-500 bg-og-alert" : ""}`}>
         <p className={`text-base ${s.stale ? "font-bold text-amber-900" : ""}`}>{status.isError ? "Status could not be loaded." : `${s.text}.`}</p>
         <Hint details="Hours are this month's authorized and remaining hours; clients are the active ones; outage records are the numbered visit records. It shows the exact time its data was taken.">One file with the next 14 days of shifts, hours, clients, the Care Team and outage records. It opens in any browser without Ogevia.</Hint>
@@ -80,13 +81,7 @@ export function ContinuityPage() {
         {error ? <p role="alert" className="mt-2 text-sm text-red-700">{error}</p> : null}
       </Card>
       <Card className="p-3 text-sm text-slate-700">
-        <p className="font-semibold text-slate-900">Your agency must</p>
-        <ul className="mt-1 list-disc pl-5">
-          <li>keep the file only on agency-approved encrypted storage, and only for authorized staff;</li>
-          <li>download a new pack at least daily and delete the old one;</li>
-          <li>during an outage, record each visit on an outage visit record with the next unused number;</li>
-          <li>after Ogevia returns, enter each record once on <Link to="/outage-visits" className="underline">Outage records</Link>; Ogevia refuses a duplicate number.</li>
-        </ul>
+        <div className="flex items-center gap-1.5"><p className="font-semibold text-slate-900">Your agency must</p><InfoTip label="Rules for the continuity pack">Keep the file on approved encrypted storage, for authorized staff only. Download daily and delete the old one. In an outage, use numbered outage records; enter each once in Outage records.</InfoTip></div>
       </Card>
     </div>
   );

@@ -19,6 +19,8 @@ import { exportRows } from "./report-export";
 import { useOffices } from "./offices-data";
 import { ClientCell, CaregiverCell } from "./report-cells";
 import { isoLike, reportDate, reportDateTime, reportTime, reportTimeRange } from "./report-format";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 type Row = Record<string, unknown>;
 interface ReportDef { key: string; title: string; hint: string; columns: Array<[string, string]>; statuses?: Array<[string, string]> }
@@ -109,7 +111,7 @@ export function ExceptionsSection() {
   const { hasPermission } = useOrganization();
   const { available } = useHomeLabelsAvailable(hasPermission("visits.read"));
   if (!available) return null;
-  return <section aria-label="Open exceptions" className="space-y-2"><h2 className="text-lg font-semibold">Open exceptions</h2><p className="text-sm text-slate-600">{REPORTS[0]!.hint}</p><ReportTable def={REPORTS[0]!} key="visit_exceptions" /></section>;
+  return <section aria-label="Open exceptions" className="space-y-2"><div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Open exceptions</h2><InfoTip label="About Open exceptions">Visit problems that are still open.</InfoTip></div><p className="text-sm text-slate-600">{REPORTS[0]!.hint}</p><ReportTable def={REPORTS[0]!} key="visit_exceptions" /></section>;
 }
 
 export function VerificationReportsPage() {
@@ -124,9 +126,9 @@ export function VerificationReportsPage() {
   const def = REPORTS.find((r) => r.key === report)!;
   return (
     <div className="w-full space-y-3" data-org={activeOrganizationId ?? undefined}>
-      <h1 className="text-2xl font-semibold">Visits &amp; EVV</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Visits &amp; EVV</h1><InfoTip label="About Visits and EVV">Visit verification reports.</InfoTip></div>
       <VisitsEvvTabs active={tabForReport(report)} verificationOn />
-      {tabForReport(report) === null ? <p className="text-xs text-slate-600">Related report: {def.title}. Billing approval stays on the <Link to="/billing-review" className="underline">Billing</Link> screen.</p> : <h2 className="text-lg font-semibold">{def.title}</h2>}
+      {tabForReport(report) === null ? <p className="text-xs text-slate-600">Related report: {def.title}. Billing approval stays on the <Link to="/billing-review" className="underline">Billing</Link> screen.</p> : <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">{def.title}</h2><InfoTip label={`About ${def.title}`}>{"{def.description}"}</InfoTip></div>}
       <p className="text-sm text-slate-600">{def.hint}</p>
       {report === "label_inventory" ? <LabelInventory /> : <ReportTable def={def} key={def.key} />}
       {report === "unsigned_checkouts" ? <FamilySigningPanel /> : null}
@@ -216,7 +218,7 @@ function BulkBar({ rows, bulk, setSelected, refresh }: { rows: Row[]; bulk: Bulk
           {confirming ? (
             <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="region" aria-label="Impact" data-testid="bulk-impact">
               <p className="font-semibold">This closes {n} exception{n === 1 ? "" : "s"} as “{OUTCOMES.find(([v]) => v === outcome)![1].split(":")[0]}”.</p>
-              <p>It does not cancel any shift, void any visit or change worked time, payroll, EVV or billing. Each keeps its reason and an audit entry, and is not raised again for the same shift or visit.</p>
+              <HelpLine>It does not cancel any shift, void any visit or change worked time, payroll, EVV or billing. Each keeps its reason and an audit entry, and is not raised again for the same shift or visit.</HelpLine>
               <div className="flex gap-2"><Button type="button" disabled={busy} onClick={() => void go()}>{busy ? "Saving…" : `Close ${n}`}</Button><Button type="button" variant="secondary" onClick={() => setConfirming(false)}>Back</Button></div>
             </div>
           ) : null}
@@ -301,7 +303,7 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
         {row.status === "open" ? <Button type="button" onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: "reviewing", note: "Review started" }); })}>Start review</Button> : null}
         <Button type="button" onClick={() => setOpen(open ? null : "resolve")}>Resolve</Button>
       </div>
-      <p className="text-xs text-slate-600">Start review only marks that someone is looking. It does not correct anything. Resolve closes it and records what was done.</p>
+      <HelpLine>Start review only marks that someone is looking. It does not correct anything. Resolve closes it and records what was done.</HelpLine>
       {open === "resolve" ? <div className="space-y-1"><label className="block">Resolve: what was done to correct or close it?<input value={text} onChange={(e) => setText(e.target.value)} className={input} /></label>
         <Outcome value={outcome} onChange={setOutcome} />
         <Button type="button" disabled={text.trim().length < 3 || run.isPending} onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: outcome, note: text.trim() }); setOpen(null); setText(""); })}>Save decision</Button></div> : null}
@@ -327,7 +329,7 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
         <Button type="button" onClick={() => setOpen(open ? null : "resolve")}>Resolve</Button>
         {row.kind === "overdue_clock_out" && visit ? <Button type="button" onClick={() => setOpen(open === "link" ? null : "link")}>Request time correction</Button> : null}
       </div>
-      <p className="text-xs text-slate-600">Resolving closes this flag only. It does not close the visit, cancel a shift or change worked time, payroll or billing.</p>
+      <HelpLine>Resolving closes this flag only. It does not close the visit, cancel a shift or change worked time, payroll or billing.</HelpLine>
       {open === "resolve" ? <div className="space-y-1"><label className="block">What was decided?<input value={text} onChange={(e) => setText(e.target.value)} className={input} /></label>
         <Outcome value={outcome} onChange={setOutcome} />
         <Button type="button" disabled={text.trim().length < 3 || run.isPending} onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: outcome, note: text.trim() }); setOpen(null); setText(""); })}>Save decision</Button></div> : null}
@@ -349,7 +351,7 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
         <Button type="button" onClick={() => setOpen(open ? null : "link")}>{row.lastRequestAt ? "Send again" : "Send signing link"}</Button>
       </div>
       {open === "link" ? <div className="space-y-1">
-        <p>Use the person on file. A new link replaces the earlier one, expires in 7 days and works once. Give the code to them by phone.</p>
+        <HelpLine>Use the person on file. A new link replaces the earlier one, expires in 7 days and works once. Give the code to them by phone.</HelpLine>
         <label className="block">Name<input value={name} onChange={(e) => setName(e.target.value)} className={input} /></label>
         <label className="block">Who<select value={role} onChange={(e) => setRole(e.target.value)} className={input}><option value="client">Client</option><option value="parent">Parent</option><option value="guardian">Guardian</option><option value="authorized_representative">Authorized representative</option></select></label>
         <label className="block">How you checked who they are<input value={check} onChange={(e) => setCheck(e.target.value)} className={input} /></label>
@@ -383,7 +385,7 @@ export function HomeStickersPage() {
   if (!available) return <p className="text-sm text-slate-600">Home stickers are not turned on for your agency yet.</p>;
   return (
     <div className="space-y-3">
-      <h1 className="text-2xl font-semibold">Home stickers</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Home stickers</h1><InfoTip label="About Home stickers">Home stickers: register, print and check status.</InfoTip></div>
       <LabelInventory />
     </div>
   );

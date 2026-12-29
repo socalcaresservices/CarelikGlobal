@@ -27,15 +27,15 @@ export function CaregiverReadiness({ caregiverRecordId, employmentStatus }: { ca
     <>
       <CaregiverQualifications caregiverRecordId={caregiverRecordId} {...(employmentStatus ? { employmentStatus } : {})} />
       {canSee ? (
-        <SummarySection title="Availability" defaultOpen={(q.data?.pending.length ?? 0) > 0}
+        <SummarySection title="Availability" help="The caregiver's approved hours and pending availability changes." defaultOpen={(q.data?.pending.length ?? 0) > 0}
           status={q.data && q.data.pending.length > 0 ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">{q.data.pending.length} pending</span> : undefined}>
           {hasPermission("availability.review") ? <div className="mb-2 text-right"><Button type="button" variant="secondary" aria-expanded={editing} onClick={() => setEditing((e) => !e)}>{editing ? "Close" : "Edit availability"}</Button></div> : null}
           {q.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
           {q.isError ? <p role="alert" className="text-sm text-red-700">{actionError(q.error, "Availability could not be loaded.")}</p> : null}
           {q.data ? (
             <div className="space-y-3">
-              <section aria-label="Approved hours"><h3 className="text-sm font-semibold text-slate-900">Approved</h3><div className="mt-1"><CurrentAvailability state={q.data} /></div></section>
-              <section aria-label="Pending changes"><h3 className="text-sm font-semibold text-slate-900">Pending</h3><div className="mt-1"><RequestHistory rows={q.data.pending} /></div></section>
+              <section aria-label="Approved hours"><div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-slate-900">Approved</h3><InfoTip label="About Approved">Hours currently approved.</InfoTip></div><div className="mt-1"><CurrentAvailability state={q.data} /></div></section>
+              <section aria-label="Pending changes"><div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-slate-900">Pending</h3><InfoTip label="About Pending">Requested changes waiting for a decision.</InfoTip></div><div className="mt-1"><RequestHistory rows={q.data.pending} /></div></section>
               {editing ? <div className="border-t border-slate-200 pt-3"><InfoTip label="Help">An administrator edit takes effect immediately and is recorded with your reason.</InfoTip><AvailabilityRequestForm state={q.data} mode="administrator" /></div> : null}
             </div>
           ) : null}

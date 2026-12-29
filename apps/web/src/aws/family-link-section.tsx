@@ -26,7 +26,7 @@ export function FamilyLinkSection({ api, clientId }: { api: AwsApiClient; client
     onSuccess: () => { setPortalLink(""); setPortalNote(""); },
   });
   return (
-    <SummarySection title="Family link" summary="Show, replace or revoke the family's permanent link">
+    <SummarySection title="Family link" help="The family's permanent link to the schedule and care requests." summary="Show, replace or revoke the family's permanent link">
       <Hint>One permanent link per family. They bookmark it to see the schedule and coverage, request care and track requests. Showing it again never creates a second link.</Hint>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button loading={createPortal.isPending && createPortal.variables === false} onClick={() => createPortal.mutate(false)}>Show family link</Button>

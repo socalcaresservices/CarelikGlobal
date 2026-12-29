@@ -9,6 +9,7 @@ import { Button } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { PageHeader } from "./ui/page-header";
+import { InfoTip } from "./ui/info-tip";
 
 type DocumentStatus = "Overdue" | "Due soon" | "Needs review" | "Current";
 interface BusinessDocument {
@@ -184,7 +185,7 @@ export function BusinessCompliancePage() {
     {save.isError ? <p role="alert">{save.error.message}</p> : null}
     {editing ? <form className="grid gap-3 rounded-og border border-og-line bg-og-card p-4 sm:grid-cols-2"
       onSubmit={(event) => { event.preventDefault(); if (!save.isPending) save.mutate(editing === "new" ? {} : { record: editing }); }}>
-      <h2 className="text-lg font-bold sm:col-span-2">{editing === "new" ? "New document record" : "Edit document record"}</h2>
+      <div className="flex items-center gap-1.5 sm:col-span-2"><h2 className="text-lg font-bold sm:col-span-2">{editing === "new" ? "New document record" : "Edit document record"}</h2><InfoTip label={`About ${editing === "new" ? "New document record" : "Edit document record"}`}>The document&apos;s details, dates and responsible person.</InfoTip></div>
       <label>Document name<input className={inputClass} required maxLength={120} value={form.name}
         onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
       <label>Responsible person<input className={inputClass} maxLength={120} value={form.responsiblePerson}
@@ -199,7 +200,7 @@ export function BusinessCompliancePage() {
     {query.data && visible.length === 0 ? <p className="text-sm text-og-sub">{status ? "No documents match this status." : "No records yet. Add a document to start tracking it."}</p> : null}
     {visible.length ? <ul className="divide-y divide-og-line rounded-og border border-og-line bg-og-card" aria-label="Business documents">
       {visible.map((record) => <li key={record.id} className="grid gap-2 p-3 text-sm sm:grid-cols-[2fr_1fr_1fr_1fr] sm:items-start">
-        <div><h2 className="font-bold">{record.name}</h2><p className="text-og-sub">{record.responsiblePerson || "Unassigned"}</p>
+        <div><div className="flex items-center gap-1.5"><h2 className="font-bold">{record.name}</h2><InfoTip label={`About ${record.name}`}>One agency document record with its dates and attachments.</InfoTip></div><p className="text-og-sub">{record.responsiblePerson || "Unassigned"}</p>
           {record.notes ? <p className="mt-1 whitespace-pre-wrap break-words">{record.notes}</p> : null}</div>
         <div className="space-y-1">
           <p><span className="font-medium">Renewal:</span> {renewalStatus(record, today)}</p>

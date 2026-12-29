@@ -9,6 +9,7 @@ import { useAwsApi } from "../aws-workspace";
 import { Dialog, ProfileBlock, ProfileRow, StatusChip, rowButton } from "../profile-ui";
 import type { ReadinessItem, ReadinessOverride } from "./readiness-data";
 import { REFRESH, useReadinessOverrides, EXPORT_HEAD, overrideExportRows } from "./readiness-overrides-data";
+import { InfoTip } from "../ui/info-tip";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
@@ -99,7 +100,7 @@ export function ReadinessOverridesReport() {
   if (!q.available) return null;
   return (
     <section aria-label="Owner exceptions" data-testid="overrides-report" className="space-y-1">
-      <h2 className="text-base font-semibold text-slate-950">Owner exceptions</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Owner exceptions</h2><InfoTip label="About Owner exceptions">Document issues that work was allowed to continue through, and earlier ones.</InfoTip></div>
       <p className="text-xs text-slate-600">{newRules ? "Exceptions recorded earlier. They no longer allow new shifts: a CPR or TB hold is lifted only by a verified document." : "A document issue an administrator allowed work to continue through. The document is not fixed until it is verified again."}</p>
       {q.rows.length > 0 ? (
         <div className="flex flex-wrap gap-2 print:hidden" data-testid="overrides-export">

@@ -11,6 +11,7 @@ import { DAY_NAMES, REQUEST_STATUS_BADGE, REQUEST_STATUS_LABEL, actionError, ran
 import { AuditList } from "../ui/audit-list";
 import { InfoTip } from "../ui/info-tip";
 import { useCgT } from "../cg-shell-i18n";
+import { HelpLine } from "../ui/help-line";
 
 export interface AvailabilityRequestRow {
   requestId: string;
@@ -240,7 +241,7 @@ export function AvailabilityRequestForm({ state, mode = "caregiver" }: { state: 
       ) : (
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-slate-800">{t("cg.shell.avail.form.specificDate")}</legend>
-          <p className="text-xs text-slate-600">{t("cg.shell.avail.form.dateHint")}</p>
+          <HelpLine>{t("cg.shell.avail.form.dateHint")}</HelpLine>
           <label className="text-sm font-medium text-slate-800">{t("cg.shell.avail.form.date")}<input type="date" value={onDate} min={state.asOf} onChange={(e) => { touch(); setOnDate(e.target.value); }} className={inputClass} /></label>
           <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-800">
             <input type="checkbox" checked={unavailable} onChange={(e) => { touch(); setUnavailable(e.target.checked); }} className="h-5 w-5" />{t("cg.shell.avail.form.notThatDay")}

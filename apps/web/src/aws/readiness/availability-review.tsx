@@ -7,6 +7,7 @@ import { formatDateOnly, formatDateTime } from "@/lib/service-verification";
 import { useAwsApi } from "../aws-workspace";
 import { SummarySection } from "../ui/summary-section";
 import { REQUEST_STATUS_BADGE, REQUEST_STATUS_LABEL, actionError, rangeLabel, weeklySummary, type HoursRange } from "./format";
+import { InfoTip } from "../ui/info-tip";
 
 interface Row {
   requestId: string;
@@ -66,11 +67,11 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
   return (
     <div className="mt-2 space-y-2 border-t border-slate-200 pt-2">
       <div className="grid gap-4 sm:grid-cols-2">
-        <section aria-label="Current hours"><h4 className="text-sm font-semibold text-slate-900">Current</h4><Hours kind={row.kind} windows={currentWindows} unavailable={currentUnavailable} /></section>
-        <section aria-label="Proposed hours"><h4 className="text-sm font-semibold text-slate-900">Proposed</h4><Hours kind={row.kind} windows={p.proposed} unavailable={row.kind === "date" && p.proposed.length === 0} /></section>
+        <section aria-label="Current hours"><div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Current</h4><InfoTip label="About Current">The hours approved today.</InfoTip></div><Hours kind={row.kind} windows={currentWindows} unavailable={currentUnavailable} /></section>
+        <section aria-label="Proposed hours"><div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Proposed</h4><InfoTip label="About Proposed">The hours being requested.</InfoTip></div><Hours kind={row.kind} windows={p.proposed} unavailable={row.kind === "date" && p.proposed.length === 0} /></section>
       </div>
       <section aria-label="Affected shifts">
-        <h4 className="text-sm font-semibold text-slate-900">Affected shifts</h4>
+        <div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Affected shifts</h4><InfoTip label="About Affected shifts">Booked shifts outside the proposed hours.</InfoTip></div>
         {p.affectedShifts.length === 0 ? <p className="text-sm text-slate-700">No booked shifts fall outside the proposed hours.</p> : (
           <>
             <p className="text-sm text-amber-950">{p.affectedShifts.length} booked shift{p.affectedShifts.length === 1 ? "" : "s"} would fall outside the proposed hours. They stay booked and are flagged for review.</p>
@@ -119,7 +120,7 @@ export function AvailabilityReview({ caregiverRecordId, focusRequestId }: { care
   if (!hasPermission("availability.read")) return null;
   const rows = (q.data ?? []).filter((r) => !caregiverRecordId || r.caregiverRecordId === caregiverRecordId);
   return (
-    <SummarySection title="Availability requests" defaultOpen={rows.length > 0}
+    <SummarySection title="Availability requests" help="The caregiver's requests to change available hours." defaultOpen={rows.length > 0}
       status={q.data ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${rows.length > 0 ? "bg-amber-100 text-amber-950" : "bg-slate-100 text-slate-800"}`}>{rows.length > 0 ? `${rows.length} pending` : "None pending"}</span> : undefined}>
       {q.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">{actionError(q.error, "Requests could not be loaded. Reload the page.")}</p> : null}

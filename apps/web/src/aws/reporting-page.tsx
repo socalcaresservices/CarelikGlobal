@@ -17,6 +17,7 @@ import { PageHeader } from "./ui/page-header";
 import { Chart } from "./ui/chart";
 import { hoursByService } from "./hours-by-service";
 import { officeMatches, useClientOffices, useOffices } from "./offices-data";
+import { HelpLine } from "./ui/help-line";
 
 interface Performance {
   monthStart: string; monthEnd: string;
@@ -106,7 +107,7 @@ export function ReportingPage() {
             </select></label> : null}
         </div>} />
 
-      {office && (tab === "performance" || tab === "exports" || tab === "audit") ? <p role="note" className="text-xs text-og-sub" data-testid="location-note">The location filter applies to the hours and billing figures. This section covers all locations.</p> : null}
+      {office && (tab === "performance" || tab === "exports" || tab === "audit") ? <div data-testid="location-note"><HelpLine>The location filter applies to the hours and billing figures. This section covers all locations.</HelpLine></div> : null}
       <div role="tablist" aria-label="Reports" className="flex flex-wrap gap-1.5" data-testid="report-tabs">
         {REPORT_TABS.map((t) => (
           <button key={t.key} type="button" role="tab" id={`report-tab-${t.key}`} aria-selected={tab === t.key} aria-controls="report-panel" onClick={() => chooseTab(t.key)}
@@ -270,7 +271,7 @@ function HoursBreakdown({ rows, hasHours }: { rows: ChainRow[]; hasHours: boolea
   return (
     <div className="space-y-2 border-t border-og-line pt-2" data-testid="hours-by-service">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-og-ink">Hours by service</h3>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Hours by service</h3><InfoTip label="About Hours by service">Hours by service for the selected month.</InfoTip></div>
         <div role="group" aria-label="View" className="flex gap-1.5">
           {(["chart", "table"] as const).map((v) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => choose(v)} className={`min-h-[44px] rounded-full border px-3 text-sm md:min-h-[32px] ${view === v ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{v === "chart" ? "Chart" : "Table"}</button>
@@ -296,7 +297,7 @@ function HoursBreakdown({ rows, hasHours }: { rows: ChainRow[]; hasHours: boolea
           </table>
         </div>
       )}
-      <p className="text-xs text-og-sub">Each total is the sum of its authorization rows. <Link className="font-semibold text-og-link underline" to="/service-verification/reports?view=reconciliation">See the rows: monthly hours by client and authorization</Link></p>
+      <HelpLine>Each total is the sum of its authorization rows. <Link className="font-semibold text-og-link underline" to="/service-verification/reports?view=reconciliation">See the rows: monthly hours by client and authorization</Link></HelpLine>
     </div>
   );
 }

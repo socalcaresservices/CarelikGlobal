@@ -11,6 +11,7 @@ import { CaregiverColorPicker, ColorSwatch } from "./caregiver-color";
 import { caregiverColor } from "./caregiver-colors";
 import { useAwsApi } from "./aws-workspace";
 import { type OfficeRow, useOffices, usePeopleFacets } from "./offices-data";
+import { HelpLine } from "./ui/help-line";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const selectClass = "mt-1 min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-base md:min-h-[36px]";
@@ -122,7 +123,7 @@ export function ClientServiceCountyControl({ clientId }: { clientId: string }) {
           {CA_COUNTIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       ) : <p id="client-service-county" className="mt-1 text-slate-800">{current || "Not set"}</p>}
-      <p className="mt-1 text-xs text-slate-500">Where the client receives services. Not taken from the address.</p>
+      <HelpLine>Where the client receives services. Not taken from the address.</HelpLine>
       {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
     </div>
   );
@@ -149,7 +150,7 @@ export function CaregiverColorControl({ caregiverRecordId }: { caregiverRecordId
   return (
     <div className="text-sm">
       <CaregiverColorPicker value={current} onChange={(c) => void choose(c)} disabled={state.busy} />
-      <p className="mt-1 text-xs text-slate-500">Shown beside the caregiver&apos;s name on lists, the schedule and the Reports chart. It does not change any status or hours.</p>
+      <HelpLine>Shown beside the caregiver&apos;s name on lists, the schedule and the Reports chart. It does not change any status or hours.</HelpLine>
       {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
     </div>
   );
@@ -205,7 +206,7 @@ export function NewRecordOffice({ kind, value, onChange }: { kind: "client" | "c
         <option value="">Unassigned</option>
         {active.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}
       </select>
-      <p className="mt-1 text-xs text-slate-500">Add more offices, or change the primary one, on the profile after saving.</p>
+      <HelpLine>Add more offices, or change the primary one, on the profile after saving.</HelpLine>
     </div>
   );
 }

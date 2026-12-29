@@ -53,6 +53,7 @@ import { schedulingRefusal } from "./scheduling-refusal";
 import { useCgT } from "./cg-shell-i18n";
 import { localizedFailure } from "@/lib/localized-failure";
 import { caregiverClientLabel, sharedNames } from "@/lib/caregiver-client-label";
+import { HelpLine } from "./ui/help-line";
 
 /**
  * Schedule (0026): staff-scheduled shifts, call-outs, replacements and
@@ -207,11 +208,11 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
         </div>
       ) : (
         <>
-          {refusal ? <div role="alert" data-testid="assignment-outcome" className="text-sm font-semibold text-red-800 sm:col-span-2">{refusal}</div> : <p className="text-xs text-slate-600 sm:col-span-2">Authorized time is confirmed when you schedule.</p>}
+          {refusal ? <div role="alert" data-testid="assignment-outcome" className="text-sm font-semibold text-red-800 sm:col-span-2">{refusal}</div> : <div className="sm:col-span-2"><InfoTip>Authorized time is confirmed when you schedule.</InfoTip></div>}
         </>
       )}
       {prefilled.length > 0 ? <p data-testid="prefill-note" className="text-xs text-slate-700 sm:col-span-2">Filled in from the client&apos;s record: {prefilled.join(" and ")}. Change anything you need to.</p> : null}
-      <Hint details="An end time earlier than the start means the next day. The hours are reserved against the client's current authorization and refused if not enough time is left this month." className="sm:col-span-2">Times are the agency&apos;s local time.</Hint>
+      <HelpLine details={"An end time earlier than the start means the next day. The hours are reserved against the client's current authorization and refused if not enough time is left this month."}>Times are the agency&apos;s local time.</HelpLine>
       {state.error && !authRefusal ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <Button type="submit" className="min-h-11" disabled={state.busy || (isLong && !longConfirmed) || (!!form.caregiverRecordId && ready === false)}>{state.busy ? "Scheduling…" : "Schedule shift"}</Button>
@@ -409,7 +410,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
       {s.availabilityOverride ? <p className="font-medium text-amber-900">Assigned with Admin override (availability was No Match){s.availabilityOverrideReason ? `: ${s.availabilityOverrideReason}` : ""}</p> : null}
       {s.makeupForShiftId ? <p className="font-medium text-violet-900">Make-up visit for missed time</p> : null}
       {s.seriesId ? <InfoTip label="Help">Repeats on a schedule. Changes here affect this date only; change the series under Recurring shifts.</InfoTip> : null}
-      {s.fromCareRequest ? <p className="text-slate-600">From a Care Request; manage it on the <Link className="underline" to="/schedule/shift-requests">Care Requests</Link> page.</p> : null}
+      {s.fromCareRequest ? <HelpLine>From a Care Request; manage it on the <Link className="underline" to="/schedule/shift-requests">Care Requests</Link> page.</HelpLine> : null}
     </>
   );
   const hasNotes = !!s.availabilityOverride || !!s.makeupForShiftId || !!s.seriesId || s.fromCareRequest;
@@ -421,10 +422,10 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
   const tone = highlight ? "bg-sky-50 outline outline-2 outline-slate-900" : "";
   // The shift's change forms open in the side drawer (full screen on a phone) so the list does not move under the person's hands.
   const alertDrawer = (
-    <Drawer open={alertBlock !== null} title="Open-shift alert" onClose={() => setAlertBlock(null)}>
+    <Drawer open={alertBlock !== null} title="Open-shift alert" help="Alert options for this shift." onClose={() => setAlertBlock(null)}>
       {alertBlock?.state === "office_required" ? (
         <div className="space-y-3 text-sm" data-testid="alert-office">
-          <p>This agency has more than one office and this shift has none assigned. Choose the office that coordinates it. The alert goes to that office's audience and names it.</p>
+          <p className="flex items-center gap-1.5 font-semibold">Choose the coordinating office<InfoTip label="About the coordinating office">This agency has more than one office and this shift has none assigned. The alert goes to the chosen office's audience and names it.</InfoTip></p>
           {(alertBlock.offices ?? []).length === 0 ? <p role="alert" className="text-red-700">There is no active office. Add one in Settings → Offices first.</p> : (
             <label className="block font-semibold">Coordinating office
               <select className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base" value={alertOffice} onChange={(e) => setAlertOffice(e.target.value)} data-testid="alert-office-select">
@@ -435,14 +436,14 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
         </div>
       ) : alertBlock?.state === "address_incomplete" ? (
         <div className="space-y-3 text-sm" data-testid="alert-address">
-          <p role="alert" className="text-red-800">This client's service address is missing the {(alertBlock.missing ?? []).map((m) => (m === "zip" ? "ZIP code" : m)).join(" and ")}. The alert is not sent until it is complete: caregivers are told the service city, never the office's.</p>
+          <p role="alert" className="text-red-800">Alert not sent: service address is missing the {(alertBlock.missing ?? []).map((m) => (m === "zip" ? "ZIP code" : m)).join(" and ")} <InfoTip label="About this warning">The alert is not sent until the service address is complete: caregivers are told the service city, never the office's.</InfoTip></p>
           <Link className="inline-flex min-h-[44px] items-center font-semibold underline" to={`/clients/${alertBlock.clientId}?edit=location#service-location`} onClick={() => setAlertBlock(null)}>Open the client record to complete it</Link>
         </div>
       ) : null}
     </Drawer>
   );
   const formsDrawer = (
-    <Drawer open={action !== null && forms !== null} title={action ? `${ACTION_TITLE[action]}: ${shiftLabel}` : "Shift"} onClose={() => setAction(null)}>
+    <Drawer open={action !== null && forms !== null} title={action ? `${ACTION_TITLE[action]}: ${shiftLabel}` : "Shift"} help="The shift's details and the actions available on it." onClose={() => setAction(null)}>
       <dl data-testid="shift-drawer-summary" className="mb-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-slate-600">Client</dt><dd className="font-medium text-slate-950">{clientText}</dd>
         <dt className="text-slate-600">When</dt><dd>{when(s.startsAt)}, {time(s.startsAt)}–{time(s.endsAt)}</dd>
@@ -626,7 +627,7 @@ export function SchedulePage() {
         </p>
       ) : null}
       <SeriesDecisions canManage={canManage} />
-      <Drawer open={adding && canManage} title={addMode === "one" ? "Add shift" : "Repeat visits"} onClose={() => setAdding(false)}>
+      <Drawer open={adding && canManage} title={addMode === "one" ? "Add shift" : "Repeat visits"} help="Schedules one shift or a repeating series." onClose={() => setAdding(false)}>
         <div role="group" aria-label="How often" className="mb-3 inline-flex overflow-hidden rounded-lg border border-og-line">
           {([["one", "One shift"], ["repeat", "Repeating"]] as const).map(([k, label]) => (
             <button key={k} type="button" aria-pressed={addMode === k} onClick={() => setAddMode(k)} className={`min-h-11 px-4 text-sm font-medium ${addMode === k ? "bg-og-accent text-white" : "bg-og-card text-og-ink"}`}>{label}</button>
@@ -643,15 +644,15 @@ export function SchedulePage() {
         <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-3 text-sm font-semibold text-og-ink">
           <span aria-hidden="true">{exceptionsUnavailable ? "!" : exceptionCount > 0 ? "▲" : "✓"}</span>
           {exceptionsUnavailable ? "Some items could not be loaded. They are not zero." : exceptionCount > 0 ? `${exceptionCount} need action` : "Nothing needs action"}
-          {!exceptionsUnavailable && exceptionCount > 0 ? <span className="font-normal text-og-sub">{uncovered.length} unfilled (upcoming) · {pastCount} past {pastCount === 1 ? "shift" : "shifts"} to review (historical backlog, the same items the Dashboard lists under Historical backlog){notSignedIn.length > 0 ? ` · ${notSignedIn.length} not signed in` : ""}</span> : null}
+          {!exceptionsUnavailable && exceptionCount > 0 ? <span className="font-normal text-og-sub">{uncovered.length} unfilled (upcoming) · {pastCount} past {pastCount === 1 ? "shift" : "shifts"} to review{notSignedIn.length > 0 ? ` · ${notSignedIn.length} not signed in` : ""}</span> : null}
         </summary>
         <div className="space-y-3 border-t border-amber-300 bg-og-card px-3 py-2">
           <TierLine scope={`${countScope}, any date (the same counts as the Dashboard)`} />
-          <p className="text-xs text-og-sub" data-testid="schedule-scope">Below: unfilled shifts for the {unit} shown (Upcoming), and every past shift awaiting review (Historical backlog). The counts above are {countScope === "Agency-wide" ? "agency-wide" : countScope === "Selected office" ? "for the selected office" : "for your offices"} and open the full list, each row with the client's calendar.</p>
+          <div data-testid="schedule-scope"><HelpLine>Below: unfilled shifts for the {unit} shown (Upcoming), and every past shift awaiting review (Historical backlog). The counts above are {countScope === "Agency-wide" ? "agency-wide" : countScope === "Selected office" ? "for the selected office" : "for your offices"} and open the full list, each row with the client's calendar.</HelpLine></div>
           {canManage ? <div id="pickups"><PickupRequestsPanel onDone={showNotice} /></div> : null}
           <section aria-labelledby="upcoming-heading" className="space-y-1">
             <div className="flex flex-wrap items-baseline gap-x-3">
-              <h2 id="upcoming-heading" className="text-sm font-semibold text-slate-950">Needs coverage ({uncovered.length})</h2>
+              <h2 id="upcoming-heading" className="text-sm font-semibold text-slate-950">Needs coverage ({uncovered.length})</h2><InfoTip label="About this section">Upcoming shifts that have no caregiver.</InfoTip>
               {shifts.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
               {shifts.data && uncovered.length === 0 ? <p className="text-sm text-slate-600">All shifts this {unit} are covered.</p> : null}
             </div>
@@ -661,7 +662,7 @@ export function SchedulePage() {
           {canManage ? (
             <section id="reconcile" aria-labelledby="past-heading" className="space-y-1">
               <div className="flex flex-wrap items-baseline gap-x-3">
-                <h2 id="past-heading" className="text-sm font-semibold text-slate-950">Past: need review {past.data ? `(${pastCount})` : ""}</h2>
+                <h2 id="past-heading" className="text-sm font-semibold text-slate-950">Past: need review {past.data ? `(${pastCount})` : ""}</h2><InfoTip label="About this section">Past shifts that still need a review.</InfoTip>
                 {past.isError ? <p role="status" className="text-sm text-red-700">Past shifts could not be loaded. Refresh the page.</p> : null}
                 {past.data && pastCount === 0 ? <p className="text-sm text-slate-600">No past shifts to review.</p> : null}
               </div>
@@ -670,7 +671,7 @@ export function SchedulePage() {
           ) : null}
           {canManage && notSignedIn.length > 0 ? (
             <section aria-labelledby="nosignin-heading" className="space-y-1" data-testid="not-signed-in">
-              <h2 id="nosignin-heading" className="text-sm font-semibold text-slate-950">Not signed in ({notSignedIn.length})</h2>
+              <div className="flex items-center gap-1.5"><h2 id="nosignin-heading" className="text-sm font-semibold text-slate-950">Not signed in ({notSignedIn.length})</h2><InfoTip label="About this section">Caregivers on upcoming shifts who have not signed in yet.</InfoTip></div>
               <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">
                 {notSignedIn.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-0 px-3 py-1 text-sm">
@@ -684,9 +685,9 @@ export function SchedulePage() {
           <p><Link to="/action-needed" className={link}>See everything that needs action</Link></p>
         </div>
       </details>
-      {showSeries && canManage ? <Card className="space-y-2 p-3"><h2 className="text-base font-semibold text-slate-950">Manage repeating shifts</h2><SeriesList today={today} onDone={showNotice} /></Card> : null}
-      {showLimits ? <Card className="p-3"><h2 className="mb-2 text-base font-semibold text-slate-950">Hours and limits</h2><HourLimitsPanel from={rangeFrom} to={to} canManage={canManage} /></Card> : null}
-      {coverageOnly ? <h2 className="text-base font-semibold">Coverage date range</h2> : null}
+      {showSeries && canManage ? <Card className="space-y-2 p-3"><div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Manage repeating shifts</h2><InfoTip label="About Manage repeating shifts">Create and change shifts that repeat.</InfoTip></div><SeriesList today={today} onDone={showNotice} /></Card> : null}
+      {showLimits ? <Card className="p-3"><div className="flex items-center gap-1.5 mb-2"><h2 className="text-base font-semibold text-slate-950">Hours and limits</h2><InfoTip label="About Hours and limits">Weekly scheduled hours and work-hour limits.</InfoTip></div><HourLimitsPanel from={rangeFrom} to={to} canManage={canManage} /></Card> : null}
+      {coverageOnly ? <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Coverage date range</h2><InfoTip label="About Coverage date range">The dates used to count shifts needing coverage.</InfoTip></div> : null}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <ViewTabs view={view} onChange={(v) => { setView(v); if (v === "week") setFrom((f) => (monthly ? (f.slice(0, 7) === today.slice(0, 7) ? today : `${f.slice(0, 7)}-01`) : f)); }} />
         <Button type="button" variant="secondary" className="min-h-11 md:min-h-8 md:py-0" onClick={() => setFrom(stepAnchor(view, from, -1))}>← Previous {unit}</Button>
@@ -716,7 +717,7 @@ export function SchedulePage() {
       {!coverageOnly && view !== "month" && shifts.data && byDay.size === 0 ? <p className="text-sm text-slate-600">{hasFilters(filters) ? "No other shifts match these filters." : uncovered.length > 0 ? `No other shifts this ${unit}.` : `No shifts this ${unit}.`}</p> : null}
       {!coverageOnly && view !== "month" ? [...byDay.entries()].map(([d, list], i) => (
         <section key={d} aria-label={dayLabel(d)}>
-          <h2 className="mt-1 rounded-sm bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800">{dayLabel(d)}</h2>
+          <div className="flex items-center gap-1.5"><h2 className="mt-1 rounded-sm bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800">{dayLabel(d)}</h2><InfoTip label={`About ${dayLabel(d)}`}>Shifts on this day.</InfoTip></div>
           <ShiftList label={`Shifts on ${dayLabel(d)}`} shifts={list} canManage={canManage} onDone={setNotice} focusShift={focusShift} autoAssign={params.get("coverage") === "1"} hideHeader={i > 0} />
         </section>
       )) : null}
@@ -846,7 +847,7 @@ function OpenShiftsSection({ onPicked, focusId }: { onPicked: (text: string) => 
   return (
     <section aria-labelledby="open-shifts-heading" className="space-y-2">
       <h2 id="open-shifts-heading" className="text-base font-semibold text-slate-950">{t("cg.shell.sched.open.heading")}</h2>
-      <Hint details={t("cg.shell.sched.open.hintDetails")} show>{t("cg.shell.sched.open.hint")}</Hint>
+      <Hint details={t("cg.shell.sched.open.hintDetails")}>{t("cg.shell.sched.open.hint")}</Hint>
       <ul className="space-y-1.5">
         {[...open.data].sort((a, b) => Number(b.shiftId === focusId) - Number(a.shiftId === focusId)).map((s) => (
           <li key={s.shiftId} data-testid={s.shiftId === focusId ? "alert-shift" : undefined} ref={s.shiftId === focusId ? (el) => el?.scrollIntoView?.({ block: "center" }) : undefined}

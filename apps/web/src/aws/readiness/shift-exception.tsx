@@ -8,6 +8,8 @@ import { useAwsApi } from "../aws-workspace";
 import { Dialog, rowButton } from "../profile-ui";
 import { actionError } from "./format";
 import { useShiftExceptions, type EligibleShift } from "./shift-exception-data";
+import { InfoTip } from "../ui/info-tip";
+import { HelpLine } from "../ui/help-line";
 
 /**
  * The Owner's one-shift exception (0173, behind the shiftExceptions release switch). It names ONE upcoming shift; the server decides which shifts qualify and what is covered,
@@ -65,8 +67,8 @@ export function ShiftExceptionDialog({ caregiverRecordId, eligible, onClose, onS
                   <ul className="list-disc pl-5">{shift.covers.map((c) => <li key={`${c.check}:${c.code}`}>{c.message}</li>)}</ul>
                 </div>
               ) : null}
-              <p className="text-sm text-slate-700">For this caregiver on this shift only. Nothing is marked verified or approved. If the shift or its caregiver changes, the exception ends.</p>
-              <p className="text-sm text-slate-700">Background check, overlapping care, hour limits and client authorization still apply.</p>
+              <HelpLine>For this caregiver on this shift only. Nothing is marked verified or approved. If the shift or its caregiver changes, the exception ends.</HelpLine>
+              <HelpLine>Background check, overlapping care, hour limits and client authorization still apply.</HelpLine>
               <label className="block text-sm font-medium text-slate-900">Reason (required)
                 <textarea value={reason} maxLength={1000} rows={3} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
               </label>
@@ -104,7 +106,7 @@ export function ShiftExceptions({ caregiverRecordId, enabled }: { caregiverRecor
   return (
     <section aria-label="One-shift exceptions" className="space-y-1 text-sm">
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="font-semibold text-og-ink">One-shift exceptions</h3>
+        <h3 className="font-semibold text-og-ink">One-shift exceptions</h3><InfoTip label="About One-shift exceptions">Allows one shift despite a CPR, TB or service approval block.</InfoTip>
         {eligible.length ? <button type="button" className={rowButton} onClick={() => setOpen(true)}>Allow one shift</button> : null}
       </div>
       <ul className="space-y-1">

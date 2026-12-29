@@ -30,6 +30,7 @@ import { PageHeader } from "./ui/page-header";
 import { StatusChip } from "./ui/status-chip";
 import { InfoTip } from "./ui/info-tip";
 import { refreshAfterShiftChange } from "./shift-refresh";
+import { HelpLine } from "./ui/help-line";
 
 const sum = (rows: UtilisationRow[], key: keyof UtilisationRow) => rows.reduce((t, r) => t + Number(r[key] ?? 0), 0);
 
@@ -179,11 +180,11 @@ function FinancialTab({ moneyBars, missingRates, style, colors, loading, failed 
       {loading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {failed ? <p role="alert" className="text-sm text-red-700">The figures could not be loaded. They are not shown as zero.</p> : null}
       {!loading && !failed ? <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4">
-        <h2 className="text-lg font-bold text-og-ink">Billing and potential revenue opportunities</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Billing and potential revenue opportunities</h2><InfoTip label="About Billing and potential revenue opportunities">Approved billing and the estimated value of unused hours.</InfoTip></div>
         <DashboardVisual title="Approved billing and potential unused value" style={style} colors={colors} current="bar"
           data={moneyBars.map(({ label, cents }) => ({ label, value: cents, display: moneyLabel(cents) ?? "Unavailable" }))} />
         {moneyBars.length === 0 ? <p className="text-sm text-og-sub">No rated authorizations cover this month, so no dollar figures are available.</p> : null}
-        {moneyBars.length === 1 ? <p className="text-sm text-og-sub">Only available dollar amounts are shown.</p> : null}
+        {moneyBars.length === 1 ? <HelpLine>Only available dollar amounts are shown.</HelpLine> : null}
         <InfoTip label="About these figures">Potential value is an estimate of unused hours at the recorded rates. It is an opportunity, not revenue or cash. Approved billing does not show payment received.</InfoTip>
         <Link className={linkClass} to="/reporting?tab=hours&rows=left" data-testid="drill-unused-value">See the rows behind the unused value (hours left × rate)</Link>
         <Link className={linkClass} to="/reporting?tab=billing">Billing readiness</Link>
@@ -253,6 +254,7 @@ export function AwsHomePage() {
     <div className="space-y-3">
       <PageHeader
         title="Dashboard"
+        lead="Current staffing, documents, visit review and hours, with links to each list."
         action={
           <div className="flex flex-wrap items-center gap-3">
           {tab !== "utilisation" ? <><label className="flex items-center gap-2 text-xs font-semibold text-og-sub">
@@ -273,7 +275,7 @@ export function AwsHomePage() {
           </div>
         }
       />
-      {office ? <p role="note" className="text-xs text-og-sub" data-testid="location-note">Location matches ANY associated office, so a client with two offices counts under both. It applies to the hours and money figures. Needs action, Today's visits and Hours ending soon show all locations.</p> : null}
+      {office ? <div data-testid="location-note"><HelpLine>Location matches ANY associated office, so a client with two offices counts under both. It applies to the hours and money figures. Needs action, Today's visits and Hours ending soon show all locations.</HelpLine></div> : null}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0">
         <QuickActions />
         <RefreshStatus overview={overview.data} loading={overview.isLoading} failed={overview.isError || issues.isError} refreshing={overview.isFetching || utilisation.isFetching} onRefresh={refresh} />
@@ -306,7 +308,7 @@ export function AwsHomePage() {
       {rows.length > 0 ? <section aria-label="Hours and money to watch" className={`grid gap-3 lg:grid-cols-2 ${isOwnerFinance ? "xl:grid-cols-3" : ""}`}>
         <Link className="text-xs font-semibold text-og-link underline col-span-full" to="/settings/appearance">Chart appearance</Link>
         <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4">
-          <h2 className="text-lg font-bold text-og-ink">Hours available to schedule</h2>
+          <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Hours available to schedule</h2><InfoTip label="About Hours available to schedule">Hours still available in the selected month.</InfoTip></div>
           <p className="text-2xl font-bold tabular-nums text-og-ink">{hoursLabel(availableMinutes)}</p>
           <Link className={linkClass} to="/reporting?tab=hours&rows=left" data-testid="drill-available">See the authorization rows behind this</Link>
           <InfoTip label="About these figures">Hours still available in the selected month. Pending and reserved hours are already accounted for.</InfoTip>
@@ -316,12 +318,11 @@ export function AwsHomePage() {
           <Link className={linkClass} to="/service-verification/reports?view=reconciliation">Review client authorizations</Link>
         </article>
         {isOwnerFinance ? <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4" data-testid="billing-pointer">
-          <h2 className="text-lg font-bold text-og-ink">Billing and potential value</h2>
-          <p className="text-sm text-og-sub">Approved billing and the estimated value of unused hours now live in one place.</p>
+          <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Billing and potential value</h2><InfoTip label="About Billing and potential value">Approved billing and estimated value of unused hours. Approved billing and the estimated value of unused hours now live in one place.</InfoTip></div>
           <Link className={linkClass} to="/?tab=financial" data-testid="to-financial-tab">Open the Financial tab</Link>
         </article> : null}
         <article className="space-y-3 rounded-og border border-og-line bg-og-card p-4">
-          <h2 className="text-lg font-bold text-og-ink">Worked vs authorized hours</h2>
+          <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Worked vs authorized hours</h2><InfoTip label="About Worked vs authorized hours">Worked hours compared with authorized hours.</InfoTip></div>
           <p className="text-sm font-semibold tabular-nums text-og-ink">{workedLabel} worked · {hoursLabel(sum(rows, "authorizedMinutes"))} authorized</p>
           <Link className={linkClass} to="/reporting?tab=hours&rows=worked" data-testid="drill-worked">See the rows behind worked and authorized</Link>
           <InfoTip label="About these figures">Compare services for the selected month. Hours not yet worked may already be reserved for upcoming shifts.</InfoTip>
@@ -356,7 +357,7 @@ export function AwsHomePage() {
         <div className="space-y-3 pb-3">
       <section aria-labelledby="util-heading" className="space-y-1">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="util-heading" className="text-sm font-semibold text-og-ink">Hours this month</h2>
+          <div className="flex items-center gap-1.5"><h2 id="util-heading" className="text-sm font-semibold text-og-ink">Hours this month</h2><InfoTip label="About Hours this month">Where this month&apos;s authorized hours stand.</InfoTip></div>
           {rows.length > 0 ? <CollapseButton collapsed={hoursFolded} onToggle={toggleHours} label="the hours" /> : null}
         </div>
         {utilisation.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
@@ -376,9 +377,7 @@ export function AwsHomePage() {
               </p>
             ) : null}
             {sum(rows, "needsReconciliationMinutes") > 0 ? (
-              <p role="status" className="text-sm font-semibold text-amber-900" data-testid="needs-reconciliation">
-                <span aria-hidden="true">⚠ </span>{hoursLabel(sum(rows, "needsReconciliationMinutes"))} reserved on shifts with no visit record. <Link className="underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center" to="/schedule">Reconcile shifts</Link>
-              </p>
+              <div data-testid="needs-reconciliation"><HelpLine><span aria-hidden="true">⚠ </span>{hoursLabel(sum(rows, "needsReconciliationMinutes"))} reserved on shifts with no visit record. <Link className="underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:items-center" to="/schedule">Reconcile shifts</Link></HelpLine></div>
             ) : null}
             {over.length > 0 ? (
               <p role="status" className="text-sm font-semibold text-red-700">
@@ -395,8 +394,8 @@ export function AwsHomePage() {
                 <HoursByServiceTable rows={rows} hasHoursData={hasHoursData} />
               </div>
               <p className="mt-2">{HOURS_EQUATION_TEXT}</p>
-              <p className="mt-1">Across authorizations: Authorized − Billable − Rounding − Pending − Reserved = Hours left − Over limit. {HOURS_TOTAL_NOTE}</p>
-              <p className="mt-1">Billable is confirmed time. Pending is {HOURS_DEFINITIONS.pending.charAt(0).toLowerCase()}{HOURS_DEFINITIONS.pending.slice(1)} Reserved is {HOURS_DEFINITIONS.reserved.charAt(0).toLowerCase()}{HOURS_DEFINITIONS.reserved.slice(1)} Rounding is shown only when an approved adjustment exists.</p>
+              <HelpLine>Across authorizations: Authorized − Billable − Rounding − Pending − Reserved = Hours left − Over limit. {HOURS_TOTAL_NOTE}</HelpLine>
+              <HelpLine>Billable is confirmed time. Pending is {HOURS_DEFINITIONS.pending.charAt(0).toLowerCase()}{HOURS_DEFINITIONS.pending.slice(1)} Reserved is {HOURS_DEFINITIONS.reserved.charAt(0).toLowerCase()}{HOURS_DEFINITIONS.reserved.slice(1)} Rounding is shown only when an approved adjustment exists.</HelpLine>
               <InfoTip label="Help">Worked, not billable is outside the equation: time worked beyond what counts as Billable or Pending (the billing cap, or a review closed as not billable). It is shown so no worked time is hidden.</InfoTip>
               <InfoTip label="Help">Healthy is below 80% committed, Near Limit 80% to below 95%, Critical 95% and above. An amended authorization counts once (its latest version).</InfoTip>
               <p className="mt-1"><Link className="font-semibold text-og-link underline" to="/service-verification/reports?view=reconciliation">Monthly reconciliation by client and authorization</Link></p>
@@ -408,7 +407,7 @@ export function AwsHomePage() {
       {isOwnerFinance && finance.showSection ? (
         <section aria-labelledby="finance-heading" className="space-y-1">
           <div className="flex items-center justify-between gap-3">
-            <h2 id="finance-heading" className="text-sm font-semibold text-og-ink">Financial impact</h2>
+            <div className="flex items-center gap-1.5"><h2 id="finance-heading" className="text-sm font-semibold text-og-ink">Financial impact</h2><InfoTip label="About Financial impact">Billable value and unused hours value for the month.</InfoTip></div>
             <CollapseButton collapsed={financeFolded} onToggle={toggleFinance} label="the figures" />
           </div>
           <div className="space-y-1.5 rounded-og border border-og-line bg-og-card px-3 py-2">

@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { formatClockTime, formatNumericDate } from "@/lib/service-verification";
 import { useAwsApi } from "./aws-workspace";
 import { Drawer } from "./ui/drawer";
+import { HelpLine } from "./ui/help-line";
 
 
 interface Snapshot { timeIn: string | null; timeOut: string | null; workedMinutes: number; billableMinutes: number }
@@ -26,7 +27,7 @@ export function AdjustedTimesChip({ visitId }: { visitId: string }) {
   return (
     <>
       <button type="button" data-testid="shift-adjusted" onClick={() => setOpen(true)} className="ml-1 inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full bg-amber-50 px-2 text-xs font-semibold text-amber-900 underline md:min-h-6">Times corrected by office</button>
-      <Drawer open={open} title="Visit times: recorded and corrected" onClose={() => setOpen(false)}>
+      <Drawer open={open} title="Visit times: recorded and corrected" help="Office corrections to visit times. The original record is kept." onClose={() => setOpen(false)}>
         <div data-testid="adjusted-times" className="space-y-3 text-sm">
           {q.isLoading ? <p role="status" className="text-slate-600">Loading the correction record…</p> : null}
           {q.isError ? <p role="alert" className="text-red-700">The correction record could not be loaded. Nothing was changed.</p> : null}
@@ -41,7 +42,7 @@ export function AdjustedTimesChip({ visitId }: { visitId: string }) {
                   </li>
                 ))}
               </ol>
-              <p className="text-xs text-slate-600">The corrected time is an office correction. It is not a clock-in or clock-out. The original record is kept.</p>
+              <HelpLine>The corrected time is an office correction. It is not a clock-in or clock-out. The original record is kept.</HelpLine>
             </>
           ) : null}
         </div>

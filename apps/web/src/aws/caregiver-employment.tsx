@@ -10,6 +10,8 @@ import { formatDateOnly, formatDateTime } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { ProfileRow, StatusChip, rowButton } from "./profile-ui";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 interface Shift { shiftId: string; startsAt: string; localDate: string; clientCode: string | null; serviceName: string | null; needsCoverage: boolean }
 interface Detail {
@@ -84,7 +86,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
     <div role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950" data-testid="employment-result">
       <p className="font-semibold">{done.applied ? (done.employmentStatus === "active" ? "Caregiver reactivated." : `Recorded: ${EMPLOYMENT_LABEL[done.employmentStatus]}.`) : `Scheduled: ${EMPLOYMENT_LABEL[done.employmentStatus]} on ${formatDateOnly(done.effectiveDate)}.`}</p>
       {done.applied && done.employmentStatus !== "active" ? <p>{done.endedAssignments} client assignment{done.endedAssignments === 1 ? "" : "s"} ended. {done.signInStatus === "suspended" ? "Sign-in suspended." : "No app sign-in to suspend."}</p> : null}
-      {!done.applied ? <p>The caregiver keeps working until then; sign-in and assignments change on that date.</p> : null}
+      {!done.applied ? <HelpLine>The caregiver keeps working until then; sign-in and assignments change on that date.</HelpLine> : null}
       {done.coverageNeeded > 0 ? <p className="font-semibold text-amber-900">{done.coverageNeeded} future shift{done.coverageNeeded === 1 ? " now needs" : "s now need"} coverage. <Link className="underline" to="/schedule">Open the Schedule to assign a replacement</Link>.</p> : null}
       {done.coverageSkipped > 0 ? <p>{done.coverageSkipped} shift{done.coverageSkipped === 1 ? " was" : "s were"} not changed (a visit already started, or it came from a Care Request). Review them on the Schedule.</p> : null}
     </div>
@@ -95,7 +97,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
       {result}
       {d.pending ? (
         <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-          <p><strong>{EMPLOYMENT_LABEL[d.pending.employmentStatus]}</strong> is scheduled for {formatDateOnly(d.pending.effectiveDate)}. Until then the caregiver can work and sign in. Shifts after the last day worked already need coverage.</p>
+          <HelpLine><strong>{EMPLOYMENT_LABEL[d.pending.employmentStatus]}</strong> is scheduled for {formatDateOnly(d.pending.effectiveDate)}. Until then the caregiver can work and sign in. Shifts after the last day worked already need coverage.</HelpLine>
           <label className="block text-sm font-medium">Reason for cancelling the scheduled change<input value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setKey(newIdempotencyKey()); }} className={inputClass} /></label>
           <Button type="button" variant="secondary" disabled={busy || !reasonOk} onClick={() => void submit("active")}>Cancel the scheduled change</Button>
           <p className="text-xs">Shifts already marked as needing coverage stay that way; assign the same person again or choose someone else.</p>
@@ -103,7 +105,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
       ) : null}
       {separated ? (
         <form onSubmit={(e) => { e.preventDefault(); void submit("active"); }} className="space-y-2" aria-label="Reactivate caregiver">
-          <p className="text-sm text-slate-800">{EMPLOYMENT_LABEL[d.employmentStatus]}{d.effectiveDate ? ` since ${formatDateOnly(d.effectiveDate)}` : ""}. Reactivating or rehiring restores sign-in and puts the caregiver through the same approval for work as any caregiver: the readiness requirements must be met. Past visits, payroll and documents are unchanged.</p>
+          <HelpLine>{EMPLOYMENT_LABEL[d.employmentStatus]}{d.effectiveDate ? ` since ${formatDateOnly(d.effectiveDate)}` : ""}. Reactivating or rehiring restores sign-in; readiness requirements must be met again. Past records are unchanged.</HelpLine>
           <label className="block text-sm font-medium">Reason<input value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setKey(newIdempotencyKey()); }} className={inputClass} /></label>
           <Button type="submit" disabled={busy || !reasonOk}>{busy ? "Saving…" : "Reactivate / rehire"}</Button>
         </form>
@@ -121,7 +123,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
             <label className="block text-sm font-medium">Reason
               <input value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setConfirming(false); setKey(newIdempotencyKey()); }} className={inputClass} required /></label>
           </div>
-          <p className="text-xs text-slate-700">Sign-in and scheduling stop at the start of the effective date. A future date is scheduled: the caregiver keeps working until then. The last day worked cannot be after the effective date.</p>
+          <HelpLine>Sign-in and scheduling stop at the start of the effective date. A future date is scheduled: the caregiver keeps working until then. The last day worked cannot be after the effective date.</HelpLine>
           {!datesOk ? <p role="alert" className="text-sm text-red-700">{needsLastDay && !last ? "Enter the last day worked." : "The last day worked cannot be after the effective date."}</p> : null}
           <Button type="submit" variant="secondary" disabled={!reasonOk || !datesOk}>Review impact</Button>
           {confirming ? (
@@ -142,14 +144,14 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
       {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
       {d.shifts.length > 0 ? (
         <section aria-label="Shifts needing coverage" className="text-sm" data-testid="employment-shifts">
-          <h4 className="font-semibold text-slate-950">Future shifts after the last day worked ({d.shifts.length})</h4>
+          <div className="flex items-center gap-1.5"><h4 className="font-semibold text-slate-950">Future shifts after the last day worked ({d.shifts.length})</h4><InfoTip label="About this section">Shifts scheduled after the last day worked. They will need coverage.</InfoTip></div>
           <ul className="mt-1 space-y-0.5">{d.shifts.slice(0, 10).map((s) => <li key={s.shiftId}>{formatDateTime(s.startsAt)} · {s.clientCode ?? "client"} · {s.serviceName ?? "service"} · {s.needsCoverage ? <strong className="text-amber-900">Needs coverage</strong> : "Not yet marked"}</li>)}</ul>
           <p className="mt-1"><Link className="underline" to="/schedule">Open the Schedule to assign replacements</Link>.</p>
         </section>
       ) : null}
       {d.history.length > 0 ? (
         <section aria-label="Employment history" className="text-sm">
-          <h4 className="font-semibold text-slate-950">History</h4>
+          <div className="flex items-center gap-1.5"><h4 className="font-semibold text-slate-950">History</h4><InfoTip label="About History">Earlier employment status changes.</InfoTip></div>
           <ul className="mt-1 space-y-0.5">{d.history.map((h, i) => (
             <li key={i}>{formatDateTime(h.at)} · {KIND_LABEL[h.kind] ?? h.kind}: {EMPLOYMENT_LABEL[h.employmentStatus]}{h.lastDayWorked ? `, last day ${formatDateOnly(h.lastDayWorked)}` : ""}{h.effectiveDate ? `, effective ${formatDateOnly(h.effectiveDate)}` : ""} · {h.reason}{h.by ? ` · ${h.by}` : ""}</li>))}</ul>
         </section>

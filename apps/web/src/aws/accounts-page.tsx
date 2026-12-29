@@ -7,7 +7,7 @@ import { useAwsApi } from "./aws-workspace";
 import { ACCOUNT_STATUS_BADGE, ACCOUNT_STATUS_HELP, ACCOUNT_STATUS_LABEL, isAccountStatus, roleLabel } from "./account-status";
 import { WORK_STATUS_BADGE, WORK_STATUS_LABEL, type WorkStatus } from "./care-team-admin";
 import { SendSignInLink } from "./readiness/send-signin-link";
-import { HelpLine } from "./ui/help-line";
+import { InfoTip } from "./ui/info-tip";
 
 
 interface Account {
@@ -113,8 +113,7 @@ export function AccountsPage() {
   return (
     <div className="w-full space-y-3" data-testid="accounts-page">
       <div>
-        <h1 className="text-xl font-semibold text-slate-950">Accounts</h1>
-        <HelpLine details="You can enable a person again. Passwords are never shown here.">See who can sign in. Disabling stops sign-in; records, shifts and visit history are kept. People, their types and their roles are managed under Staff and Care Team.</HelpLine>
+        <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-slate-950">Accounts</h1><InfoTip label="About Accounts">See who can sign in. Disabling stops sign-in; records, shifts and visit history are kept. People, their types and roles are managed under Staff and Care Team. You can enable a person again. Passwords are never shown here.</InfoTip></div>
       </div>
       {accounts.data ? (
         <div className="grid grid-cols-2 gap-2 md:grid-cols-5" data-testid="account-stats">

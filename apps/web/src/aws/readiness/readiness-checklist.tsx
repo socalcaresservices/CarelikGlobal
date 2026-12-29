@@ -17,6 +17,8 @@ import { OverrideDetails } from "./readiness-override";
 import { ShiftExceptionDialog, ShiftExceptions } from "./shift-exception";
 import { useShiftExceptions } from "./shift-exception-data";
 import { useReadinessOverrides } from "./readiness-overrides-data";
+import { InfoTip } from "../ui/info-tip";
+import { HelpLine } from "../ui/help-line";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm";
@@ -137,9 +139,9 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
       {received && dateLine(item) ? <Small>{dateLine(item)}</Small> : null}
       {detail ? <Small>{detail}</Small> : null}
       {signin && item.extra.override ? <span className="inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-testid="override-badge">{OVERRIDE_BADGE_TEXT}</span> : null}
-      {signin && item.state !== "met" && canOverride && !backgroundClear ? <p className="text-xs text-og-sub" data-testid="override-needs-background">The first sign-in can be waived only after the background check is clear. There is no override for the background check.</p> : null}
+      {signin && item.state !== "met" && canOverride && !backgroundClear ? <div data-testid="override-needs-background"><HelpLine>The first sign-in can be waived only after the background check is clear. There is no override for the background check.</HelpLine></div> : null}
       {signin && item.extra.lastSentAt ? <Small>Last sent {formatDateTime(item.extra.lastSentAt)}</Small> : null}
-      {signin && item.state !== "met" ? <Small>Confirm the email, send the invitation, then ask them to sign in once. Resend if it expired; check spam first.</Small> : null}
+      {signin && item.state !== "met" ? <InfoTip label="About app sign-in">Confirm the email, send the invitation, then ask them to sign in once. Resend if it expired; check spam first.</InfoTip> : null}
     </>
   );
   // The server says what blocks. A server with 0170 sends extra.waiver and decides blocking itself; without it the agency's old switch still applies.
@@ -281,11 +283,11 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
       {setupGaps.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2" data-testid="cpr-tb-setup">
           {canSetup ? <Link to="/care-team#readiness-setup" className={rowButton}>Set up CPR and TB</Link> : <span className="text-sm text-slate-700">Ask an administrator to set up CPR and TB.</span>}
-          <span className="text-xs text-slate-600">An agency setup step: it does not change this caregiver's work approval.</span>
+          <HelpLine>An agency setup step: it does not change this caregiver's work approval.</HelpLine>
         </div>
       ) : null}
       <div className={cardClass}>
-        <h2 className="border-b border-og-line px-[18px] py-[17px] text-[15px] font-bold max-[900px]:px-3.5">Requirements</h2>
+        <div className="flex items-center gap-1.5 border-b border-og-line px-[18px] py-[17px] max-[900px]:px-3.5"><h2 className="text-[15px] font-bold">Requirements</h2><InfoTip label="About Requirements">What this caregiver still needs before being approved for work.</InfoTip></div>
         <RecordTable label="Requirements" first="Requirement">
           {items.map((i) => <Row key={i.requirement} item={i} receipt={receipts.find((x) => x.requirement === i.requirement)} caregiverRecordId={caregiverRecordId} canManage={canManage} canCompliance={canCompliance} canExtend={newRules || canCompliance} newRules={newRules} hasContact={hasContact} blocked={blocked.has(i.requirement)} approvedForWork={isApproved}
             canOverride={hasPermission("caregivers.signin_override") && (!newRules || hasPermission("overrides.manage"))} backgroundClear={r.items.find((x) => x.requirement === "background")?.state === "met"} />)}

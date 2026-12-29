@@ -15,6 +15,8 @@ import { buildChecks, summarise } from "./reconciliation-model";
 import type { ChainRow } from "./monthly-chain-report";
 import { PageHeader } from "./ui/page-header";
 import { REPORT_GROUPS, visibleReports } from "./reports-catalog";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 
 const sym = { agrees: "✓", differs: "●", unavailable: "—", info: "ⓘ" } as const;
@@ -50,7 +52,7 @@ function ReconciliationCheck({ month }: { month: string }) {
   return (
     <div data-testid="reconcile" className={`space-y-2 rounded-md border p-2 text-sm ${ok ? "border-og-line" : "border-red-600 bg-og-alert"}`}>
       <p className="font-semibold text-og-ink">{ok ? "✓ The Dashboard and the Reports agree for this month." : `● The Dashboard and the Reports differ for this month (${sm.differing} ${sm.differing === 1 ? "check" : "checks"}).`}</p>
-      <p className="text-xs text-og-sub">{sm.agreeing} agree · {sm.differing} differ · {sm.unavailable} could not be checked. Where two views measure different things the reason is given and no pass or fail is claimed. Each figure links to the records behind it.</p>
+      <HelpLine>{sm.agreeing} agree · {sm.differing} differ · {sm.unavailable} could not be checked. Where two views measure different things the reason is given and no pass or fail is claimed. Each figure links to the records behind it.</HelpLine>
       <ul className="divide-y divide-og-line" data-testid="reconcile-checks">
         {checks.map((c) => (
           <li key={c.id} className="space-y-0.5 py-1" data-testid={`check-${c.id}`} data-status={c.status}>
@@ -84,7 +86,7 @@ export function ReportsHubPage() {
         if (items.length === 0) return null;
         return (
           <Card key={g} className="space-y-1 p-3">
-            <h2 className="text-base font-semibold text-og-ink">{g}</h2>
+            <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">{g}</h2><InfoTip label={`About ${g}`}>Reports in this group.</InfoTip></div>
             <ul className="divide-y divide-og-line">
               {items.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5" data-testid="report-entry">

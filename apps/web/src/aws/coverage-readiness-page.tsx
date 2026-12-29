@@ -8,6 +8,8 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { COVERAGE_COLUMNS, detailWords, useCoverageReadiness, type CoverageIssue } from "./coverage-readiness-data";
 import { ExportMenu } from "./export-menu";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Whole agency");
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -46,13 +48,13 @@ export function CoverageReadinessPage() {
   return (
     <div className="max-w-5xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold tracking-tight text-og-ink">Coverage readiness</h1>
+        <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Coverage readiness</h1><InfoTip label="About Coverage readiness">Open shifts that cannot alert caregivers, and why.</InfoTip></div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" onClick={() => void scanNow()} disabled={busy}>Check now</Button>
           <ExportMenu basename="coverage-readiness" sheet="Coverage readiness" columns={COVERAGE_COLUMNS} rows={issues.map((i) => ({ ...i, startsAt: i.startsAt }))} notes={[`Open shifts starting in the next ${settings.windowHours} hours`]} />
         </div>
       </div>
-      <p className="text-sm text-slate-700">Open shifts starting in the next {settings.windowHours} hours that caregivers have not been alerted about yet. A shift listed as <strong>Alert will not be sent</strong> will reach nobody until the problem is fixed.</p>
+      <HelpLine>Open shifts starting in the next {settings.windowHours} hours that caregivers have not been alerted about yet. A shift listed as <strong>Alert will not be sent</strong> will reach nobody until the problem is fixed.</HelpLine>
       {note ? <p role={note.error ? "alert" : "status"} className={`text-sm ${note.error ? "text-red-700" : "text-emerald-800"}`}>{note.text}</p> : null}
 
       {issues.length > 0 ? (
@@ -79,7 +81,7 @@ export function CoverageReadinessPage() {
           ))}
         </ul>
       )}
-      {blocking.length > 0 ? <p className="text-xs text-slate-600">The check runs every 5 minutes with the open-shift alerts and clears a problem as soon as it is fixed. Use Check now to see it clear right away.</p> : null}
+      {blocking.length > 0 ? <HelpLine>The check runs every 5 minutes with the open-shift alerts and clears a problem as soon as it is fixed. Use Check now to see it clear right away.</HelpLine> : null}
 
       <p className="text-sm text-slate-700"><Link className="font-semibold underline" to="/settings/coverage-report">Daily coverage report and email settings</Link></p>
     </div>

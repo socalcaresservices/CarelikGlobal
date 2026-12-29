@@ -86,7 +86,7 @@ function RequiredDocumentsSetup() {
   });
   return (
     <form className="space-y-2" aria-label="Required documents" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 3 && !save.isPending) save.mutate(); }}>
-      <p className="flex items-center gap-1.5 text-xs text-slate-700">Choose which document type is the CPR record and which is TB, and how long each stays valid.<InfoTip>Ogevia does not assume a period; until both are set, the requirement is reported as setup incomplete.</InfoTip></p>
+      <InfoTip label="About required documents">Choose which document type is the CPR record and which is TB, and how long each stays valid. Ogevia does not assume a period; until both are set, the requirement is reported as setup incomplete.</InfoTip>
       {standardNeeded ? (
         <div className="space-y-1">
           <Button type="button" variant="secondary" disabled={standard.busy} onClick={() => void createStandardTypes()}>{standard.busy ? "Creating…" : "Use standard CPR and TB"}</Button>
@@ -249,7 +249,7 @@ export function ReadinessCard() {
       ),
   };
   return (
-    <SummarySection title="Caregiver readiness"
+    <SummarySection title="Caregiver readiness" help="The settings and counts that decide what blocks assignments and visits."
       status={<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.enforcementActive ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>{s.enforcementActive ? "Checks active" : "Report only"}</span>}
       summary={`${needAttention === 0 ? "Nothing needs attention" : `${needAttention} need attention`}${sc.state === "Off" ? " · ⚠ Service checks Off" : ""}`}>
     <div className="space-y-2">
@@ -258,7 +258,7 @@ export function ReadinessCard() {
         {sc.state === "Off"
           ? <CompactAlert summary={sc.offHeadline}>{sc.offMessage}</CompactAlert>
           : <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">{`${sc.label}: ${sc.state}`}<InfoTip>A caregiver needs an approval for a service before being assigned to it.</InfoTip></p>}
-        <p className="flex items-center gap-1.5 text-xs text-slate-600">Does not switch off other checks.<InfoTip>This switch never turns off CPR, TB, availability or any other check.</InfoTip></p>
+        <InfoTip label="About this switch">Does not switch off other checks. This switch never turns off CPR, TB, availability or any other check.</InfoTip>
       </section>
 
       <section aria-label="Checks status" className="space-y-2">

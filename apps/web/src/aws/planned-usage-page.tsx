@@ -11,6 +11,8 @@ import { useAwsApi } from "./aws-workspace";
 import { clientLabel } from "./name-label";
 import { KpiCard, KpiRow, CompareBars } from "./utilisation-ui";
 import { defaultMonth, hoursText, minutesFromHours, percentText, reasonWord, statusWord, type UtilRow, type UtilSettings } from "./planned-usage-model";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const field = "block min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
 const dur = (m: number | null | undefined) => (m === null || m === undefined ? "—" : formatDuration(m));
@@ -123,9 +125,7 @@ export function PlannedUsagePage() {
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-xl font-semibold text-og-ink">Planned usage</h1>
-        <p className="mt-1 text-sm text-og-sub">An authorisation is the most hours a client may receive, not a requirement to use them all. At risk and behind pace are judged against a planned target only.</p>
-        <p className="mt-1 text-sm text-og-sub">Advisory only: nothing here schedules anyone, changes an authorisation, contacts a family or changes billing.</p>
+        <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-og-ink">Planned usage</h1><InfoTip label="About Planned usage">An authorisation is a maximum, not a requirement. At risk and behind pace use the planned target only. Advisory only: nothing here schedules anyone, changes an authorisation, contacts a family or changes billing.</InfoTip></div>
       </div>
       <KpiRow>
         <KpiCard label="Authorised (maximum)" value={dur(authorized)} note={`${all.length} client-service lines`} />
@@ -145,7 +145,7 @@ export function PlannedUsagePage() {
         </div>
         {settings && showSettings ? (
           <div className="mt-2">
-            <p className="text-sm text-og-sub" data-testid="thresholds">Checkpoints on day {settings.checkpointDays.join(", ")}. At risk if projected delivery is below {settings.atRiskPercent}% of the planned target. Behind pace if more than {settings.behindPacePercent}% behind the expected pace.</p>
+            <div data-testid="thresholds"><HelpLine>Checkpoints on day {settings.checkpointDays.join(", ")}. At risk if projected delivery is below {settings.atRiskPercent}% of the planned target. Behind pace if more than {settings.behindPacePercent}% behind the expected pace.</HelpLine></div>
             {hasPermission("organization.update") ? <SettingsEditor key={JSON.stringify(settings)} settings={settings} org={org!} onSaved={refresh} /> : null}
           </div>
         ) : null}

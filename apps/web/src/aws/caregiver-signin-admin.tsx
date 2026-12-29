@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { InfoTip } from "./ui/info-tip";
 import { useState, type ReactNode } from "react";
 import { Button } from "@carelik/ui";
 import { formatDateTime } from "@/lib/service-verification";
@@ -7,6 +8,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { rowButton } from "./profile-ui";
 import { EMAIL, SIGNIN_KEYS, alertWords, type SigninSummary } from "./caregiver-signin-data";
+import { HelpLine } from "./ui/help-line";
 
 const inputClass = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -47,7 +49,8 @@ export function ContactEmailNotes({ caregiverRecordId, summary, onCleared }: { c
   const saved = summary.contactEmail ?? "";
   return (
     <div className="w-full space-y-2 font-normal" data-testid="contact-email-editor">
-      <p className="text-xs text-slate-700" data-testid="alert-destination">{alertWords(summary)}</p>
+      {summary.alertDestination === "contact" ? <p className="text-xs text-slate-700" data-testid="alert-destination">{alertWords(summary)}</p>
+        : <p className="flex items-center gap-1.5 text-xs font-medium text-amber-900" data-testid="alert-destination">{summary.alertDestination === "signin" ? "Shift alerts go to the sign-in email" : "No email for shift alerts"}<InfoTip label="About shift alert email">{alertWords(summary)}</InfoTip></p>}
       {saved && summary.emailStatus?.contactEmail.suppressed ? <p className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-950" role="status" data-testid="contact-email-bounced">Email to this address {summary.emailStatus.contactEmail.reason === "complaint" ? "was reported as unwanted" : "bounced"}, so Ogevia has stopped emailing it. Check the address with the caregiver and save the correct one.</p> : null}
       {saved && !confirmClear ? <button type="button" className={rowButton} onClick={() => setConfirmClear(true)} disabled={state.busy}>Clear contact email</button> : null}
       {saved && confirmClear ? (
@@ -92,8 +95,8 @@ export function SigninManager({ caregiverRecordId, summary, onSendInvitation }: 
 
   if (summary.signinState === "removed") return (
     <div className="space-y-2" data-testid="signin-manager">
-      <p className="text-sm text-slate-800">App access was removed. The caregiver record, assignments, visits, documents and history are kept; the caregiver cannot sign in.</p>
-      <p className="text-xs text-slate-700">To give access back, an Administrator can switch the account on again in Accounts.</p>
+      <HelpLine>App access was removed. The caregiver record, assignments, visits, documents and history are kept; the caregiver cannot sign in.</HelpLine>
+      <HelpLine>To give access back, an Administrator can switch the account on again in Accounts.</HelpLine>
     </div>
   );
 

@@ -18,6 +18,7 @@ import { SummarySection } from "../ui/summary-section";
 import { useCgT } from "../cg-shell-i18n";
 import type { MessageKey } from "@/i18n/en";
 import { InfoTip } from "../ui/info-tip";
+import { HelpLine } from "../ui/help-line";
 
 export interface ServiceApproval {
   approvalId: string;
@@ -137,7 +138,7 @@ function ServiceTable({ caregiverRecordId }: { caregiverRecordId: string }) {
   for (const a of list) if (!rows.has(a.serviceId)) rows.set(a.serviceId, { id: a.serviceId, name: a.serviceName, code: a.serviceCode });
   return (
     <div className={cardClass}>
-      <h2 className="border-b border-og-line px-[18px] py-[17px] text-[15px] font-bold max-[900px]:px-3.5">Services this caregiver may work</h2>
+      <div className="flex items-center gap-1.5 border-b border-og-line px-[18px] py-[17px] max-[900px]:px-3.5"><h2 className="text-[15px] font-bold">Services this caregiver may work</h2><InfoTip label="About Services this caregiver may work">The services this caregiver is approved to work.</InfoTip></div>
       {message ? <p role="status" className="px-[18px] py-2 text-sm text-emerald-900">{message}</p> : null}
       {q.isLoading ? <p className="px-[18px] py-2 text-sm text-slate-500">Loading…</p> : null}
       {q.isError ? <p role="alert" className="px-[18px] py-2 text-sm text-red-700">{actionError(q.error, "Approvals could not be loaded.")}</p> : null}
@@ -191,7 +192,7 @@ function MyServices() {
   const list = q.data ?? [];
   const current = list.filter((a) => a.state === "approved").length;
   return (
-    <SummarySection title={t("cg.svc.title")} defaultOpen
+    <SummarySection title={t("cg.svc.title")} help={cg ? t("cg.help.services") : "The services this caregiver is approved to work."} helpLabel={`${t("cg.help.about")} ${t("cg.svc.title")}`} defaultOpen
       status={q.data ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${current > 0 ? STATE_BADGE.approved : STATE_BADGE.not_started}`}>{current > 0 ? t("cg.svc.count", { n: current }) : t("cg.svc.none")}</span> : undefined}
       summary={q.data && list.length > current ? t("cg.svc.onRecord", { n: list.length }) : undefined}>
       {q.isLoading ? <p className="text-sm text-slate-500">{t("cg.exp.loading")}</p> : null}
@@ -269,7 +270,7 @@ export function ServicesReviewPage() {
       {done ? <p role="status" className="text-sm font-medium text-emerald-900">{done}</p> : null}
       {q.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">{actionError(q.error, "The list could not be loaded.")}</p> : null}
-      {q.data && q.data.length === 0 ? <p className="text-sm text-slate-600">Nothing to review. Every caregiver and service pair in use has a current approval.</p> : null}
+      {q.data && q.data.length === 0 ? <HelpLine>Nothing to review. Every caregiver and service pair in use has a current approval.</HelpLine> : null}
       <ul className="space-y-1">
         {(q.data ?? []).map((p) => (
           <li key={pairKey(p)} className="rounded-lg border border-slate-200 bg-og-card px-3 py-1">
@@ -286,7 +287,7 @@ export function ServicesReviewPage() {
       </ul>
       {canApprove && picked.size > 0 ? (
         <Card className="space-y-2">
-          <h2 className="text-sm font-semibold text-slate-950">Approve {picked.size} selected</h2>
+          <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-950">Approve {picked.size} selected</h2><InfoTip label="About this section">Confirm the pairs you ticked before they are approved.</InfoTip></div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm font-medium text-slate-800">Starts<input type="date" value={from} onChange={(e) => { setFrom(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></label>
           </div>

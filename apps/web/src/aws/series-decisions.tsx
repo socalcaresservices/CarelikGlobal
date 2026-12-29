@@ -12,6 +12,7 @@ import { refreshAfterShiftChange } from "./shift-refresh";
 
 import { useSeriesDecisions, type DecisionDate } from "./series-decisions-data";
 import { useCaregiverLabelByCode, useClientLabelByCode } from "./person-labels";
+import { InfoTip } from "./ui/info-tip";
 type Choice = "unassigned" | "override" | "skip";
 const CHOICES: Array<[Choice, string]> = [["unassigned", "Save it unassigned (find coverage later)"], ["override", "Assign with an administrator override"], ["skip", "Skip this date"]];
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -48,8 +49,7 @@ export function SeriesDecisions({ canManage }: { canManage: boolean }) {
   }
   return (
     <section aria-label="Dates that need a decision" data-testid="series-decisions" className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-      <h2 className="text-base font-semibold">{open.length} repeating {open.length === 1 ? "date needs" : "dates need"} a decision</h2>
-      <p>The caregiver is outside approved availability on {open.length === 1 ? "this date" : "these dates"}. Nothing is assigned until you choose for each one. Overlaps, client authorization, required credentials and work-hour limits are never overridden.</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">{open.length} repeating {open.length === 1 ? "date needs" : "dates need"} a decision</h2><InfoTip label="About this section">The caregiver is outside approved availability on {open.length === 1 ? "this date" : "these dates"}. Nothing is assigned until you choose. Overlaps, client authorization, required credentials and work-hour limits are never overridden.</InfoTip></div>
       {[...bySeries].map(([seriesId, dates]) => {
         const complete = dates.every((d) => { const p = picks[keyOf(d)]; return !!p && (p !== "override" || (reasons[keyOf(d)] ?? "").trim().length >= 3); });
         return (

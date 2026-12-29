@@ -17,6 +17,8 @@ import { useOffices, usePeopleFacets } from "./offices-data";
 import { SendSignInLink } from "./readiness/send-signin-link";
 import * as ui from "./setup-ui";
 import { pillOff, pillOk, pillWarn, setupButton, setupCard, setupCardHead, setupCardTitle, setupLink, setupPrimary, setupTitle } from "./setup-ui";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 // People > Staff, Settings > Staff Types, Settings > Roles & Permissions (migration 0086).
 // A staff TYPE is a label (job title). A system ROLE is what a person may do; only it grants access, and only an administrator changes it.
@@ -97,7 +99,7 @@ function PeopleHeader({ tab, onDone, onAddStaff }: { tab: "people" | "roles"; on
   return (
     <>
       <header className="flex flex-wrap items-center gap-x-2 gap-y-3">
-        <h1 className={setupTitle}>People</h1>
+        <h1 className={setupTitle}>People</h1><InfoTip label="About People">Staff and caregivers, their roles and sign-in access.</InfoTip>
         {canManage ? (
           <>
             <span className={`contents [&>button]:inline-flex [&>button]:min-h-[44px] [&>button]:items-center [&>button]:rounded-lg [&>button]:border [&>button]:border-og-line [&>button]:bg-og-card [&>button]:px-3.5 [&>button]:text-sm [&>button]:font-semibold [&>button]:text-og-ink [&>button]:no-underline md:[&>button]:min-h-[38px]`}>
@@ -444,7 +446,7 @@ function ProfileForm({ title, row, types, onDone, onCancel }: { title: string; r
   const submit = (e: FormEvent) => { e.preventDefault(); save.mutate(); };
   return (
     <form onSubmit={submit} className="space-y-2" aria-label={title}>
-      <h2 className="text-base font-semibold text-slate-950">{title}</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{title}</h2><InfoTip label={`About ${title}`}>Details for the selected person.</InfoTip></div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-sm font-medium text-slate-800">Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required className={inputClass} autoComplete="off" /></label>
         <label className="block text-sm font-medium text-slate-800">Staff type
@@ -477,7 +479,7 @@ function MemberForm({ row, types, onDone, onCancel }: { row: StaffRow; types: St
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label="Add profile">
-      <h2 className="text-base font-semibold text-slate-950">Add profile for {row.displayName}</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Add profile for {row.displayName}</h2><InfoTip label="About this section">Adds a staff profile for this account.</InfoTip></div>
       <label className="block text-sm font-medium text-slate-800">Staff type
         <select value={typeId} onChange={(e) => setTypeId(e.target.value)} className={inputClass}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
       </label>
@@ -502,7 +504,7 @@ function InviteForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); send.mutate(); }} className="space-y-2" aria-label={resend ? "Resend invitation" : "Invite to sign in"}>
-      <h2 className="text-base font-semibold text-slate-950">{resend ? `Resend the invitation to ${row.displayName}` : `Invite ${row.displayName}`}</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{resend ? `Resend the invitation to ${row.displayName}` : `Invite ${row.displayName}`}</h2><InfoTip label={`About ${resend ? `Resend the invitation to ${row.displayName}` : `Invite ${row.displayName}`}`}>Sends this person an email to sign in.</InfoTip></div>
       {resend ? null : (
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="block text-sm font-medium text-slate-800">Sign-in email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} required className={inputClass} autoComplete="off" /></label>
@@ -563,7 +565,7 @@ function BulkInvite({ rows, onDone }: { rows: StaffRow[]; onDone: (text: string)
       </button>
       {open ? (
         <div className="mt-1 space-y-2">
-          <p className="text-sm text-slate-700">Adding or importing staff never sends an invitation. Choose the people who should receive a sign-in link now.{noEmail ? ` ${noEmail} ${noEmail === 1 ? "person has" : "people have"} no email on file and cannot be invited from here.` : ""}</p>
+          <HelpLine>Adding or importing staff never sends an invitation. Choose the people who should receive a sign-in link now.{noEmail ? ` ${noEmail} ${noEmail === 1 ? "person has" : "people have"} no email on file and cannot be invited from here.` : ""}</HelpLine>
           {eligible.length > 0 ? (
             <fieldset className="space-y-1" disabled={running}>
               <legend className="sr-only">People to invite</legend>
@@ -611,8 +613,8 @@ function RoleForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: string
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label="Change role">
-      <h2 className="text-base font-semibold text-slate-950">Change the role of {row.displayName}</h2>
-      {row.caregiverRecordId ? <p>Office roles keep caregiver access under the same sign-in.</p> : null}
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Change the role of {row.displayName}</h2><InfoTip label="About this section">Changes what this person may see and do.</InfoTip></div>
+      {row.caregiverRecordId ? <HelpLine>Office roles keep caregiver access under the same sign-in.</HelpLine> : null}
       <label className="block text-sm font-medium text-slate-800">Role
         <select value={role} onChange={(e) => setRole(e.target.value)} className={inputClass}>{row.caregiverRecordId ? <option value="caregiver">Caregiver only</option> : null}{ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}</select>
       </label>
@@ -636,7 +638,7 @@ function AccessForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label={enabling ? "Enable access" : "Disable access"}>
-      <h2 className="text-base font-semibold text-slate-950">{enabling ? "Enable" : "Disable"} access for {row.displayName}</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{enabling ? "Enable" : "Disable"} access for {row.displayName}</h2><InfoTip label="About this section">Turns this person&apos;s sign-in access on or off.</InfoTip></div>
       <label className="block text-sm font-medium text-slate-800">Reason
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} className={inputClass} />
       </label>
@@ -657,7 +659,7 @@ function History({ row, onClose }: { row: StaffRow; onClose: () => void }) {
   return (
     <section aria-label={`History of ${row.displayName}`} className="space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-slate-950">History of {row.displayName}</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">History of {row.displayName}</h2><InfoTip label="About this section">Changes made to this person&apos;s record.</InfoTip></div>
         <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
       </div>
       {events.isLoading ? <p className="text-sm text-slate-500" role="status">Loading…</p> : null}
@@ -809,7 +811,7 @@ export function RolesPermissionsPage() {
         <>
           <section className={setupCard}>
             <div className={setupCardHead}>
-              <h2 className={setupCardTitle}>{summary.length === SIX_ROLES.length ? "Six roles" : "Roles"}</h2>
+              <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>{summary.length === SIX_ROLES.length ? "Six roles" : "Roles"}</h2><InfoTip label={`About ${summary.length === SIX_ROLES.length ? "Six roles" : "Roles"}`}>What each access role may do.</InfoTip></div>
               <button type="button" className={setupLink} aria-expanded={showAll} onClick={() => setShowAll((o) => !o)}>{showAll ? "Hide every permission" : "See every permission"}</button>
             </div>
             <table className={ui.table} aria-label="Roles">
@@ -838,7 +840,7 @@ export function RolesPermissionsPage() {
               </tbody>
             </table>
           </section>
-          <p className="text-[13px] text-og-sub">Nobody can override the background check. Hours an Owner override schedules past an authorization are not billable. A job title never gives access.</p>
+          <HelpLine>Nobody can override the background check. Hours an Owner override schedules past an authorization are not billable. A job title never gives access.</HelpLine>
           {showAll ? (
             <div className={`${setupCard} relative overflow-x-auto`}>
               <p className="px-3 pt-1.5 text-xs text-slate-600"><span aria-hidden="true">✓</span> Granted · <span aria-hidden="true">–</span> Not granted</p>

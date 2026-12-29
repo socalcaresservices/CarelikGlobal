@@ -23,7 +23,6 @@ import { ClientTypeField } from "./clients-page";
 import { CaregiverSummary, ClientAlertsCard, ClientDocumentsCard, ClientHistoryCard, ClientQuickActions, DuplicateWarning, NextVisitsCard, ReadinessCard } from "./client-extras";
 import { useDuplicateClients } from "./client-data";
 import { formatDateOnly } from "@/lib/service-verification";
-import { Hint } from "./hint";
 import { linkClass } from "./ui-classes";
 import { CompactAlert } from "./ui/compact-alert";
 import { ClientCaregiverFinder } from "./client-caregiver-finder";
@@ -35,6 +34,7 @@ import { ServiceLocationCard } from "./service-location";
 import { FamilyAccessCard, FamilyAccessShortcut } from "./family-access-card";
 import { FamilyLinkSection } from "./family-link-section";
 import { useServiceLocation } from "./service-location-data";
+import { HelpLine } from "./ui/help-line";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
@@ -90,15 +90,15 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
   }
   if (!canManage) {
     return (
-      <SummarySection title="Details" summary={`${place ? "" : `City: ${c.city ?? "—"} · `}Type: ${c.clientTypeName ?? "—"} · Code: ${c.clientCode} · Caregivers see: ${c.caregiverDisplayCode ?? c.clientCode}`}>
-        <p className="text-sm text-slate-700">Name and contact changes are made by the office.</p>
+      <SummarySection title="Details" help="The client's office and service location." summary={`${place ? "" : `City: ${c.city ?? "—"} · `}Type: ${c.clientTypeName ?? "—"} · Code: ${c.clientCode} · Caregivers see: ${c.caregiverDisplayCode ?? c.clientCode}`}>
+        <HelpLine>Name and contact changes are made by the office.</HelpLine>
         {place ? null : <div className="mt-2"><ClientOfficeControl clientId={c.clientId} /></div>}
       </SummarySection>
     );
   }
   if (!editing) {
     return (
-      <SummarySection title="Details" id="details" testId="details-readonly" summary={[place ? null : c.city, c.clientTypeName].filter(Boolean).join(" · ") || (place ? "No type" : "No city or type")}>
+      <SummarySection title="Details" help="The client's name, contact and service address." id="details" testId="details-readonly" summary={[place ? null : c.city, c.clientTypeName].filter(Boolean).join(" · ") || (place ? "No type" : "No city or type")}>
         <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
           <div><dt className="text-xs text-slate-600">Name</dt><dd>{clientName(c) ?? "Not set"}</dd></div>
           {place ? null : <div><dt className="text-xs text-slate-600">City</dt><dd>{c.city ?? "—"}</dd></div>}
@@ -114,7 +114,7 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
   }
   return (
     <Card className="p-3" id="details">
-      <h2 className="text-base font-semibold text-slate-950">Edit details</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Edit details</h2><InfoTip label="About Edit details">Changes to the client&apos;s details, recorded in history.</InfoTip></div>
       <span data-testid="edit-impact"><InfoTip label="Help">Changes are recorded in the client&apos;s history. Changing the type can change which caregivers match a care request.</InfoTip></span>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-3 grid gap-3 sm:grid-cols-2">
         <div><label htmlFor="edit-first" className="block text-sm font-medium text-slate-700">First name</label><input id="edit-first" value={form.first} maxLength={80} autoComplete="off" onChange={(e) => set("first")(e.target.value)} className={inputClass} /></div>
@@ -164,8 +164,8 @@ function StatusCard({ c }: { c: AdminClient }) {
   }
   const options = (["active", "inactive", "discharged"] as const).filter((x) => x !== c.status);
   return (
-    <SummarySection title="Status" status={<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[c.status]}`}>{STATUS_LABEL[c.status]}</span>}>
-      <Hint details="Their records and history are kept." show>Inactive and discharged clients cannot be scheduled or visited.</Hint>
+    <SummarySection title="Status" help="The client's status and what it allows." status={<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[c.status]}`}>{STATUS_LABEL[c.status]}</span>}>
+      <HelpLine details={"Their records and history are kept."}>Inactive and discharged clients cannot be scheduled or visited.</HelpLine>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-3 space-y-3">
         <fieldset>
           <legend className="text-sm font-medium text-slate-700">Change to</legend>
@@ -185,7 +185,7 @@ function StatusCard({ c }: { c: AdminClient }) {
             </ul>
             {impact.data.draftVisits > 0 ? <p role="alert" className="font-medium text-red-800">A visit is in progress. End or close it first; the status cannot change until then.</p> : null}
             <label className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={endWork} onChange={(e) => { setEndWork(e.target.checked); key.current = newIdempotencyKey(); }} />End the future work now (cancel those shifts and release the hours, end the recurring schedules and assignments)</label>
-            <p>The profile, completed visits, signatures, billing and documents are kept. You can reactivate the client later.</p>
+            <HelpLine>The profile, completed visits, signatures, billing and documents are kept. You can reactivate the client later.</HelpLine>
           </div>
         ) : null}
         <div>
@@ -321,8 +321,8 @@ function AmendForm({ current, onDone, renewal = false }: { current: Authorizatio
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-3 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
-      {renewal ? <p data-testid="renewal-steps" className="text-sm text-slate-700 sm:col-span-2"><strong>Renewal.</strong> Step 1: enter the new terms (the dates start the day after this authorization ends). Step 2: after you save, review every reserved shift and visit it affects on Authorization changes. Nothing that was held or scheduled is restored or released automatically; a person decides each one.</p> : null}
-      <p className="text-sm text-slate-700 sm:col-span-2">Saves version {current.versionNumber + 1}; version {current.versionNumber} stays in the history. Visits already billed are not changed.</p>
+      {renewal ? <div data-testid="renewal-steps"><HelpLine><strong>Renewal.</strong> Enter the new terms (dates start the day after this one ends), save, then review affected shifts and visits on Authorization changes. Nothing that was held or scheduled is restored or released automatically.</HelpLine></div> : null}
+      <HelpLine className="sm:col-span-2">Saves version {current.versionNumber + 1}; version {current.versionNumber} stays in the history. Visits already billed are not changed.</HelpLine>
       <TermsFields t={t} set={set} idPrefix={idp} />
       <div className="sm:col-span-2"><label htmlFor={`${idp}-reason`} className="block text-sm font-medium text-slate-700">Reason for the amendment</label><input id={`${idp}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
@@ -354,7 +354,7 @@ function VoidAuthorization({ authorizationId, onClose }: { authorizationId: stri
   return (
     <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-2 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" aria-label="Void authorization">
       <p>Void an authorization entered in error. All versions are kept and Records history can restore it.</p>
-      <p>Refused if visits were recorded under it or shifts still hold its hours: amend it instead.</p>
+      <HelpLine>Refused if visits were recorded under it or shifts still hold its hours: amend it instead.</HelpLine>
       <label htmlFor="void-reason" className="block font-medium">Reason</label>
       <input id="void-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className={inputClass} />
       <div className="flex gap-2"><Button type="submit" variant="secondary" disabled={state.busy || reason.trim().length < 3}>{state.busy ? "Saving…" : "Void authorization"}</Button><Button type="button" variant="secondary" onClick={onClose}>Back</Button></div>
@@ -437,7 +437,7 @@ function AuthorizationsCard({ clientId }: { clientId: string }) {
   const attention = none || worst !== null || rows.some((b) => b.expiringSoon);
   const left = (b: (typeof rows)[number]) => hoursLeftLine(leftOf(b)).text;
   return (
-    <SummarySection title="Authorizations" defaultOpen hideSummaryWhenOpen
+    <SummarySection title="Authorizations" help="Authorized, used and remaining hours for a chosen month." defaultOpen hideSummaryWhenOpen
       status={none ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">None</span> : worst ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${worst === "critical" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>{worst === "critical" ? "Critical" : "Near limit"}</span> : rows.length > 0 && attention ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">Ending soon</span> : undefined}
       summary={rows.length > 0 ? rows.map((b) => `${b.serviceName}: ${left(b)}`).join(" · ") : undefined}>
       <div className="flex flex-wrap items-center justify-between gap-2">

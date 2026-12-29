@@ -19,11 +19,11 @@ const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py
 const message = schedulingRefusal;
 import { caregiverName, useCaregivers } from "./care-team-admin";
 import { clientName, useClients, useServices } from "./client-admin";
-import { ShortHelp } from "./help-text";
 import { refreshAfterShiftChange } from "./shift-refresh";
 import { schedulingRefusal } from "./scheduling-refusal";
 import { isLongShift } from "./shift-length";
 import { LongShiftNotice } from "./long-shift-notice";
+import { HelpLine } from "./ui/help-line";
 
 
 function PreviewTable({ rows }: { rows: Occurrence[] }) {
@@ -140,7 +140,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
   return (
     <form onSubmit={(e) => { e.preventDefault(); void runPreview(); }} className="mt-3 grid min-w-0 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 [&>*]:min-w-0">
       {series ? (
-        <ShortHelp className="text-sm text-slate-800 sm:col-span-2" details="Dates before the change date stay as they are; visits already done are never changed.">{series.clientName ?? series.clientCode} · {series.serviceName}</ShortHelp>
+        <HelpLine details={"Dates before the change date stay as they are; visits already done are never changed."}>{series.clientName ?? series.clientCode} · {series.serviceName}</HelpLine>
       ) : (
         <>
           <div className="sm:col-span-2">
@@ -242,7 +242,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
           <input id={`${id}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} />
         </div>
       ) : null}
-      <ShortHelp className="text-xs text-slate-600 sm:col-span-2" details="Shifts are created through the end of the second month; add later months from the series list. Each month is checked against that month's authorized hours, counting time already used and reserved.">Times are the agency's local time.</ShortHelp>
+      <HelpLine details={"Shifts are created through the end of the second month; add later months from the series list. Each month is checked against that month's authorized hours, counting time already used and reserved."}>Times are the agency's local time.</HelpLine>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
       <LongShiftNotice startTime={form.startTime} endTime={form.endTime} confirmed={seriesLongOk} onChange={setSeriesLongOk} className="sm:col-span-2" />
       <div className="sm:col-span-2"><Button type="submit" variant="secondary" disabled={state.busy || (isLongShift(form.startTime, form.endTime) && !seriesLongOk)}>Preview dates and hours</Button></div>
@@ -254,7 +254,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
               <p className="font-semibold">{flagged.length} {flagged.length === 1 ? "date does" : "dates do"} not fit (listed in red). {preview.length - flagged.length > 0
                 ? `Saving keeps the ${preview.length - flagged.length} that fit.`
                 : "None fits, so nothing can be saved. Change the times, days or dates."}</p>
-              {preview.length - flagged.length > 0 ? <ShortHelp className="text-xs text-slate-700" details="Every date that was not saved is listed with its reason. Nothing is shortened or moved.">Dates that do not fit are skipped, not changed.</ShortHelp> : null}
+              {preview.length - flagged.length > 0 ? <HelpLine details={"Every date that was not saved is listed with its reason. Nothing is shortened or moved."}>Dates that do not fit are skipped, not changed.</HelpLine> : null}
             </div>
           ) : (
             <p className="text-sm text-emerald-800">Every date fits.</p>

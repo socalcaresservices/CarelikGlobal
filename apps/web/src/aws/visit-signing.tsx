@@ -8,6 +8,7 @@ import { useAwsApi } from "./aws-workspace";
 import { StrokePad, type Strokes } from "./stroke-pad";
 import { useI18n } from "@/i18n/core";
 import type { MessageKey } from "@/i18n/en";
+import { HelpLine } from "./ui/help-line";
 
 interface Session { sessionId: string; expiresAt: string; serviceDate: string; timeIn: string; timeOut: string }
 const ROLES = [["client", "cg.visit.sg.role.client"], ["parent", "cg.visit.role.parent"], ["guardian", "cg.visit.role.guardian"], ["authorized_representative", "cg.visit.role.rep"]] as const satisfies ReadonlyArray<readonly [string, MessageKey]>;
@@ -84,7 +85,7 @@ export function VisitSigning({ organizationId, visitId, onDone }: { organization
         <Button type="button" disabled={!ready} onClick={() => void save()} className="min-h-12 w-full">{state.busy ? t("cg.visit.lp.saving") : t("cg.visit.sg.save")}</Button>
         <button type="button" className="min-h-11 text-sm font-semibold underline" onClick={() => setLater(true)}>{t("cg.visit.sg.cannot")}</button>
       </> : <div className="space-y-2">
-        <p className="text-sm">{t("cg.visit.sg.laterIntro")}</p>
+        <HelpLine>{t("cg.visit.sg.laterIntro")}</HelpLine>
         {LATER.map(([v, k]) => <Button key={v} type="button" disabled={state.busy} onClick={() => void defer(v)} className="min-h-12 w-full">{t(k)}</Button>)}
         <button type="button" className="min-h-11 text-sm font-semibold underline" onClick={() => setLater(false)}>{t("cg.visit.sg.back")}</button>
       </div>}

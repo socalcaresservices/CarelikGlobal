@@ -6,11 +6,11 @@ import { formatDuration } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { useAgencyClock } from "./agency-clock";
-import { Hint } from "./hint";
 import { clientLabel } from "./name-label";
 import { refreshAfterShiftChange } from "./shift-refresh";
 import { schedulingRefusal } from "./scheduling-refusal";
 import { pacific } from "./pacific-time";
+import { InfoTip } from "./ui/info-tip";
 
 const message = schedulingRefusal;
 
@@ -71,8 +71,7 @@ export function PickupRequestsPanel({ onDone }: { onDone: (text: string) => void
   const ordered = [...groups.values()].map((g) => [...g].sort((a, b) => Date.parse(a.requestedAt) - Date.parse(b.requestedAt)));
   return (
     <section className="space-y-2" data-testid="pickup-requests" aria-labelledby="pickup-heading">
-      <h2 id="pickup-heading" className="text-base font-semibold text-slate-950">Caregiver requests for open shifts ({list.data.length})</h2>
-      <Hint details="Confirming checks the shift again: compliance, availability, other shifts, hour limits and the authorization. Only the office confirms." show>Nobody is assigned until you confirm.</Hint>
+      <div className="flex items-center gap-1.5"><h2 id="pickup-heading" className="text-base font-semibold text-slate-950">Caregiver requests for open shifts ({list.data.length})</h2><InfoTip label="About this section">Caregivers asking to take an open shift. The office confirms one. Nobody is assigned until you confirm.</InfoTip></div>
       <ul className="space-y-2">
         {ordered.map((g) => {
           const first = g[0]!; const defaultId = g.find(isEligible)?.requestId ?? null;

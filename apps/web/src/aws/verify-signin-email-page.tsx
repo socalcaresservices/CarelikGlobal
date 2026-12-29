@@ -5,6 +5,7 @@ import { useAwsApi } from "./aws-workspace";
 import { AwsProtectedRoute } from "./aws-auth-pages";
 import { useI18n } from "@/i18n/core";
 import { localizedFailure } from "@/lib/localized-failure";
+import { HelpLine } from "./ui/help-line";
 
 /**
  * The caregiver's side of "Change sign-in email" (release switch `caregiverSignIn`, migration 0127). The link in the NEW inbox carries a one-time token in the address fragment. The token is
@@ -64,7 +65,7 @@ export function VerifySigninEmailPage() {
         : (
           <Card>
             <p className="text-sm text-slate-900">{withBold(t("cg.vse.changing", { agency: peek.value.agencyName ?? t("cg.vse.agency"), email: peek.value.newEmail ?? "" }), peek.value.newEmail ?? "")}</p>
-            <p className="mt-1 text-sm text-slate-700">{t("cg.vse.same")}</p>
+            <HelpLine>{t("cg.vse.same")}</HelpLine>
             <div className="mt-3"><Button type="button" disabled={done.busy} onClick={async () => {
               setDone({ busy: true, ok: false, error: null });
               try { await api.post(`/v1/me/signin-email/${token}/confirm`, {}); try { sessionStorage.removeItem(STORAGE); } catch { /* nothing to clear */ } setDone({ busy: false, ok: true, error: null }); }

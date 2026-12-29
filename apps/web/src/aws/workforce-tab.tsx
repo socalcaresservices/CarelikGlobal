@@ -22,6 +22,8 @@ import { useReadiness } from "./readiness/queries";
 import { COMPLIANCE_GROUPS, complianceCounts, complianceGroups, type ComplianceGroup, type DocReadinessRow } from "./workforce-compliance";
 import { useWorkforceScope } from "./workforce-scope";
 import { filterWorkforce, weekStartOf, workforceRows, type ApprovalLite, type Capacity, type LoadLite, type PolicyLite, type WorkforceRow } from "./workforce-model";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const field = "block min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
 const capText = (c: Capacity) => (c.remaining === null ? "No limit set" : c.remaining < 0 ? `Over by ${formatDuration(-c.remaining)}` : `${formatDuration(c.remaining)} left of ${formatDuration(c.weeklyLimit)}`);
@@ -74,11 +76,11 @@ function Unfilled({ caps, scope }: { caps: Map<string, Capacity>; scope: ReturnT
   if (q.isLoading) return <p className="text-sm text-og-sub">Loading unfilled shifts…</p>;
   if (q.isError) return <p data-testid="unfilled-error" className="text-sm text-red-700">Unfilled shifts could not be loaded. They are not shown as none.</p>;
   const now = Date.now();
-  if (scope.countyBlocked) return <p data-testid="unfilled-county-blocked" className="text-sm text-red-700">Unavailable. A county is selected but county data is not available right now, so unfilled shifts could not be filtered. They are not shown unfiltered, and this is not zero.</p>;
+  if (scope.countyBlocked) return <div data-testid="unfilled-county-blocked"><HelpLine>Unavailable. A county is selected but county data is not available right now, so unfilled shifts could not be filtered. They are not shown unfiltered, and this is not zero.</HelpLine></div>;
   const unfilled = (q.data ?? []).filter((s) => s.coverageState === "needs_coverage" && Date.parse(s.endsAt) >= now && scope.clientIn(s.clientId)).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   return (
     <section aria-label="Unfilled shifts" className="space-y-1" data-testid="unfilled-shifts">
-      <h3 className="text-sm font-semibold text-og-ink">Unfilled shifts, next 7 days{scope.county ? ` (clients in ${scope.county === "none" ? "no county" : `${scope.county} County`})` : ""}: <span className="font-og-mono tabular-nums">{unfilled.length}</span></h3>
+      <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Unfilled shifts, next 7 days{scope.county ? ` (clients in ${scope.county === "none" ? "no county" : `${scope.county} County`})` : ""}: <span className="font-og-mono tabular-nums">{unfilled.length}</span></h3><InfoTip label="About this section">Shifts without a caregiver in the next 7 days.</InfoTip></div>
       {unfilled.length === 0 ? <p className="text-sm text-og-sub">Every shift in the next 7 days has a caregiver.</p> : (
         <ul className="space-y-1">
           {unfilled.map((s) => (
@@ -139,14 +141,13 @@ export function WorkforceTab() {
   const field2 = field;
   return (
     <Card className="space-y-3 p-3" data-testid="workforce-tab">
-      <h2 className="text-base font-semibold text-og-ink">Workforce</h2>
-      <p className="text-xs text-og-sub">Who can cover unfilled care. Nothing is assigned, called or messaged from here; the server still checks service approval, availability, compliance, overlap and the hour policy when you assign someone.</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Workforce</h2><InfoTip label="About Workforce">Who can cover unfilled care. Nothing is assigned, called or messaged here; the server checks approval, availability, compliance, overlap and hours when you assign.</InfoTip></div>
       <section aria-label="Filters" className="space-y-1 rounded-md border border-og-line p-2" data-testid="workforce-scope-bar">
         <div className="flex flex-wrap items-end gap-2">
           {scope.facets.ready ? <label className="text-xs font-semibold text-og-sub">County<select value={scope.county} onChange={(e) => scope.setCounty(e.target.value)} className={field2} data-testid="wf-county"><option value="">All counties</option>{counties.map((c) => <option key={c} value={c}>{c}</option>)}<option value="none">No county set</option></select></label> : null}
           {!scope.headerOnly && scope.officesOn && scope.offices.length > 0 ? <label className="text-xs font-semibold text-og-sub">Caregiver office<select value={scope.office} onChange={(e) => scope.setOffice(e.target.value)} className={field2} data-testid="wf-office"><option value="">All offices</option>{scope.offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}<option value="none">No office</option></select></label> : null}
         </div>
-        <p className="text-xs text-og-sub" data-testid="workforce-county-note">Scope: {scope.scopeLine}. A caregiver with two offices (for example Temecula and Moreno Valley) appears under each, so office totals overlap: never add them. All offices counts each caregiver once. Weekly workload is the caregiver's total across the agency, not per office. An office is not proof that a caregiver is assigned to a client or shift. County matches any county the caregiver serves (clients and unfilled shifts: the client's service county).</p>
+        <div data-testid="workforce-county-note"><HelpLine>Scope: {scope.scopeLine}. A caregiver with two offices counts under each, so office totals overlap: never add them. Workload is agency-wide, not per office. An office does not mean assigned. County matches any county served.</HelpLine></div>
       </section>
       {scope.blocked ? <p data-testid="workforce-blocked" className="text-sm font-semibold text-red-700">Unavailable. {scope.reason} The caregiver counts, the table and the unfilled shifts are not shown, and this is not zero.</p> : null}
       {checks || d.readiness.isError || !hasPermission("readiness.read") ? (
@@ -158,7 +159,7 @@ export function WorkforceTab() {
       {!scope.blocked ? <>
       <Unfilled caps={caps} scope={scope} />
       <section aria-label="Training and compliance" className="space-y-1" data-testid="compliance-summary">
-        <h3 className="text-sm font-semibold text-og-ink">Training and compliance</h3>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Training and compliance</h3><InfoTip label="About Training and compliance">CPR, TB and hold status by caregiver group.</InfoTip></div>
         {docsUnavailable ? <p className="text-sm text-og-sub" data-testid="docs-unavailable">Required-document status is unavailable{d.canSeeDocs ? " (it could not be loaded)" : " for your role"}. Groups that depend on it are not shown as zero.</p> : null}
         <div role="group" aria-label="Compliance groups" className="flex flex-wrap gap-1.5">
           <button type="button" aria-pressed={group === "all"} onClick={() => setGroup("all")} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${group === "all" ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>All <span className="font-og-mono tabular-nums">{inScope.length}</span></button>
@@ -176,7 +177,7 @@ export function WorkforceTab() {
         </ul>
       </section>
       <section aria-label="Caregivers" className="space-y-2">
-        <h3 className="text-sm font-semibold text-og-ink">Caregivers</h3>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Caregivers</h3><InfoTip label="About Caregivers">Caregivers with their approvals, workload, coverage area and availability.</InfoTip></div>
         {failed.length > 0 ? <p data-testid="workforce-failed" className="text-sm text-red-700">Could not load {failed.join(", ")}. Those columns are shown as unavailable, not as empty or zero.</p> : null}
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs font-semibold text-og-sub">Search<input value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} className={field} placeholder="Name or code" /></label>
@@ -209,7 +210,7 @@ export function WorkforceTab() {
             <li><strong>Coverage area</strong>: the counties and offices on record. It shows where a caregiver may serve, not where they are scheduled.</li>
             <li><strong>Actual scheduling eligibility</strong>: decided for one shift at a time (time, client, service, availability, compliance, overlap, hours). See “Eligible caregivers” on each unfilled shift; the server checks it again on assignment.</li>
           </ul></details>
-        <p className="text-xs text-og-sub" data-testid="workforce-notes">Remaining capacity is the caregiver's own weekly limit, else the agency policy ({policy?.applies && policy.maxWeeklyMinutes ? `${formatDuration(policy.maxWeeklyMinutes)} a week` : "no weekly policy set"}). A caregiver with no limit shows “No limit set”, not unlimited. Nothing here assigns anyone.</p>
+        <div data-testid="workforce-notes"><HelpLine>Remaining capacity is the caregiver's own weekly limit, else the agency policy ({policy?.applies && policy.maxWeeklyMinutes ? `${formatDuration(policy.maxWeeklyMinutes)} a week` : "no weekly policy set"}). A caregiver with no limit shows “No limit set”, not unlimited. Nothing here assigns anyone.</HelpLine></div>
       </section>
       </> : null}
     </Card>
@@ -224,7 +225,7 @@ function Row({ r, approvalsFailed, holdsFailed, docsUnavailable, availOpen, onAv
     <>
       <tr className="border-b border-og-line" data-testid="workforce-row">
         <th scope="row" className="py-1 pr-2 text-left font-semibold text-og-ink"><Link className="underline" to={`/care-team/${r.caregiverRecordId}`}>{nameWithCode(r.name, r.caregiverCode, r.duplicateName)}</Link><span className="block text-xs font-normal capitalize text-og-sub">{r.status.replace("_", " ")}</span></th>
-        <td className="px-2 py-1">{approvalsFailed ? "Unavailable" : r.services.length === 0 ? <span className="text-og-sub">None approved</span> : r.services.map((s) => <span key={s.serviceId} className="mr-1 inline-block rounded-full border border-og-line px-2 text-xs">{s.serviceName}</span>)}{r.services.length > 1 ? <span className="block text-xs text-og-sub">Multi-service: eligibility is decided per shift</span> : null}</td>
+        <td className="px-2 py-1">{approvalsFailed ? "Unavailable" : r.services.length === 0 ? <span className="text-og-sub">None approved</span> : r.services.map((s) => <span key={s.serviceId} className="mr-1 inline-block rounded-full border border-og-line px-2 text-xs">{s.serviceName}</span>)}{r.services.length > 1 ? <HelpLine>Multi-service: eligibility is decided per shift</HelpLine> : null}</td>
         <td className="px-2 py-1 text-right font-og-mono tabular-nums">{formatDuration(c.scheduled)}</td>
         <td className={`px-2 py-1 text-right font-og-mono tabular-nums ${c.over > 0 ? "font-semibold text-red-700" : ""}`}>{c.over > 0 ? <span aria-hidden="true">● </span> : null}{capText(c)}<span className="block text-xs font-normal text-og-sub">{dayText(c)}</span>{c.enforced === "reports" ? <span className="block text-xs font-normal text-og-sub">limit is reported, not blocking</span> : null}</td>
         <td className="px-2 py-1 text-xs text-og-sub">{r.counties.length > 0 ? r.counties.join(", ") : "No county"}<span className="block">{r.offices.length > 0 ? r.offices.join(", ") : "No office"}</span></td>

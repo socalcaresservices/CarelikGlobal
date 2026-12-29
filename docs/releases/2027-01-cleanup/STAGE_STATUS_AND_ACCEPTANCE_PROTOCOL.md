@@ -83,6 +83,8 @@ Whenever the Owner asks ChatGPT for status, ChatGPT should freshly inspect the G
 - **2026-12-28, stage report (`b419dc0c`, local tests):** unsaved-changes notice, leave warning and save-failure wording on the caregiver name, contact email, hire date, hire type, home location and travel forms (B2, B5, B7 stay IN PROGRESS). web 2053, typecheck, lint, build, release pin 11 pass. Pending: other edit screens, combined save bar (C8), real-browser and mockup comparison, organization-switch and sign-out warnings untested.
 - **2026-12-28, stage report (`dadfbb57`, local):** Edit profile is one form with one Save changes (B1, B6). web 2056, typecheck, lint, build pass; checked at 1440 and 390 px. C2/C8 compared, differences remain (screen table). Unused `travel-preference.tsx` left in place.
 
+2026-12-29: OD-1228-11 (ⓘ help icons) implemented locally in apps/web AWS screens, not pushed or deployed. typecheck, lint and build pass; 12 web tests FAIL because they read the Help panel without opening it (or assert no inline ⓘ); updating them awaits Owner approval, so this is not release ready.
+
 ## Current handoff (update in place)
 
 _Last updated 2026-12-28, after instructions #14-15._

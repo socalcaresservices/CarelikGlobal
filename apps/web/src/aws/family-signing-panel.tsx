@@ -9,6 +9,8 @@ import { useAwsApi } from "./aws-workspace";
 import { relationshipLabel } from "./family-portal";
 import { ClientCell, CaregiverCell } from "./report-cells";
 import { reportDate, reportDateTime } from "./report-format";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 interface Row { clientName?: string | null; duplicateName?: boolean; visitId: string; visitNumber: string | null; serviceDate: string; clientCode: string; caregiverName: string | null; serviceName: string; timeIn: string; timeOut: string; workedMinutes: number | null; status: string; signerName: string | null; signerRelationship: string | null; lastReminderAt: string | null; lastReminderStage: string | null; nextReminderAt: string | null; signedAt: string | null; needsOfficeFollowup: boolean }
 interface Settings { firstReminderHours: number; secondReminderHours: number; emailEnabled: boolean }
@@ -39,13 +41,11 @@ export function FamilySigningPanel() {
     </tr>)}</tbody></table></div>;
     return (
     <section className="space-y-3 border-t border-slate-200 pt-4" aria-label="Family signature reminders">
-      <h2 className="text-lg font-semibold">Waiting for a family signer</h2>
-      <p className="text-sm text-slate-600">Visits an authorised family member can sign in the Parent Portal. A signature here is a response for the office to review; it changes no hours, payroll, billing approval or Sandata record.</p>
-      <p className="text-sm text-slate-600">Reminder timing and email are in <Link className="font-semibold underline" to="/settings/family-signing">Settings</Link>.</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Waiting for a family signer</h2><InfoTip label="About Waiting for a family signer">Visits a family member can sign in the Parent Portal. A signature is a response for office review; it changes no hours, payroll, billing approval or Sandata record. Reminder settings are in <Link className="font-semibold underline" to="/settings/family-signing">Settings</Link>.</InfoTip></div>
       {waiting.length === 0 ? <p className="text-sm">No visits are waiting for a family signer.</p> : table("Waiting for a family signer", waiting)}
       {signed.length > 0 ? <details className="rounded-lg border border-slate-200 bg-white px-3 py-2" data-testid="recently-signed">
         <summary className="min-h-11 cursor-pointer text-sm font-semibold leading-[2.75rem]">Recently signed through the family portal ({signed.length})</summary>
-        <p className="mb-2 text-xs text-slate-600">Signed in the last 30 days. Nothing more is needed for these visits; they are kept here so the office can see the signature arrived.</p>
+        <HelpLine>Signed in the last 30 days. Nothing more is needed for these visits; they are kept here so the office can see the signature arrived.</HelpLine>
         {table("Recently signed through the family portal", signed)}
       </details> : null}
     </section>
@@ -68,7 +68,7 @@ export function FamilySigningSettings() {
   const invalid = !(Number(first) >= 1 && Number(second) > Number(first) && Number(second) <= 720);
   return (
     <section className="max-w-3xl space-y-3" aria-label="Family signature reminders">
-      <h1 className="text-xl font-bold tracking-tight text-og-ink">Family signature reminders</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Family signature reminders</h1><InfoTip label="About Family signature reminders">Reminder timing for visits waiting on a family signature.</InfoTip></div>
       {settings.isError ? <p role="alert" className="text-sm text-slate-700">Family signing is not turned on for your agency yet.</p> : null}
       {settings.data ? <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm font-medium">First reminder after (hours)<input type="number" min={1} max={719} value={first} onChange={(e) => setFirst(e.target.value)} disabled={!hasPermission("visits.manage")} className={`${input} block w-28`} /></label>

@@ -10,6 +10,7 @@ import { PlannedUsageFollowUps } from "./planned-usage-followups";
 import { useOffices } from "./offices-data";
 import { DEFAULT_SCOPE, MULTIPLE, RANGES, UNASSIGNED, rangeMonths, scopeFromParams, scopeText, scopeToParams, type RangeKey, type Scope } from "./utilisation-scope";
 import { useScopedRows } from "./utilisation-scope-data";
+import { HelpLine } from "./ui/help-line";
 
 const field = "block min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
 const label = "text-xs font-semibold text-og-sub";
@@ -47,7 +48,7 @@ export function UtilisationTab({ current }: { current: string }) {
             <label className={label}>To month<input type="month" value={scope.to} max={current} onChange={(e) => set({ to: e.target.value })} className={field} data-testid="range-to" /></label>
           </> : null}
         </div>
-        <p className="text-xs text-og-sub">Ranges are whole calendar months added together month by month. Partial-month dates are not offered because authorised and available hours are only calculated per month.</p>
+        <HelpLine>Ranges are whole calendar months added together month by month. Partial-month dates are not offered because authorised and available hours are only calculated per month.</HelpLine>
         {customBad ? <p className="text-sm text-red-700" data-testid="range-invalid">Choose both a From and a To month.</p> : null}
         <div className="flex flex-wrap items-end gap-2">
           {data.ready ? <label className={label}>County<select value={scope.county} onChange={(e) => set({ county: e.target.value })} className={field} data-testid="scope-county"><option value="">All counties</option>{counties.map((c) => <option key={c} value={c}>{c}</option>)}<option value="none">No county set</option></select></label> : null}

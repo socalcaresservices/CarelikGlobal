@@ -8,10 +8,10 @@ import { useAgencyClock } from "./agency-clock";
 import { useHomeIssues } from "./home-data";
 import { ACTIVE_FILTERS, DISPLAY_LABEL, filterOptions, monthGrid, stateOfShift, type CalendarView, type ShiftFilters } from "./schedule-model";
 import type { Shift } from "./schedule-page";
-import { ShortHelp } from "./help-text";
 import { useCaregivers } from "./care-team-admin";
 import { nameWithCode } from "./name-label";
 import { eligibleReplacements, type Candidate, type Matches } from "./replacement-model";
+import { HelpLine } from "./ui/help-line";
 
 export function ViewTabs({ view, onChange }: { view: CalendarView; onChange: (v: CalendarView) => void }) {
   return (
@@ -144,7 +144,7 @@ export function ReplacementSuggestions({ shift, onChoose }: { shift: Shift; onCh
   return (
     <div className="space-y-1 rounded-lg border border-slate-200 bg-og-card p-2" data-testid="replacement-suggestions">
       <p className="text-sm font-semibold text-slate-900">Suggested</p>
-      {shown.length > 0 ? <ShortHelp className="text-xs text-slate-600" details={`Eligible caregivers only, in the order of the agency's matching rule (${q.data.ruleVersion}, ${q.data.ruleStatus}). ${more}`}>Best match first.</ShortHelp> : null}
+      {shown.length > 0 ? <HelpLine details={`Eligible caregivers only, in the order of the agency's matching rule (${q.data.ruleVersion}, ${q.data.ruleStatus}). ${more}`}>Best match first.</HelpLine> : null}
       {eligible.length === 0 ? <p className="text-sm text-slate-700" data-testid="no-eligible">No eligible caregiver was found for this time. The shift stays flagged until one is assigned.</p> : (
         <ul className="space-y-1">
           {shown.map((c: Candidate, n) => (

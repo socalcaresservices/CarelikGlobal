@@ -12,6 +12,7 @@ import { actionError, ELIGIBILITY_LABEL, scoreLabel } from "./readiness/format";
 import type { Candidate, Matches } from "./readiness/matching-panel";
 import { SummarySection } from "./ui/summary-section";
 import { ClientCalendarHours } from "./client-calendar-hours";
+import { HelpLine } from "./ui/help-line";
 
 const field = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1 text-sm min-h-[44px] md:min-h-[32px]";
 const hm = (min: number) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
@@ -43,7 +44,7 @@ export function ClientCaregiverFinder({ clientId }: { clientId: string }) {
   const eligible = m?.candidates.filter((c) => c.eligibility === "eligible") ?? [];
   const others = m?.candidates.filter((c) => c.eligibility !== "eligible") ?? [];
   return (
-    <SummarySection title="Find caregivers" id="find-caregivers" summary="Who could work this client's service at a chosen time">
+    <SummarySection title="Find caregivers" helpLabel="About this search" help="Lists who could work this client's service at a chosen time. It assigns nobody." id="find-caregivers" summary="Who could work this client's service at a chosen time">
       <div className="space-y-3" data-testid="caregiver-finder">
         <div className="grid gap-2 sm:grid-cols-4">
           <label className="text-sm font-medium text-slate-800">Service
@@ -60,7 +61,7 @@ export function ClientCaregiverFinder({ clientId }: { clientId: string }) {
         {date ? <ClientCalendarHours clientId={clientId} month={date.slice(0, 7)} /> : null}
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" disabled={find.isPending} onClick={run}>{find.isPending ? "Looking…" : "Find caregivers"}</Button>
-          <span className="text-xs text-slate-600">A suggestion is not an assignment. Nobody is scheduled from here.</span>
+          <HelpLine>A suggestion is not an assignment. Nobody is scheduled from here.</HelpLine>
         </div>
         {formError ? <p role="alert" className="text-sm text-red-700">{formError}</p> : null}
         {find.isError ? <p role="alert" className="text-sm text-red-700">{actionError(find.error, "Caregivers could not be found.")}</p> : null}

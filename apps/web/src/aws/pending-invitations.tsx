@@ -3,6 +3,7 @@ import { useAuth } from "@carelik/auth";
 import { meQueryKey, useAwsApi, useMyPendingInvitations } from "./aws-workspace";
 import { useCgT } from "./cg-shell-i18n";
 import type { MessageKey } from "@/i18n/en";
+import { HelpLine } from "./ui/help-line";
 
 const ROLE_NAME: Record<string, string> = {
   organization_admin: "Administrator", manager: "Manager", scheduler: "Scheduler", coordinator: "Coordinator", staff: "Staff", read_only: "Read-only",
@@ -26,7 +27,7 @@ export function PendingInvitations() {
   return (
     <section aria-label={t("cg.inv.aria")} className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-left">
       <h2 className="text-sm font-semibold text-amber-950">{invitations.length === 1 ? t("cg.inv.single") : t("cg.inv.multiple")}</h2>
-      <p className="mt-1 text-sm text-amber-950">{t("cg.inv.note")}</p>
+      <HelpLine>{t("cg.inv.note")}</HelpLine>
       <ul className="mt-2 space-y-2">
         {invitations.map((i) => (
           <li key={i.organizationId} className="flex flex-wrap items-center justify-between gap-2">

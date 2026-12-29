@@ -64,7 +64,7 @@ export function CaregiverExperience({ caregiverRecordId }: { caregiverRecordId: 
   const q = useQuery({ queryKey: ["caregiver-experience", activeOrganizationId, caregiverRecordId], queryFn: async () => (await api.get<{ experience: Experience }>(`/v1/caregivers/${caregiverRecordId}/experience`, { organizationId: activeOrganizationId })).experience, enabled: !!activeOrganizationId });
   const reviewed = q.data?.reviewed;
   const summaryText = q.data ? (q.data.tags.length ? q.data.tags.map((t) => t.label).join(", ") : "Not provided") : undefined;
-  return <SummarySection title="Experience" testId="caregiver-experience"
+  return <SummarySection title="Experience" help="Experience the agency has confirmed, used in matching." testId="caregiver-experience"
     status={q.data ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${reviewed ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{reviewed ? "Reviewed" : "Needs review"}</span> : undefined}
     summary={summaryText}><div className="space-y-2">
     {q.isLoading ? <p role="status">Loading…</p> : null}
@@ -102,7 +102,7 @@ export function ClientExperience({ clientId }: { clientId: string }) {
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   const q = useQuery({ queryKey: ["client-experience", activeOrganizationId, clientId], queryFn: async () => (await api.get<{ requirements: Requirement[] }>(`/v1/clients/${clientId}/experience-requirements`, { organizationId: activeOrganizationId })).requirements, enabled: !!activeOrganizationId });
-  return <SummarySection title="Experience preferences" summary={q.data ? (q.data.length ? `${q.data.length} requirement${q.data.length === 1 ? "" : "s"}` : "Not provided") : undefined}><div className="space-y-2">
+  return <SummarySection title="Experience preferences" help="Client requirements and preferences used in matching." summary={q.data ? (q.data.length ? `${q.data.length} requirement${q.data.length === 1 ? "" : "s"}` : "Not provided") : undefined}><div className="space-y-2">
     {q.isLoading ? <p role="status">Loading…</p> : null}
     {q.isError || tags.isError ? <p role="alert">{actionError(q.error ?? tags.error, "Preferences could not be loaded.")}</p> : null}
     {q.data ? <>{q.data.length ? <ul className="text-sm">{q.data.map((r) => <li key={r.tagId}>{r.label} · {r.mandatory ? "Mandatory" : "Optional"}</li>)}</ul> : <p className="text-sm">Not provided</p>}
@@ -151,7 +151,7 @@ export function MatchingLocation({ caregiverRecordId, clientId }: { caregiverRec
   const [saved, setSaved] = useState(false);
   const q = useMatchingLocation(path);
   const status = useQuery({ queryKey: ["location-data", activeOrganizationId], queryFn: async () => (await api.get<{ status: { distanceDataLoaded: boolean } }>("/v1/location-data", { organizationId: activeOrganizationId })).status, enabled: !!activeOrganizationId });
-  return <SummarySection title="Location" summary={q.data ? `ZIP: ${q.data.zip ?? "Not provided"}${q.data.city ? ` · ${q.data.city}` : ""}` : undefined}><div className="space-y-2">
+  return <SummarySection title="Location" help="Where the caregiver is based and will travel." summary={q.data ? `ZIP: ${q.data.zip ?? "Not provided"}${q.data.city ? ` · ${q.data.city}` : ""}` : undefined}><div className="space-y-2">
     {q.isLoading ? <p role="status">Loading…</p> : null}
     {q.isError || status.isError ? <p role="alert">{actionError(q.error ?? status.error, "Location could not be loaded.")}</p> : null}
     {q.data ? <><Button type="button" variant="secondary" aria-expanded={editing} onClick={() => confirmLeave(() => { setEditing((v) => !v); setSaved(false); }, "location")}>{editing ? "Close location" : "Edit location"}</Button>

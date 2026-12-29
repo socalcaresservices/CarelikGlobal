@@ -10,6 +10,7 @@ import { useAwsApi } from "./aws-workspace";
 import { useOffices } from "./offices-data";
 import { ExportMenu } from "./export-menu";
 import { hoursText, statusLabel, useWorklistAvailable, WORKLIST_COLUMNS, WORKLIST_STATUSES, type WorklistRow } from "./authorization-worklist-data";
+import { InfoTip } from "./ui/info-tip";
 
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
 const TONE: Record<string, string> = { missing: "bg-red-100 text-red-900", expired: "bg-red-100 text-red-900", exhausted: "bg-red-100 text-red-900", expiring: "bg-amber-100 text-amber-900", nearly_exhausted: "bg-amber-100 text-amber-900", ok: "bg-emerald-100 text-emerald-900" };
@@ -48,12 +49,12 @@ export function AuthorizationWorklistPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <h1 className="text-2xl font-semibold">Authorization Worklist</h1>
+        <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Authorization Worklist</h1><InfoTip label="About Authorization Worklist">Authorizations to review for the chosen month.</InfoTip></div>
         <div className="flex flex-wrap gap-2">
           <ExportMenu basename="authorization-worklist" sheet="Authorizations" columns={WORKLIST_COLUMNS} rows={rows} notes={[`Month: ${month || "all"}`]} />
         </div>
       </div>
-      <h1 className="hidden print:block text-xl font-semibold">Authorization Worklist{month ? ` — ${month}` : ""}</h1>
+      <div className="flex items-center gap-1.5"><h1 className="hidden print:block text-xl font-semibold">Authorization Worklist{month ? ` — ${month}` : ""}</h1><InfoTip label="About this section">Authorizations to review for the chosen month.</InfoTip></div>
 
       <section aria-label="Authorization dashboard" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {WORKLIST_STATUSES.map(([s, label]) => (
@@ -65,7 +66,7 @@ export function AuthorizationWorklistPage() {
       <section aria-label="Hours" className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="hours-summary">
         {([["Authorized", hours.a], ["Used", hours.u], ["Scheduled", hours.s], ["Remaining", hours.r]] as const).map(([l, v]) => <Card key={l}><p className="text-sm text-slate-600">{l} (hours)</p><p className="text-xl font-semibold">{hoursText(v) || "0"}</p></Card>)}
       </section>
-      {officesOn && byOffice.length > 1 ? <section aria-label="By office"><h2 className="text-lg font-semibold">By office</h2>
+      {officesOn && byOffice.length > 1 ? <section aria-label="By office"><div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">By office</h2><InfoTip label="About By office">The worklist figures grouped by office.</InfoTip></div>
         <table className="min-w-full text-left text-sm"><thead><tr><th className="py-1 pr-3">Office</th><th className="pr-3">Services</th><th className="pr-3">Need attention</th><th>Remaining (hours)</th></tr></thead>
           <tbody>{byOffice.map((o) => <tr key={o.name}><td className="py-1 pr-3">{o.name}</td><td className="pr-3">{o.total}</td><td className="pr-3">{o.attention}</td><td>{hoursText(o.remaining)}</td></tr>)}</tbody></table></section> : null}
 

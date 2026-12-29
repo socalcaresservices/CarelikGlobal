@@ -12,7 +12,6 @@ import { formatDateOnly, formatDateTime, formatDuration } from "@/lib/service-ve
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useAwsApi } from "./aws-workspace";
 import { prepareDocumentFile } from "./document-file";
-import { ShortHelp } from "./help-text";
 import {
   RECOVERY_ROLE_LABEL,
   REQUEST_STATE_LABEL,
@@ -20,6 +19,7 @@ import {
   type ConfirmationRequestRow,
   type RecipientRole,
 } from "./signature-recovery-format";
+import { InfoTip } from "./ui/info-tip";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error && cause.message ? cause.message : fallback);
 const input = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm";
@@ -58,8 +58,7 @@ export function SignatureRecoveryCard({ visitId, organizationId, canManage, canR
   const requests = list.data ?? [];
   return (
     <Card className="space-y-3 p-4">
-      <h2 className="text-base font-semibold text-slate-950">Get the missing signature</h2>
-      <ShortHelp className="text-sm text-slate-700" details="While a request is open, the visit waits here instead of in Action needed. It is never closed for you, and billing is approved separately.">Ask the client or their representative to confirm this visit now. Nothing becomes billable until a person accepts the confirmation.</ShortHelp>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Get the missing signature</h2><InfoTip label="About Get the missing signature">Ask the client or representative to confirm this visit. Nothing is billable until a person accepts it. While open, the visit waits here, not in Action needed; billing is approved separately.</InfoTip></div>
       {recoveryState === "awaiting_response" ? <p className="rounded-lg bg-violet-50 p-2 text-sm text-violet-900">Waiting for the confirmation.</p> : null}
       {recoveryState === "response_to_review" ? <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">A response came in. Review it below.</p> : null}
 
@@ -134,12 +133,14 @@ function RequestForm({ onCreate }: { onCreate: (body: RequestBody, key: string) 
         <legend className="text-sm font-medium text-slate-700">How</legend>
         <label className="flex gap-2 text-sm">
           <input type="radio" name="channel" checked={channel === "link"} onChange={() => { setChannel("link"); setDays("7"); }} className="mt-1" />
-          <span><span className="font-medium">Secure link + code by phone.</span> <span className="block text-xs text-slate-600">You copy the link and send it yourself. The 6-digit code is given only by phone, after you confirm who you are speaking to.</span></span>
+          <span className="font-medium">Secure link + code by phone.</span>
         </label>
+        <InfoTip label="About this option">You copy the link and send it yourself. The 6-digit code is given only by phone, after you confirm who you are speaking to.</InfoTip>
         <label className="flex gap-2 text-sm">
           <input type="radio" name="channel" checked={channel === "paper"} onChange={() => { setChannel("paper"); setDays("14"); }} className="mt-1" />
-          <span><span className="font-medium">Paper form.</span> <span className="block text-xs text-slate-600">The person signs a paper form; you upload a scan or photo of it.</span></span>
+          <span className="font-medium">Paper form.</span>
         </label>
+        <InfoTip label="About this option">The person signs a paper form; you upload a scan or photo of it.</InfoTip>
       </fieldset>
       <label className="block text-sm font-medium text-slate-700">Person who will confirm
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} className={input} autoComplete="off" />

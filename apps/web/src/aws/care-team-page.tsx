@@ -270,7 +270,7 @@ function CaregiverFiles({ caregiverRecordId }: { caregiverRecordId: string }) {
   if (!hasPermission("documents.read")) return null;
   const mine = (docs.data ?? []).filter((d) => d.caregiverRecordId === caregiverRecordId && d.latestVersionId);
   return (
-    <SummarySection title="Documents" summary={docs.data ? `${mine.length} file${mine.length === 1 ? "" : "s"}` : undefined}>
+    <SummarySection title="Documents" help="Documents for this caregiver and their review status." summary={docs.data ? `${mine.length} file${mine.length === 1 ? "" : "s"}` : undefined}>
       {docs.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
       {docs.isError ? <p role="alert" className="text-sm text-red-700">{message(docs.error, "Documents could not be loaded.")}</p> : null}
       {docs.data && mine.length === 0 ? <p className="text-sm text-slate-700">No files uploaded.</p> : null}
@@ -325,7 +325,7 @@ function ProfileHeader({ c, onOpen }: { c: Caregiver; onOpen: (tab: ProfileTabId
         <div className="min-w-0">
           <Link to="/care-team" className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-og-accent underline md:min-h-0">Caregivers</Link>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <h1 className="text-[22px] font-bold leading-tight tracking-tight text-og-ink">{caregiverName(c)}</h1>
+            <h1 className="text-[22px] font-bold leading-tight tracking-tight text-og-ink">{caregiverName(c)}</h1><InfoTip label="About this caregiver page">Profile, readiness, assignments, availability and documents for one caregiver.</InfoTip>
             <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${candidate ? "bg-amber-100 text-amber-900" : EMPLOYMENT_BADGE[status]}`}>{candidate ? CAREGIVER_STATUS_LABEL[c.status] : status === "active" ? "Active employee" : EMPLOYMENT_LABEL[status]}</span>
             {!c.hasSignIn && (overrides.data ?? []).some((o) => o.caregiverRecordId === c.caregiverRecordId) ? <OverrideBadge /> : null}
           </div>
@@ -416,7 +416,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
     <section aria-label="Profile details" className={cardClass}>
       <LeaveGuard />
       <div className="flex min-h-[58px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-og-line px-[18px] py-2.5 max-[900px]:px-3.5">
-        <h2 className="text-[15px] font-bold">{editing ? "Edit profile" : "Profile details"}</h2>
+        <h2 className="text-[15px] font-bold">{editing ? "Edit profile" : "Profile details"}</h2><InfoTip label={`About ${editing ? "Edit profile" : "Profile details"}`}>The caregiver&apos;s name, contact, employment, offices and travel details.</InfoTip>
         <div className="min-w-0 flex-[1_1_60px] text-[13px]">
           {editing && edit.busy ? <p role="status" className="text-og-sub">Saving…</p> : null}
           {editing && edit.error ? <p role="alert" className="text-red-700">{edit.error}</p> : null}
@@ -433,7 +433,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
       <div className={`grid divide-og-line max-[900px]:grid-cols-1 max-[900px]:divide-y ${canManage ? "min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] min-[901px]:divide-x" : ""}`}>
         {canManage ? (
           <div className={column}>
-            <h3 className={columnTitle}>Contact and access</h3>
+            <div className="flex items-center gap-1.5"><h3 className={columnTitle}>Contact and access</h3><InfoTip label="About Contact and access">Contact details and the app sign-in.</InfoTip></div>
             {editing ? (
               <div data-testid="row-name">
                 <Field label="First name">{text("First name", edit.first, "first")}</Field>
@@ -447,7 +447,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
                   <input type="email" aria-label={summary ? "Contact email" : "Caregiver contact email"} value={edit.email} maxLength={254} autoComplete="off" placeholder="Enter the caregiver's email" disabled={off}
                     onChange={(e) => edit.set({ email: e.target.value })} className={editInput} />
                   {summary ? <ContactEmailNotes caregiverRecordId={c.caregiverRecordId} summary={summary} onCleared={() => edit.set({ email: undefined })} />
-                    : <span className={hint}>{!hasPermission("staff.read") ? "Your role cannot view the saved contact. " : roster.isError ? "Saved contact could not be loaded. " : ""}Saving a contact address does not update an existing sign-in email.</span>}
+                    : <span className={`${hint} flex items-center gap-1.5`}>{!hasPermission("staff.read") ? "Your role cannot view the saved contact. " : roster.isError ? "Saved contact could not be loaded. " : ""}<InfoTip label="About the contact email">Saving a contact address does not update an existing sign-in email.</InfoTip></span>}
                 </>
               ) : summary ? contact ?? muted("Not recorded")
                 : !hasPermission("staff.read") ? muted("Your role cannot view the saved contact.") : roster.isError ? <span role="alert" className="text-red-700">Saved contact could not be loaded.</span> : roster.isLoading ? "Loading…" : contact ?? muted("Not recorded")}
@@ -455,7 +455,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
             <div data-testid="row-app-signin">
               <Field label="Sign-in email">
                 {signInEmail ?? muted(summary ? (summary.signinState === "none" ? "No sign-in yet" : summary.signinState === "removed" ? "App access removed" : "Address held by the sign-in service") : c.hasSignIn ? "Address held by the sign-in service" : "No sign-in yet")}
-                {differs ? <span className="block text-xs font-medium text-amber-900" data-testid="signin-differs">Different from the contact email. {summary ? "Shift alerts go to the contact email; the sign-in stays as it is." : "Open-shift alerts go to the contact email; the sign-in stays as it is."}</span> : null}
+                {differs ? <span className="flex items-center gap-1.5 text-xs font-medium text-amber-900" data-testid="signin-differs">Different from the contact email<InfoTip label="About the two addresses">{summary ? "Shift alerts go to the contact email; the sign-in stays as it is." : "Open-shift alerts go to the contact email; the sign-in stays as it is."}</InfoTip></span> : null}
               </Field>
               <Field label="App access" panel={signIn && summary ? <SigninManager caregiverRecordId={c.caregiverRecordId} summary={summary} onSendInvitation={onManageSignIn} /> : null}>
                 <StatusChip tone={signInState === "active" ? "ok" : signInState === "pending" ? "warn" : "neutral"}>
@@ -468,7 +468,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
         ) : null}
         {canManage ? (
           <div className={column}>
-            <h3 className={columnTitle}>Employment</h3>
+            <div className="flex items-center gap-1.5"><h3 className={columnTitle}>Employment</h3><InfoTip label="About Employment">Employment status and dates.</InfoTip></div>
             <FieldRows names={{ "Employment status": "Status", "Manage employment status": "Change status" }}>
               <EmploymentStatusRow caregiverRecordId={c.caregiverRecordId} onChanged={refreshCareTeam} />
             </FieldRows>
@@ -499,7 +499,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
           </div>
         ) : null}
         <div className={column}>
-          <h3 className={columnTitle}>Offices and travel</h3>
+          <div className="flex items-center gap-1.5"><h3 className={columnTitle}>Offices and travel</h3><InfoTip label="About Offices and travel">The caregiver&apos;s offices and where they are willing to travel.</InfoTip></div>
           <div data-testid="row-offices">
             <Field label="Primary office" panel={office ? <OfficeAssignmentsControl kind="caregiver" subjectId={c.caregiverRecordId} /> : null}>
               {officeIds === null ? muted("Not available yet") : officeIds[0] ? officeName(officeIds[0]) : muted("Unassigned")}
@@ -552,7 +552,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
                 <select aria-label="Travel coverage" value={edit.coverage} disabled={off} onChange={(e) => edit.set({ coverage: e.target.value })} className={editInput}>
                   {Object.entries(COVERAGE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
-                <InfoTip label="About travel preferences" title="Travel radius and coverage">Blank radius uses the agency starting value, {travel.agencyDefaultRadiusMiles} miles. These are preferences: they do not block or assign shifts.</InfoTip>
+                  <InfoTip label="About travel preferences" title="Travel radius and coverage">Blank radius uses the agency starting value, {travel.agencyDefaultRadiusMiles} miles. These are preferences: they do not block or assign shifts.</InfoTip>
               </>
             ) : COVERAGE_LABEL[coverage]}
             {!editing && travel && coverage === "preferred_counties" && counties?.length === 0 ? <span className="text-xs font-medium text-amber-900">No county chosen yet</span> : null}

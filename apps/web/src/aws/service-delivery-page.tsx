@@ -13,6 +13,7 @@ import { clientLabel } from "./name-label";
 import { defaultMonth } from "./planned-usage-model";
 import { GROUP_LABEL, STATUS_CHOICES, deliveryWord, groupOf, monthRange, type DeliveryGroup, type DeliveryRow } from "./service-delivery-model";
 import { KpiCard, KpiRow, StackBar } from "./utilisation-ui";
+import { InfoTip } from "./ui/info-tip";
 
 const field = "block max-w-full min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -111,8 +112,7 @@ export function ServiceDeliveryPage() {
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-xl font-semibold text-og-ink">Service delivery</h1>
-        <p className="mt-1 text-sm text-og-sub">Each scheduled shift and whether the care was delivered. A visit done at a different time the same day is Completed — Time changed, not missed. To change a schedule or fix a visit, use the links on the row.</p>
+        <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-og-ink">Service delivery</h1><InfoTip label="About Service delivery">Each scheduled shift and whether care was delivered. A visit at a different time the same day is Completed — Time changed, not missed. Use the row links to change a schedule or visit.</InfoTip></div>
       </div>
       <KpiRow>
         <KpiCard label="Scheduled shifts" value={all.length} note="this month, all statuses" />

@@ -284,7 +284,7 @@ export function AssignmentsCard({ clientId, caregiverRecordId }: { clientId?: st
   );
   if (side === "client") return <div>{body}</div>;
   return (
-    <SummarySection title={title} defaultOpen={unfunded > 0}
+    <SummarySection title={title} help="Which caregivers are assigned to which clients and services, and between which dates." defaultOpen={unfunded > 0}
       status={unfunded > 0 ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">{unfunded} without authorization</span> : undefined}
       summary={assignments.data ? `${open.length} current or upcoming` : undefined}>
       {body}

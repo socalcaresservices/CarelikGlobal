@@ -49,7 +49,7 @@ export function AuthorizationReviewCard({ visitId }: { visitId: string }) {
   const open = data.reviews.find((r) => !r.resolvedAt);
   return (
     <Card className="space-y-2 p-3" data-testid="authorization-review">
-      <h2 className="text-base font-semibold text-slate-950">{open ? "The authorization was lowered after this visit was confirmed" : "Authorization review (resolved)"}</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{open ? "The authorization was lowered after this visit was confirmed" : "Authorization review (resolved)"}</h2><InfoTip label={`About ${open ? "The authorization was lowered after this visit was confirmed" : "Authorization review (resolved)"}`}>A confirmed visit that the authorization change affects, kept here until a person reviews it.</InfoTip></div>
       {data.reviews.map((r) => (
         <div key={r.reviewId} className="rounded-lg bg-slate-50 p-3 text-sm text-slate-800">
           <p>

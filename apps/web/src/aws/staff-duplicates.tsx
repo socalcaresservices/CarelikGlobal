@@ -8,6 +8,8 @@ import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { ApiRequestError } from "../lib/aws-api";
 import { useAwsApi } from "./aws-workspace";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 type Dup = {
   groupId: string; matchBasis: "email" | "phone" | "name"; staffKey: string; source: string; profileId: string | null; displayName: string; staffTypeName: string | null;
@@ -71,13 +73,13 @@ export function PossibleDuplicates() {
         <details className="rounded-md border border-slate-200 bg-og-card px-3" data-testid="possible-duplicates">
           <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-semibold text-og-ink md:min-h-[32px]">Possible duplicates ({groups.size})</summary>
           <div className="space-y-3 pb-3 text-sm text-slate-800">
-            <p>These people appear more than once. Nothing is merged unless you choose it. A merge keeps one record and makes the other inactive; it never deletes anything.</p>
+            <HelpLine>These people appear more than once. Nothing is merged unless you choose it. A merge keeps one record and makes the other inactive; it never deletes anything.</HelpLine>
             {done ? <p role="status" className="rounded-md bg-emerald-50 px-3 py-1.5 text-emerald-900">{done}</p> : null}
             {[...groups.entries()].map(([id, members]) => {
               const mergeable = members.filter((m) => m.canMerge);
               return (
                 <section key={id} aria-label={`${WHY[members[0]!.matchBasis]}: ${members[0]!.displayName}`} className="space-y-1 rounded-md border border-slate-200 p-2">
-                  <h3 className="font-semibold text-og-ink">{WHY[members[0]!.matchBasis]}</h3>
+                  <div className="flex items-center gap-1.5"><h3 className="font-semibold text-og-ink">{WHY[members[0]!.matchBasis]}</h3><InfoTip label={`About ${WHY[members[0]!.matchBasis]}`}>Records that look like the same person, with the reason they matched.</InfoTip></div>
                   <ul className="space-y-1">
                     {members.map((m) => (
                       <li key={m.staffKey} className="flex flex-wrap items-center justify-between gap-2">

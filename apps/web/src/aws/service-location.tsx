@@ -12,6 +12,8 @@ import { useAwsApi } from "./aws-workspace";
 import { BASIS_TEXT, locationSummary, MISSING_WORD, useServiceLocation } from "./service-location-data";
 import { useOffices } from "./offices-data";
 import { OfficeAssignmentsControl, AssignmentHistory } from "./office-assignments";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base min-h-[44px] md:min-h-[36px]";
@@ -57,7 +59,7 @@ export function ServiceLocationCard({ clientId }: { clientId: string }) {
   const suggestion = l.countySuggestion && !form.county ? l.countySuggestion : null;
   return (
     <Card className="p-3" id="service-location" data-testid="service-location">
-      <h2 className="text-base font-semibold text-slate-950">Service location</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Service location</h2><InfoTip label="About Service location">Where care is delivered and which office manages the client&apos;s shifts.</InfoTip></div>
       {!editing ? (
         <>
           <p className="mt-1 text-base font-medium text-slate-950" data-testid="location-summary">{locationSummary(l)}</p>
@@ -67,9 +69,9 @@ export function ServiceLocationCard({ clientId }: { clientId: string }) {
             </p>
           ) : null}
           <dl className="mt-2 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-            <div><dt className="text-xs font-medium text-slate-600">Service address</dt><dd>{l.city || l.zip ? `${l.city ?? "—"}, ${l.state} ${l.zip ?? "—"}` : "—"}</dd><dd className="text-xs text-slate-600">Where the caregiver goes. Open-shift matching uses this city.</dd></div>
-            <div><dt className="text-xs font-medium text-slate-600">Service county</dt><dd>{l.county ? `${l.county} County` : "Not set"}</dd><dd className="text-xs text-slate-600">Used for county reports and filters.</dd></div>
-            <div><dt className="text-xs font-medium text-slate-600">Coordinating office</dt><dd>{l.office ? l.office.name : "Not set"}</dd><dd className="text-xs text-slate-600">Manages this client&apos;s shifts and coverage requests.{l.otherOffices.length ? ` Also assigned: ${l.otherOffices.map((o) => o.name).join(", ")}.` : ""}</dd></div>
+            <div><dt className="flex items-center gap-1.5 text-xs font-medium text-slate-600">Service address<InfoTip label="About service address">Where the caregiver goes. Open-shift matching uses this city.</InfoTip></dt><dd>{l.city || l.zip ? `${l.city ?? "—"}, ${l.state} ${l.zip ?? "—"}` : "—"}</dd></div>
+            <div><dt className="flex items-center gap-1.5 text-xs font-medium text-slate-600">Service county<InfoTip label="About service county">Used for county reports and filters.</InfoTip></dt><dd>{l.county ? `${l.county} County` : "Not set"}</dd></div>
+            <div><dt className="flex items-center gap-1.5 text-xs font-medium text-slate-600">Coordinating office<InfoTip label="About coordinating office">Manages this client&apos;s shifts and coverage requests.</InfoTip></dt><dd>{l.office ? l.office.name : "Not set"}</dd>{l.otherOffices.length ? <dd className="text-xs text-slate-600">Also assigned: {l.otherOffices.map((o) => o.name).join(", ")}</dd> : null}</div>
           </dl>
           <Button type="button" variant={l.complete ? "secondary" : "primary"} className="mt-2 min-h-11" onClick={open} data-testid="location-edit">{l.complete ? "Edit service location" : "Complete the service address"}</Button>
           {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Saved. The change is in the client&apos;s history.</p> : null}
@@ -97,7 +99,7 @@ export function ServiceLocationCard({ clientId }: { clientId: string }) {
               {!l.office ? <option value="">{activeOffices.length === 0 ? "No offices yet" : "Choose an office"}</option> : null}
               {activeOffices.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}{o.isActive ? "" : " (retired)"}</option>)}
             </select>
-            <p className="mt-1 text-xs text-slate-600">The office is always your choice; nothing is picked for you.</p>
+            <HelpLine>The office is always your choice; nothing is picked for you.</HelpLine>
           </div>
           {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
           <div className="flex gap-2 sm:col-span-2"><Button type="submit" className="min-h-11" disabled={state.busy}>{state.busy ? "Saving…" : "Save service location"}</Button><Button type="button" variant="secondary" className="min-h-11" disabled={state.busy} onClick={close}>Cancel</Button></div>

@@ -10,6 +10,7 @@ import type { AwsApiClient } from "@/lib/aws-api";
 import { formatClockTime, formatDateOnly, formatDuration, setAgencyTimeZone } from "@/lib/service-verification";
 import { StrokePad, type Strokes } from "./stroke-pad";
 import { useLinkToken } from "./care-public-pages";
+import { InfoTip } from "./ui/info-tip";
 
 interface VisitToConfirm {
   agencyName: string;
@@ -149,7 +150,7 @@ function ConfirmVisit({ api }: { api: AwsApiClient }) {
   return (
     <Shell title={visit.agencyName}>
       <Card className="space-y-2 p-4">
-        <h2 className="text-base font-semibold text-slate-950">{t("cv.check")}</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{t("cv.check")}</h2><InfoTip label={`About ${t("cv.check")}`}>Check the visit details before you answer.</InfoTip></div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
           <dt className="text-slate-500">{t("cv.service")}</dt><dd className="font-medium">{visit.serviceName}</dd>
           <dt className="text-slate-500">{t("cv.date")}</dt><dd className="font-medium">{dateOf(visit.serviceDate)}</dd>

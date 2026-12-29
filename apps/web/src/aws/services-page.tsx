@@ -15,7 +15,9 @@ import { ConcurrentCarePanel } from "./concurrent-care-panel";
 import { useConcurrentCare } from "./concurrent-care-data";
 import type { ApprovalLite } from "./workforce-model";
 import * as ui from "./setup-ui";
-import { pillOff, pillOk, setupButton, setupCard, setupLink, setupPrimary, setupTitle } from "./setup-ui";
+import { pillOff, pillOk, setupButton, setupCard, setupLink, setupPrimary } from "./setup-ui";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
@@ -51,8 +53,7 @@ function AddServiceForm({ onClose }: { onClose: () => void }) {
   }
   return (
     <section className={`${setupCard} p-3.5`} aria-label="Add a service">
-      <h2 className="text-[15px] font-bold text-og-ink">Add a service</h2>
-      <p className="mt-1 text-xs text-slate-600">The code cannot be changed later. Use the code your payer uses.</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-[15px] font-bold text-og-ink">Add a service</h2><InfoTip label="About Add a service">Adds a service to the agency&apos;s list. The code cannot be changed later. Use the code your payer uses.</InfoTip></div>
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-2 grid gap-2 sm:grid-cols-3">
         <div><label htmlFor="svc-code" className="block text-sm font-medium text-slate-700">Code</label><input id="svc-code" value={code} maxLength={20} autoComplete="off" onChange={(e) => { setCode(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
         <div className="sm:col-span-2"><label htmlFor="svc-name" className="block text-sm font-medium text-slate-700">Name</label><input id="svc-name" value={name} maxLength={80} onChange={(e) => { setName(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
@@ -129,7 +130,7 @@ function OfficeOfferingForm({ s, offices, saved }: { s: AgencyService; offices: 
           ))}
         </div>
       </fieldset>
-      <p className="text-xs text-og-sub">This is for your agency&apos;s information. It approves nobody and blocks no shift.</p>
+      <HelpLine>This is for your agency&apos;s information. It approves nobody and blocks no shift.</HelpLine>
       <button type="submit" className={`${setupButton} mt-1`} disabled={state.busy || !changed}>{state.busy ? "Saving…" : "Save offices"}</button>
       {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="mt-1 text-emerald-800">Changes saved</p> : null}
@@ -196,7 +197,7 @@ function ServiceRow({ s, canManage, concurrent, facts, color, offering }: { s: A
                 <button type="button" className={setupButton} onClick={() => setMode("view")}>Cancel</button>
               </form>
             ) : null}
-            {s.isActive ? <p className="mt-2 text-xs text-og-sub">Deactivating a service is refused while clients still have current authorizations for it.</p> : null}
+            {s.isActive ? <HelpLine>Deactivating a service is refused while clients still have current authorizations for it.</HelpLine> : null}
             {offering && offering.offices.length > 0 ? <OfficeOfferingForm key={offering.saved.join()} s={s} offices={offering.offices} saved={offering.saved} /> : null}
             {concurrent !== null ? <ConcurrentCareControl s={s} allowed={concurrent} /> : null}
             {state.error ? <p role="alert" className="mt-1 text-sm text-red-700">{state.error}</p> : null}
@@ -220,7 +221,7 @@ function ConcurrentCareStrip() {
   return (
     <>
       <div className={`${setupCard} flex flex-col items-start gap-2 px-3.5 py-3 md:flex-row md:items-center md:gap-3 md:px-[18px] md:py-2.5`}>
-        <h2 className="text-[15px] font-bold text-og-ink">Two-caregiver approvals</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-[15px] font-bold text-og-ink">Two-caregiver approvals</h2><InfoTip label="About Two-caregiver approvals">Which services allow two caregivers at once.</InfoTip></div>
         <p className="flex-1 text-[13px] text-og-sub">{ov.permissions.approve ? `${pending} pending` : null}</p>
         <button type="button" className={setupButton} aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Hide approvals" : "View approvals"}</button>
       </div>
@@ -272,7 +273,7 @@ export function ServicesPage() {
   return (
     <div className="space-y-3.5">
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className={setupTitle}>Services</h1>
+        <div className="flex min-w-0 flex-[1_1_200px] items-center gap-1.5"><h1 className="text-[22px] font-bold text-og-ink">Services</h1><InfoTip label="About Services">The services the agency offers.</InfoTip></div>
         {canManage && !adding ? <button type="button" className={setupPrimary} onClick={() => setAdding(true)}>Add service</button> : null}
       </header>
       {!canManage ? <p className="text-[13px] text-og-sub">Only the agency Administrator can change this list.</p> : null}

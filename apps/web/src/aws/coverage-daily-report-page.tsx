@@ -7,6 +7,8 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { COVERAGE_COLUMNS, useCoverageReadiness, type CoverageReport } from "./coverage-readiness-data";
 import { exportRows } from "./report-export";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
@@ -35,9 +37,9 @@ export function CoverageDailyReportPage() {
   }
   return (
     <div className="max-w-5xl space-y-4">
-      <h1 className="text-xl font-bold tracking-tight text-og-ink">Daily coverage report</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Daily coverage report</h1><InfoTip label="About Daily coverage report">The morning report of open coverage problems, and its email setting.</InfoTip></div>
       <section aria-label="Daily report" className="space-y-2">
-        <p className="text-sm text-slate-700">One report is written each morning with everything still open. {isOwner ? "" : "Only the agency owner changes the email setting."}</p>
+        <HelpLine>One report is written each morning with everything still open. {isOwner ? "" : "Only the agency owner changes the email setting."}</HelpLine>
         {isOwner ? (
           <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void saveSettings(f.get("digest") === "on", Number(f.get("hour"))); }}>
             <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" name="digest" defaultChecked={settings.digestEnabled} /> Email the daily report to owners, managers and schedulers</label>

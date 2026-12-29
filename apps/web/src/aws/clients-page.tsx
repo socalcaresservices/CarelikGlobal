@@ -111,8 +111,8 @@ function AddClientForm({ onDone }: { onDone: (clientId: string, note?: string) =
   }
   return (
     <Card className="p-3">
-      <h2 className="text-base font-semibold text-slate-950">Add a client</h2>
-      <Hint details="Ogevia gives every client a random code. Caregivers see the code (or the label below), never the name." show>Caregivers see a code or label, never the name.</Hint>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Add a client</h2><InfoTip label="About Add a client">Creates a client profile. A draft cannot be scheduled until activated.</InfoTip></div>
+      <Hint details="Ogevia gives every client a random code. Caregivers see the code (or the label below), never the name.">Caregivers see a code or label, never the name.</Hint>
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-3 grid gap-3 sm:grid-cols-2">
         <div><label htmlFor="new-first" className="block text-sm font-medium text-slate-700">First name</label><input id="new-first" value={form.first} maxLength={80} autoComplete="off" onChange={(e) => set("first")(e.target.value)} className={inputClass} /></div>
         <div><label htmlFor="new-last" className="block text-sm font-medium text-slate-700">Last name</label><input id="new-last" value={form.last} maxLength={80} autoComplete="off" onChange={(e) => set("last")(e.target.value)} className={inputClass} /></div>

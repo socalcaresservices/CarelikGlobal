@@ -13,6 +13,8 @@ import type { TaggedRow } from "./utilisation-scope";
 import { clientLabel } from "./name-label";
 import { BANDS, clientRows, inBand, type Band, type ClientUtilRow, type Figures } from "./client-utilisation-model";
 import { percent } from "./utilisation-history-model";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 type SortKey = "available" | "name" | "authorized" | "worked" | "verified" | "billable" | "reserved" | "left" | "over" | "utilisation";
 const COLUMNS = [["Client", "client"], ["Service", "services"], ["Authorised (h)", "authorizedH"], ["Worked Hours (h)", "workedH"], ["Verified Hours (h)", "verifiedH"], ["Billable Hours (h)", "billableH"], ["Billing-Approved Hours (h)", "approvedH"], ["Scheduled / reserved in period (h)", "reservedH"], ["Available now (h)", "availNowH"], ["Historical unused (h)", "unusedH"], ["Over limit (h)", "overH"], ["Utilisation (verified)", "utilisationText"]] as const;
@@ -53,10 +55,10 @@ export function ClientUtilisation({ rows, scopeLine, exportName, failedMonths, l
   return (
     <Card className="space-y-2 p-3" data-testid="client-utilisation">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-og-ink">Client utilisation</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Client utilisation</h2><InfoTip label="About Client utilisation">Authorised, worked and verified hours for each client in the selected scope.</InfoTip></div>
         <ExportMenu basename={exportName} sheet="Client utilisation" columns={COLUMNS} rows={exportRowsData} notes={[`Filters: ${scopeLine}`, "Worked, Verified, Billable and Billing-Approved Hours are separate measures and are not added together.", "Available now is the current month only; Historical unused is completed months only."]} disabled={failedMonths.length > 0 || !!blockReason || shown.length === 0} />
       </div>
-      <p className="text-xs text-og-sub" data-testid="client-util-scope">Scope: {scopeLine}. Search and the utilisation band narrow this table only.</p>
+      <div data-testid="client-util-scope"><HelpLine>Scope: {scopeLine}. Search and the utilisation band narrow this table only.</HelpLine></div>
       <details className="text-xs text-og-sub" data-testid="client-util-definitions"><summary className="min-h-11 cursor-pointer py-2 font-semibold md:min-h-6 md:py-0">What each column means</summary>
         <ul className="list-disc space-y-0.5 pl-5">
           {(["worked", "verified", "billable", "approved"] as const).map((k) => <li key={k}><strong>{HOURS_TERMS[k].label}</strong>: {HOURS_TERMS[k].def}</li>)}
@@ -99,9 +101,9 @@ export function ClientUtilisation({ rows, scopeLine, exportName, failedMonths, l
       ) : null}
       {sel ? (
         <section aria-label="Review Scheduling Opportunity" data-testid="scheduling-review" className="space-y-1 rounded-md border border-og-line p-3 text-sm">
-          <h3 className="font-semibold text-og-ink">Review Scheduling Opportunity: {clientLabel(sel)}</h3>
+          <div className="flex items-center gap-1.5"><h3 className="font-semibold text-og-ink">Review Scheduling Opportunity: {clientLabel(sel)}</h3><InfoTip label="About this section">The month&apos;s calendar for this client, to see covered and unfilled days.</InfoTip></div>
           <p className="text-og-sub">{sel.serviceNames}. Authorised {dur(sel.authorized)}, Worked Hours {dur(sel.worked)}, Verified Hours {dur(sel.verified)}, Billable Hours {dur(sel.billable)}, scheduled / reserved {dur(sel.reserved)}, available now {dur(sel.availNow)}, historical unused {dur(sel.unused)}{sel.over > 0 ? `, over limit ${dur(sel.over)}` : ""} ({percent(sel.utilisation)} verified).</p>
-          <p className="text-og-sub">Open the calendar to see which days are covered or unfilled. Nothing is scheduled, called or messaged from here, and no reason for unused hours is stated because none is recorded.</p>
+          <HelpLine>Open the calendar to see which days are covered or unfilled. Nothing is scheduled, called or messaged from here, and no reason for unused hours is stated because none is recorded.</HelpLine>
           <Link className="inline-flex min-h-11 items-center font-semibold text-og-link underline md:min-h-8" to={`/schedule?client=${encodeURIComponent(sel.clientId)}`}>Open calendar</Link>
           {/* C5.5: qualified caregivers for this client, from the same Care Match rule as the client page (C4.4). A suggestion only: nothing is assigned. */}
           <ClientCaregiverFinder clientId={sel.clientId} />
