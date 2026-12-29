@@ -7,7 +7,7 @@ export interface OverrideTarget {
   shiftId?: string | undefined; clientId?: string | undefined; serviceId?: string | undefined; date?: string | undefined; startTime?: string | undefined; endTime?: string | undefined;
 }
 /** What the surrounding form adds to the save. */
-export interface OverrideSave { changeReason?: string; confirmLongShift?: boolean; disabled?: boolean; onSaved: (saved: { reservedMinutes: number | null; remainingMinutes: number | string | null }) => void | Promise<void> }
+export interface OverrideSave { /** Shown in the box only; never sent. */ clientName?: string | undefined; changeReason?: string; confirmLongShift?: boolean; disabled?: boolean; onSaved: (saved: { reservedMinutes: number | null; remainingMinutes: number | string | null }) => void | Promise<void> }
 interface Block { check: string; code: string; message: string; allowed: boolean; inForce: boolean }
 export interface OverridePreview { blocks: Block[]; date: string; startTime: string; endTime: string; caregiverName: string; clientCode: string | null; serviceName: string | null; endsEarlierApproval: boolean }
 

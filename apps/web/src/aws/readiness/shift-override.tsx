@@ -18,7 +18,7 @@ import type { OverridePreview, OverrideSave, OverrideTarget } from "./shift-over
  * The Owner's override, inline where a shift is saved: new shift, caregiver assignment and time change (0176).
  * The server lists every block, says which can be allowed, and saves the shift and the approvals together or not at all.
  */
-export function ShiftOverride({ target, preview, save: context }: { target: OverrideTarget; preview: OverridePreview; save: OverrideSave }) {
+export function ShiftOverride({ target, preview, save: context, note }: { target: OverrideTarget; preview: OverridePreview; save: OverrideSave; note?: string | undefined }) {
   const api = useAwsApi();
   const qc = useQueryClient();
   const { activeOrganizationId } = useOrganization();
@@ -40,9 +40,10 @@ export function ShiftOverride({ target, preview, save: context }: { target: Over
   });
   return (
     <div role="group" aria-label="Owner override" data-testid="owner-override" className="space-y-1.5 border-t border-slate-200 pt-1.5 text-sm">
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-1.5">
         <h4 className="font-semibold text-og-ink">Owner override</h4>
         <InfoTip label="About the Owner override">Allows the listed restrictions for this one shift. The shift and the approval are saved together. Your reason is kept on record. Limits, documents and approvals are not changed. Changing the time or caregiver ends the approval.</InfoTip>
+        {note ? <span className="text-xs text-slate-600">{note}</span> : null}
       </div>
       <ul className="space-y-0.5">
         {blocks.map((b) => (
@@ -54,7 +55,7 @@ export function ShiftOverride({ target, preview, save: context }: { target: Over
       {allAllowed ? (
         <>
           <p className="break-words text-slate-700" data-testid="override-scope">
-            <span className="font-medium">This shift only:</span> {formatDateOnly(preview.date)}, {preview.startTime} to {preview.endTime}, {preview.caregiverName}, {preview.clientCode ?? "client"}, {preview.serviceName ?? "service"}
+            <span className="font-medium">This shift only:</span> {formatDateOnly(preview.date)}, {preview.startTime} to {preview.endTime}, {preview.caregiverName}, {context.clientName ?? preview.clientCode ?? "client"}, {preview.serviceName ?? "service"}
           </p>
           {preview.endsEarlierApproval ? <p className="text-slate-700">The earlier approval ends and stays in history.</p> : null}
           <label className="block font-medium text-slate-800">Override reason (required)

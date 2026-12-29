@@ -46,7 +46,9 @@ describe("Owner override where the shift is saved", () => {
     const box = within(await drawer.findByRole("group", { name: "Owner override" }));
     expect(box.getByText("Synthetic daily limit.", { exact: false })).toBeInTheDocument();
     expect(box.getByText("Synthetic requirement not confirmed.", { exact: false })).toBeInTheDocument();
-    expect(box.getByTestId("override-scope")).toHaveTextContent(/This shift only: .*09:00 to 10:00, Synthetic Caregiver, CL-1, Personal care/);
+    expect(box.getByTestId("override-scope")).toHaveTextContent(/This shift only: .*09:00 to 10:00, Synthetic Caregiver, Synthetic Client, Personal care/);
+    expect(drawer.getByTestId("assignment-outcome")).toHaveClass("sr-only");       // not repeated on screen, still announced
+    expect(drawer.getByTestId("assignment-outcome")).toHaveTextContent("Blocked");
     expect(box.getByRole("button", { name: "Allow and save" })).toBeDisabled();       // a reason is required
     expect(drawer.getByRole("button", { name: "Assign" })).toBeDisabled();
     reason(box, "Synthetic: care must go ahead");

@@ -83,6 +83,9 @@ export function AssignmentChecks({ input, onReady, outcome, note, override: save
   // Where the Owner override is installed it covers availability too; the older button stays for others who hold that permission.
   const canOverride = availability.state === "blocked" && !!input?.clientId && hasPermission("availability.override") && !owner.available;
   const result = checksOutcome(ev);
+  const box = !!(owner.preview && target);
+  // The override box lists the blocks itself, so the "Blocked: ..." line is then for screen readers only.
+  const summaryTone = box && ev.outcome === "blocked" ? "sr-only" : OUTCOME_TONE[result.tone];
   const rows = GROUPS.map((g) => ({ g, o: groupOutcome(ev.checks, g) }));
   const shown = rows.filter(({ o }) => o.state !== "ok" && o.state !== "not_checked");
   const row = ({ g, o }: (typeof rows)[number]) => {
@@ -102,15 +105,15 @@ export function AssignmentChecks({ input, onReady, outcome, note, override: save
   };
   return (
     <section aria-label="Assignment checks" className="space-y-1 rounded-md border border-slate-200 bg-og-card px-2 py-1.5">
-      {outcome ? <div role="alert" data-testid="assignment-outcome" className="text-sm font-semibold text-red-800">{outcome}</div> : <p role="status" data-testid="assignment-outcome" className={`text-sm font-semibold ${OUTCOME_TONE[result.tone]}`}>{result.text}</p>}
-      {outcome ? <p className={`text-xs ${OUTCOME_TONE[result.tone]}`}>{result.text}</p> : note ? <InfoTip>{note}</InfoTip> : null}
+      {outcome ? <div role="alert" data-testid="assignment-outcome" className="text-sm font-semibold text-red-800">{outcome}</div> : <p role="status" data-testid="assignment-outcome" className={`text-sm font-semibold ${summaryTone}`}>{result.text}</p>}
+      {outcome ? <p className={`text-xs ${summaryTone}`}>{result.text}</p> : note && !box ? <InfoTip>{note}</InfoTip> : null}
       {shown.length > 0 && !owner.preview ? <ul className="space-y-1">{shown.map(row)}</ul> : null}
       <details>
         <summary className="inline-flex min-h-[44px] md:min-h-[32px] cursor-pointer items-center text-sm text-og-accent underline">Details</summary>
         <ul className="mt-1 space-y-1">{rows.filter((r) => !shown.includes(r)).map(row)}</ul>
         {ev.outcome === "warning" && ev.wouldBlockAfterActivation ? <HelpLine>Warnings do not block today. They will block assignment and new visits once readiness checks are activated{rows.some((r) => r.g.key === "service" && r.o.state === "would_block") ? " and Service checks are On" : ""}.</HelpLine> : null}
       </details>
-      {owner.preview && target ? <ShiftOverride key={JSON.stringify(target)} target={target} preview={owner.preview} save={saveWithOverride!} /> : null}
+      {owner.preview && target ? <ShiftOverride key={JSON.stringify(target)} target={target} preview={owner.preview} save={saveWithOverride!} note={outcome ? undefined : note} /> : null}
       {owner.error ? <p role="alert" className="text-sm text-red-700">{actionError(owner.error, "The override could not be checked.")}</p> : null}
       {canOverride ? (
         overriding ? (
