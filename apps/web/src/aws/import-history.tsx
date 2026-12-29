@@ -1,5 +1,6 @@
 // Import history and rollback (0115, behind the `importRollback` release switch). Lists earlier imports of this kind (who, when, file name, counts) and lets the person who
 // may create these records undo ONE import that nobody has used yet. Rollback is all or nothing and never deletes: the records become Inactive. Renders nothing where the switch is off.
+import { reportDate } from "./report-format";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@carelik/ui";
@@ -40,8 +41,8 @@ export function ImportHistory({ kind }: { kind: "people" | "clients" }) {
       <ul className="space-y-2">
         {list.map((b) => (
           <li key={b.batchId} className="rounded-md border border-og-line bg-og-card p-2" data-testid="import-batch">
-            <p className="font-medium">{b.fileName ?? "File"} · {new Date(b.createdAt).toLocaleDateString()}{b.createdByName ? ` · ${b.createdByName}` : ""}</p>
-            <p className="text-og-sub">{b.createdCount} created, {b.duplicateCount} skipped of {b.rowCount} rows{b.rolledBackAt ? ` · Rolled back ${new Date(b.rolledBackAt).toLocaleDateString()}: ${b.rolledBackReason}` : ""}</p>
+            <p className="font-medium">{b.fileName ?? "File"} · {reportDate(b.createdAt)}{b.createdByName ? ` · ${b.createdByName}` : ""}</p>
+            <p className="text-og-sub">{b.createdCount} created, {b.duplicateCount} skipped of {b.rowCount} rows{b.rolledBackAt ? ` · Rolled back ${reportDate(b.rolledBackAt)}: ${b.rolledBackReason}` : ""}</p>
             {b.canRollBack ? (
               target === b.batchId ? (
                 <div className="mt-1 space-y-1">

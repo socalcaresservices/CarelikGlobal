@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { reportDate, reportTime } from "./report-format";
 import { RecordOffice } from "./record-office";
 import { useMemo, useState } from "react";
 import { orderChainRows } from "@carelik/auth/export-order";
@@ -54,7 +55,7 @@ function ExportHistory() {
       <summary className="inline-flex min-h-6 cursor-pointer items-center [@media(pointer:coarse)]:min-h-[44px] text-sm font-semibold text-slate-800">Export history ({q.data.length})</summary>
       <ul className="mt-1 space-y-1 text-sm text-slate-700">
         {q.data.slice(0, 20).map((e) => (
-          <li key={e.exportId}>{new Date(e.requestedAt).toLocaleString()} · {e.requestedByName ?? "Someone"} · {REPORT_LABEL[e.reportKey] ?? e.reportKey} · {e.rowCount === null ? "" : `${e.rowCount} row${e.rowCount === 1 ? "" : "s"} · `} {STATUS_TEXT[e.status] ?? e.status}</li>
+          <li key={e.exportId}>{reportDate(e.requestedAt)}, {reportTime(e.requestedAt)} · {e.requestedByName ?? "Someone"} · {REPORT_LABEL[e.reportKey] ?? e.reportKey} · {e.rowCount === null ? "" : `${e.rowCount} row${e.rowCount === 1 ? "" : "s"} · `} {STATUS_TEXT[e.status] ?? e.status}</li>
         ))}
       </ul>
     </details>

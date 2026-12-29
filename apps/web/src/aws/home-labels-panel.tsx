@@ -1,5 +1,6 @@
 // Home labels (0124): a client's service address, its NFC/QR sticker, and the agency's label inventory. Stickers carry an opaque link and a printed ID only: no client name, no address.
 // Everything here appears only where the homeLabels switch is on (the settings request succeeded) and for staff who may manage clients.
+import { reportDate } from "./report-format";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -220,7 +221,7 @@ function AddressHistory({ clientId }: { clientId: string }) {
         {h.isPending ? <li>Loading…</li> : null}
         {h.isError ? <li role="alert">The history could not be loaded.</li> : null}
         {(h.data ?? []).map((e, i) => <li key={i} className="rounded-lg border border-slate-200 p-2">
-          <span className="font-medium">{ACTION_TEXT[e.action] ?? e.action}</span> · {new Date(e.occurredAt).toLocaleDateString()}{e.actorName ? ` · ${e.actorName}` : ""}
+          <span className="font-medium">{ACTION_TEXT[e.action] ?? e.action}</span> · {reportDate(e.occurredAt)}{e.actorName ? ` · ${e.actorName}` : ""}
           {e.details?.city && !e.details.scrubbed ? <span> · {e.details.city} {e.details.zip}</span> : null}
           {e.details?.before?.street ? <span> · was {e.details.before.street}, {e.details.before.city} {e.details.before.zip}</span> : null}
           {e.reason ? <span className="block text-slate-700">Reason: {e.reason}</span> : null}

@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { reportDate, reportTime } from "./report-format";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { prepareDocumentFile } from "./document-file";
 import { useAgencyClock } from "./agency-clock";
@@ -126,7 +127,7 @@ function BusinessAttachments({ record }: { record: BusinessDocument }) {
     <div className="mt-2 space-y-2">
       {(record.files ?? []).map((version, i) => <button key={version.id} type="button" disabled={busy}
         className="block text-og-link underline" onClick={() => void download(version.id)}>
-        Download {i === 0 ? "current file" : "earlier version"} · {new Date(version.createdAt).toLocaleDateString()}
+        Download {i === 0 ? "current file" : "earlier version"} · {reportDate(version.createdAt)}
       </button>)}
       <label className="block">Add PDF or photo<input type="file" accept="application/pdf,image/jpeg,image/png"
         className="mt-1 block max-w-full" ref={fileInput} disabled={busy} onChange={(event) => {
@@ -216,7 +217,7 @@ export function BusinessCompliancePage() {
         {record.history?.length ? <details className="sm:col-span-4">
           <summary className="cursor-pointer font-medium">Recent history</summary>
           <ul className="mt-1 space-y-1 text-og-sub">{record.history.map((event, i) =>
-            <li key={`${event.at}-${i}`}>{event.action.endsWith(".reviewed") ? "Reviewed" : event.action.endsWith(".attachment_added") ? "Attachment added" : "Saved"} by {event.actor} · {new Date(event.at).toLocaleString()}{event.dueOn ? ` · Due ${event.dueOn}` : ""}</li>)}</ul>
+            <li key={`${event.at}-${i}`}>{event.action.endsWith(".reviewed") ? "Reviewed" : event.action.endsWith(".attachment_added") ? "Attachment added" : "Saved"} by {event.actor} · {reportDate(event.at)}, {reportTime(event.at)}{event.dueOn ? ` · Due ${event.dueOn}` : ""}</li>)}</ul>
         </details> : null}
       </li>)}
     </ul> : null}

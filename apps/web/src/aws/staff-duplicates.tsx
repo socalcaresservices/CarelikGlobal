@@ -1,6 +1,7 @@
 // R6: people who appear more than once in Staff. A read-only report first. The merge is a short wizard per extra record: review the two records side by side, choose a value for every
 // field where they disagree, give a reason, confirm. A merge keeps one record and makes the other inactive (nothing is deleted); a recent merge can be undone while neither record has
 // changed since. The server decides everything (match, blockers, conflicts); this only shows it. SYNTHETIC data in tests only.
+import { reportDate } from "./report-format";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@carelik/ui";
@@ -182,8 +183,8 @@ function RecentMerges() {
         <ul className="space-y-2">
           {q.data.map((m) => (
             <li key={m.linkId} className="rounded-md border border-slate-200 p-2" data-testid="merge-row">
-              <p><span className="font-semibold">{m.mergedName}</span> merged into <span className="font-semibold">{m.keptName}</span> · {new Date(m.mergedAt).toLocaleDateString()}{m.mergedByName ? ` · ${m.mergedByName}` : ""}</p>
-              <p className="text-og-sub">Reason: {m.reason}{m.reversedAt ? ` · Undone ${new Date(m.reversedAt).toLocaleDateString()}: ${m.reversedReason}` : ""}</p>
+              <p><span className="font-semibold">{m.mergedName}</span> merged into <span className="font-semibold">{m.keptName}</span> · {reportDate(m.mergedAt)}{m.mergedByName ? ` · ${m.mergedByName}` : ""}</p>
+              <p className="text-og-sub">Reason: {m.reason}{m.reversedAt ? ` · Undone ${reportDate(m.reversedAt)}: ${m.reversedReason}` : ""}</p>
               {!m.reversedAt && !m.hasSnapshot ? <p className="text-og-sub">Made before undo was available.</p> : null}
               {!m.reversedAt && m.hasSnapshot && !m.canUndo ? <p className="text-og-sub">Cannot be undone now: one of the records changed after the merge.</p> : null}
               {m.canUndo ? (
