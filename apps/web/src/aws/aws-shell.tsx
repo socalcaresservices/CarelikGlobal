@@ -551,7 +551,8 @@ export function AwsShell({ children }: PropsWithChildren) {
         <EnvironmentBanner />
         <header className="border-b border-og-line bg-og-card print:hidden" style={{ borderTop: `4px solid ${accent}` }}>
           <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 md:px-6">
-            {!isCaregiver ? <OfficeSelector /> : null}
+            {/* Phone (S1 to S7 mockups): Menu, office, Notifications, Help, then search on its own row. The office name stays for screen readers. */}
+            {!isCaregiver ? <span className="contents max-md:[&>label]:gap-0 max-md:[&>label]:text-[0px]"><OfficeSelector /></span> : null}
             {!isCaregiver ? <AwsGlobalSearch /> : null}
             {canSeeAttention ? <NotificationsBell /> : null}
             <PageHelpButton />
@@ -569,13 +570,13 @@ export function AwsShell({ children }: PropsWithChildren) {
             <button
               ref={menuButtonRef}
               type="button"
-              className="inline-flex min-h-[44px] md:min-h-[40px] items-center gap-2 rounded-lg border border-og-line px-3 text-sm font-medium text-og-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-link md:hidden ml-auto"
+              className="inline-flex min-h-[44px] md:min-h-[40px] items-center gap-2 rounded-lg border border-og-line px-3 text-sm font-medium text-og-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-link md:hidden max-md:order-first"
               aria-expanded={drawerShown}
               aria-controls="aws-sidebar"
               onClick={() => setDrawerOpen(true)}
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
-              {caregiverBar ? ct("cg.shell.nav.account") : <>Menu <span className="text-og-sub">· {current?.label ?? "Choose a section"}</span></>}
+              {caregiverBar ? ct("cg.shell.nav.account") : <>Menu<span className="sr-only"> · {current?.label ?? "Choose a section"}</span></>}
             </button>
           </div>
         </header>

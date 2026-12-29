@@ -64,7 +64,7 @@ export function PageHelpButton() {
       onClick={() => page.setOpen(!page.open)}
       className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-og-line px-3 text-sm font-semibold text-og-ink hover:bg-og-page md:min-h-[40px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-accent"
     >
-      <span aria-hidden="true">?</span><span className="hidden sm:inline">Help</span>
+      Help
     </button>
   );
 }
