@@ -103,7 +103,7 @@ describe("Recruiting board", () => {
     fireEvent.change(await screen.findByLabelText("First name"), { target: { value: "Synthetic" } });
     fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Newcomer" } });
     fireEvent.click(screen.getByRole("button", { name: "Add applicant" }));
-    expect(await screen.findByText(/Applicant added/)).toBeInTheDocument();
+    expect(await screen.findByText(/Changes saved\. Applicant added/)).toBeInTheDocument();   // only after the server answered
     expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/caregivers")!.body).toMatchObject({ status: "applicant", firstName: "Synthetic", lastName: "Newcomer" });
 
     const applicant = screen.getByText("Synthetic Applicant").closest("li")!;

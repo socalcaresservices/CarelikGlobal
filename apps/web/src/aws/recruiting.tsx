@@ -3,6 +3,8 @@
 // the server; these screens only show it. The checklist stores dates and status only: no results, reports or personal details.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 import { Link } from "react-router-dom";
 import { Button } from "@carelik/ui";
 import { formatDateOnly } from "@/lib/service-verification";
@@ -14,7 +16,6 @@ import { InfoTip } from "./ui/info-tip";
 import { actionBtn } from "./ui-classes";
 
 const inputClass = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
-const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
 export interface OnboardingItem {
   requirementId: string; key: string; label: string; category: "background_check" | "training" | "document" | "clearance" | "other"; required: boolean;
@@ -45,6 +46,8 @@ function AddApplicant({ onDone }: { onDone: (id: string) => void }) {
   const { activeOrganizationId } = useOrganization();
   const [v, setV] = useState({ first: "", last: "" });
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const dirty = v.first !== "" || v.last !== "";
+  useUnsavedChanges(dirty);
   const key = useRef(newIdempotencyKey());
   async function submit() {
     if (!v.first.trim() || !v.last.trim()) return setState({ busy: false, error: "Enter the first and last name." });
@@ -58,14 +61,15 @@ function AddApplicant({ onDone }: { onDone: (id: string) => void }) {
       setState({ busy: false, error: null });
       onDone(r.caregiver.caregiverRecordId);
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The applicant was not added.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
       <div><label htmlFor="ap-first" className="block text-xs font-medium text-slate-700">First name</label><input id="ap-first" autoComplete="off" value={v.first} maxLength={80} onChange={(e) => { setV({ ...v, first: e.target.value }); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
       <div><label htmlFor="ap-last" className="block text-xs font-medium text-slate-700">Last name</label><input id="ap-last" autoComplete="off" value={v.last} maxLength={80} onChange={(e) => { setV({ ...v, last: e.target.value }); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
-      <Button type="submit" disabled={state.busy}>{state.busy ? "Adding…" : "Add applicant"}</Button>
+      <Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Add applicant"}</Button>
+      <div className="sm:col-span-3"><UnsavedNote show={dirty && !state.busy} /></div>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p> : null}
     </form>
   );
@@ -88,7 +92,7 @@ function PersonCard({ r, canManage }: { r: OverviewRow; canManage: boolean }) {
       for (const k of ["aws-onboarding-overview", "aws-caregivers", "aws-onboarding"]) await queryClient.invalidateQueries({ queryKey: [k] });
       setState({ busy: false, error: null });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Not moved.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   return (
@@ -131,13 +135,14 @@ export function RecruitingPage() {
   const rows = overview.data ?? [];
   return (
     <div className="max-w-5xl space-y-3">
+      <LeaveGuard page="this page" />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link to="/care-team" className="text-sm text-slate-700 underline">← Caregivers</Link>
         <h1 className="text-xl font-bold tracking-tight text-slate-950">Recruiting</h1>
         <InfoTip label="About Recruiting">Nobody can be Approved, assigned or scheduled until every required item is satisfied.</InfoTip>
       </div>
       {canManage ? <AddApplicant onDone={setAdded} /> : null}
-      {added ? <p role="status" className="text-sm text-emerald-800">Applicant added. <Link className="underline" to={`/care-team/${added}`}>Open the record</Link>.</p> : null}
+      {added ? <p role="status" className="text-sm text-emerald-800">Changes saved. Applicant added. <Link className="underline" to={`/care-team/${added}`}>Open the record</Link>.</p> : null}
       {overview.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
       {overview.isError ? <p role="alert" className="text-sm text-red-700">{(overview.error as Error).message}</p> : null}
       {overview.data && rows.length === 0 ? <p className="text-sm text-slate-600">Nobody is in the pipeline. Add an applicant above.</p> : null}
