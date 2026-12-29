@@ -351,6 +351,7 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "pairs") return [{ caregiverRecordId: ids.caregiverRecordId, serviceId: ids.serviceId }];
   if (name === "userIds") return [ids.userId];
   if (name === "covers") return ["cpr"];   // 0173: the checks a one-shift exception names
+  if (name === "expected" && route === "POST /v1/shift-override") return ["hours:daily_hour_limit"];   // 0176: the blocks the Owner was shown
   if (name === "exceptionIds") return [randomUUID()];
   if (name === "shiftIds") return [randomUUID()];   // 0167: the shift bulk actions take a list; an id of another agency is skipped   // 0165: bulk close takes a list; an id of another agency (or none) is skipped, never closed
   if (name === "intervals") return [{ startsAt: new Date(Date.now() + 86_400_000).toISOString(), endsAt: new Date(Date.now() + 90_000_000).toISOString() }];

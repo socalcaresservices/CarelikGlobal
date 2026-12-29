@@ -204,7 +204,8 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
       {form.clientId && form.serviceId ? <div className="sm:col-span-2"><ShiftAuthorizationContext clientId={form.clientId} serviceId={form.serviceId} date={form.date} /></div> : null}
       {form.caregiverRecordId && form.serviceId ? (
         <div className="sm:col-span-2">
-          <AssignmentChecks onReady={setReady} outcome={refusal} note="Authorized time is confirmed when you schedule." input={{ caregiverRecordId: form.caregiverRecordId, serviceId: form.serviceId, ...(form.clientId ? { clientId: form.clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime }} />
+          <AssignmentChecks onReady={setReady} outcome={refusal} note="Authorized time is confirmed when you schedule." input={{ caregiverRecordId: form.caregiverRecordId, serviceId: form.serviceId, ...(form.clientId ? { clientId: form.clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime }}
+            override={{ confirmLongShift: isLong && longConfirmed, disabled: isLong && !longConfirmed, onSaved: async (s) => { await refresh(); setState({ busy: false, error: null }); onDone(`Shift scheduled with your override. ${hours(s.reservedMinutes ?? 0)} reserved; ${hours(Number(s.remainingMinutes ?? 0))} of authorized time left this month.`); } }} />
         </div>
       ) : (
         <>
@@ -295,7 +296,8 @@ function ShiftActions({ s, action, onClose, onDone }: { s: Shift; action: Exclud
       ) : null}
       {action === "assign" && pick && s.serviceId ? (
         <div className="sm:col-span-2">
-          <AssignmentChecks onReady={setReady} input={{ caregiverRecordId: pick, serviceId: s.serviceId, clientId: s.clientId, startsAt: s.startsAt, endsAt: s.endsAt, context: "reschedule", excludeShiftId: s.shiftId }} />
+          <AssignmentChecks onReady={setReady} input={{ caregiverRecordId: pick, serviceId: s.serviceId, clientId: s.clientId, startsAt: s.startsAt, endsAt: s.endsAt, context: "reschedule", excludeShiftId: s.shiftId }}
+            override={{ changeReason: reason, onSaved: async () => { await refresh(); onDone("Caregiver assigned with your override."); } }} />
         </div>
       ) : null}
       {action !== "assign" || covered ? (
