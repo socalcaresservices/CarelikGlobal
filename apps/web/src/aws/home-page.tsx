@@ -7,7 +7,6 @@ import { resolveChart } from "./appearance/appearance";
 import { treemap } from "./appearance/treemap";
 import { Link, useSearchParams } from "react-router-dom";
 import { useOffices } from "./offices-data";
-import { ContinuityStatusCard } from "./continuity-page";
 import { useOrganization } from "@/providers/organization-provider";
 import { streams, TONE, useAttentionOverview, type Stream } from "./attention";
 import { UtilisationHistory } from "./utilisation-history";
@@ -440,8 +439,6 @@ export function AwsHomePage() {
           </div>
         </section>
       ) : null}
-
-      <ContinuityStatusCard />
         </div>
       </details>
       </> : null}

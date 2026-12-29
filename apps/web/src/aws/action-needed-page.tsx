@@ -9,6 +9,8 @@ import { useAwsApi } from "./aws-workspace";
 import { CATEGORY_LABEL, QUEUE_GROUPS, issueCaregiver, issueClient, issueCalendar, issueDestination, KIND_LABEL, QUEUE_LABEL, reasonPhrase, SEVERITY_TONE, type ActionIssue, type IssueList } from "./action-issues";
 import { classifyIssue, TIERS } from "./action-queue";
 import { useNow } from "./home-data";
+import { BackupReminderLine } from "./continuity-page";
+import { useBackupReminder } from "./continuity-pack";
 import { TONE } from "./attention";
 import { Disclosure } from "./ui/disclosure";
 import { AuditList } from "./ui/audit-list";
@@ -198,6 +200,7 @@ export function ActionNeededPage() {
   // `?tier=` is the Dashboard tier line (Urgent, Upcoming within 7 days, Historical backlog, Later). It uses the same classification as the Dashboard and Scheduling (action-queue.ts).
   const tierDef = TIERS.find((t) => t.key === search.get("tier")) ?? null;
   const nowMs = useNow();
+  const backupReminder = useBackupReminder();
   const params = { organizationId: activeOrganizationId, queue: f.queue || undefined, category: group ? undefined : f.category || undefined, severity: f.severity || undefined, clientId: f.client || undefined, caregiverRecordId: f.caregiver || undefined, serviceId: f.service || undefined, limit: group || tierDef ? "200" : String(PAGE * pages), offset: "0" };
   const q = useQuery({ queryKey: ["action-issues", params], enabled: !!activeOrganizationId, refetchInterval: 5 * 60_000, queryFn: async () => api.get<IssueList>("/v1/action-issues", params as Record<string, string | undefined>) });
   const all = useQuery({ queryKey: ["action-issues", "options", activeOrganizationId], enabled: !!activeOrganizationId, queryFn: async () => api.get<IssueList>("/v1/action-issues", { organizationId: activeOrganizationId, limit: "200" }) });
@@ -239,6 +242,7 @@ export function ActionNeededPage() {
       <PageHeader title="Action needed" lead="Most urgent first. Each item links to its next step. Hover or focus a row for the full recommended action." action={data ? <span className="text-sm font-semibold text-og-ink" data-testid="issue-counts">{data.counts.actionNeeded} need action</span> : undefined} />
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">The list could not be loaded. Check your connection, then <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>Retry</button>.</p> : null}
+      {backupReminder ? <BackupReminderLine text={backupReminder} /> : null}
       <nav aria-label="Action needed views" className="flex flex-wrap gap-1.5 text-sm" data-testid="tier-tabs">
         {[{ key: "", label: "All" }, ...TIERS.map((t) => ({ key: t.key, label: t.label }))].map((t) => {
           const active = (tierDef?.key ?? "") === t.key && !group;
@@ -263,7 +267,7 @@ export function ActionNeededPage() {
         {sel("Caregiver", "caregiver", options.caregivers)}
         {sel("Service", "service", options.services)}
       </div>
-      {data && data.issues.length === 0 ? <p role="status" className="rounded-og border border-og-line bg-og-card px-3 py-2 text-sm text-og-sub">{!filtered ? "Nothing needs action right now." : "Nothing matches these filters. Clear a filter to see more."}</p> : null}
+      {data && data.issues.length === 0 ? <p role="status" className="rounded-og border border-og-line bg-og-card px-3 py-2 text-sm text-og-sub">{!filtered ? (backupReminder ? "Nothing else needs action right now." : "Nothing needs action right now.") : "Nothing matches these filters. Clear a filter to see more."}</p> : null}
       {data && data.issues.length > 0 ? (
         <>
           {groups.map((g) => {

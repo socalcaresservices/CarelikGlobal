@@ -288,7 +288,7 @@ describe("sidebar: mobile drawer", () => {
 });
 
 describe("Home layout", () => {
-  it("keeps the Home essentials: title, month, three alert tiles, hours with the service table behind details, Outage readiness", async () => {
+  it("keeps the Home essentials: title, month, three alert tiles, hours with the service table behind details, no backup banner (H6)", async () => {
     renderAt("/", "manager");
     expect(await screen.findByRole("heading", { name: "Dashboard", level: 1 })).toBeInTheDocument();
     expect(screen.getByLabelText("Month")).toHaveAttribute("type", "month");
@@ -318,9 +318,9 @@ describe("Home layout", () => {
     expect(scroller).toHaveAttribute("tabindex", "0");
     expect(within(hours).getByRole("link", { name: /Monthly reconciliation/ }).getAttribute("href")).toBe("/service-verification/reports?view=reconciliation");
     expect(screen.queryByText("Financial impact")).toBeNull();
-    const outage = (await screen.findByRole("heading", { name: "Outage readiness" })).closest("section")!;
-    expect(outage).toHaveTextContent("Backup last downloaded 30 hours ago by Synthetic Manager.");
-    expect(within(outage).getByRole("link", { name: "Outage backup" }).getAttribute("href")).toBe("/outage-backup");
+    // H6 (OGEVIA-CLEANUP): no Dashboard banner; the one line is on Action needed.
+    expect(screen.queryByRole("heading", { name: "Outage readiness" })).toBeNull();
+    expect(screen.queryByText(/Backup last downloaded/)).toBeNull();
   });
 
   it("no old catch-all: the removed 'Action needed' sum and its mixed list are gone from Home", async () => {

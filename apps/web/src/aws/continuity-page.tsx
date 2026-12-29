@@ -16,20 +16,13 @@ import { InfoTip } from "./ui/info-tip";
  * permission (continuity.export); this screen builds a single offline HTML file
  * from the server's answer. The file name carries no client or caregiver names.
  */
-export function ContinuityStatusCard() {
-  const { hasPermission } = useOrganization();
-  const status = useContinuityStatus();
-  if (!hasPermission("continuity.export") || status.isLoading) return null;
-  const s = continuityState(status.data);
-  // Home's "Outage readiness" notice: one line (heading, status, link). Amber, with a symbol and words (not colour alone), when the pack is stale.
+/** H6: the one line on Action needed (see useBackupReminder). */
+export function BackupReminderLine({ text }: { text: string }) {
   return (
-    <section aria-labelledby="outage-readiness-heading" className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-0 rounded-og border px-3 py-1 ${s.stale ? "border-2 border-orange-500 bg-og-alert" : "border-og-line bg-og-card"}`}>
-      <div className="min-w-0 py-1 text-sm">
-        <div className="flex items-center gap-1.5"><h3 id="outage-readiness-heading" className="inline font-semibold text-og-ink">Outage readiness</h3><InfoTip label="About Outage readiness">Outage numbers issued and entered, and what is still missing.</InfoTip></div>
-        <span className={s.stale ? "font-semibold text-amber-900" : "text-og-sub"}> · {s.stale ? <span aria-hidden="true">▲ </span> : null}{s.text}.</span>
-      </div>
-      <Link to="/outage-backup" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-og-link underline md:min-h-[32px]">Outage backup</Link>
-    </section>
+    <p data-testid="backup-reminder" className="flex flex-wrap items-center justify-between gap-x-4 rounded-og border-2 border-orange-500 bg-og-alert px-3 py-1 text-sm">
+      <span className="min-w-0 font-semibold text-amber-900"><span aria-hidden="true">▲ </span>{text}.</span>
+      <Link to="/outage-backup" className="inline-flex min-h-[44px] items-center font-semibold text-og-link underline md:min-h-[32px]">Outage backup</Link>
+    </p>
   );
 }
 
