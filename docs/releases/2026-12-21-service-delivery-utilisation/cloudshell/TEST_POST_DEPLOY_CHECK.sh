@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # READ-ONLY check of the TEST deployment of the integrated release (no write call of any kind: aws describe/get/list, curl GET/POST with an empty body and NO token, psql select).
 #   bash TEST_POST_DEPLOY_CHECK.sh <release-commit-sha> [off|on]        (default: off = the serviceDelivery switch is OFF)
+# The January switches (cprTbReceived, officeAccess, officeProfile, shiftExceptions) must answer 404 unless named in OGEVIA_SWITCHES_ON (comma list; other names are ignored here).
 # Prints PASS/FAIL per check and ends with  POST-DEPLOY CHECK OK  or  POST-DEPLOY CHECK FAILED (n).
 set -uo pipefail
 set +x +H
@@ -41,6 +42,29 @@ for r in GET:/v1/operational-overrides POST:/v1/operational-overrides/commands G
 echo "--- 3b. the three Parent Portal office routes (switch parentPortalOffice ON in TEST for this release: a sign-in is required, so 401)"
 for r in GET:/v1/family-office/parents GET:/v1/family-office/responses GET:/v1/family-office/activity; do
   m="${r%%:*}"; p="${r#*:}"; c="$(code "$m" "$p")"; [[ "$c" == 401 ]] && ok "$m $p: 401" || no "$m $p: $c (expected 401)"; done
+echo "--- 3c. the January release switches (404 while OFF, 401 when named in OGEVIA_SWITCHES_ON)"
+while read -r sw r; do
+  want=404; [[ ",${OGEVIA_SWITCHES_ON:-}," == *",$sw,"* ]] && want=401
+  m="${r%%:*}"; p="${r#*:}"; c="$(code "$m" "$p")"; [[ "$c" == "$want" ]] && ok "$sw $m $p: $c" || no "$sw $m $p: $c (expected $want)"
+done <<ROUTES
+cprTbReceived POST:/v1/caregivers/$ZERO/cpr-tb/received
+officeAccess GET:/v1/office-access
+officeAccess POST:/v1/office-access/grants
+officeAccess POST:/v1/office-access/enforcement
+officeAccess GET:/v1/office-access/history
+officeProfile GET:/v1/office-profile
+officeProfile POST:/v1/office-profile
+officeProfile POST:/v1/services/$ZERO/offices
+officeProfile GET:/v1/caregivers/$ZERO/travel-preference
+officeProfile POST:/v1/caregivers/$ZERO/travel-preference
+officeProfile GET:/v1/caregivers/$ZERO/cpr-tb/receipts
+shiftExceptions GET:/v1/caregivers/$ZERO/shift-exceptions
+shiftExceptions POST:/v1/caregivers/$ZERO/shift-exceptions
+shiftExceptions POST:/v1/shift-exceptions/$ZERO/revoke
+shiftExceptions GET:/v1/shift-override
+shiftExceptions POST:/v1/shift-override/preview
+shiftExceptions POST:/v1/shift-override
+ROUTES
 echo "--- 4. web: the served build is this release and built for TEST"
 SITE="$(out Ogevia-prod-WebHosting WebOrigin)"
 IDX="$(curl -fsS --max-time 60 "$SITE/index.html")" || IDX=""
@@ -52,6 +76,6 @@ else no "the served index.html has no main script"; fi
 curl -fsS --max-time 30 -o /dev/null "$SITE/config.json" && ok "config.json is served" || no "config.json is not served"
 echo "--- 5. database (read-only): ledger and target"
 L="$(bash "$TC/TEST_DB_SESSION.sh" psql -X -At -c "select current_database(), count(*), max(version), count(*) filter (where version between '0145' and '0164') from ogevia_meta.schema_migrations" 2>&1)" || L=""
-[[ "$L" == ogevia_sv_test\|*\|0164\|20 || "$L" == ogevia_sv_test\|*\|0167\|20 || "$L" == ogevia_sv_test\|*\|0168\|20 || "$L" == ogevia_sv_test\|*\|0169\|20 ]] && ok "ogevia_sv_test, ledger last 0164, 0167, 0168 or 0169 (with 0165-0169 applied), twenty rows for 0145-0164 ($L)" || no "unexpected ledger result: $L"
+[[ "$L" == ogevia_sv_test\|*\|0164\|20 || "$L" == ogevia_sv_test\|*\|0167\|20 || "$L" == ogevia_sv_test\|*\|0168\|20 || "$L" == ogevia_sv_test\|*\|0169\|20 || "$L" == ogevia_sv_test\|*\|017[0-7]\|20 ]] && ok "ogevia_sv_test, ledger last 0164, 0167, 0168 or 0169 (with 0165-0169 applied), or 0170 to 0177, twenty rows for 0145-0164 ($L)" || no "unexpected ledger result: $L"
 echo
 if [[ "$bad" == 0 ]]; then echo "POST-DEPLOY CHECK OK (release $COMMIT, serviceDelivery $STATE)"; else echo "POST-DEPLOY CHECK FAILED ($bad)"; exit 1; fi

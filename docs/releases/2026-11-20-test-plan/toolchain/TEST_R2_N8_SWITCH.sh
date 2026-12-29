@@ -10,6 +10,8 @@
 #   OGEVIA_SWITCH=<homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|availabilityAttention|dashboardOffice|shiftLength|familyPortal|closeRequest|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|seriesDecisions|staffDuplicates|importRollback|operationsReadiness|emailBounce|emailRecipient> [OGEVIA_TARGET=off (serviceDelivery only: deploy the new code with the switch staying OFF)] [OGEVIA_SWITCHES_ON=<comma list of the Release 2 switches already ON in TEST>] OGEVIA_EXTRA_RECIPIENT=<the caregiver test address>
 #   REPO=<checkout at the release commit> OGEVIA_RELEASE_COMMIT=<full sha> OGEVIA_APP_BASE=<the same sha> WORK=<work dir> OGEVIA_DEPLOY_APPROVAL=<owner TEST authorization reference> bash TEST_R2_N8_SWITCH.sh [deploy]
 #   OGEVIA_NO_CONFIRM=1 skips the typed confirmation (automated test only).
+# January cleanup (after 0169; TEST only). januaryCode = CODE ONLY: the release's Handler code and web, every January switch OFF (deploy it BEFORE migrations 0170-0177).
+#   OGEVIA_SWITCH=<januaryCode|cprTbReceived (0170, 1 route)|officeAccess (0171+0175, 4 routes)|officeProfile (0172, 6 routes)|shiftExceptions (0173+0174+0176, 6 routes)>, one per run, serviceDelivery in OGEVIA_SWITCHES_ON.
 # Rollback modes (typed confirmation each; run in this order):  rollback-web | rollback-routes | rollback-api   (the database is rolled back separately with TEST_PENDING_LEDGER.sh rollback 0125 / 0124)
 set -euo pipefail
 set +x +H
@@ -100,17 +102,31 @@ case "$SW" in
     OFFICE_ROUTES_GET="/v1/operations-readiness"; OFFICE_ROUTES_POST="";;
   emailBounce)           STAGE=stage8o; NEW_ROUTES=0;  MIGS="0134"   # bounce and complaint handling: new Handler code, the SES configuration set + encrypted SNS topic + subscription + alarms; the web shows the bounced notice; no route
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
+  januaryCode)           STAGE=stage9a; NEW_ROUTES=0; MIGS="0169"   # CODE ONLY, before 0170 is applied (0170 needs packages/shared deployed first): no route, every January switch stays OFF
+    OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="";;
+  cprTbReceived)         STAGE=stage9b; NEW_ROUTES=1; MIGS="0170"
+    OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST="/v1/caregivers/$ZERO/cpr-tb/received";;
+  officeAccess)          STAGE=stage9c; NEW_ROUTES=4; MIGS="0171 0175"
+    OFFICE_ROUTES_GET="/v1/office-access /v1/office-access/history"; OFFICE_ROUTES_POST="/v1/office-access/grants /v1/office-access/enforcement";;
+  officeProfile)         STAGE=stage9d; NEW_ROUTES=6; MIGS="0172"
+    OFFICE_ROUTES_GET="/v1/office-profile /v1/caregivers/$ZERO/travel-preference /v1/caregivers/$ZERO/cpr-tb/receipts"; OFFICE_ROUTES_POST="/v1/office-profile /v1/services/$ZERO/offices /v1/caregivers/$ZERO/travel-preference";;
+  shiftExceptions)       STAGE=stage9e; NEW_ROUTES=6; MIGS="0173 0174 0176"
+    OFFICE_ROUTES_GET="/v1/caregivers/$ZERO/shift-exceptions /v1/shift-override"; OFFICE_ROUTES_POST="/v1/caregivers/$ZERO/shift-exceptions /v1/shift-exceptions/$ZERO/revoke /v1/shift-override/preview /v1/shift-override";;
   emailRecipient)        STAGE=stage8f; NEW_ROUTES=0;  MIGS="0127"
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST=""
     : "${OGEVIA_NEW_RECIPIENT:?set OGEVIA_NEW_RECIPIENT to the ONE address being added (it is not stored in Git)}";;
   *) stop "OGEVIA_SWITCH must be homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn or emailRecipient";;
 esac
 SWITCHES_ON="${OGEVIA_SWITCHES_ON:-}"
-for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|seriesDecisions|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|staffDuplicates|importRollback|operationsReadiness|emailBounce)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
+for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|seriesDecisions|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|staffDuplicates|importRollback|operationsReadiness|emailBounce|cprTbReceived|officeAccess|officeProfile|shiftExceptions)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
+JANUARY_SWITCH=0; [[ "$SW" =~ ^(cprTbReceived|officeAccess|officeProfile|shiftExceptions)$ ]] && JANUARY_SWITCH=1
+CODE_INCREMENT=0; [[ "$SW" =~ ^(concurrentCare|operationalOverrides|dataManagement|billingReview|januaryCode)$ ]] && CODE_INCREMENT=1   # no switch-OFF assembly
 SD_ACCESS="${OGEVIA_SD_ACCESS:-owner}"
+# 0170-0174 replace the functions the 0123 object checks look at, so a January switch (run after them) verifies only its own migrations
+BASE_MIG=0123; [[ "$JANUARY_SWITCH" == 1 ]] && BASE_MIG=""
 [[ "$SD_ACCESS" =~ ^(owner|management|all)$ ]] || stop "OGEVIA_SD_ACCESS must be owner, management or all"
-[[ "$SW" == concurrentCare || "$SW" == operationalOverrides || "$SW" == dataManagement || "$SW" == billingReview || -z "${OGEVIA_SD_ACCESS:-}" ]] || stop "OGEVIA_SD_ACCESS is only for OGEVIA_SWITCH=concurrentCare, operationalOverrides or dataManagement"
-if [[ "$SW" == concurrentCare || "$SW" == operationalOverrides || "$SW" == dataManagement || "$SW" == billingReview ]]; then [[ ",$SWITCHES_ON," == *",serviceDelivery,"* ]] || stop "$SW is an increment: OGEVIA_SWITCHES_ON must include serviceDelivery (it is already ON in TEST)"; fi
+[[ "$CODE_INCREMENT" == 1 || "$JANUARY_SWITCH" == 1 || -z "${OGEVIA_SD_ACCESS:-}" ]] || stop "OGEVIA_SD_ACCESS is only for OGEVIA_SWITCH=concurrentCare, operationalOverrides or dataManagement"
+if [[ "$CODE_INCREMENT" == 1 || "$JANUARY_SWITCH" == 1 ]]; then [[ ",$SWITCHES_ON," == *",serviceDelivery,"* ]] || stop "$SW is an increment: OGEVIA_SWITCHES_ON must include serviceDelivery (it is already ON in TEST)"; fi
 # OGEVIA_TARGET=off (serviceDelivery only): deploy the release's new Handler code and web with the switch staying OFF. No route is added; the thirteen routes must still answer 404 afterwards.
 TARGET="${OGEVIA_TARGET:-on}"
 [[ "$TARGET" == on || "$TARGET" == off ]] || stop "OGEVIA_TARGET must be on or off"
@@ -152,12 +168,13 @@ addrs = [rcpt] + [x for x in extras.split(",") if x] + ([newr] if (newr and sw =
 arns = [rarn] + ["arn:aws:ses:us-west-2:300094796789:identity/" + x for x in addrs[1:]]
 s = open(p).read()
 assert s.count(old) == 1, "the TEST features line was not found exactly once"
-names = earlier.replace(",", " ").split() + ([sw] if (on == "true" and sw not in ("emailRecipient", "emailBounce", "availabilityAttention", "dashboardOffice", "shiftLength", "familyPortal", "closeRequest", "concurrentCare", "operationalOverrides", "dataManagement", "billingReview")) else [])
+names = earlier.replace(",", " ").split() + ([sw] if (on == "true" and sw not in ("emailRecipient", "emailBounce", "availabilityAttention", "dashboardOffice", "shiftLength", "familyPortal", "closeRequest", "concurrentCare", "operationalOverrides", "dataManagement", "billingReview", "januaryCode")) else [])
 bounce = (sw == "emailBounce" and on == "true") or "emailBounce" in names   # bounce handling stays ON once deployed; it is a notificationEmail setting, not a release switch
 names = [x for x in names if x != "emailBounce"]
 flip = "staffDuplicates" in names                      # an EXISTING key on TEST (false): flip it, never add a duplicate key
 add = ", requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true" + "".join(", %s: true" % x for x in names if x != "staffDuplicates")
-if sw in ("concurrentCare", "operationalOverrides", "dataManagement", "billingReview") and on == "true": add += ', serviceDeliveryAccess: "%s"' % sd_access   # the increment: serviceDelivery is already in names (earlier switches)
+january = sw in ("cprTbReceived", "officeAccess", "officeProfile", "shiftExceptions")   # both assemblies keep the live access value
+if january or (sw in ("concurrentCare", "operationalOverrides", "dataManagement", "billingReview", "januaryCode") and on == "true"): add += ', serviceDeliveryAccess: "%s"' % sd_access   # the increment: serviceDelivery is already in names (earlier switches)
 new = old[:-3] + add + " },"
 if flip:
     assert new.count("staffDuplicates: false") == 1, "expected the TEST staffDuplicates flag exactly once"
@@ -195,7 +212,7 @@ if [[ "$MODE" != deploy ]]; then
     A cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/index.html" "/" >/dev/null
     echo "ROLLBACK-WEB done: the captured index.html is back (allow a minute for CloudFront)";;
   rollback-routes)
-    if [[ "$SW" == concurrentCare || "$SW" == operationalOverrides || "$SW" == dataManagement || "$SW" == billingReview ]]; then echo "ROLLBACK-ROUTES: not applicable to the $SW increment (it has no switch-OFF assembly). Run rollback-web, then rollback-api: the old Handler code answers the three Concurrent Care routes with 404 and nothing else changes. The three route resources stay until a later release removes them."; exit 0; fi
+    if [[ "$CODE_INCREMENT" == 1 ]]; then echo "ROLLBACK-ROUTES: not applicable to the $SW increment (it has no switch-OFF assembly). Run rollback-web, then rollback-api: the old Handler code answers the three Concurrent Care routes with 404 and nothing else changes. The three route resources stay until a later release removes them."; exit 0; fi
     if [[ "$(cat "$CAP/target.txt" 2>/dev/null || echo on)" == off ]]; then echo "ROLLBACK-ROUTES: nothing to do. The $SW run in this capture added no routes (target off); the route count is unchanged ($(cat "$CAP/routes-before.txt")). Continue with rollback-api."; exit 0; fi
     confirm "ROLLBACK-TEST-ROUTES" "Redeploys the saved switch-OFF assembly to TEST: removes this switch's routes (everything else, including every earlier stage and the email function, stays as it was). The new Handler code stays until rollback-api."
     [[ -f "$CAP/deploy-off/$STACK.template.json" ]] || stop "the saved switch-OFF assembly is missing"
@@ -278,8 +295,8 @@ echo "live TEST API: $ROUTES_BEFORE routes (the earlier switches stay as they ar
 API_URL="$(out "$STACK" ApiUrl)"; [[ "$API_URL" == https://* ]] || stop "no API URL"
 for r in $OFFICE_ROUTES_GET; do c="$(code_get "$r")"; echo "GET $r (before): $c"; [[ "$c" == 404 ]] || stop "expected 404: the $SW routes must not exist yet"; done
 for r in $OFFICE_ROUTES_POST; do c="$(code_post "$r")"; echo "POST $r (before): $c"; [[ "$c" == 404 ]] || stop "expected 404: the $SW routes must not exist yet"; done
-echo "--- database (read-only): 0123 and the migration this switch needs ($MIGS) are applied and verified"
-for m in 0123 $MIGS; do bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" verify "$m" || stop "migration $m is not applied and verified in TEST. Apply it first with TEST_PENDING_LEDGER.sh. Nothing was changed."; done
+echo "--- database (read-only): ${BASE_MIG:+$BASE_MIG and }the migration this switch needs ($MIGS) are applied and verified"
+for m in $BASE_MIG $MIGS; do bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" verify "$m" || stop "migration $m is not applied and verified in TEST. Apply it first with TEST_PENDING_LEDGER.sh. Nothing was changed."; done
 
 if [[ "$SW" == emailRecipient ]]; then
   echo "--- SES (read-only): the new address must be a verified identity (the SES account is in the sandbox)"
@@ -294,7 +311,7 @@ if [[ "$SW" == emailBounce ]]; then
   echo "PASS the configuration set is absent and the email function exists"
 fi
 echo; echo "=== 2. two assemblies, checked before anything is changed ==="
-if [[ "$SW" == concurrentCare || "$SW" == operationalOverrides || "$SW" == dataManagement || "$SW" == billingReview ]]; then
+if [[ "$CODE_INCREMENT" == 1 ]]; then
   echo "increment stage: no switch-OFF assembly (the routes share serviceDelivery's switch, already ON); the exact delta is gated below" | tee "$B/gate-off.txt"
 else
   synth "$B/deploy-off" false
@@ -330,7 +347,7 @@ c="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$API_URL/v1/me")"; ec
 WANT=401; [[ "$TARGET" == off ]] && WANT=404   # target OFF: the routes must still not exist
 for r in $OFFICE_ROUTES_GET; do c="$(wait_code $WANT code_get "$r")"; echo "GET $r without a token: $c"; [[ "$c" == "$WANT" ]] || stop "expected $WANT: ${WANT/401/the route must exist and require a sign-in}${WANT/404/the route must still not exist (switch OFF)}"; done
 for r in $OFFICE_ROUTES_POST; do c="$(wait_code $WANT code_post "$r")"; echo "POST $r without a token: $c"; [[ "$c" == "$WANT" ]] || stop "expected $WANT: ${WANT/401/the route must exist and require a sign-in}${WANT/404/the route must still not exist (switch OFF)}"; done
-for m in 0123 $MIGS; do bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" verify "$m" || stop "the database check after the deploy failed ($m)"; done
+for m in $BASE_MIG $MIGS; do bash "$TC/TEST_DB_SESSION.sh" bash "$TC/TEST_PENDING_LEDGER.sh" verify "$m" || stop "the database check after the deploy failed ($m)"; done
 rule="$(A events list-rules --name-prefix Ogevia-prod --query "Rules[?ScheduleExpression=='rate(5 minutes)'].Name" --output text)"; [[ -n "$rule" ]] && echo "PASS the 5-minute run still exists" || stop "the 5-minute run was not found"
 envs="$(A lambda get-function-configuration --function-name "$FN" --query 'Environment.Variables' --output json)"
 [[ "$(jq -r .SMS_MODE <<<"$envs")" == mock && "$(jq -r .SERVICE_LOCATION <<<"$envs")" == on ]] && echo "PASS Handler still has SMS_MODE=mock and SERVICE_LOCATION=on" || stop "the Handler environment is not as expected"
