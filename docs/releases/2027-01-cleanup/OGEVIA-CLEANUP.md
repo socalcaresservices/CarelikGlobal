@@ -228,14 +228,14 @@ After two failed tries with the same approach, find the cause or change approach
 | I4 | Sign-in, invitations, password and code recovery, and the English/Spanish sign-in page still work. | - | BUILT | packages/auth suites, login-page and login-route tests, caregiver-signin-admin. Left: real invitation and recovery on TEST |
 | I5 | One caregiver works two offices and two services without a second profile, and payroll hours add up across both. | C5 | BUILT | One profile, two offices, two services: scheduled and worked hours add up (`office-gaps-0175`). Left: C5 visual; TEST |
 | I6 | Existing tests, type check, lint and build pass. | - | BUILT | Integration branch after the 2026-12-29 merges: lint, typecheck, build pass; web 2,073; sv-api 163; shared 120; ui 73; auth 157; infra unit 1,194 (with the regenerated pin); database suites 2,014 (infra) and 378 (sv-api). With the 0089-0102 layer loaded, infra database suites have 40 older failures that assume the chain ends at 0088 or that the layer is absent. Left: repeat at the release commit |
-| I7 | Pages stay usable with 300 or more caregivers. Lists do not load everything at once. | S1 | NOT STARTED | Caregiver and staff lists load everything; no load test |
+| I7 | Pages stay usable with 300 or more caregivers. Lists do not load everything at once. | S1 | PARTIAL | Caregiver list draws 100 rows at a time (`caregiver-list-paging`, 320 synthetic). Left: the server still sends every record; staff and client lists; load test |
 | I8 | (new) No destructive migration and no deletion of production data, at any step. New tables and columns only add; anything retired is kept and hidden. | - | BUILT | January pending migrations delete or change no existing row and drop no column (`january-protect-records`, review of 0176 and 0177). Holds only once the release is done as planned |
 
 The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 8 | BUILT 50 | PARTIAL 25 | BLOCKED 0 | NOT STARTED 1 | TOTAL 84
+PASS 8 | BUILT 50 | PARTIAL 26 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
 Tested means local, synthetic data. Deployed is "no" for every row: nothing in this cleanup is on TEST or production. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -323,7 +323,7 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | I4 | BUILT | yes | web and auth suites | not captured | no |
 | I5 | BUILT | partial | office-gaps-0175.db.test.ts, office-assignments.test.tsx | not captured | no |
 | I6 | BUILT | partial | see evidence | N/A | no |
-| I7 | NOT STARTED | no | no | not captured | no |
+| I7 | PARTIAL | partial | caregiver-list-paging.test.tsx | not captured | no |
 | I8 | BUILT | yes | review of pending migrations | N/A | no |
 
 ### Dated acceptance cases (2026-12-28), each tied to stable IDs

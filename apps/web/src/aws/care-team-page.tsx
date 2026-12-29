@@ -2,7 +2,7 @@ import { CaregiverServices } from "./readiness/service-approvals";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -45,6 +45,8 @@ import { COVERAGE_LABEL, useTravelPreference } from "./office-profile-data";
 import { assignOfficeAfterCreate, countyMatches, officeMatches, severalOffices, useOffices, usePeopleFacets } from "./offices-data";
 
 /** Phone: the four columns do not fit 390px, so each row wraps and the offices sit under the name. */
+/** I7: rows drawn at a time in the caregiver list. */
+const LIST_PAGE = 100;
 const PHONE_ROW = "max-sm:grid max-sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] max-sm:items-center";
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
@@ -169,6 +171,9 @@ export function CareTeamPage() {
     caregiver: { get: (c) => caregiverName(c) },
     status: { get: (c) => WORK_STATUS_LABEL[c.workStatus] },
   });
+  // I7: a long list is drawn a page at a time. Search, filters, sorting, counts and export still cover everyone.
+  const [pages, setPages] = useState(1);
+  useEffect(() => setPages(1), [search, status, officeFilter, countyFilter]);
   if (!hasPermission("caregivers.manage") && !hasPermission("caregivers.read") && !hasPermission("visits.manage")) return <p className="text-sm text-slate-600">You do not have access to the Care Team.</p>;
   const counts = (caregivers.data ?? []).reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.workStatus]: (acc[c.workStatus] ?? 0) + 1 }), {});
   return (
@@ -217,7 +222,7 @@ export function CareTeamPage() {
               </tr>
             </thead>
             <tbody>
-              {sortedCaregivers.map((c, i) => (
+              {sortedCaregivers.slice(0, pages * LIST_PAGE).map((c, i) => (
                 <tr key={c.caregiverRecordId} className={`border-b border-slate-100 last:border-0 ${PHONE_ROW}`}>
                   <td className="w-10 px-3 py-1 text-right align-middle tabular-nums text-slate-600" data-testid="row-no">{i + 1}</td>
                   <th scope="row" className="px-3 py-1 font-normal">
@@ -243,6 +248,7 @@ export function CareTeamPage() {
               ))}
             </tbody>
           </table>
+          {shown.length > pages * LIST_PAGE ? <div className="border-t border-slate-100 p-2"><Button type="button" variant="secondary" className="min-h-11" onClick={() => setPages(pages + 1)}>Show more ({shown.length - pages * LIST_PAGE} left)</Button></div> : null}
         </div>
       ) : null}
       {/* Status first, then the list, then the control rows: readiness and availability requests are collapsed one-line summaries below the list. */}
