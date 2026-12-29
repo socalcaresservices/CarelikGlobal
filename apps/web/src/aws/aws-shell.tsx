@@ -237,7 +237,7 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/settings/branding", label: "Branding", group: "Setup", tabOnly: true, under: "Agency and offices", show: staff && canSettings },
     { to: SERVICES_PATH, label: "Services", group: "Setup", show: staff && canServices },
     { to: "/business-compliance", label: "Business Compliance", group: "Setup", show: staff && hasPermission("accounts.manage") },
-    { to: "/continuity", label: "Outage backup", group: "Setup", show: staff && canContinuity },
+    { to: "/outage-backup", label: "Outage backup", group: "Setup", show: staff && canContinuity },
     // Appearance and chart settings are for staff and management; a caregiver does not see them (owner correction 2026-12-23). It is also in the menu footer next to Profile.
     { to: "/settings", label: "All settings", group: "Setup", tabOnly: true, under: settingsUnder, show: staff },
     { to: "/settings/appearance", label: "Appearance", group: "Setup", tabOnly: true, under: settingsUnder, show: staff },

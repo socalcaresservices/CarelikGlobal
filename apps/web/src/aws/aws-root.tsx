@@ -185,7 +185,8 @@ export function AwsRoutes({ api, publicApi }: { api: AwsApiClient; publicApi: Aw
                     <Route path="/schedule" element={<SchedulePage />} />
                     <Route path="/my-shifts" element={<MyShiftsPage />} />
                     <Route path="/record-care" element={<ServiceDeliveryGate><CareReportPage /></ServiceDeliveryGate>} />
-                    <Route path="/continuity" element={<ContinuityPage />} />
+                    <Route path="/outage-backup" element={<ContinuityPage />} />
+                    <Route path="/continuity" element={<MovedTo to="/outage-backup" />} />
                     <Route path="/outage-visits" element={<OutageVisitsPage />} />
                     <Route path="/attention" element={<NeedsAttentionPage />} />
                     <Route path="/action-needed" element={<ActionNeededPage />} />

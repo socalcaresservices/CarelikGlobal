@@ -119,9 +119,9 @@ describe("continuity pack file", () => {
   });
 
   it("is stale after 24 hours or when never downloaded", () => {
-    expect(continuityState(null)).toEqual({ stale: true, text: "No continuity pack has been downloaded yet" });
+    expect(continuityState(null)).toEqual({ stale: true, text: "No backup has been downloaded yet" });
     expect(continuityState({ lastDownloadedAt: "x", lastDownloadedBy: "A", hoursSince: "30.5", downloadsLast7Days: 1, outageNumbersIssued: 25 }).stale).toBe(true);
-    expect(continuityState({ lastDownloadedAt: "x", lastDownloadedBy: "A", hoursSince: "2", downloadsLast7Days: 1, outageNumbersIssued: 25 })).toEqual({ stale: false, text: "Continuity pack last downloaded 2 hours ago by A" });
+    expect(continuityState({ lastDownloadedAt: "x", lastDownloadedBy: "A", hoursSince: "2", downloadsLast7Days: 1, outageNumbersIssued: 25 })).toEqual({ stale: false, text: "Backup last downloaded 2 hours ago by A" });
   });
 });
 
@@ -132,9 +132,9 @@ describe("Continuity page", () => {
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const api = renderAt("/", "manager");
-    expect(await screen.findByText(/Continuity pack last downloaded 30 hours ago by Synthetic Manager/)).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole("heading", { name: "Outage readiness" }).closest("section")!).getByRole("link", { name: "Continuity pack" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Download continuity pack" }));
+    expect(await screen.findByText(/Backup last downloaded 30 hours ago by Synthetic Manager/)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("heading", { name: "Outage readiness" }).closest("section")!).getByRole("link", { name: "Outage backup" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download backup" }));
     expect(await screen.findByText(/Downloaded: data as of .*; outage numbers OUT-000026 to OUT-000050\./)).toBeInTheDocument();
     expect(click).toHaveBeenCalledTimes(1);
     expect(created).toHaveLength(1);
@@ -144,9 +144,9 @@ describe("Continuity page", () => {
   });
 
   it("is not offered to caregivers (they are sent to Verify Visit)", async () => {
-    renderAt("/continuity", "caregiver");
+    renderAt("/outage-backup", "caregiver");
     await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Verify Visit" })).toHaveAttribute("aria-current", "page"), { timeout: 15000 });
-    expect(screen.queryByRole("link", { name: "Continuity pack" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Outage backup" })).toBeNull();
   });
 });
 

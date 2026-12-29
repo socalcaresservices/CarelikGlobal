@@ -95,7 +95,8 @@ const REACHABLE: [string, string, Role][] = [
   ["/settings/services", "services", "manager"],
   ["/services", "services", "manager"], // OLD address
   ["/settings/appearance", "appearance", "manager"],
-  ["/continuity", "continuity", "manager"],
+  ["/outage-backup", "continuity", "manager"],
+  ["/continuity", "continuity", "manager"], // OLD address,
   ["/outage-visits", "outage-visits", "manager"],
   ["/accounts", "accounts", "organization_owner"],
   ["/my-shifts", "my-shifts", "caregiver"],

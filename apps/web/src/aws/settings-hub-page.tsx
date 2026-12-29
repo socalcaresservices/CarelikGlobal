@@ -17,7 +17,7 @@ export function SettingsHubPage() {
       { to: "/settings/branding", label: "Branding", about: "Agency name, logo and the details on reports and emails.", show: canOrg },
       { to: SERVICES_PATH, label: "Services", about: "The services your agency provides.", show: hasPermission("authorizations.read") },
       { to: "/settings/offices", label: "Offices", about: "Offices and which staff and clients belong to each.", show: canOrg && officesOn },
-      { to: "/continuity", label: "Continuity pack", about: "Download the file with this month's authorized hours, active clients and outage records.", show: hasPermission("continuity.export") },
+      { to: "/outage-backup", label: "Outage backup", about: "Download the file with this month's authorized hours, active clients and outage records.", show: hasPermission("continuity.export") },
       { to: "/settings/appearance", label: "Appearance", about: "Display options for this device.", show: true },
     ] },
     { title: "People and access", entries: [

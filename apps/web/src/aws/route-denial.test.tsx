@@ -47,7 +47,7 @@ describe("unauthorised role: the real screen refuses", () => {
     ["/settings/services", /do not have access to services/i],
     ["/services", /do not have access to services/i], // OLD address, redirected, same refusal
     ["/billing-review", /do not have access to billing review/i],
-    ["/continuity", /Only an Administrator or a manager can download the continuity pack/i],
+    ["/outage-backup", /Only an Administrator or a manager can download the outage backup/i],
   ])("%s", async (path, text) => {
     renderAt(path, READ_ONLY);
     expect(await screen.findByText(text)).toBeInTheDocument();

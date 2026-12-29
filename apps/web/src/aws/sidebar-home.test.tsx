@@ -134,7 +134,7 @@ describe("sidebar: expanded", () => {
       "Dashboard": "/", "Action Needed": "/action-needed", "Clients": "/clients", "Authorization changes": "/authorization-impacts", "Caregivers": "/care-team", "Schedule": "/schedule",
       "Overview": "/service-verification/reports?view=overview", "Billing": "/billing-review", "Services": "/settings/services",
       "Recruiting": "/care-team/recruiting", "Documents": "/documents", "Calendar": "/service-verification/reports?view=calendar", "Requests": "/schedule/shift-requests",
-      "Visits": "/service-verification/reports", "Client schedule": "/reports/client-schedule", "All reports": "/reports", "Visits & EVV": "/service-verification/reports?view=exceptions", "Outage records": "/outage-visits", "Records history": "/records-history", "Outage backup": "/continuity",
+      "Visits": "/service-verification/reports", "Client schedule": "/reports/client-schedule", "All reports": "/reports", "Visits & EVV": "/service-verification/reports?view=exceptions", "Outage records": "/outage-visits", "Records history": "/records-history", "Outage backup": "/outage-backup",
     });
   });
 
@@ -319,8 +319,8 @@ describe("Home layout", () => {
     expect(within(hours).getByRole("link", { name: /Monthly reconciliation/ }).getAttribute("href")).toBe("/service-verification/reports?view=reconciliation");
     expect(screen.queryByText("Financial impact")).toBeNull();
     const outage = (await screen.findByRole("heading", { name: "Outage readiness" })).closest("section")!;
-    expect(outage).toHaveTextContent("Continuity pack last downloaded 30 hours ago by Synthetic Manager.");
-    expect(within(outage).getByRole("link", { name: "Continuity pack" }).getAttribute("href")).toBe("/continuity");
+    expect(outage).toHaveTextContent("Backup last downloaded 30 hours ago by Synthetic Manager.");
+    expect(within(outage).getByRole("link", { name: "Outage backup" }).getAttribute("href")).toBe("/outage-backup");
   });
 
   it("no old catch-all: the removed 'Action needed' sum and its mixed list are gone from Home", async () => {

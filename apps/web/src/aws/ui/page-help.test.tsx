@@ -8,7 +8,7 @@ const PERMS = ["authorizations.read", "shifts.manage", "visits.read", "clients.n
 
 describe("page help", () => {
   it("shows an info icon beside each explanation, and one '?' in the header for the whole page", async () => {
-    renderAws("/continuity", PERMS);
+    renderAws("/outage-backup", PERMS);
     const button = await screen.findByTestId("page-help-button");
     expect(screen.getAllByRole("button", { name: "Help for this page" })).toHaveLength(1);
     expect(screen.queryAllByRole("button", { name: /^(More information|About )/ }).length).toBeGreaterThan(0);   // OD-1228-11
@@ -17,7 +17,7 @@ describe("page help", () => {
   });
 
   it("opens the panel with the page's help, and Escape, a second press and a tap elsewhere close it", async () => {
-    renderAws("/continuity", PERMS);
+    renderAws("/outage-backup", PERMS);
     const button = await screen.findByTestId("page-help-button");
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");

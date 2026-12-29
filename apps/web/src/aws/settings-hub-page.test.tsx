@@ -17,7 +17,7 @@ describe("Settings hub", () => {
     perms = ["organization.update", "authorizations.read", "continuity.export", "staff.read", "shifts.manage", "visits.manage", "billing.rounding.manage"]; offices = true;
     mount();
     for (const g of ["Agency", "People and access", "Scheduling and visits", "Billing"]) expect(screen.getByRole("region", { name: g })).toBeTruthy();
-    expect(hrefs()).toEqual(expect.arrayContaining(["/settings/branding", "/settings/services", "/settings/offices", "/continuity", "/settings/appearance", "/settings/staff-types", "/settings/roles",
+    expect(hrefs()).toEqual(expect.arrayContaining(["/settings/branding", "/settings/services", "/settings/offices", "/outage-backup", "/settings/appearance", "/settings/staff-types", "/settings/roles",
       "/settings/visit-rules", "/settings/action-needed", "/settings/coverage-report", "/settings/family-signing", "/settings/billing-rounding"]));
     expect(within(screen.getByRole("region", { name: "Billing" })).getByText(/Manual adjustments are made in Billing review/)).toBeTruthy();
   });
