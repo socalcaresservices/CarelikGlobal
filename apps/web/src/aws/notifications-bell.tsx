@@ -41,7 +41,7 @@ export function NotificationsBell() {
         aria-label={q.isError ? "Notifications unavailable" : `Notifications: ${unread} unread`}
         data-testid="notifications-button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-og-line px-3 text-sm font-semibold text-og-ink hover:bg-og-page md:min-h-[40px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-link"
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-og-line px-3 text-sm font-semibold text-og-ink hover:bg-og-page md:min-h-[38px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-link"
       >
         Notifications{q.isError ? " unavailable" : <span className="font-og-mono tabular-nums">{unread}</span>}
       </button>
