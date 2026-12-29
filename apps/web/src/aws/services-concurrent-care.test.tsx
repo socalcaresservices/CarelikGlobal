@@ -76,7 +76,7 @@ describe("Services: colors, offices, approved counts and the waiting message (sc
   }, 40000);
   it("counts only undecided overlaps as waiting; an approval ending or ended is for review", async () => {
     renderAws("/services", ["authorizations.read", "services.manage"], handlers, "organization_owner");
-    expect(await screen.findByText("1 pending", {}, { timeout: 15000 })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Two-caregiver approvals" })).toBeInTheDocument();
+    expect(await screen.findByText(/^1 waiting for approval\./, {}, { timeout: 15000 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Two caregivers at once" })).toBeInTheDocument();
   }, 40000);
 });
