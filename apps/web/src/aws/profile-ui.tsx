@@ -38,7 +38,7 @@ export function FieldRows({ names = {}, children }: { names?: Record<string, str
 export function Field({ label, children, testId, panel }: { label: ReactNode; children?: ReactNode; testId?: string | undefined; panel?: ReactNode }) {
   return (
     <div data-testid={testId}>
-      <div className="grid min-h-[42px] grid-cols-[128px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 py-[3px] min-[901px]:max-[1320px]:grid-cols-1 min-[901px]:max-[1320px]:gap-y-0">
+      <div className="grid min-h-[42px] grid-cols-[128px_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 py-[3px] min-[901px]:max-[1320px]:grid-cols-1 min-[901px]:max-[1320px]:gap-y-0">
         <span className="text-[13px] text-og-sub">{label}</span>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 break-words text-sm font-semibold text-og-ink">{children}</div>
       </div>

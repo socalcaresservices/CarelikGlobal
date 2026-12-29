@@ -126,7 +126,7 @@ After two failed tries with the same approach, find the cause or change approach
 | B4 | Show "Changes saved" only after the server confirms, then show the saved record from the server. | C7 | IN PROGRESS | New forms show "Changes saved" only after the server answers and reload the saved record; other forms use their own messages |
 | B5 | If saving fails, show "Unable to save. Your entries are still here." and keep every entry. | C7 | IN PROGRESS | Caregiver Overview form: keeps every unsaved entry, shows the words with the server's reason per part, and offers Try again (unsaved-changes.test.tsx). Left: Change office, sign-in, employment status, schedule color, clearing the contact email and other edit screens are unchanged |
 | B6 | If only part saves, say which part saved and which did not. | C7 | IN PROGRESS | Caregiver Overview form: names the parts saved and not saved, never says Changes saved, keeps what did not save and retries only that (unsaved-changes.test.tsx; local browser with a simulated 500 on counties). Left: other edit screens |
-| B7 | Warn before leaving with unsaved changes: Keep editing or Discard changes. | C9 | IN PROGRESS | Caregiver profile editors listed in B2 warn (Keep editing / Discard changes) on links, tab change, Back/Forward, Done editing, Close location, organization switch, sign out, and reload/close (browser's own prompt). Manage sign-in and employment status forms, client pages and other edit screens do not warn |
+| B7 | Warn before leaving with unsaved changes: Keep editing or Discard changes. | C9 | IN PROGRESS | Caregiver profile editors listed in B2 warn (Keep editing / Discard changes) on links, tab change, Back/Forward, Cancel, Close location, organization switch, sign out, and reload/close (browser's own prompt). Manage sign-in and employment status forms, client pages and other edit screens do not warn |
 | B8 | If someone else changed the record first, do not overwrite it silently. | - | NOT STARTED | Not built (AUDIT-2026-12-28) |
 | B9 | The same save behavior is used on every edit screen in this work. | C7, S2 | NOT STARTED | Each form still has its own state and messages |
 
@@ -353,12 +353,12 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | Ref | Desktop | Phone | Differences left |
 |---|---|---|---|
 | C1 | compared, differences | compared, differences | No header Office selector (office branch), Help or Sample data; dates MM/DD/YYYY; radius adds "Agency starting value"; history link has a disclosure triangle |
-| C2 | NOT STARTED | NOT STARTED | Editors stack under each field; no single Save changes bar or search boxes |
+| C2 | compared, differences | compared, differences | One Save changes (c108b2e7). Three name fields (API), home location editable, extra help text and Clear contact email, Change office saves at once |
 | C3 | compared, differences | compared, differences | Banner and CPR row follow the newer rules (received blocks); extra Extend and Owner exception actions; App sign-in row; no service color squares; dates MM/DD/YYYY |
 | C4 | NOT STARTED | No picture | |
 | C5 | NOT STARTED | NOT STARTED | |
 | C6 | NOT STARTED | NOT STARTED | |
-| C8 | NOT STARTED | No picture | |
+| C8 | compared, differences | No picture | Same header and Save state as C2; same differences |
 | C9 | NOT STARTED | No picture | |
 | S1 | NOT STARTED | NOT STARTED | |
 | S2 | NOT STARTED | NOT STARTED | |
