@@ -42,7 +42,7 @@ describe("client profile: service location", () => {
     fireEvent.change(within(form).getByLabelText("Coordinating office"), { target: { value: MUR } });
     fireEvent.click(within(form).getByRole("button", { name: "Save service location" }));
     await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/service-location"))?.body).toEqual({ organizationId: expect.any(String), city: "Winchester", zip: "92596", county: "Riverside", officeId: MUR }), { timeout: 15000 });
-    expect(await screen.findByText(/Saved\. The change is in the client's history\./, undefined, { timeout: 15000 })).toBeInTheDocument();
+    expect(await screen.findByText(/Changes saved\. The change is in the client's history\./, undefined, { timeout: 15000 })).toBeInTheDocument();
     expect(screen.getByTestId("location-summary")).toHaveTextContent("Winchester, CA 92596 · Riverside County · Murrieta office");
   }, 60000);
   it("the county can be corrected by hand; the saved county is sent as chosen, a blank clears it", async () => {
@@ -58,6 +58,9 @@ describe("client profile: service location", () => {
     const form = await screen.findByTestId("location-form", undefined, { timeout: 15000 });         // opened straight from the link
     expect(within(form).getByLabelText("ZIP code")).toHaveValue("");
     expect(within(form).getByLabelText("City of the service address")).toHaveFocus();
+    expect(within(form).getByRole("button", { name: "Save service location" })).toBeDisabled();   // nothing changed yet
+    fireEvent.change(within(form).getByLabelText("ZIP code"), { target: { value: "925" } });
+    expect(within(form).getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(within(form).getByRole("button", { name: "Save service location" }));
     expect(await within(form).findByRole("alert")).toHaveTextContent("Enter the 5-digit ZIP code of the service address.");
   }, 40000);
