@@ -481,7 +481,8 @@ describe("Assignment checks on the schedule", () => {
     expect(within(panel).queryByText(/Assignment allowed/)).toBeNull();
     expect(within(panel).queryByText("Not blocking yet.")).toBeNull();
     expect(within(panel).queryByText(/Caregiver checks passed/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled();
+    // The form learns the answer from the panel one render later, so the button is awaited rather than read at once.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled());
   });
 
   it("report-only with missing CPR says it does NOT meet the CPR/TB requirement and is never 'Ready to assign'", async () => {
