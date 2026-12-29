@@ -24,6 +24,8 @@ import { weekStartOf } from "./workforce-model";
 import { cardClass, rowButton } from "./profile-ui";
 import { InfoTip } from "./ui/info-tip";
 import { CaregiverPicker } from "./caregiver-picker";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { UnsavedNote } from "./unsaved-changes-ui";
 
 /**
  * Assignments (0024): which caregiver may serve which client for which
@@ -73,7 +75,7 @@ function RelationshipField({ a, canManage }: { a: Assignment; canManage: boolean
       await api.post(`/v1/assignments/${encodeURIComponent(a.assignmentId)}/family-relationship`, { organizationId: activeOrganizationId, relationship: value || null },
         { idempotencyKey: newIdempotencyKey() });
       await refresh();
-    } catch (cause) { setError(message(cause, "Not saved.")); } finally { setBusy(false); }
+    } catch (cause) { setError(saveFailed(cause)); } finally { setBusy(false); }
   }
   return (
     <div className="mt-2">
@@ -87,7 +89,7 @@ function RelationshipField({ a, canManage }: { a: Assignment; canManage: boolean
   );
 }
 
-const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
+const ASSIGN_FORM = "assignment-form";
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 const fmtDate = (d: string) => formatDateOnly(d);
 const STATE_LABEL = { current: "Current", upcoming: "Starts later", ended: "Ended" } as const;
@@ -124,6 +126,8 @@ function AddAssignmentForm({ clientId, caregiverRecordId, onDone }: { clientId?:
   const key = useRef(newIdempotencyKey());
   const touch = () => { key.current = newIdempotencyKey(); };
   const pickingCaregiver = !caregiverRecordId;
+  const dirty = pick !== "" || service !== "" || end !== "" || start !== today;
+  useUnsavedChanges(dirty, ASSIGN_FORM);
   const eligibleCaregivers = (caregivers.data ?? []).filter((c) => c.status !== "inactive");
   async function submit() {
     if (!pick) return setState({ busy: false, error: pickingCaregiver ? "Choose the caregiver." : "Choose the client." });
@@ -143,7 +147,7 @@ function AddAssignmentForm({ clientId, caregiverRecordId, onDone }: { clientId?:
       setState({ busy: false, error: null });
       onDone({ covered: r.assignment.hasAuthorization, grantsAccess: r.assignment.grantsAccess !== false });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The assignment was not added.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   return (
@@ -175,7 +179,7 @@ function AddAssignmentForm({ clientId, caregiverRecordId, onDone }: { clientId?:
       <div><label htmlFor="asg-start" className="block text-sm font-medium text-slate-700">First day</label><input id="asg-start" type="date" value={start} onChange={(e) => { setStart(e.target.value); touch(); }} className={inputClass} /></div>
       <div><label htmlFor="asg-end" className="block text-sm font-medium text-slate-700">Last day (optional)</label><input id="asg-end" type="date" value={end} min={start} onChange={(e) => { setEnd(e.target.value); touch(); }} className={inputClass} /></div>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      <div className="sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Assigning…" : "Assign"}</Button></div>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Assign"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
     </form>
   );
 }
@@ -191,6 +195,8 @@ function EndForm({ a, onDone }: { a: Assignment; onDone: (text: string) => void 
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const key = useRef(newIdempotencyKey());
   const id = `end-${a.assignmentId.slice(0, 8)}`;
+  const dirty = reason !== "" || last !== today;
+  useUnsavedChanges(dirty, ASSIGN_FORM);
   async function submit() {
     if (reason.trim().length < 3) return setState({ busy: false, error: "Give a reason." });
     if (!upcoming && !last) return setState({ busy: false, error: "Enter the last day." });
@@ -200,9 +206,9 @@ function EndForm({ a, onDone }: { a: Assignment; onDone: (text: string) => void 
         { organizationId: activeOrganizationId, lastDay: upcoming ? null : last, reason: reason.trim() }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
       await refresh();
-      onDone(r.outcome === "cancelled" ? "Assignment cancelled." : r.outcome === "ended" ? "Assignment ended. Access has stopped." : `Assignment ends after ${fmtDate(last)}.`);
+      onDone(`Changes saved. ${r.outcome === "cancelled" ? "Assignment cancelled." : r.outcome === "ended" ? "Assignment ended. Access has stopped." : `Assignment ends after ${fmtDate(last)}.`}`);
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Not saved.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   return (
@@ -212,7 +218,7 @@ function EndForm({ a, onDone }: { a: Assignment; onDone: (text: string) => void 
       )}
       <div className={upcoming ? "sm:col-span-2" : ""}><label htmlFor={`${id}-reason`} className="block text-xs font-medium text-slate-600">Reason for ending</label><input id={`${id}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      <div className="sm:col-span-2"><Button type="submit" variant="secondary" disabled={state.busy}>{upcoming ? "Cancel assignment" : "End assignment"}</Button></div>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : upcoming ? "Cancel assignment" : "End assignment"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
     </form>
   );
 }
@@ -267,12 +273,12 @@ export function AssignmentsCard({ clientId }: { clientId: string }) {
       <div className="flex flex-wrap items-center gap-1.5">
           <h3 className="text-sm font-semibold text-slate-950">Caregivers assigned</h3>
           <InfoTip label="About assignments">An assignment lets the caregiver see this client and verify visits for that service between its first and last day. You can plan one before the caregiver signs in; it gives no access until they have signed in and are Approved or Active.</InfoTip>
-        {canManage ? <Button type="button" variant="secondary" className="ml-auto min-h-[28px] px-3 py-0.5 text-sm [@media(pointer:coarse)]:min-h-[44px]" onClick={() => { setAdding((x) => !x); setAdded(null); setEndedText(null); }} aria-expanded={adding}>{adding ? "Close" : "Assign"}</Button> : null}
+        {canManage ? <Button type="button" variant="secondary" className="ml-auto min-h-[28px] px-3 py-0.5 text-sm [@media(pointer:coarse)]:min-h-[44px]" onClick={() => confirmLeave(() => { setAdding((x) => !x); setAdded(null); setEndedText(null); }, ASSIGN_FORM)} aria-expanded={adding}>{adding ? "Close" : "Assign"}</Button> : null}
       </div>
       {adding ? <AddAssignmentForm clientId={clientId} onDone={(result) => { setAdding(false); setAdded(result); }} /> : null}
       {added !== null ? (
         <p role="status" className={`mt-2 text-sm ${added.covered ? "text-emerald-800" : "font-semibold text-red-700"}`}>
-          {added.grantsAccess ? "Assigned." : "Planned. Access starts once the caregiver has signed in and is Approved or Active."}
+          {added.grantsAccess ? "Changes saved. Assigned." : "Changes saved. Planned. Access starts once the caregiver has signed in and is Approved or Active."}
           {added.covered ? "" : " No current authorization covers it; visits will be refused until one is added."}
         </p>
       ) : null}
@@ -358,7 +364,7 @@ export function CurrentAssignments({ caregiverRecordId }: { caregiverRecordId: s
         </div>
         {weekMinutes === null ? null : <p className="min-w-0 flex-1 text-[13px] text-og-sub" data-testid="week-hours">{Math.round(weekMinutes / 6) / 10} scheduled hours this week, {limited ? "your offices" : "all services and offices"}</p>}
         <div className="ml-auto flex flex-wrap gap-2">
-          {canManage ? <button type="button" className={rowButton} aria-expanded={adding} onClick={() => { setAdding((x) => !x); setAdded(null); setEndedText(null); }}>{adding ? "Close" : "Assign"}</button> : null}
+          {canManage ? <button type="button" className={rowButton} aria-expanded={adding} onClick={() => confirmLeave(() => { setAdding((x) => !x); setAdded(null); setEndedText(null); }, ASSIGN_FORM)}>{adding ? "Close" : "Assign"}</button> : null}
           {canSchedule ? <Link to="/schedule" className={rowButton}>Open schedule</Link> : null}
         </div>
       </div>
@@ -366,7 +372,7 @@ export function CurrentAssignments({ caregiverRecordId }: { caregiverRecordId: s
         {adding ? <AddAssignmentForm caregiverRecordId={caregiverRecordId} onDone={(result) => { setAdding(false); setAdded(result); }} /> : null}
         {added !== null ? (
           <p role="status" className={`my-2 text-sm ${added.covered ? "text-emerald-800" : "font-semibold text-red-700"}`}>
-            {added.grantsAccess ? "Assigned." : "Planned. Access starts once the caregiver has signed in and is Approved or Active."}
+            {added.grantsAccess ? "Changes saved. Assigned." : "Changes saved. Planned. Access starts once the caregiver has signed in and is Approved or Active."}
             {added.covered ? "" : " No current authorization covers it; visits will be refused until one is added."}
           </p>
         ) : null}

@@ -110,8 +110,12 @@ describe("assignments", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Assign" }));
     await screen.findByRole("option", { name: /Synthetic Caregiver Two.*planned: no sign-in yet/ });
     expect((screen.getByRole("option", { name: /Synthetic Caregiver Two/ }) as HTMLOptionElement).disabled).toBe(false);
+    expect(screen.getAllByRole("button", { name: "Assign" }).at(-1)!).toBeDisabled();   // nothing chosen yet
+    fireEvent.change(screen.getByLabelText("Last day (optional)"), { target: { value: "2027-06-30" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Assign" }).at(-1)!);
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose the caregiver");
+    fireEvent.change(screen.getByLabelText("Last day (optional)"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Caregiver"), { target: { value: CG } });
     await screen.findByRole("option", { name: "Personal care (PCS)" });
     fireEvent.change(screen.getByLabelText("Service"), { target: { value: SVC } });
@@ -140,12 +144,14 @@ describe("assignments", () => {
     expect(await screen.findByRole("heading", { name: "Current assignments" })).toBeInTheDocument();   // mockup C5 title
     expect(await screen.findByRole("link", { name: "Synthetic Client Alpha" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "End" }));
+    expect(screen.getByRole("button", { name: "End assignment" })).toBeDisabled();   // nothing entered yet
+    fireEvent.change(screen.getByLabelText("Reason for ending"), { target: { value: "ab" } });
     fireEvent.click(screen.getByRole("button", { name: "End assignment" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Give a reason");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Give a reason");   // two letters is not a reason
     fireEvent.change(screen.getByLabelText("Last day of work"), { target: { value: "2026-10-02" } });
     fireEvent.change(screen.getByLabelText("Reason for ending"), { target: { value: "Schedule change" } });
     fireEvent.click(screen.getByRole("button", { name: "End assignment" }));
-    expect(await screen.findByText("Assignment ended. Access has stopped.")).toBeInTheDocument();
+    expect(await screen.findByText("Changes saved. Assignment ended. Access has stopped.")).toBeInTheDocument();
     expect(api.calls.find((c) => c.method === "POST" && c.path.endsWith("/end"))!.body).toMatchObject({ lastDay: "2026-10-02", reason: "Schedule change" });
   });
 });
