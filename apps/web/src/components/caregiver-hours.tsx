@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, StatusBadge, usageLabel, usageTone } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
+import { formatNumericDate } from "@/lib/service-verification";
 import { supabase } from "@/lib/supabase";
 import { SortTh } from "@/aws/ui/sort-th";
 import { useSortedRows } from "@/aws/ui/table-sort";
@@ -99,7 +100,7 @@ export function CaregiverHoursCard() {
     <Card>
       <h3 className="font-semibold text-slate-950">Caregiver hours this week</h3>
       <p className="mt-1 text-xs text-slate-500">
-        {weekStart.toLocaleDateString()} – {new Date(weekEnd.getTime() - 1).toLocaleDateString()} · scheduled +
+        {formatNumericDate(weekStart)} – {formatNumericDate(new Date(weekEnd.getTime() - 1))} · scheduled +
         completed shift hours against each caregiver&apos;s weekly target.
       </p>
       {rowError ? <p className="mt-2 text-sm text-red-700">{rowError}</p> : null}

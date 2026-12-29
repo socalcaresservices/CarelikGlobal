@@ -47,7 +47,7 @@ describe("Owner override where the shift is saved", () => {
     expect(box.getByText("Synthetic daily limit.", { exact: false })).toBeInTheDocument();
     expect(box.getByText("Synthetic requirement not confirmed.", { exact: false })).toBeInTheDocument();
     const summary = box.getByTestId("override-scope");
-    for (const part of ["Synthetic Caregiver", "Synthetic Client", "Personal care", "Mon, Jan 7 · 9 to 10 AM"]) expect(summary).toHaveTextContent(part);
+    for (const part of ["Synthetic Caregiver", "Synthetic Client", "Personal care", "Mon, 01/07/2030 · 9 to 10 AM"]) expect(summary).toHaveTextContent(part);
     expect(box.getByText(/^For this shift only\./)).toHaveTextContent("The caregiver's status does not change.");
     expect(box.getAllByTestId("override-block")).toHaveLength(2);
     expect(box.getAllByText("Can be overridden")).toHaveLength(2);

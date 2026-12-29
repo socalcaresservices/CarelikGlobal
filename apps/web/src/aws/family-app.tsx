@@ -26,7 +26,7 @@ const TOKEN = /^[0-9a-f]{64}$/;
 function useFmt() {
   const { locale } = useI18n();
   return useMemo(() => ({
-    when: (iso: string) => new Date(iso).toLocaleString(locale, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+    when: (iso: string) => new Date(iso).toLocaleString(locale, { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" }),
     hm: (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" }),
   }), [locale]);
 }

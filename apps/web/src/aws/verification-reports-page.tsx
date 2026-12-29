@@ -47,7 +47,7 @@ const WORDS: Record<string, string> = { missing_punch: "Missing punch", failed_p
 function show(key: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "";
   if (typeof v === "boolean") return v ? "Yes" : "No";
-  // Any date or timestamp is shown as "Dec 21, 2026" / "Dec 21, 2026 11:00 AM" in the agency's time zone, whatever the column is called.
+  // Any date or timestamp is shown as "12/21/2026" / "12/21/2026 11:00 AM" in the agency's time zone, whatever the column is called.
   if (isoLike(v)) return /^\d{4}-\d{2}-\d{2}$/.test(v) ? reportDate(v) : reportDateTime(v);
   if (typeof v === "string") return WORDS[v] ?? v.replace(/_/g, " ");
   return String(v);

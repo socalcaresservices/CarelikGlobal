@@ -14,7 +14,7 @@ import { InfoTip } from "./ui/info-tip";
 
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
 const TONE: Record<string, string> = { missing: "bg-red-100 text-red-900", expired: "bg-red-100 text-red-900", exhausted: "bg-red-100 text-red-900", expiring: "bg-amber-100 text-amber-900", nearly_exhausted: "bg-amber-100 text-amber-900", ok: "bg-emerald-100 text-emerald-900" };
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "");
+const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { month: "2-digit", day: "2-digit", year: "numeric", timeZone: "UTC" }) : "");
 
 
 export function AuthorizationWorklistPage() {

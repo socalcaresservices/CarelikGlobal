@@ -225,6 +225,17 @@ describe("background check (D3, D8)", () => {
 });
 
 describe("D9 impact list", () => {
+  it("a future shift of a caregiver who becomes blocked is shown as needing review and is not cancelled or changed", async () => {
+    const rec = await newHire("D9Review"); await documentFor(rec, cpr, "verified", -10, 300); await documentFor(rec, tb, "verified", -10, 300);
+    await schedule(rec, "09:00", "10:00", await add(20));
+    const shift = async () => (await q("select id, status, caregiver_record_id, starts_at, ends_at from ogevia.shifts where organization_id = $1 and caregiver_record_id = $2", [w.orgA, rec]))[0];
+    const before = await shift();
+    await setDates((await q("select v.id from ogevia.document_versions v join ogevia.staff_documents d on d.id = v.document_id where d.caregiver_record_id=$1 and d.document_type_id=$2", [rec, cpr]))[0].id, { expires: -1 });
+    await evaluate(rec);
+    const holds = (await call(w.ownerA, "select ogevia_api.list_compliance_holds($1) as h", [w.orgA]))[0].h.holds as { caregiverRecordId: string; affectedShifts: { shiftId: string }[] }[];
+    expect(holds.find((h) => h.caregiverRecordId === rec)?.affectedShifts.map((x) => x.shiftId)).toEqual([before.id]);
+    expect(await shift()).toEqual(before);
+  });
   it("lists what the server blocks: an extended or unverified caregiver is listed, a verified one is not", async () => {
     const extended = await newHire("D9Extended"); await extend(extended, "cpr", 40, w.ownerA);
     const clear = await newHire("D9Clear"); await documentFor(clear, cpr, "verified", -1, 300); await documentFor(clear, tb, "verified", -1, 300);

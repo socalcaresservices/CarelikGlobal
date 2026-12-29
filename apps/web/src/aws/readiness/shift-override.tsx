@@ -12,7 +12,7 @@ import type { OverridePreview, OverrideSave, OverrideTarget } from "./shift-over
 
 /** "Tue, Dec 29 · 4 to 7 PM". The server's local date and times; nothing is converted to another zone. */
 function shiftLabel(date: string, start: string, end: string): string {
-  const day = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+  const day = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
   const from = timeLabel(start).replace(":00", ""), to = timeLabel(end).replace(":00", "");
   return `${day} · ${from.slice(-2) === to.slice(-2) && start < end ? from.slice(0, -3) : from} to ${to}${end <= start ? " (next day)" : ""}`;
 }

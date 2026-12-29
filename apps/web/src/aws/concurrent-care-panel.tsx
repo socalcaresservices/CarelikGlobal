@@ -8,7 +8,7 @@ import { HelpLine } from "./ui/help-line";
 const field = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 const lab = "block text-xs font-medium text-slate-600";
 const err = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 const today = () => new Date().toISOString().slice(0, 10);
 const EVIDENCE: Array<[string, string]> = [["authorization_number", "Payer authorization number"], ["payer_letter", "Payer letter or approval"], ["portal_confirmation", "Payer portal confirmation"], ["other_documented", "Other documentation"]];
 

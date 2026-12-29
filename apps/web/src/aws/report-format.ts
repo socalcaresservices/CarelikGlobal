@@ -1,4 +1,4 @@
-// Readable dates and times for report screens, always in the AGENCY's time zone (never the browser's), never a raw ISO string. "Dec 21, 2026", "11:00 AM".
+// Readable dates and times for report screens, always in the AGENCY's time zone (never the browser's), never a raw ISO string. "12/21/2026", "11:00 AM".
 // A date-only value (YYYY-MM-DD, a service date) is a calendar day, not an instant: it is formatted as that day with no zone shift.
 import { getAgencyTimeZone } from "@/lib/service-verification";
 
@@ -13,7 +13,7 @@ export const isoLike = (v: unknown): v is string => typeof v === "string" && /^\
 export function reportDate(v: unknown): string {
   const d = asDate(v); if (!d) return "";
   const dateOnly = typeof v === "string" && DATE_ONLY.test(v);
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: dateOnly ? "UTC" : getAgencyTimeZone() }).format(d);
+  return new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit", year: "numeric", timeZone: dateOnly ? "UTC" : getAgencyTimeZone() }).format(d);
 }
 export function reportTime(v: unknown): string {
   const d = asDate(v); if (!d) return "";

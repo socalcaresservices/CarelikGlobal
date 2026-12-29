@@ -13,6 +13,7 @@ import {
   type OrganizationBillingSummary,
   type SubscriptionEffectiveStatus
 } from "@carelik/shared";
+import { formatNumericDate } from "@/lib/service-verification";
 import { supabase } from "@/lib/supabase";
 import { createCheckoutSession } from "@/lib/billing-checkout";
 import { createBillingPortalSession } from "@/lib/billing-portal";
@@ -278,9 +279,9 @@ export function BillingSummaryCard({
                   for orgs without a real Stripe subscription (complimentary/
                   platform-overridden billing). */}
               {summary.stripeCurrentPeriodEnd
-                ? new Date(summary.stripeCurrentPeriodEnd).toLocaleDateString()
+                ? formatNumericDate(summary.stripeCurrentPeriodEnd)
                 : summary.billingCycleAnchor
-                  ? new Date(summary.billingCycleAnchor).toLocaleDateString()
+                  ? formatNumericDate(summary.billingCycleAnchor)
                   : "Not set"}
             </dd>
           </div>

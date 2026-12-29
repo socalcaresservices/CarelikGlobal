@@ -80,7 +80,7 @@ const LOCATION_KEYS = {
 } as const;
 // English keeps the browser's own date format as before; Spanish asks for US Spanish so the day and month names match the screen.
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const stampIn = (locale: string | undefined) => (iso: string) => new Date(iso).toLocaleString(locale ?? [], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const stampIn = (locale: string | undefined) => (iso: string) => new Date(iso).toLocaleString(locale ?? [], { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" });
 
 export function LabelPunchPage() {
   const { t, language, locale } = useI18n();
@@ -150,7 +150,7 @@ export function LabelPunchPage() {
         ? <VisitSigning organizationId={result.organizationId} visitId={result.visitId} onDone={setSigned} /> : null}
       {out && result.signing === "direct_required" ? <p role="status" className="mt-3 rounded-xl bg-sky-50 p-3 text-sm font-semibold" data-testid="signature-pending">{t("cg.visit.lp.sigPending")}</p> : null}
       {out && result.signing === "direct_required" ? <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm">{t("cg.visit.lp.direct")}</p> : null}
-      {signed === "signed" ? <p role="status" className="mt-3 font-semibold" data-testid="signed-note">{t("cg.visit.lp.signed", { date: new Date().toLocaleDateString(language === "es" ? locale : [], { month: "long", day: "numeric", year: "numeric" }) })}</p> : null}
+      {signed === "signed" ? <p role="status" className="mt-3 font-semibold" data-testid="signed-note">{t("cg.visit.lp.signed", { date: new Date().toLocaleDateString(language === "es" ? locale : [], { month: "2-digit", day: "2-digit", year: "numeric" }) })}</p> : null}
       {signed === "later" ? <><p role="status" className="mt-3 rounded-xl bg-sky-50 p-3 text-sm font-semibold" data-testid="signature-pending">{t("cg.visit.lp.sigPending")}</p><p className="mt-1 text-sm">{t("cg.visit.lp.followUp")}</p></> : null}
       {out && (signed || result.signing === "direct_required") ? <Button type="button" className="mt-3 min-h-12" onClick={() => navigate("/", { replace: true })}>{t("cg.visit.lp.done")}</Button> : null}
     </Card>;

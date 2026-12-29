@@ -111,9 +111,9 @@ After two failed tries with the same approach, find the cause or change approach
 | A3 | Sidebar matches: agency name, menu groups, Profile, Appearance, Sign out, collapse button. All current menu items still exist unless a line below merges them. | all | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: compare on every screen |
 | A4 | Top bar matches: Office picker, Search, Notifications, Help. | all | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Office picker: branch claude/january-office-access. Help shows only where a page has help text |
 | A5 | In narrow windows, show the sidebar or the Menu button, never both. | phone | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture narrow widths |
-| A6 | No "Saved" badges and no Edit button on every row, anywhere in these screens. | C1 | PARTIAL | No Saved badges on C1 or C3 captures; editors open from one Edit profile button. Left: check the other screens |
-| A7 | Service colors, caregiver color and status colors stay separate. Every color also has a text label. | C3, C5 | PARTIAL | Service color plus name on Services (S5). Caregiver color and status chips carry text. C5 shows service color plus name and caregiver color dot plus name. Left: swatches on the Readiness services table (service-approvals.tsx, service-gate track) |
-| A8 | Wording matches the pictures. US spelling: "authorized". | all | PARTIAL | Readiness, Offices and Services wording updated. Left: dates show MM/DD/YYYY where mockups show "Nov 23, 2026"; compare the other screens |
+| A6 | No "Saved" badges and no Edit button on every row, anywhere in these screens. | C1 | BUILT | No Saved badges and no per-row Edit on C1-C6, S1, S3, S5-S7; S4 and S5 have per-row Edit as their mockups do (UX session, 2026-12-29). Left: owner sign-off |
+| A7 | Service colors, caregiver color and status colors stay separate. Every color also has a text label. | C3, C5 | BUILT | Every swatch has a text label and no empty pill on C5, C6, S1, S3-S7; Readiness services table has swatches (UX session, 2026-12-29). Left: owner sign-off |
+| A8 | Wording matches the pictures. US spelling: "authorized". | all | BUILT | Dates read 12/29/2026 everywhere in the web app (OD-1229-02); other wording compared per screen (UX session, 2026-12-29). Left: owner sign-off; sign-in and signature emails use the same style |
 | A9 | Existing light, dark and Appearance choices still work. Match the pictures in the teal theme. | all | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture light, dark and teal |
 
 ### B. Editing and saving
@@ -121,14 +121,14 @@ After two failed tries with the same approach, find the cause or change approach
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
 | B1 | One Edit profile button edits all ordinary profile fields together. | C1, C2 | BUILT | Caregiver Overview: Edit profile turns the three columns into one form with one Save changes (name, contact email, hire date, hire type, scheduling type, additional offices, home location, travel radius, preferred counties, travel coverage); only endpoints for changed fields are called (unsaved-changes.test.tsx, web suite; local browser 1440 and 390 px, synthetic data, captures not committed). Differs from C2: three name fields (the API stores first, last, preferred); home location is editable (ZIP, city); extra help text. Schedule color is still on Assignments & availability; Change office still saves on selection. Left: owner check |
-| B2 | Save changes stays off until something changes. Then show "Unsaved changes". | C2, C8 | PARTIAL | People, Services, Planned usage and the caregiver profile forms use the shared save pattern (unsaved-changes.test.tsx, staff-pages.test.tsx, planned-usage.test.tsx, services-concurrent-care.test.tsx). Left: Change office, sign-in, employment status, schedule color and any other edit screen not listed |
-| B3 | Show "Saving..." and block a second click while saving. | C7 | PARTIAL | People, Services, Planned usage and the caregiver profile forms use the shared save pattern (unsaved-changes.test.tsx, staff-pages.test.tsx, planned-usage.test.tsx, services-concurrent-care.test.tsx). Left: the other edit screens |
-| B4 | Show "Changes saved" only after the server confirms, then show the saved record from the server. | C7 | PARTIAL | People, Services, Planned usage and the caregiver profile forms use the shared save pattern (unsaved-changes.test.tsx, staff-pages.test.tsx, planned-usage.test.tsx, services-concurrent-care.test.tsx). Left: the other edit screens use their own messages |
-| B5 | If saving fails, show "Unable to save. Your entries are still here." and keep every entry. | C7 | PARTIAL | People, Services, Planned usage and the caregiver profile forms use the shared save pattern (unsaved-changes.test.tsx, staff-pages.test.tsx, planned-usage.test.tsx, services-concurrent-care.test.tsx). Left: Change office, sign-in, employment status, schedule color, clearing the contact email and other edit screens |
-| B6 | If only part saves, say which part saved and which did not. | C7 | PARTIAL | Caregiver Overview form names the parts saved and not saved (unsaved-changes.test.tsx). Left: other multi-part edit screens |
-| B7 | Warn before leaving with unsaved changes: Keep editing or Discard changes. | C9 | PARTIAL | People, Services, Planned usage and the caregiver profile forms use the shared save pattern (unsaved-changes.test.tsx, staff-pages.test.tsx, planned-usage.test.tsx, services-concurrent-care.test.tsx). The leave warning shows above side panels and names what is being edited. Left: Manage sign-in and employment status forms, client pages and other edit screens; browser check |
+| B2 | Save changes stays off until something changes. Then show "Unsaved changes". | C2, C8 | BUILT | Shared save pattern on the caregiver, people, offices, services, planned usage, sign-in, employment status, client, assignment, family access, compliance, branding, visit rules, recruiting and document request forms (web tests; UX session and lead, 2026-12-29). Not converted: profile, upload, concurrent care, readiness and billing forms (B9). Left: owner sign-off |
+| B3 | Show "Saving..." and block a second click while saving. | C7 | BUILT | Shared save pattern on the caregiver, people, offices, services, planned usage, sign-in, employment status, client, assignment, family access, compliance, branding, visit rules, recruiting and document request forms (web tests; UX session and lead, 2026-12-29). Not converted: profile, upload, concurrent care, readiness and billing forms (B9). Left: owner sign-off |
+| B4 | Show "Changes saved" only after the server confirms, then show the saved record from the server. | C7 | BUILT | Shared save pattern on the caregiver, people, offices, services, planned usage, sign-in, employment status, client, assignment, family access, compliance, branding, visit rules, recruiting and document request forms (web tests; UX session and lead, 2026-12-29). Not converted: profile, upload, concurrent care, readiness and billing forms (B9). Left: owner sign-off |
+| B5 | If saving fails, show "Unable to save. Your entries are still here." and keep every entry. | C7 | BUILT | Shared save pattern on the caregiver, people, offices, services, planned usage, sign-in, employment status, client, assignment, family access, compliance, branding, visit rules, recruiting and document request forms (web tests; UX session and lead, 2026-12-29). Not converted: profile, upload, concurrent care, readiness and billing forms (B9). Left: owner sign-off |
+| B6 | If only part saves, say which part saved and which did not. | C7 | BUILT | Caregiver overview, offices, add client and person panel say which part saved and which did not (web tests). Left: owner sign-off |
+| B7 | Warn before leaving with unsaved changes: Keep editing or Discard changes. | C9 | BUILT | Shared save pattern on the caregiver, people, offices, services, planned usage, sign-in, employment status, client, assignment, family access, compliance, branding, visit rules, recruiting and document request forms (web tests; UX session and lead, 2026-12-29). Not converted: profile, upload, concurrent care, readiness and billing forms (B9). Left: owner sign-off |
 | B8 | If someone else changed the record first, do not overwrite it silently. | - | PARTIAL | Caregiver name, client details, and caregiver office and county saves refuse a stale screen (`record-changed-elsewhere`, `office-assignments`, unsaved-changes.test.tsx). Only name and client details are on TEST. Left: contact, employment, client offices and other edit screens are still last write wins |
-| B9 | The same save behavior is used on every edit screen in this work. | C7, S2 | PARTIAL | People, Services, Planned usage and the caregiver profile forms use the shared save pattern (unsaved-changes.test.tsx, staff-pages.test.tsx, planned-usage.test.tsx, services-concurrent-care.test.tsx). Left: the other edit screens in this work still have their own state and messages |
+| B9 | The same save behavior is used on every edit screen in this work. | C7, S2 | PARTIAL | Shared save pattern on the caregiver, people, offices, services, planned usage, sign-in, employment status, client, assignment, family access, compliance, branding, visit rules, recruiting and document request forms (web tests; UX session and lead, 2026-12-29). Left: profile, upload, concurrent care, readiness and billing forms |
 
 ### P. Caregiver profile
 
@@ -157,7 +157,7 @@ After two failed tries with the same approach, find the cause or change approach
 | D6 | Status words match the rules sheet: Current, Due soon, Not uploaded, Received upload needed, Needs verification, Extended, Overdue, Not cleared, Not approved, Not billable. | C7 | PARTIAL | C3 words used on Readiness. "Not cleared" appears nowhere in the web app; other screens not compared with C7 |
 | D7 | (new) A block stops assigning shifts. It never stops a caregiver from recording a visit that is already happening, and never changes a recorded visit. | - | BUILT | Local tests only; not on TEST or production. `january-protect-records` (clearance lost mid-visit: visit ends, recorded visits unchanged, new start refused), `blocks-0170`, `service-gate-0170`. Left: QR/NFC and label punch start paths with a block, end to end; release |
 | D8 | (new) The background check must be approved before a caregiver can work. This is always on: it does not depend on the enforcement switch, and nobody can set it to "not required" or mark it only received. | C7 | BUILT | Local tests only; not on TEST or production. `blocks-0170`, `january-protect-records`. Left: screens and C7 wording; release |
-| D9 | (new) List every caregiver the CPR/TB rule would block and their future shifts. Do not cancel or change those shifts; show them as needing review. The Owner sees this list before the rule reaches production. | - | PARTIAL | `blocks-0170` list passes; query `step1/D9-cpr-tb-blocked.sql`. Left: run on TEST and show the Owner; Compliance holds marks expired or expiring CPR/TB shifts, not shown to mark every blocked shift for review |
+| D9 | (new) List every caregiver the CPR/TB rule would block and their future shifts. Do not cancel or change those shifts; show them as needing review. The Owner sees this list before the rule reaches production. | - | BUILT | List query checked on TEST (Owner's preflight: test accounts only); a blocked caregiver's future shifts are listed on the compliance hold as needing review and are not changed (`blocks-0170`). Left: owner sign-off |
 | D10 | Mark received: Owner, Administrator or Manager records that a CPR or TB document came in but is not uploaded yet. Save who and when. It does not count as verified and does not lift a block. Keep it in Action Needed until the document is uploaded and verified. | C3, C6 | BUILT | `blocks-0170` (received keeps the hold open and on the compliance list until verified), `office-profile-0172`. Left: C3, C6 visual; TEST |
 
 ### E. Service check and override
@@ -183,7 +183,7 @@ After two failed tries with the same approach, find the cause or change approach
 | F4 | Clicking a name opens one panel: role, job title, offices, delegated document permissions (Administrator and Manager only; never scheduling overrides), office history, sign-in and language. | S2 | PARTIAL | One panel with office grants (switch officeAccess off) and save behaviour. Left: delegated document permissions in the panel; S2 |
 | F5 | All records, sign-ins and history are kept. Possible duplicates are listed for the owner. Nothing merges automatically. | S1 | BUILT | `staff-duplicates-0093`, `staff-merge-0116`, sv-api staff-duplicates, staff-duplicates.test.tsx. Left: S1 |
 | F6 | Staff type becomes a job title. It is a label and gives no access. | S2 | BUILT | `staff-management` (a type named like a powerful role grants nothing), staff-pages.test.tsx. Left: S2 |
-| F7 | Roles tab shows six roles; Administrator stays. Before retiring Staff or Read-only, list who has them and which permissions differ. | S3 | PARTIAL | Roles tab lists six roles (staff-pages.test.tsx). Left: list of Staff and Read-only holders from TEST (`step1/F7-staff-readonly.sql`); S3 |
+| F7 | Roles tab shows six roles; Administrator stays. Before retiring Staff or Read-only, list who has them and which permissions differ. | S3 | BUILT | Six roles on the Roles tab; TEST has no Staff or Read-only holder (Owner ran `F7-staff-readonly.sql`, 0 rows), so nothing is retired by it. Left: owner sign-off; same list before Production |
 | F8 | Family accounts move to the client's Family access. A parent or family member sees only their own client. | - | PASS | `family-representatives-0140` (family sign-in has no membership, cannot become staff, cannot reach another client), sv-api family-access, family-app.test.tsx. Local, synthetic data |
 | F9 | Import from a file, invite, resend link, turn sign-in on or off, and password or code reset still work. | S1, S2 | BUILT | sv-api bulk-import, accounts, caregiver-signin-admin; `staff-management`. Left: password and code reset against real sign-in on TEST; S1, S2 |
 
@@ -237,7 +237,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 8 | BUILT 53 | PARTIAL 23 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
+PASS 8 | BUILT 64 | PARTIAL 12 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
 Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was on TEST on 2026-12-29 (relayed; switches shiftExceptions, cprTbReceived, officeAccess and officeProfile ON; office limits not turned on). The rebuilt person panel followed in `b9f89e17` (`TEST-APPROVAL-2026-12-29-3.md`), not yet accepted. Nothing is on production. Owner acceptance so far is limited to the checks listed in the two `TEST-APPROVAL-2026-12-29*.md` files. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -248,17 +248,17 @@ Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was
 | A3 | BUILT | partial | web suite (nav tests) | compared, differences | TEST ef7a1ec9 |
 | A4 | BUILT | partial | web suite (search, notifications, help) | compared, differences | TEST ef7a1ec9 |
 | A5 | BUILT | yes | web suite | not captured | TEST ef7a1ec9 |
-| A6 | PARTIAL | partial | web suite | compared, differences | TEST ef7a1ec9 |
-| A7 | PARTIAL | partial | services-concurrent-care.test.tsx (S5 colors), web suite | compared, differences | TEST ef7a1ec9 |
-| A8 | PARTIAL | partial | web suite | compared, differences | TEST ef7a1ec9 |
+| A6 | BUILT | partial | local browser | compared, differences | TEST ef7a1ec9 |
+| A7 | BUILT | partial | local browser, web suite | compared, differences | TEST ef7a1ec9 |
+| A8 | BUILT | partial | web suite | compared, differences | TEST ef7a1ec9 |
 | A9 | BUILT | yes | web suite | not captured | TEST ef7a1ec9 |
 | B1 | BUILT | partial | web suite, unsaved-changes.test.tsx; local browser | compared, differences | TEST ef7a1ec9 |
-| B2 | PARTIAL | partial | unsaved-changes.test.tsx, office-assignments.test.tsx; local browser | compared, differences | TEST ef7a1ec9 |
-| B3 | PARTIAL | partial | web suite | not captured | TEST ef7a1ec9 |
-| B4 | PARTIAL | partial | web suite | not captured | TEST ef7a1ec9 |
-| B5 | PARTIAL | partial | unsaved-changes.test.tsx, web suite | compared, differences | TEST ef7a1ec9 |
-| B6 | PARTIAL | partial | unsaved-changes.test.tsx; local browser | compared, differences | TEST ef7a1ec9 |
-| B7 | PARTIAL | partial | unsaved-changes.test.tsx (organization switch and sign out not tested; not checked in a real browser) | not captured | TEST ef7a1ec9 |
+| B2 | BUILT | partial | web suite | compared, differences | TEST ef7a1ec9 |
+| B3 | BUILT | partial | web suite | not captured | TEST ef7a1ec9 |
+| B4 | BUILT | partial | web suite | not captured | TEST ef7a1ec9 |
+| B5 | BUILT | partial | web suite | compared, differences | TEST ef7a1ec9 |
+| B6 | BUILT | partial | unsaved-changes.test.tsx, offices.test.tsx, staff-pages.test.tsx | compared, differences | TEST ef7a1ec9 |
+| B7 | BUILT | partial | web suite | not captured | TEST ef7a1ec9 |
 | B8 | PARTIAL | partial | record-changed-elsewhere.db.test.ts, unsaved-changes.test.tsx | not captured | TEST ef7a1ec9 |
 | B9 | PARTIAL | partial | web suite (listed forms only) | not captured | TEST ef7a1ec9 |
 | P1 | BUILT | partial | web suite, local browser | compared, differences | TEST ef7a1ec9 |
@@ -279,7 +279,7 @@ Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was
 | D6 | PARTIAL | partial | web suite | compared, differences | TEST ef7a1ec9 |
 | D7 | BUILT | yes | blocks-0170.db.test.ts | N/A | TEST ef7a1ec9 |
 | D8 | BUILT | yes | blocks-0170.db.test.ts | compared, differences | TEST ef7a1ec9 |
-| D9 | PARTIAL | yes | query on synthetic data | N/A | TEST ef7a1ec9 |
+| D9 | BUILT | yes | blocks-0170.db.test.ts | N/A | TEST ef7a1ec9 |
 | D10 | BUILT | yes | blocks-0170.db.test.ts, office-profile-0172.db.test.ts, care-team.test.tsx | compared, differences | TEST ef7a1ec9 |
 | E1 | BUILT | yes | query on synthetic data | N/A | TEST ef7a1ec9 |
 | E2 | BUILT | yes | service-gate-0170, office-gaps-0175 | not captured | TEST ef7a1ec9 |
@@ -295,7 +295,7 @@ Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was
 | F4 | PARTIAL | partial | staff-pages.test.tsx | not captured | TEST ef7a1ec9 |
 | F5 | BUILT | yes | staff-duplicates.test.tsx | not captured | TEST ef7a1ec9 |
 | F6 | BUILT | yes | staff-pages.test.tsx | not captured | TEST ef7a1ec9 |
-| F7 | PARTIAL | partial | staff-pages.test.tsx, query on synthetic data | not captured | TEST ef7a1ec9 |
+| F7 | BUILT | partial | staff-pages.test.tsx, query run on TEST | not captured | TEST ef7a1ec9 |
 | F8 | PASS | yes | web suite | not captured | TEST ef7a1ec9 |
 | F9 | BUILT | yes | web suite | not captured | TEST ef7a1ec9 |
 | G1 | BUILT | yes | office-gaps-0175.db.test.ts, query on synthetic data | N/A | TEST ef7a1ec9 |

@@ -52,7 +52,7 @@ export function ConfirmVisitPage({ api }: { api: AwsApiClient }) {
 
 function ConfirmVisit({ api }: { api: AwsApiClient }) {
   const { t, language, locale } = useI18n();
-  const dateOf = (d: string) => (language === "es" ? new Date(`${d}T12:00:00`).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : formatDateOnly(d));
+  const dateOf = (d: string) => (language === "es" ? new Date(`${d}T12:00:00`).toLocaleDateString(locale, { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric" }) : formatDateOnly(d));
   const token = useLinkToken();
   const [code, setCode] = useState("");
   const [visit, setVisit] = useState<VisitToConfirm | null>(null);

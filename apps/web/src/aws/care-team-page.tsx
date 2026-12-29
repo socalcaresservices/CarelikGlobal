@@ -541,7 +541,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
     </section>
   );
 }
-const formatDateOnlyLabel = (d: string) => reportDate(d);   // "Nov 23, 2026", as the approved profile mockups show it
+const formatDateOnlyLabel = (d: string) => reportDate(d);   // MM/DD/YYYY (Owner preference, 2026-12-29)
 
 function ReadinessTab({ c, canManage }: { c: Caregiver; canManage: boolean }) {
   const { hasPermission } = useOrganization();

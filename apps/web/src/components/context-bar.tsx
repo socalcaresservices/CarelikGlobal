@@ -35,7 +35,7 @@ function formatHours(value: number | null) {
 }
 
 function formatToday(now: Date) {
-  return now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  return now.toLocaleDateString(undefined, { weekday: "long", month: "2-digit", day: "2-digit", year: "numeric" });
 }
 
 export function ContextBar() {
