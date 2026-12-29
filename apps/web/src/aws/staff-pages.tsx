@@ -9,6 +9,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { ImportButton } from "./import-drawer";
+import { Drawer } from "./ui/drawer";
 import { OfficeAccessSwitch, PersonOfficeAccess } from "./office-access";
 import { PossibleDuplicates } from "./staff-duplicates";
 import { PageHeader } from "./ui/page-header";
@@ -361,22 +362,24 @@ function PersonRow({ row, open, step, offices, work, caregiver, canManage, canAc
           <span><button type="button" className={setupLink} aria-label={`${STEP_LABEL[step]}: ${row.displayName}`} aria-expanded={!!open} onClick={() => (open && open.kind === stepKind ? onClose() : onOpen(stepKind))}>{STEP_LABEL[step]}</button></span>
         </td>
       </tr>
-      {open ? (
-        <tr className={ui.openRow}>
-          <td colSpan={6} className={ui.openCell}>
-            {open.kind === "manage" ? <ManagePanel row={row} caregiver={caregiver} canManage={canManage} canAccounts={canAccounts} canCaregivers={canCaregivers} types={types} onOpen={onOpen} onClose={onClose} /> : null}
-            {open.kind === "edit" ? <ProfileForm title="Edit staff" row={row} types={types} onDone={onDone} onCancel={onClose} /> : null}
-            {open.kind === "member" ? <MemberForm row={row} types={types} onDone={onDone} onCancel={onClose} /> : null}
-            {open.kind === "invite" ? <InviteForm row={row} onDone={onDone} onCancel={onClose} /> : null}
-            {open.kind === "role" ? <RoleForm row={row} onDone={onDone} onCancel={onClose} /> : null}
-            {open.kind === "access" ? <AccessForm row={row} onDone={onDone} onCancel={onClose} /> : null}
-            {open.kind === "history" ? <History row={row} onClose={onClose} /> : null}
-          </td>
-        </tr>
-      ) : null}
+      {/* One person, one panel (mockup S2): everything for this person opens beside the list, not inside it. */}
+      <Drawer open={!!open} title={row.displayName} onClose={onClose}>
+        {open ? <div data-testid="person-panel">
+        {open.kind === "manage" ? <ManagePanel row={row} caregiver={caregiver} canManage={canManage} canAccounts={canAccounts} canCaregivers={canCaregivers} types={types} onOpen={onOpen} onClose={onClose} /> : null}
+        {open.kind === "edit" ? <ProfileForm title="Edit staff" row={row} types={types} onDone={onDone} onCancel={onClose} /> : null}
+        {open.kind === "member" ? <MemberForm row={row} types={types} onDone={onDone} onCancel={onClose} /> : null}
+        {open.kind === "invite" ? <InviteForm row={row} onDone={onDone} onCancel={onClose} /> : null}
+        {open.kind === "role" ? <RoleForm row={row} onDone={onDone} onCancel={onClose} /> : null}
+        {open.kind === "access" ? <AccessForm row={row} onDone={onDone} onCancel={onClose} /> : null}
+        {open.kind === "history" ? <History row={row} onClose={onClose} /> : null}
+        </div> : null}
+      </Drawer>
     </>
   );
 }
+
+const panelBlock = "space-y-1.5";
+const panelLabel = "text-[13px] font-semibold text-og-ink";
 
 /** Everything that can be done with one person, and the contact details the table no longer has columns for. */
 function ManagePanel({ row, caregiver, canManage, canAccounts, canCaregivers, types, onOpen, onClose }: {
@@ -391,27 +394,40 @@ function ManagePanel({ row, caregiver, canManage, canAccounts, canCaregivers, ty
     <button type="button" className={setupButton} aria-label={`${label}: ${row.displayName}`} onClick={() => onOpen(kind)}>{shown}</button>
   );
   return (
-    <section aria-label={`Manage ${row.displayName}`} className="space-y-2">
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-og-sub">
-        <span>Email: {row.contactEmail ?? "Not added yet"}</span>
-        <span>Phone: {row.phone ?? "Not added yet"}</span>
-        <span>{row.status === "inactive" ? "Inactive record" : "Active record"}</span>
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        {canManage && isProfile ? btn("Edit", "edit") : null}
-        {canManage && isProfile && row.accessStatus === "none" && row.status === "active" ? btn("Invite", "invite") : null}
-        {canManage && isProfile && row.accessStatus === "invitation_pending" ? btn("Resend invite", "invite", "Invite again") : null}
-        {canManage && isMember && types.length > 0 ? btn("Add profile", "member") : null}
-        {canManage && changeableRole ? btn("Change role", "role") : null}
-        {canAccounts && row.userId && !row.isSelf && hasAccount
-          ? btn(row.accessStatus === "disabled" ? "Enable access" : "Disable access", "access", row.accessStatus === "disabled" ? "Turn sign-in on" : "Turn sign-in off") : null}
+    <section aria-label={`Manage ${row.displayName}`} className="space-y-4 text-sm">
+      <div className={panelBlock}>
+        <p className={panelLabel}>Role</p>
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-medium text-og-ink">{roleName(row.systemRole)}</span>{canManage && changeableRole ? btn("Change role", "role") : null}</p>
+      </div>
+      <div className={panelBlock}>
+        <p className={panelLabel}>Job title</p>
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-medium text-og-ink">{row.staffTypeName ?? "Not added yet"}</span>
+          {canManage && isProfile ? btn("Edit", "edit") : null}
+          {canManage && isMember && types.length > 0 ? btn("Add profile", "member") : null}
+        </p>
+        <p className="text-[13px] text-og-sub">
+          <span>Email: {row.contactEmail ?? "Not added yet"}</span>{" · "}
+          <span>Phone: {row.phone ?? "Not added yet"}</span>{" · "}
+          <span>{row.status === "inactive" ? "Inactive record" : "Active record"}</span>
+        </p>
+      </div>
+      {row.userId ? <PersonOfficeAccess userId={row.userId} personName={row.displayName} /> : null}
+      <div className={`${panelBlock} border-t border-og-line pt-3`}>
+        <p className="flex items-center justify-between gap-2"><span className={panelLabel}>Sign-in</span><span className={SIGN_IN[row.accessStatus].pill}>{SIGN_IN[row.accessStatus].label}</span></p>
+        <div className="flex flex-wrap items-center gap-2">
+          {canManage && isProfile && row.accessStatus === "none" && row.status === "active" ? btn("Invite", "invite") : null}
+          {canManage && isProfile && row.accessStatus === "invitation_pending" ? btn("Resend invite", "invite", "Invite again") : null}
+          {canAccounts && row.userId && !row.isSelf && hasAccount
+            ? btn(row.accessStatus === "disabled" ? "Enable access" : "Disable access", "access", row.accessStatus === "disabled" ? "Turn sign-in on" : "Turn sign-in off") : null}
+        </div>
+        {!isProfile && row.caregiverRecordId && notSignedIn
+          ? <SendSignInLink caregiverRecordId={row.caregiverRecordId} hasContact={caregiver?.hasContact ?? !!row.contactEmail} canManage={canCaregivers} lastSentAt={caregiver?.invitationLastSentAt ?? null} /> : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-3 border-t border-og-line pt-3">
         {isProfile ? btn("History", "history") : null}
         {row.caregiverRecordId ? <Link className={setupLink} to={`/care-team/${row.caregiverRecordId}`}>Open caregiver</Link> : null}
         <button type="button" className={setupLink} onClick={onClose}>Close</button>
       </div>
-      {!isProfile && row.caregiverRecordId && notSignedIn
-        ? <SendSignInLink caregiverRecordId={row.caregiverRecordId} hasContact={caregiver?.hasContact ?? !!row.contactEmail} canManage={canCaregivers} lastSentAt={caregiver?.invitationLastSentAt ?? null} /> : null}
-      {row.userId ? <PersonOfficeAccess userId={row.userId} personName={row.displayName} /> : null}
     </section>
   );
 }
