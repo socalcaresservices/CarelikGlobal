@@ -366,6 +366,7 @@ describe("Staff Types", () => {
 
   it("states that a type grants nothing, and is refused to someone without staff.read", async () => {
     renderAt("/settings/staff-types", "organization_owner");
+    fireEvent.click(await screen.findByRole("button", { name: "Help for this page" }));
     await waitFor(() => expect(screen.getByTestId("page-help-panel")).toHaveTextContent(/never gives access/));
     cleanup();
     renderAt("/settings/staff-types", "manager");

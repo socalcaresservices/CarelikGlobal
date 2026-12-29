@@ -82,7 +82,7 @@ describe("billing states on the Billing review screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Help for this page" }));
     expect(screen.queryByText(/Already Billed/i)).toBeNull();
     for (const label of Object.values(APPROVAL_STATUS_LABEL)) expect(label).not.toMatch(/billed|paid|submitted/i);
-    expect(screen.getByText(/approval is not submission or payment/)).toBeInTheDocument();
+    expect(within(screen.getByTestId("page-help-panel")).getByText(/approval is not submission or payment/)).toBeInTheDocument();
   });
 
   it("a Voided visit shows when, why and by whom, and can be approved again; Reviewed — not billable stays neutral with no approve action", async () => {
