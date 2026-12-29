@@ -793,7 +793,7 @@ export function StaffTypesPage() {
 const SIX_ROLES = ["organization_owner", "organization_admin", "manager", "scheduler", "coordinator", "caregiver"];
 const ROLE_SUMMARY: Record<string, { does: string; sees: string }> = {
   organization_owner: { does: "Everything, including settings, sign-ins and billing rates", sees: "Every office" },
-  organization_admin: { does: "Care requests, coverage and two-caregiver approvals", sees: "Every office" },
+  organization_admin: { does: "Care requests, coverage, two-caregiver approvals and CPR/TB date extensions", sees: "Every office" },
   manager: { does: "Clients, caregivers, scheduling, visits and billing approval", sees: "Every office" },
   scheduler: { does: "Schedules shifts and sees authorizations", sees: "Every office" },
   coordinator: { does: "Care requests and coverage", sees: "Every office" },
