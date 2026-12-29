@@ -65,9 +65,12 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
   const dupes = useDuplicateClients(nameChanged && editing ? form.first : "", nameChanged && editing ? form.last : "", c.clientId);
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   const key = useRef(newIdempotencyKey());
+  // The version the form was typed against (see the save): a background reload must not move it forward under the entries.
+  const seen = useRef<string | null>(null);
+  useEffect(() => { if (!editing) seen.current = null; }, [editing]);
   useEffect(() => setForm({ first: c.legalFirstName ?? "", last: c.legalLastName ?? "", city: c.city ?? "", zip: savedZip.data ?? "", type: c.clientTypeId ?? "", label: c.caregiverDisplayCode ?? "" }),
     [c.legalFirstName, c.legalLastName, c.city, c.clientTypeId, c.caregiverDisplayCode, savedZip.data]);
-  const set = (k: keyof typeof form) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); key.current = newIdempotencyKey(); setState((s) => ({ ...s, done: false })); };
+  const set = (k: keyof typeof form) => (v: string) => { seen.current ??= c.updatedAt ?? null; setForm((f) => ({ ...f, [k]: v })); key.current = newIdempotencyKey(); setState((s) => ({ ...s, done: false })); };
   async function save() {
     if (!form.first.trim() || !form.last.trim()) return setState({ busy: false, error: "Enter the client's first and last name.", done: false });
     if (nameChanged && (dupes.data ?? []).some((m) => m.match === "same_name") && !dupConfirmed) return setState({ busy: false, error: "A client with this name already exists. Confirm it is a different person, or change the name.", done: false });
@@ -78,6 +81,7 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
       await api.post(`/v1/clients/${encodeURIComponent(c.clientId)}/details`, {
         organizationId: activeOrganizationId, firstName: form.first.trim(), lastName: form.last.trim(),
         city: form.city.trim() || null, ...(rules ? { serviceZip: form.zip.trim() } : {}), clientTypeId: form.type || null, caregiverLabel: form.label.trim() || null,
+        ...(seen.current ?? c.updatedAt ? { expectedUpdatedAt: seen.current ?? c.updatedAt } : {}),
       }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
       await refresh();
