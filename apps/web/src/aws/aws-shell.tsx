@@ -227,7 +227,7 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/planned-usage", label: "Planned usage", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
     { to: "/service-delivery", label: "Service delivery", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
     { to: "/reports/client-schedule", label: "Client schedule", group: "Reports", show: hasPermission("shifts.manage") || canReadVisits },
-    // Setup: administration, pinned to the bottom of the menu.
+    // Setup: administration.
     { to: "/staff", label: "People", group: "Setup", show: staff && hasPermission("staff.read") },
     { to: "/settings/roles", label: "Roles and access", group: "Setup", tabOnly: true, under: "People", show: staff && hasPermission("staff.read") },
     { to: "/settings/staff-types", label: "Staff Types", group: "Setup", tabOnly: true, under: "People", show: staff && hasPermission("staff.read") },
@@ -333,7 +333,7 @@ export function AwsShell({ children }: PropsWithChildren) {
         className={cn(
           MENU_SIDE === "right" ? "fixed inset-y-0 right-0 z-50 flex-col border-l border-og-line bg-og-side print:hidden" : "fixed inset-y-0 left-0 z-50 flex-col border-r border-og-line bg-og-side print:hidden",
           sidebarHidden ? "hidden" : "flex",
-          isMobile ? "w-[min(88vw,20rem)] shadow-2xl" : collapsed ? "w-[76px]" : "w-64",
+          isMobile ? "w-[min(88vw,20rem)] shadow-2xl" : collapsed ? "w-[76px]" : "w-[232px]",
         )}
       >
         <div className={cn("flex items-center gap-2 px-3 pb-2 pt-4", collapsed ? "flex-col" : "justify-between")}>
@@ -407,7 +407,7 @@ export function AwsShell({ children }: PropsWithChildren) {
             const single = (group === "Dashboard" || group === "Action Needed") && items.length === 1 ? items[0]! : null;
             return (
               // Settings follows the other groups, set apart by a divider.
-              <div key={group} className={cn("first:mt-1", collapsed ? "mt-1.5" : "mt-1", group === "Setup" && (collapsed ? "mt-auto" : "mt-auto border-t border-og-line pt-2"))} data-testid="nav-section">
+              <div key={group} className={cn("first:mt-1", collapsed ? "mt-1.5" : "mt-1")} data-testid="nav-section">
                 {collapsed || single ? (
                   // Icon-only menu: one icon per group, opening its first page. The Dashboard has one page, so it is a plain link.
                   landing ? (
@@ -547,7 +547,7 @@ export function AwsShell({ children }: PropsWithChildren) {
         </div>
       ) : null}
 
-      <div className={cn("print:pl-0 print:pr-0", !isMobile && (MENU_SIDE === "right" ? (collapsed ? "pr-[76px]" : "pr-64") : (collapsed ? "pl-[76px]" : "pl-64")))}>
+      <div className={cn("print:pl-0 print:pr-0", !isMobile && (MENU_SIDE === "right" ? (collapsed ? "pr-[76px]" : "pr-[232px]") : (collapsed ? "pl-[76px]" : "pl-[232px]")))}>
         <EnvironmentBanner />
         <header className="border-b border-og-line bg-og-card print:hidden" style={{ borderTop: `4px solid ${accent}` }}>
           <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 md:px-6">

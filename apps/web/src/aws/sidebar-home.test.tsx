@@ -181,7 +181,7 @@ describe("sidebar: collapse", () => {
     const first = renderAt("/", "manager");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const aside = nav.closest("aside")!;
-    expect(aside.className).toMatch(/w-64/);
+    expect(aside.className).toMatch(/w-\[232px\]/);
     fireEvent.click(screen.getByRole("button", { name: "Collapse menu" }));
     expect(aside.className).toMatch(/w-\[76px\]/);
     expect(window.localStorage.getItem("ogevia.sidebar.collapsed")).toBe("1");
@@ -198,7 +198,7 @@ describe("sidebar: collapse", () => {
     const again = (await screen.findByRole("navigation", { name: "Main" })).closest("aside")!;
     expect(again.className).toMatch(/w-\[76px\]/);
     fireEvent.click(screen.getByRole("button", { name: "Expand menu" }));
-    expect(again.className).toMatch(/w-64/);
+    expect(again.className).toMatch(/w-\[232px\]/);
     expect(window.localStorage.getItem("ogevia.sidebar.collapsed")).toBe("0");
   });
 });
