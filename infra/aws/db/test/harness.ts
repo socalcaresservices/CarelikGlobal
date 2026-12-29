@@ -47,7 +47,7 @@ export async function createTestDb(options: MigrationOptions = {}): Promise<Test
   });
   const client = await admin.connect();
   try {
-    await migrate(client, () => {}, { includeLiveTest: process.env.OGEVIA_TEST_LIVE_BASELINE === "0102", ...options });
+    await migrate(client, () => {}, { includeLiveTest: process.env.OGEVIA_TEST_LIVE_BASELINE === "0102" || process.env.OGEVIA_TEST_WITH_LIVE === "1", ...options });
   } finally {
     client.release();
   }

@@ -31,7 +31,7 @@ create or replace function ogevia.has_permission(p_organization_id uuid, p_permi
   select exists (
     select 1
     from ogevia.organization_memberships m
-    join ogevia.role_permissions rp on rp.role = m.role
+    join ogevia.role_permissions rp on rp.role in (m.role, m.caregiver_office_role)
     join ogevia.organizations o on o.id = m.organization_id
     where m.organization_id = p_organization_id
       and m.user_id = ogevia.current_user_id()
@@ -52,6 +52,7 @@ drop function ogevia_api.get_office_access(uuid);
 drop function ogevia_api.set_office_access_enforcement(uuid, boolean);
 drop function ogevia_api.set_office_access(uuid, uuid, uuid, text);
 drop function ogevia_api.office_select(uuid);
+drop function ogevia_api.office_own_work(text, uuid);
 drop function ogevia_api.office_record_gate(text, uuid, boolean);
 drop function ogevia_api.office_route_gate(boolean);
 drop function ogevia.office_for_new_record(uuid);

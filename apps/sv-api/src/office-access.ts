@@ -75,6 +75,14 @@ export const OFFICE_ACTION_ROUTES: Readonly<Record<string, readonly Target[]>> =
   "POST /v1/caregiver-services/{approvalId}/revoke": [path("approvalId", "service_approval")],
   "POST /v1/caregiver-services/bulk-approve": [body("caregiverRecordId", "caregiver", { list: "pairs" })],
 };
+/** Caregiver self-service. For a caregiver who also holds an office role (0101), their OWN work is not office-limited; anyone else, and anyone else's record, gets the normal rule. */
+export const CAREGIVER_OWN_ROUTES: Readonly<Record<string, "self" | "shiftId" | "visitId">> = {
+  "POST /v1/visits": "self", "POST /v1/visit-punch": "self", "POST /v1/visit-punch/unscheduled": "self", "POST /v1/label-punch/preview": "self", "POST /v1/label-punch": "self",
+  "POST /v1/availability/requests": "self", "POST /v1/availability/requests/{requestId}/withdraw": "self",
+  "POST /v1/my-shifts/{shiftId}/callout": "shiftId", "POST /v1/shifts/{shiftId}/pickup": "self", "POST /v1/shifts/{shiftId}/pickup/withdraw": "self",
+  "POST /v1/visits/{visitId}/end": "visitId", "POST /v1/visits/{visitId}/confirm": "visitId", "POST /v1/visits/{visitId}/punch-corrections": "visitId",
+  "POST /v1/visits/{visitId}/signature-session": "visitId", "POST /v1/visits/{visitId}/sign": "visitId", "POST /v1/visits/{visitId}/sign-later": "visitId",
+};
 export type RecordKind = "client" | "caregiver" | "shift" | "visit" | "authorization" | "care_request" | "series" | "pickup" | "exception" | "punch_correction" | "availability_request" | "representative";
 const ENTITY: ReadonlyArray<readonly [string, RecordKind]> = [["clientId", "client"], ["caregiverRecordId", "caregiver"], ["shiftId", "shift"]];
 /** Path ids of WRITE routes. Reads by these ids need no gate: the row scope already hides the record. */
@@ -166,6 +174,14 @@ export async function applyOfficeAccess(db: Queryable, routeKey: string, event: 
 
   const rule = officeRule(routeKey);
   if (rule.rule === "neutral") return;
+  const own = CAREGIVER_OWN_ROUTES[routeKey];
+  if (own) {
+    const id = own === "self" ? null : event.pathParameters?.[own];
+    if (id === null || (id && UUID.test(id))) {
+      const kind = own === "self" ? "self" : own === "shiftId" ? "shift" : "visit";
+      if (((await db.query("select ogevia_api.office_own_work($1, $2) as ok", [kind, id])).rows[0] as { ok?: boolean } | undefined)?.ok === true) return;
+    }
+  }
   if (rule.rule === "action") {
     const gaps = ((await db.query("select to_regprocedure('ogevia_api.office_target_gate(text,uuid)') is not null as ok")).rows[0] as { ok?: boolean } | undefined)?.ok === true;
     if (!gaps) await db.query("select ogevia_api.office_route_gate($1)", [true]);

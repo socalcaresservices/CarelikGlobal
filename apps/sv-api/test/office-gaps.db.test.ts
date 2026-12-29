@@ -131,6 +131,18 @@ describe("0172 routes", () => {
   });
 });
 
+describe("a caregiver who also holds an office role", () => {
+  it("is limited like that role for office work, but not for their own caregiver actions", async () => {
+    const dual = w.caregiverA1;
+    await q("update ogevia.organization_memberships set caregiver_office_role = 'manager' where organization_id = $1 and user_id = $2", [w.orgA, dual.userId]);
+    const request = await call("POST /v1/documents/requests", dual, { body: { ...org(), caregiverRecordId: cgS, documentTypeId: docType } });
+    expect(request.status).toBe(404);   // office work: no office granted
+    const pickup = (actor: Actor) => call("POST /v1/shifts/{shiftId}/pickup", actor, { path: { shiftId: randomUUID() }, body: { ...org() } });
+    expect((await pickup(dual)).body.error?.message ?? "").not.toMatch(OUTSIDE);   // own work reaches the usual rules (here: no such shift)
+    expect((await pickup(w.managerA)).body.error?.message ?? "").toMatch(OUTSIDE);   // limited staff who are not caregivers stay closed
+  });
+});
+
 describe("limits off, and a database without 0175", () => {
   it("limits off: the South caregiver is open to the manager again, as before", async () => {
     await call("POST /v1/office-access/enforcement", w.ownerA, { body: { ...org(), enforced: false } });

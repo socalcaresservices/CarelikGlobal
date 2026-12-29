@@ -2,6 +2,7 @@
 -- Owner requirement (2026-12-28, offices): which offices a staff member may VIEW and may EDIT, enforced on the server.
 --   * OFF for every agency until its Owner turns it on. While off, every wrapped function behaves exactly as before.
 --   * The Owner is agency-wide. Caregivers and family members are not staff for this rule (their own rules are unchanged). Every other role is limited to the offices granted to them; no grant means no office.
+--   * A caregiver who also holds an office role (0101 caregiver_office_role) keeps that role's permissions and is limited like that role. Their own caregiver work (own shifts, visits, punches, availability, pickup) is not limited.
 --   * A record's offices are its office_assignments (0111). A record with NO office is visible only to the Owner and to people granted every active office.
 --   * Access is not eligibility: nothing here approves a caregiver for any service, and a caregiver's office assignment opens no records to that caregiver.
 --   * Enforcement wraps existing functions: the original is renamed ogevia.unscoped_<name> (not reachable by the application role) and a same-signature wrapper in ogevia_api checks or filters.
@@ -42,7 +43,7 @@ grant select on ogevia.office_access_settings, ogevia.office_access_grants to og
 create function ogevia.office_applies(p_org uuid) returns boolean language sql stable security definer set search_path = ogevia, pg_temp as $$
   select exists (select 1 from ogevia.office_access_settings s join ogevia.organization_memberships m on m.organization_id = s.organization_id
                   where s.organization_id = p_org and s.enforced and m.user_id = ogevia.current_user_id() and m.status = 'active'
-                    and m.role not in ('organization_owner', 'caregiver'));
+                    and coalesce(m.caregiver_office_role, m.role) not in ('organization_owner', 'caregiver'));
 $$;
 
 -- True when the person has no limit for this kind of access: the rule does not apply, or they are granted EVERY active office (an agency with no active office grants nothing).
@@ -144,6 +145,17 @@ begin
 end;
 $$;
 
+-- A caregiver who also holds an office role: is this their OWN caregiver work? The API asks before limiting a caregiver self-service route (the route's function still applies its own checks).
+create function ogevia_api.office_own_work(p_kind text, p_id uuid) returns boolean language sql stable security definer set search_path = ogevia, pg_temp as $$
+  select exists (select 1 from ogevia.organization_memberships m where m.user_id = ogevia.current_user_id() and m.status = 'active' and m.caregiver_office_role is not null
+     and case p_kind
+           when 'self' then true
+           when 'shift' then exists (select 1 from ogevia.shifts s where s.id = p_id and s.organization_id = m.organization_id
+                                       and (s.caregiver_user_id = m.user_id or s.caregiver_record_id in (select r.id from ogevia.caregiver_records r where r.organization_id = m.organization_id and r.linked_user_id = m.user_id)))
+           when 'visit' then exists (select 1 from ogevia.service_visits v where v.id = p_id and v.organization_id = m.organization_id and v.caregiver_user_id = m.user_id)
+           else false end);
+$$;
+
 create function ogevia_api.office_select(p_office_id uuid) returns void language plpgsql security definer set search_path = ogevia, pg_temp as $$
 declare v_org uuid := (select organization_id from ogevia.offices where id = p_office_id);
 begin
@@ -157,7 +169,7 @@ $$;
 -- Managing access: Owner and Administrator. Audited (audit_events is append-only).
 -- ---------------------------------------------------------------------------
 create function ogevia.office_access_role(p_org uuid) returns text language sql stable security definer set search_path = ogevia, pg_temp as $$
-  select m.role::text from ogevia.organization_memberships m join ogevia.organizations o on o.id = m.organization_id
+  select coalesce(m.caregiver_office_role, m.role)::text from ogevia.organization_memberships m join ogevia.organizations o on o.id = m.organization_id
    where m.organization_id = p_org and m.user_id = ogevia.current_user_id() and m.status = 'active' and o.status = 'active';
 $$;
 
@@ -172,7 +184,7 @@ begin
   if v_role not in ('organization_owner', 'organization_admin') then raise exception 'Only the Owner or an Administrator can change office access' using errcode = 'OGA03'; end if;
   if p_level is null or p_level not in ('none', 'view', 'edit') then raise exception 'Choose none, view or edit' using errcode = 'OGV22'; end if;
   if p_user_id = v_actor then raise exception 'You cannot change your own office access' using errcode = 'OGA03'; end if;
-  select m.role::text into v_target from ogevia.organization_memberships m where m.organization_id = p_organization_id and m.user_id = p_user_id and m.status in ('active', 'invited');
+  select coalesce(m.caregiver_office_role, m.role)::text into v_target from ogevia.organization_memberships m where m.organization_id = p_organization_id and m.user_id = p_user_id and m.status in ('active', 'invited');
   if v_target is null then raise exception 'Person not found' using errcode = 'OGN04'; end if;
   if v_target in ('organization_owner', 'caregiver') then raise exception 'Office access applies to staff. The Owner always has every office; a caregiver is assigned to offices on their profile' using errcode = 'OGV22'; end if;
   select o.name into v_name from ogevia.offices o where o.id = p_office_id and o.organization_id = p_organization_id;
@@ -234,12 +246,12 @@ begin
                    'canEdit', v_role = 'organization_owner' or coalesce((select g.can_edit from ogevia.office_access_grants g where g.organization_id = p_organization_id and g.user_id = v_actor and g.office_id = o.id), false)) order by lower(o.name))
                  from ogevia.offices o where o.organization_id = p_organization_id and o.is_active
                   and (v_role = 'organization_owner' or exists (select 1 from ogevia.office_access_grants g where g.organization_id = p_organization_id and g.user_id = v_actor and g.office_id = o.id))), '[]'::jsonb) end,
-    'people', case when not v_manage then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('userId', u.id, 'name', u.display_name, 'role', m.role::text, 'isSelf', u.id = v_actor,
+    'people', case when not v_manage then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('userId', u.id, 'name', u.display_name, 'role', coalesce(m.caregiver_office_role, m.role)::text, 'isSelf', u.id = v_actor,
                    'grants', coalesce((select jsonb_agg(jsonb_build_object('officeId', g.office_id, 'level', case when g.can_edit then 'edit' else 'view' end))
                                          from ogevia.office_access_grants g where g.organization_id = p_organization_id and g.user_id = u.id
                                           and (v_role = 'organization_owner' or exists (select 1 from ogevia.office_access_grants mine where mine.organization_id = p_organization_id and mine.user_id = v_actor and mine.office_id = g.office_id))), '[]'::jsonb)) order by lower(u.display_name), u.id)
                  from ogevia.organization_memberships m join ogevia.app_users u on u.id = m.user_id
-                where m.organization_id = p_organization_id and m.status in ('active', 'invited') and m.role not in ('organization_owner', 'caregiver')), '[]'::jsonb) end);
+                where m.organization_id = p_organization_id and m.status in ('active', 'invited') and coalesce(m.caregiver_office_role, m.role) not in ('organization_owner', 'caregiver')), '[]'::jsonb) end);
 end;
 $$;
 
@@ -296,14 +308,18 @@ create function ogevia.scope_offices() returns uuid[] language sql stable securi
           or not exists (select 1 from ogevia.offices x where x.organization_id = m.organization_id and x.id = ogevia.selected_office()));
 $$;
 create function ogevia.scope_clients() returns uuid[] language sql stable security definer set search_path = ogevia, pg_temp as $$
-  select coalesce(array_agg(distinct a.client_id), '{}') from ogevia.office_assignments a where a.client_id is not null and a.office_id = any (ogevia.scope_offices());
+  select coalesce(array_agg(distinct x.id), '{}') from (
+    select a.client_id as id from ogevia.office_assignments a where a.client_id is not null and a.office_id = any (ogevia.scope_offices())
+    -- a dual-role caregiver still reads their own work: collected by office_begin_read BEFORE the scope is on (reading shifts here would recurse)
+    union all select unnest(nullif(current_setting('ogevia.own_clients', true), '')::uuid[])) x;
 $$;
 -- A caregiver row is readable when the caregiver belongs to one of the offices, or works a shift or visit of a readable client (so that shift can name them).
 create function ogevia.scope_caregivers() returns uuid[] language sql stable security definer set search_path = ogevia, pg_temp as $$
   select coalesce(array_agg(distinct x.id), '{}') from (
     select a.caregiver_record_id as id from ogevia.office_assignments a where a.caregiver_record_id is not null and a.office_id = any (ogevia.scope_offices())
     union all select s.caregiver_record_id from ogevia.shifts s where s.client_id = any (ogevia.scope_clients())
-    union all select v.caregiver_record_id from ogevia.service_visits v where v.client_id = any (ogevia.scope_clients())) x
+    union all select v.caregiver_record_id from ogevia.service_visits v where v.client_id = any (ogevia.scope_clients())
+    union all select unnest(nullif(current_setting('ogevia.own_caregivers', true), '')::uuid[])) x
    where x.id is not null;
 $$;
 
@@ -311,6 +327,15 @@ create function ogevia_api.office_begin_read(p_office_id uuid default null) retu
 begin
   if p_office_id is not null then perform ogevia_api.office_select(p_office_id); end if;
   if p_office_id is not null or exists (select 1 from ogevia.organization_memberships m where m.user_id = ogevia.current_user_id() and m.status = 'active' and not ogevia.office_all(m.organization_id, false)) then
+    perform set_config('ogevia.own_clients', coalesce((select array_agg(distinct w.client_id)::text from ogevia.organization_memberships m
+      cross join lateral (select s.client_id from ogevia.shifts s where s.organization_id = m.organization_id and s.caregiver_user_id = m.user_id
+                          union all select s.client_id from ogevia.shifts s join ogevia.caregiver_records r on r.id = s.caregiver_record_id and r.organization_id = s.organization_id
+                                     where s.organization_id = m.organization_id and r.linked_user_id = m.user_id
+                          union all select v.client_id from ogevia.service_visits v where v.organization_id = m.organization_id and v.caregiver_user_id = m.user_id
+                          union all select c.client_id from ogevia.caregiver_assignments c where c.organization_id = m.organization_id and c.caregiver_user_id = m.user_id and c.is_active) w
+     where m.user_id = ogevia.current_user_id() and m.status = 'active' and m.caregiver_office_role is not null), ''), true);
+    perform set_config('ogevia.own_caregivers', coalesce((select array_agg(r.id)::text from ogevia.caregiver_records r join ogevia.organization_memberships m on m.organization_id = r.organization_id and m.user_id = r.linked_user_id
+     where m.user_id = ogevia.current_user_id() and m.status = 'active' and m.caregiver_office_role is not null), ''), true);
     perform set_config('ogevia.office_scope', 'on', true);
   end if;
 end;
@@ -369,14 +394,14 @@ $scope$;
 -- ---------------------------------------------------------------------------
 create function ogevia.office_reader(p_org uuid) returns boolean language sql stable security definer set search_path = ogevia, pg_temp as $$
   select ogevia.office_applies(p_org) and exists (select 1 from ogevia.organization_memberships m join ogevia.organizations o on o.id = m.organization_id
-    where m.organization_id = p_org and m.user_id = ogevia.current_user_id() and m.status = 'active' and o.status = 'active' and m.role = 'scheduler');
+    where m.organization_id = p_org and m.user_id = ogevia.current_user_id() and m.status = 'active' and o.status = 'active' and coalesce(m.caregiver_office_role, m.role) = 'scheduler');
 $$;
 
 create or replace function ogevia.has_permission(p_organization_id uuid, p_permission text) returns boolean language sql stable set search_path = ogevia, pg_temp as $$
   select exists (
     select 1
     from ogevia.organization_memberships m
-    join ogevia.role_permissions rp on rp.role = m.role
+    join ogevia.role_permissions rp on rp.role in (m.role, m.caregiver_office_role)
     join ogevia.organizations o on o.id = m.organization_id
     where m.organization_id = p_organization_id
       and m.user_id = ogevia.current_user_id()
@@ -584,6 +609,7 @@ revoke all on function ogevia.office_for_new_record(uuid) from public;
 revoke all on function ogevia_api.office_route_gate(boolean) from public;
 revoke all on function ogevia_api.office_record_gate(text, uuid, boolean) from public;
 revoke all on function ogevia_api.office_select(uuid) from public;
+revoke all on function ogevia_api.office_own_work(text, uuid) from public;
 revoke all on function ogevia_api.set_office_access(uuid, uuid, uuid, text) from public;
 revoke all on function ogevia_api.set_office_access_enforcement(uuid, boolean) from public;
 revoke all on function ogevia_api.get_office_access(uuid) from public;
@@ -591,6 +617,7 @@ revoke all on function ogevia_api.list_office_access_history(uuid, uuid) from pu
 grant execute on function ogevia_api.office_route_gate(boolean) to ogevia_app;
 grant execute on function ogevia_api.office_record_gate(text, uuid, boolean) to ogevia_app;
 grant execute on function ogevia_api.office_select(uuid) to ogevia_app;
+grant execute on function ogevia_api.office_own_work(text, uuid) to ogevia_app;
 grant execute on function ogevia_api.set_office_access(uuid, uuid, uuid, text) to ogevia_app;
 grant execute on function ogevia_api.set_office_access_enforcement(uuid, boolean) to ogevia_app;
 grant execute on function ogevia_api.get_office_access(uuid) to ogevia_app;

@@ -139,7 +139,7 @@ create function ogevia.office_user_sees(p_org uuid, p_user uuid, p_kind text, p_
 language plpgsql stable security definer set search_path = ogevia, pg_temp as $$
 begin
   if not ogevia.office_limits_on(p_org) then return true; end if;
-  if exists (select 1 from ogevia.organization_memberships m where m.organization_id = p_org and m.user_id = p_user and m.role in ('organization_owner', 'caregiver')) then return true; end if;
+  if exists (select 1 from ogevia.organization_memberships m where m.organization_id = p_org and m.user_id = p_user and coalesce(m.caregiver_office_role, m.role) in ('organization_owner', 'caregiver')) then return true; end if;
   if exists (select 1 from ogevia.offices o where o.organization_id = p_org and o.is_active)
      and not exists (select 1 from ogevia.offices o where o.organization_id = p_org and o.is_active
                        and not exists (select 1 from ogevia.office_access_grants g where g.organization_id = p_org and g.user_id = p_user and g.office_id = o.id)) then return true; end if;
@@ -150,7 +150,7 @@ $$;
 
 create function ogevia.office_owner_recipients(p_org uuid, p_kind text, p_id uuid) returns setof uuid language sql stable security definer set search_path = ogevia, pg_temp as $$
   select m.user_id from ogevia.organization_memberships m join ogevia.app_users u on u.id = m.user_id and u.status = 'active'
-   where m.organization_id = p_org and m.status = 'active' and m.role in ('organization_owner', 'organization_admin')
+   where m.organization_id = p_org and m.status = 'active' and coalesce(m.caregiver_office_role, m.role) in ('organization_owner', 'organization_admin')
      and ogevia.office_user_sees(p_org, m.user_id, p_kind, p_id);
 $$;
 
@@ -296,11 +296,11 @@ begin
         insert into ogevia.coverage_report_deliveries (organization_id, report_id, recipient_user_id)
         select r.organization_id, v_report, m.user_id from ogevia.organization_memberships m
           join ogevia.staff_profiles sp on sp.organization_id = m.organization_id and sp.user_id = m.user_id and sp.status = 'active'
-         where m.organization_id = r.organization_id and m.status = 'active' and m.role in ('organization_owner', 'organization_admin')
+         where m.organization_id = r.organization_id and m.status = 'active' and coalesce(m.caregiver_office_role, m.role) in ('organization_owner', 'organization_admin')
            and coalesce(nullif(btrim(sp.contact_email), ''), nullif(btrim(sp.login_email), '')) is not null
            and ogevia.office_user_sees(r.organization_id, m.user_id, 'office', null)
            and not exists (select 1 from ogevia.coverage_report_deliveries d join ogevia.organization_memberships o on o.organization_id = d.organization_id and o.user_id = d.recipient_user_id
-                            where d.report_id = v_report and o.role in ('organization_owner', 'organization_admin') and ogevia.office_user_sees(r.organization_id, d.recipient_user_id, 'office', null))
+                            where d.report_id = v_report and coalesce(o.caregiver_office_role, o.role) in ('organization_owner', 'organization_admin') and ogevia.office_user_sees(r.organization_id, d.recipient_user_id, 'office', null))
         on conflict (report_id, recipient_user_id) do nothing;
         continue;
       end if;
