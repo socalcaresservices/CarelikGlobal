@@ -48,6 +48,8 @@ SW["serviceDelivery17"] = SW["serviceDelivery"]   # TEST after the operational o
 SW["serviceDelivery29"] = SW["serviceDelivery"] + SW["dataManagement"]   # TEST after the data management increment: twenty-nine routes live before the billing review (code-only) stage
 SW["serviceDelivery13"] = SW["serviceDelivery"][:13]   # TEST today after the Concurrent Care increment: thirteen routes live before the operational overrides increment
 SW["serviceDelivery10"] = SW["serviceDelivery"][:10]   # TEST as it is today: the ten routes live before the Concurrent Care increment
+SW["cprTbReceived"] = ["POST /v1/caregivers/{caregiverRecordId}/cpr-tb/received"]
+SW["officeAccess"] = ["GET /v1/office-access", "POST /v1/office-access/grants", "POST /v1/office-access/enforcement", "GET /v1/office-access/history"]
 def build(switches, key, extra=False):
     env = {"DB_NAME": "ogevia_sv_test", "COVER_ALERT_ADDRESS_RULES": "on", "SMS_MODE": "mock", "SERVICE_LOCATION": "on", "EMAIL_FUNCTION_NAME": "Ogevia-prod-NotificationEmail"}
     if "serviceDelivery" in switches or "serviceDelivery10" in switches or "serviceDelivery13" in switches or "serviceDelivery17" in switches or "serviceDelivery29" in switches: env["SERVICE_DELIVERY_ACCESS"] = (os.environ.get("SD_ACC") or "owner")   # the owner pilot: the CDK stack sets this together with the ten routes
@@ -121,6 +123,8 @@ case "$url" in
   */care-requests/*/decision) if has "care-requests/{requestId}/decision"; then echo -n 401; else echo -n 404; fi;;
   */v1/family-signing/*|*/v1/family/clients/*/visits/*/signing|*/v1/family/clients/*/visits/*/sign|*/v1/family/clients/*/signature-summary|*/v1/family-access/entitlements/*/details) if has "/v1/family-signing/settings"; then echo -n 401; else echo -n 404; fi;;
   */v1/family-office/*) if has "/v1/family-office/parents"; then echo -n 401; else echo -n 404; fi;;
+  */cpr-tb/received) if has "cpr-tb/received"; then echo -n 401; else echo -n 404; fi;;
+  */v1/office-access|*/v1/office-access/*) if has "/v1/office-access"; then echo -n 401; else echo -n 404; fi;;
   */v1/me/language) if has "/v1/me/language"; then echo -n 401; else echo -n 404; fi;;
   */v1/concurrent-care|*/v1/concurrent-care/hours|*/v1/concurrent-care/commands) if has "/v1/concurrent-care"; then echo -n 401; else echo -n 404; fi;;
   */v1/records-history|*/v1/caregiver-employment|*/caregivers/*/employment-status|*/v1/visit-exceptions/bulk-resolve|*/v1/shift-actions/*|*/authorizations/*/void|*/authorizations/*/restore|*/clients/*/closure-impact|*/clients/*/close-service) if has "/v1/records-history"; then echo -n 401; else echo -n 404; fi;;
@@ -140,7 +144,7 @@ esac
 [[ "$1" == "--version" ]] && { echo 9.15.4; exit 0; }
 if [[ "$*" == *"cdk synth"* ]]; then out=""; prev=""; for x in "$@"; do [[ "$prev" == "--output" ]] && out="$x"; prev="$x"; done
   cfg="$(cat "$PWD/infra/aws/lib/config.ts")"; extra=0; sws=""
-  for x in homeLabels authorizationWorklist signatureEmail serviceAddresses caregiverSignIn coverageReadiness seriesDecisions careDecisions familyAccess familySigning language parentPortalOffice serviceDelivery; do [[ "$cfg" == *"$x: true"* ]] && sws="$sws,$x"; done
+  for x in homeLabels authorizationWorklist signatureEmail serviceAddresses caregiverSignIn coverageReadiness seriesDecisions careDecisions familyAccess familySigning language parentPortalOffice serviceDelivery cprTbReceived officeAccess; do [[ "$cfg" == *"$x: true"* ]] && sws="$sws,$x"; done
   [[ "$cfg" == *"assignmentHistory: true"* && "$cfg" == *"notifications: true"* && "$cfg" == *"openShiftSms: true"* && "$cfg" == *"serviceLocation: true"* && "$cfg" == *"readinessOverrides: true"* ]] || { echo "the earlier switches were not kept ON" >&2; exit 7; }
   [[ "$cfg" == *"notificationEmail:"* && "$cfg" == *"allowedRecipients: ["* ]] || { echo "the email configuration was not kept" >&2; exit 7; }
   [[ -f ${JSON.stringify(join(st, "extra"))} && -n "$sws" ]] && extra=1
@@ -312,6 +316,28 @@ describe("TEST_R2_N8_SWITCH.sh", () => {
       expect(gitClean(s)).toBe(true);
       const rr = run(s, env, "rollback-routes"); expect(rr.status, rr.stderr + rr.stdout).toBe(0); expect(rr.stdout).toContain("not applicable to the billingReview increment");
     } finally { done(s); }
+  }, 150000);
+
+  it("January switches: januaryCode deploys code only; a switch adds only its routes, keeps the access value and earlier switches, and verifies its migrations without applying them", () => {
+    const before = ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"];
+    for (const c of [{ sw: "januaryCode", stage: "stage9a", live: [] as string[], mig: "0169", off: false }, { sw: "officeAccess", stage: "stage9c", live: ["cprTbReceived"], mig: "0175", off: true }]) {
+      const s = setup([...before, "serviceDelivery", ...c.live]);
+      try {
+        const env = { SD_ACC: "all", OGEVIA_SWITCH: c.sw, OGEVIA_SWITCHES_ON: [...before, ...c.live, "serviceDelivery"].join(","), OGEVIA_SD_ACCESS: "all" };
+        const live = join(s.dir, "state", "live.json");
+        writeFileSync(live, readFileSync(live, "utf8").replace('"SERVICE_DELIVERY_ACCESS": "owner"', '"SERVICE_DELIVERY_ACCESS": "all"'));
+        let r = run(s, { ...env, OGEVIA_SWITCHES_ON: before.join(",") }); expect(r.status).toBe(2); expect(r.stderr).toContain("must include serviceDelivery");
+        r = run(s, env);
+        expect(r.status, r.stderr + r.stdout).toBe(0);
+        expect(r.stdout).toContain(`EXPECTED-ONLY: YES (${c.stage}, on)`);
+        if (c.off) expect(r.stdout).toContain(`EXPECTED-ONLY: YES (${c.stage}, off)`); else expect(r.stdout).not.toContain(`(${c.stage}, off)`);
+        const cl = calls(s).split("\n");
+        expect(cl).toContain(`ledger verify ${c.mig}`);
+        expect(cl.includes("ledger verify 0123")).toBe(!c.off);   // 0123's checks no longer hold once 0170-0174 are applied
+        expect(cl.some((l) => /^ledger (apply|rollback)/.test(l))).toBe(false);
+        expect(gitClean(s)).toBe(true);
+      } finally { done(s); }
+    }
   }, 150000);
 
   it("serviceDelivery with OGEVIA_TARGET=off: new Handler code and web, NO route added, the ten routes still answer 404, the switch-ON assembly is never built, and rollback-routes has nothing to undo", () => {

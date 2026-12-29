@@ -433,15 +433,15 @@
  },
  "toolSha256": {
   "docs/releases/2026-11-20-test-plan/toolchain/TEST_DB_SESSION.sh": "7bc6c91e5f54cca3d559b5c8d716c16b40ffed95d44bc2f233a2bb69aa4ad585",
-  "docs/releases/2026-11-20-test-plan/toolchain/TEST_PENDING_LEDGER.sh": "3800a91b3d48eaf3c6f7ad67322ee42272500eb133c8b49172e40ffa7e2fca54",
-  "docs/releases/2026-11-20-test-plan/toolchain/TEST_R2_N8_SWITCH.sh": "d07a7c9d68748aa2872e0051c1e556457dbd54998d227c94ebc72c558323a7bb",
-  "docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql": "1589e11524a6f264756111e943bda5eeead5d5489d17d2d261aa93242fd52dde",
-  "docs/releases/2026-11-20-test-plan/toolchain/diff_gate_rt2.py": "ad91ec3077cac2ac39a88975ee6bfd08e3defdfe1195b9627ab230c0bea83de9",
+  "docs/releases/2026-11-20-test-plan/toolchain/TEST_PENDING_LEDGER.sh": "4e24e00dbc18fb47a98882ea9ae0af42f647a31661d657fc556f0632ab676163",
+  "docs/releases/2026-11-20-test-plan/toolchain/TEST_R2_N8_SWITCH.sh": "e19ef6e096bc8bb8715dc9f918715321de6099c5b8df92de2ee86f20f29e0295",
+  "docs/releases/2026-11-20-test-plan/toolchain/VERIFY_PENDING.sql": "4c4abfa53bb4fcacdd14126cae965790c5fd6f8e79032fad64aaac184d5f44a5",
+  "docs/releases/2026-11-20-test-plan/toolchain/diff_gate_rt2.py": "7526ce4667c7ded69782ece23ea41fb765b2d3c2c098fc841552b1bc7d108e09",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sh": "d7bcc3501441edaf2bae31b8645190710b341fe05aeda28234185ee6bedfcfe1",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_0145_0149.sql": "d67eb6d5fe535775fa03c958fb876846d2bec4bcdb0ce3e4c2e9600c5f4529f6",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sh": "c5ec8c44aa72f6335ff27eacc03ea6fec2d9a5ce2073adae5021cb321e51dc2e",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/PRECHECK_SCHEDULING_0152_0154.sql": "77a18336db087ce92ffe264ef3963afa4c1755610a9d50e60226dcca875aef8e",
-  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh": "8644822387b70f7b31d926ac777ba865b593a0522ea0d52558edf62ae09f60ab",
+  "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_POST_DEPLOY_CHECK.sh": "f18296b260fb14777324c35a6e0efcf134d4c405033a6153d3a8d0b1944c87af",
   "docs/releases/2026-12-21-service-delivery-utilisation/cloudshell/TEST_SNAPSHOT.sh": "d605a1a22b9f531f428aa63b0238d418cb4d3a03c93fdf6dfd4f0741c3579a40"
  }
 }
