@@ -1,7 +1,7 @@
 -- 0177 (PENDING: infra/aws/db/pending) | CLASS: FUNCTION + TRIGGER. No table, column or existing row is added, changed or removed. Needs 0111, 0132, 0171.
 -- G10: a client has one office. New and changed records only: a client can never GAIN a second office, or lose the only one; clients that already have
 --   several (or none) keep their rows until the Owner chooses (docs/releases/2027-01-cleanup/step1/G10-client-offices.sql lists them).
---   An agency with exactly one active office gives it to every new client. Caregivers are not affected (one primary office, may have more).
+--   An agency with exactly one active office gives it to every new client; with several, a new client is refused without one. Caregivers are not affected (one primary office, may have more).
 -- G12: hours and office totals belong to the client's PRIMARY office, so a client with two legacy offices is counted once.
 -- Rollback: pending/rollback/0177_client_one_office.down.sql (run it before rolling back 0171, 0161, 0132, 0125 or 0111).
 
@@ -35,16 +35,35 @@ create constraint trigger client_keeps_office_guard after delete on ogevia.offic
   deferrable initially deferred for each row execute function ogevia.client_keeps_office_guard();
 
 create function ogevia.client_only_office_default() returns trigger language plpgsql security definer set search_path = ogevia, pg_temp as $$
-declare v_actor uuid := ogevia.current_user_id(); v_ids uuid[];
+declare v_actor uuid := ogevia.current_user_id(); v_office uuid; v_ids uuid[];
 begin
+  if v_actor is null then return null; end if;
   select array_agg(o.id) into v_ids from ogevia.offices o where o.organization_id = new.organization_id and o.is_active;
-  if v_actor is null or cardinality(v_ids) is distinct from 1 then return null; end if;
-  insert into ogevia.office_assignments (organization_id, client_id, office_id, is_primary, assigned_by) values (new.organization_id, new.id, v_ids[1], true, v_actor);
-  update ogevia.clients set responsible_office_id = v_ids[1] where id = new.id;
+  if cardinality(v_ids) = 1 then v_office := v_ids[1];
+  elsif ogevia.selected_office() = any (v_ids) and ogevia.office_granted(new.organization_id, ogevia.selected_office(), true) then v_office := ogevia.selected_office();   -- the header Office box (file import)
+  else return null;
+  end if;
+  insert into ogevia.office_assignments (organization_id, client_id, office_id, is_primary, assigned_by) values (new.organization_id, new.id, v_office, true, v_actor);
+  update ogevia.clients set responsible_office_id = v_office where id = new.id;
   return null;
 end;
 $$;
 create trigger client_only_office_default after insert on ogevia.clients for each row execute function ogevia.client_only_office_default();
+
+-- G10: with several active offices a new client is not saved without one. Checked at commit, so the office may be given by a later statement of the same save.
+create function ogevia.client_needs_office_guard() returns trigger language plpgsql security definer set search_path = ogevia, pg_temp as $$
+begin
+  if ogevia.current_user_id() is null then return null; end if;
+  if (select count(*) from ogevia.offices o where o.organization_id = new.organization_id and o.is_active) > 1
+     and exists (select 1 from ogevia.clients c where c.id = new.id and c.deleted_at is null)
+     and not exists (select 1 from ogevia.office_assignments a where a.client_id = new.id) then
+    raise exception 'Choose an office for this client. For a file import, choose it in the Office box at the top.' using errcode = 'OGV22';
+  end if;
+  return null;
+end;
+$$;
+create constraint trigger client_needs_office_guard after insert on ogevia.clients
+  deferrable initially deferred for each row execute function ogevia.client_needs_office_guard();
 
 -- G12. The three functions are edited in place so that every later change to them is kept; each edit must match or the migration stops.
 do $g12$
@@ -79,3 +98,4 @@ $g12$;
 revoke all on function ogevia.client_one_office_guard() from public;
 revoke all on function ogevia.client_keeps_office_guard() from public;
 revoke all on function ogevia.client_only_office_default() from public;
+revoke all on function ogevia.client_needs_office_guard() from public;

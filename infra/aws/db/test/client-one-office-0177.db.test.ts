@@ -99,6 +99,28 @@ describe("0177: a client has one office", () => {
   });
 });
 
+describe("0177: several offices", () => {
+  const create = (officeFirst: string | null) => asActor(db, w.ownerA.sub, async (c) => {
+    if (officeFirst) await c.query("select ogevia_api.office_select($1)", [officeFirst]);
+    return (await c.query("select * from ogevia_api.create_client($1,'Test','Person','Riverside',null,null,$2)", [w.orgA, randomUUID()])).rows[0] as any;
+  });
+  const clients = async () => (await admin("select count(*)::int n from ogevia.clients where organization_id = $1", [w.orgA]))[0].n as number;
+  it("refuses a new client without an office and leaves nothing behind", async () => {
+    const before = await clients();
+    await expect(create(null)).rejects.toThrow(/Choose an office/);
+    expect(await clients()).toBe(before);
+  });
+  it("saves it with the office given in the same save, or chosen in the header box", async () => {
+    const both = await asActor(db, w.ownerA.sub, async (c) => {
+      const made = (await c.query("select * from ogevia_api.create_client($1,'Test','Person','Riverside',null,null,$2)", [w.orgA, randomUUID()])).rows[0] as any;
+      await c.query("select ogevia_api.set_client_office($1,$2,$3)", [w.orgA, made.client_id, south]);
+      return made.client_id as string;
+    });
+    expect(await offices(both)).toEqual([south]);
+    expect(await offices((await create(north)).client_id)).toEqual([north]);
+  });
+});
+
 describe("0177 rollback", () => {
   it("restores any-office totals and applies again", async () => {
     await run(readFileSync(DOWN, "utf8"));

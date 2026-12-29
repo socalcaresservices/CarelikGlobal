@@ -156,3 +156,18 @@ describe("one-shift exception routes (0173)", () => {
     expect(own.body.shiftExceptions).toMatchObject({ eligible: expect.any(Array), history: [] });
   });
 });
+
+describe("a new client with several offices (0177)", () => {
+  const create = (actor: Actor, officeId?: string) => call("POST /v1/clients", actor, { body: { ...org(), firstName: "Synthetic", lastName: "Office", city: "Riverside", ...(officeId ? { officeId } : {}) } });
+  const offices = async (id: string) => (await db.admin.query("select office_id from ogevia.office_assignments where client_id = $1", [id])).rows.map((r: any) => r.office_id);
+  it("is refused without an office, saved with one, and never in an office the person cannot change", async () => {
+    expect((await create(w.ownerA)).status).toBe(422);
+    const made = await create(w.ownerA, south);
+    expect(made.status).toBe(201);
+    expect(await offices(made.body.client.clientId)).toEqual([south]);
+    expect((await create(w.managerA, south)).status).toBeGreaterThanOrEqual(400);
+    const own = await create(w.managerA, north);
+    expect(own.status).toBe(201);
+    expect(await offices(own.body.client.clientId)).toEqual([north]);
+  });
+});

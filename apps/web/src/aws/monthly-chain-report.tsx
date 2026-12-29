@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RecordOffice } from "./record-office";
 import { useMemo, useState } from "react";
 import { orderChainRows } from "@carelik/auth/export-order";
 import { Button, Card } from "@carelik/ui";
@@ -170,7 +171,7 @@ export function MonthlyChainReport({ month }: { month: string }) {
               {rows.map((r, i) => (
                 <tr key={r.authorizationLineageId} className="border-b border-slate-100 last:border-0">
                   <td className="w-8 py-1 pr-2 text-right text-slate-600" data-testid="row-no">{i + 1}</td>
-                  <th scope="row" className="sticky left-0 z-10 min-w-[10rem] bg-white py-1 pr-2 text-left font-semibold">{clientLabel(r, true)} · {r.serviceName}</th>
+                  <th scope="row" className="sticky left-0 z-10 min-w-[10rem] bg-white py-1 pr-2 text-left font-semibold">{clientLabel(r, true)} · {r.serviceName}<RecordOffice clientId={r.clientId} /></th>
                   <td className="px-2 py-1 text-right">{m(r.authorizedMinutes)}</td>
                   <td className="px-2 py-1 text-right">{m(r.scheduledMinutes)}</td>
                   <td className="px-2 py-1 text-right">{m(r.heldReviewMinutes)}</td>

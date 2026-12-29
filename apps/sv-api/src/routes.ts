@@ -2,6 +2,7 @@ import zipCities from "./us-zip-cities.json";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { Queryable } from "@carelik/auth/server";
 import { ApiError, storageUnavailable } from "./errors";
+import { selectOfficeForCreate } from "./office-access";
 import { MAX_IMPORT_BYTES, parseImportFile, type ImportKind } from "./import-file";
 import { assertExportSize, buildReportCsv, REPORT_KEYS, sha256Hex, type ExportParams, type ReportKey } from "./exports";
 import { signatureObjectKey, validateSignaturePng, type EvidenceStore } from "./evidence";
@@ -744,9 +745,12 @@ export const ROUTES: Record<string, Route> = {
       const rules = addressRules();
       if (rules) requireCity(c.city);
       const zip = serviceZip(body.serviceZip, rules);
-      // one transaction: a client is never created with an address the rules refuse
+      const office = optionalUuid(body.officeId, "officeId");
+      // one transaction: a client is never created with an address the rules refuse, or (0177) without an office where one is required
       const [created] = await tx(async (db) => {
+        if (office) await selectOfficeForCreate(db, office);
         const made = await rows(db, "select * from ogevia_api.create_client($1, $2, $3, $4, $5, $6, $7)", [c.org, c.first, c.last, c.city, c.type, c.label, key]);
+        if (office && made[0]) await db.query("select ogevia_api.set_client_office($1,$2,$3)", [c.org, made[0].clientId, office]);
         if (rules && zip && made[0]) await db.query("select ogevia_api.set_client_service_zip($1,$2,$3,$4)", [c.org, made[0].clientId, zip, c.city]);
         return made;
       });
@@ -2452,7 +2456,11 @@ export const ROUTES: Record<string, Route> = {
       const confirm = body.confirm === undefined ? false : booleanValue(body.confirm, "confirm");
       const parsed = await parseImportFile(kind as ImportKind, fileName, bytes);
       const sha = createHash("sha256").update(bytes).digest("hex");
-      const result = await tx(async (db) => (await first(db, "select ogevia_api.import_rows($1,$2,$3::jsonb,$4,$5,$6) as r", [org, kind, JSON.stringify(parsed.rows), sha, fileName, confirm])).r);
+      const office = kind === "clients" ? optionalUuid(q(event).officeScope, "officeScope") : undefined;
+      const result = await tx(async (db) => {
+        if (office) await selectOfficeForCreate(db, office);
+        return (await first(db, "select ogevia_api.import_rows($1,$2,$3::jsonb,$4,$5,$6) as r", [org, kind, JSON.stringify(parsed.rows), sha, fileName, confirm])).r;
+      });
       return { import: result, ignoredColumns: parsed.ignoredColumns };
     },
   },

@@ -195,3 +195,9 @@ export async function applyOfficeAccess(db: Queryable, routeKey: string, event: 
   }
   await db.query("select ogevia_api.office_begin_read($1)", [office]);
 }
+
+/** The office named for a new record: checked like the header box, so it must be one the person may see. A database without 0171 has no rule to feed. */
+export async function selectOfficeForCreate(db: Queryable, officeId: string): Promise<void> {
+  const has = ((await db.query("select to_regprocedure('ogevia_api.office_select(uuid)') is not null as ok")).rows[0] as { ok?: boolean } | undefined)?.ok === true;
+  if (has) await db.query("select ogevia_api.office_select($1)", [officeId]);
+}

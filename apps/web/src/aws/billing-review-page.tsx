@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RecordOffice } from "./record-office";
 import { nameWithCode } from "./name-label";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
@@ -369,7 +370,7 @@ export function BillingReviewPage() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.visitId} className="border-t border-slate-100 align-middle">
-                  <td className="px-2 py-0.5"><div className="flex flex-wrap items-center gap-x-2"><span className="max-w-[11rem] break-words">{clientCell(r)}</span><span className="whitespace-nowrap">{statusPill(r, true)}</span></div></td>
+                  <td className="px-2 py-0.5"><div className="flex flex-wrap items-center gap-x-2"><span className="max-w-[11rem] break-words">{clientCell(r)}<RecordOffice code={r.clientCode} /></span><span className="whitespace-nowrap">{statusPill(r, true)}</span></div></td>
                   <td className="max-w-[11rem] px-2 py-0.5" title={`${r.caregiverName ?? "—"} · ${serviceText(r)}`}>{r.caregiverName ?? "—"} <span className="text-slate-600">· {serviceText(r)}</span></td>
                   <td className="px-2 py-0.5" title={`${formatUsDate(r.serviceDate)} ${timesText(r)}`}><span className="whitespace-nowrap">{formatUsDate(r.serviceDate)}</span> <span className="whitespace-nowrap text-slate-600">{timesText(r)}</span></td>
                   <td className="px-2 py-0.5" title={`${formatDuration(r.workedMinutes)}${approvableMinutes(r) !== r.workedMinutes ? ` · eligible ${formatDuration(approvableMinutes(r))}` : ""}`}>{formatDuration(r.workedMinutes)}{approvableMinutes(r) !== r.workedMinutes ? <span className="text-slate-600"> · eligible {formatDuration(approvableMinutes(r))}</span> : null}</td>

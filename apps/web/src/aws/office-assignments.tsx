@@ -201,11 +201,12 @@ export function NewRecordOffice({ kind, value, onChange }: { kind: "client" | "c
   if (!available || !facets.ready || !hasPermission(kind === "client" ? "clients.manage" : "caregivers.manage")) return null;
   const active = offices.filter((o) => o.isActive);
   if (active.length === 0) return null;
+  const required = kind === "client" && active.length > 1;
   return (
     <div className="sm:col-span-2">
-      <label htmlFor={`new-${kind}-office`} className="block text-sm font-medium text-slate-700">Primary office (optional)</label>
+      <label htmlFor={`new-${kind}-office`} className="block text-sm font-medium text-slate-700">{required ? "Office (required)" : "Primary office (optional)"}</label>
       <select id={`new-${kind}-office`} value={value} onChange={(e) => onChange(e.target.value)} className={`${selectClass} block`}>
-        <option value="">Unassigned</option>
+        <option value="">{required ? "Choose an office" : "Unassigned"}</option>
         {active.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}
       </select>
       <HelpLine>{kind === "client" ? "A client has one office. You can change it on the profile after saving." : "Add more offices, or change the primary one, on the profile after saving."}</HelpLine>

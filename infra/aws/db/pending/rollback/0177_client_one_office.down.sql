@@ -1,7 +1,9 @@
 -- Rollback of 0177 (PENDING). Removes the one-office guards and counts any associated office again. No data is deleted: offices already given to new clients stay.
+drop trigger client_needs_office_guard on ogevia.clients;
 drop trigger client_only_office_default on ogevia.clients;
 drop trigger client_keeps_office_guard on ogevia.office_assignments;
 drop trigger client_one_office_guard on ogevia.office_assignments;
+drop function ogevia.client_needs_office_guard();
 drop function ogevia.client_only_office_default();
 drop function ogevia.client_keeps_office_guard();
 drop function ogevia.client_one_office_guard();

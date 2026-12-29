@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RecordOffice } from "./record-office";
 import { useHeaderOffice, useHeaderOfficeOnly } from "./office-access-data";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -336,7 +337,7 @@ function HoursSourceRows({ rows, hasHours }: { rows: ChainRow[]; hasHours: boole
           <caption className="sr-only">Authorization rows for the selected month</caption>
           <thead><tr className="border-b border-og-line text-left text-xs font-semibold text-og-sub"><th scope="col" className="py-1 pr-2">Client</th><th scope="col" className="px-2 py-1">Service</th>{SOURCE_COLUMNS.map((c) => <th key={c.key} scope="col" className={`px-2 py-1 text-right ${asked?.key === c.key ? "text-og-ink underline" : ""}`}>{c.label}</th>)}</tr></thead>
           <tbody className="font-og-mono tabular-nums text-og-ink">
-            {ordered.map((r) => <tr key={`${r.clientId}-${r.authorizationLineageId}-${r.periodStart}`} className="border-b border-og-line" data-testid="source-row"><th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{r.clientName ?? r.clientCode}</th><td className="px-2 py-1 font-sans">{r.serviceName}</td>{SOURCE_COLUMNS.map((c) => <td key={c.key} className={`px-2 py-1 text-right ${asked?.key === c.key ? "font-semibold" : ""}`}>{formatDuration(sourceValue(r, c.key, hasHours))}</td>)}</tr>)}
+            {ordered.map((r) => <tr key={`${r.clientId}-${r.authorizationLineageId}-${r.periodStart}`} className="border-b border-og-line" data-testid="source-row"><th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{r.clientName ?? r.clientCode}<RecordOffice clientId={r.clientId} /></th><td className="px-2 py-1 font-sans">{r.serviceName}</td>{SOURCE_COLUMNS.map((c) => <td key={c.key} className={`px-2 py-1 text-right ${asked?.key === c.key ? "font-semibold" : ""}`}>{formatDuration(sourceValue(r, c.key, hasHours))}</td>)}</tr>)}
           </tbody>
           <tfoot><tr className="font-semibold text-og-ink"><th scope="row" colSpan={2} className="py-1 pr-2 text-left">All rows</th>{SOURCE_COLUMNS.map((c) => <td key={c.key} className="px-2 py-1 text-right font-og-mono tabular-nums" data-testid={`source-total-${c.key}`}>{formatDuration(total(c.key))}</td>)}</tr></tfoot>
         </table>

@@ -1,6 +1,7 @@
 // Visit verification reports (0124): exceptions, checked out without a signature, the time and signature register, corrections and audit, payroll and billing review, and the
 // home label inventory. Staff only; every list is read from the server with the caller's own permissions, so a row that is on screen is a row the person may see. Rows never hold a
 // signature image, a precise GPS position or a signing link, so neither the screen nor the CSV can show them.
+import { RecordOffice } from "./record-office";
 import { useHeaderOfficeOnly } from "./office-access-data";
 import { Fragment, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
@@ -56,7 +57,7 @@ type Row2 = Row;
 interface ViewCol { h: string; render: (r: Row2) => React.ReactNode; nowrap?: boolean }
 const word = (v: unknown) => (typeof v === "string" ? WORDS[v] ?? v.replace(/_/g, " ") : "");
 const cap = (v: string) => (v ? v.charAt(0).toUpperCase() + v.slice(1) : v);
-const client = (r: Row2) => <ClientCell name={r.clientName} code={r.clientCode} duplicate={r.duplicateName} />;
+const client = (r: Row2) => <><ClientCell name={r.clientName} code={r.clientCode} duplicate={r.duplicateName} /><RecordOffice code={typeof r.clientCode === "string" ? r.clientCode : null} /></>;
 const caregiver = (r: Row2) => <CaregiverCell name={r.caregiverName} duplicate={r.caregiverDuplicateName} />;
 /** An actual punch: the time; the date is added only when it is not the service date, so a visit across midnight is not misread. */
 const punch = (r: Row2, k: string) => {
