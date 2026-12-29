@@ -2394,6 +2394,47 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0176 (pending, behind the shiftExceptions release switch): the Owner override inside the shift save. One capability answer, one preview and one atomic save. The database
+  // decides who may (the Owner only), works out the blocks itself and saves the shift with its approvals or nothing; the browser only says which blocks it showed.
+  "GET /v1/shift-override": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({
+      available: await tx(async (db) => {
+        const org = orgParam(event);
+        // switch on but migration not applied: answer no, so the screen shows no control at all
+        if (!(await first(db, "select to_regproc('ogevia_api.save_shift_with_override') is not null as ok", [])).ok) return false;
+        return (await first(db, "select ogevia_api.shift_override_available($1) as ok", [org])).ok;
+      }),
+    }),
+  },
+  "POST /v1/shift-override/preview": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      return { preview: await tx(async (db) => (await first(db, "select ogevia_api.preview_shift_override($1,$2,$3,$4,$5,$6::date,$7::time,$8::time,$9) as r", [
+        uuid(body.organizationId, "organizationId"), oneOf(body.action, "action", ["create", "assign", "reschedule"] as const), optionalUuid(body.shiftId, "shiftId"),
+        optionalUuid(body.clientId, "clientId"), optionalUuid(body.serviceId, "serviceId"), optionalDate(body.date, "date"),
+        body.startTime === undefined || body.startTime === null ? null : clockTime(body.startTime, "startTime"), body.endTime === undefined || body.endTime === null ? null : clockTime(body.endTime, "endTime"),
+        optionalUuid(body.caregiverRecordId, "caregiverRecordId")])).r) };
+    },
+  },
+  "POST /v1/shift-override": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      const expected = Array.isArray(body.expected) && body.expected.length <= 20 ? body.expected.map((c) => text(c, "expected", 100, { required: true })) : null;
+      if (!expected) throw new ApiError(400, "bad_request", "expected is required.");
+      return {
+        saved: await longShiftTx(tx, body)(async (db) => (await first(db, "select ogevia_api.save_shift_with_override($1,$2,$3,$4,$5,$6::date,$7::time,$8::time,$9,$10,$11,$12,$13) as r", [
+          uuid(body.organizationId, "organizationId"), oneOf(body.action, "action", ["create", "assign", "reschedule"] as const), optionalUuid(body.shiftId, "shiftId"),
+          optionalUuid(body.clientId, "clientId"), optionalUuid(body.serviceId, "serviceId"), optionalDate(body.date, "date"),
+          body.startTime === undefined || body.startTime === null ? null : clockTime(body.startTime, "startTime"), body.endTime === undefined || body.endTime === null ? null : clockTime(body.endTime, "endTime"),
+          optionalUuid(body.caregiverRecordId, "caregiverRecordId"), text(body.reason, "reason", 1000, { required: true }), text(body.changeReason, "changeReason", 500), expected, key])).r),
+      };
+    },
+  },
+
   // 0092 (pending, behind the bulkImport release switch): R11 bulk import of people or clients from a CSV/XLSX file. The file is parsed here, the rows are
   // validated and created by ogevia_api.import_rows in ONE transaction (preview first, then confirm). The organization comes from the signed-in session via
   // the database guards; the file never names a tenant. The file content and the row values are never logged.

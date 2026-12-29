@@ -29,6 +29,8 @@ export const OFFICE_NEUTRAL_ROUTES: ReadonlySet<string> = new Set([
   // 0172 agency-wide settings (starting radius, main office, where a service is offered): their permissions (organization.update, services.manage) belong to the Owner only,
   // who is never office-limited. The database permission check answers everyone else. GET /v1/office-profile stays a scoped read; the two caregiver routes are record routes.
   "POST /v1/office-profile", "POST /v1/services/{serviceId}/offices",
+  // 0176: Owner only (overrides.manage), and the Owner is never office-limited. The database answers everyone else "no".
+  "GET /v1/shift-override", "POST /v1/shift-override/preview", "POST /v1/shift-override",
 ]);
 
 /** Reads that stay closed to limited staff: they list people from account and staff tables that carry no office. */

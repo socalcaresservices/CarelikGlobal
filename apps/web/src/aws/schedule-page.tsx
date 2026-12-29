@@ -151,6 +151,7 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
   const [longConfirmed, setLongConfirmed] = useState(false);
   const isLong = isLongShift(form.startTime, form.endTime);
   const set = (k: keyof typeof form, v: string) => { setForm((f) => ({ ...f, [k]: v })); key.current = newIdempotencyKey(); if (k === "startTime" || k === "endTime") setLongConfirmed(false); };
+  const chosenClient = clients.data?.find((c) => c.clientId === form.clientId);
   // A refusal for lack of authorized time is the outcome of the whole form, not an extra error beside the caregiver checks.
   const authRefusal = state.error && /not enough authorized time/i.test(state.error) ? state.error : null;
   const refusal = authRefusal ? <>Not scheduled: not enough authorized time this month. Shorten the shift or ask for an authorization change.<span className="mt-0.5 block text-xs font-normal text-red-900">{authRefusal}</span></> : undefined;
@@ -204,7 +205,8 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
       {form.clientId && form.serviceId ? <div className="sm:col-span-2"><ShiftAuthorizationContext clientId={form.clientId} serviceId={form.serviceId} date={form.date} /></div> : null}
       {form.caregiverRecordId && form.serviceId ? (
         <div className="sm:col-span-2">
-          <AssignmentChecks onReady={setReady} outcome={refusal} note="Authorized time is confirmed when you schedule." input={{ caregiverRecordId: form.caregiverRecordId, serviceId: form.serviceId, ...(form.clientId ? { clientId: form.clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime }} />
+          <AssignmentChecks onReady={setReady} outcome={refusal} note="Authorized time is confirmed when you schedule." input={{ caregiverRecordId: form.caregiverRecordId, serviceId: form.serviceId, ...(form.clientId ? { clientId: form.clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime }}
+            override={{ clientName: chosenClient ? nameWithCode(clientName(chosenClient), chosenClient.clientCode, chosenClient.duplicateName) : undefined, confirmLongShift: isLong && longConfirmed, disabled: isLong && !longConfirmed, onSaved: async (s) => { await refresh(); setState({ busy: false, error: null }); onDone(`Shift scheduled with your override. ${hours(s.reservedMinutes ?? 0)} reserved; ${hours(Number(s.remainingMinutes ?? 0))} of authorized time left this month.`); } }} />
         </div>
       ) : (
         <>
@@ -295,7 +297,8 @@ function ShiftActions({ s, action, onClose, onDone }: { s: Shift; action: Exclud
       ) : null}
       {action === "assign" && pick && s.serviceId ? (
         <div className="sm:col-span-2">
-          <AssignmentChecks onReady={setReady} input={{ caregiverRecordId: pick, serviceId: s.serviceId, clientId: s.clientId, startsAt: s.startsAt, endsAt: s.endsAt, context: "reschedule", excludeShiftId: s.shiftId }} />
+          <AssignmentChecks onReady={setReady} input={{ caregiverRecordId: pick, serviceId: s.serviceId, clientId: s.clientId, startsAt: s.startsAt, endsAt: s.endsAt, context: "reschedule", excludeShiftId: s.shiftId }}
+            override={{ clientName: s.clientName ? nameWithCode(s.clientName, s.clientCode, s.duplicateName) : undefined, changeReason: reason, onSaved: async () => { await refresh(); onDone("Caregiver assigned with your override."); } }} />
         </div>
       ) : null}
       {action !== "assign" || covered ? (
