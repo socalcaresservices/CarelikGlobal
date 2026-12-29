@@ -1,3 +1,5 @@
+import { useUnsavedChanges } from "../unsaved-changes";
+import { UnsavedNote } from "../unsaved-changes-ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Button, Card } from "@carelik/ui";
@@ -186,6 +188,9 @@ export function AvailabilityRequestForm({ state, mode = "caregiver" }: { state: 
   const setRange = (i: number, r: number, patch: Partial<{ start: string; end: string }>) =>
     setDay(i, { ranges: week[i]!.ranges.map((x, j) => (j === r ? { ...x, ...patch } : x)) });
   const send = useGuardedMutate(submit);
+  // Office staff get the "Unsaved changes" line and the leave warning; the caregiver app keeps its own translated form.
+  const dirty = mode === "administrator" && reason.trim() !== "" && !sent;
+  useUnsavedChanges(dirty);
   const disabled = submit.isPending || reason.trim().length < 3 || (kind === "weekly" && (!from || (temporary && !until) || !week.some((d) => d.on)));
 
   return (
@@ -262,7 +267,10 @@ export function AvailabilityRequestForm({ state, mode = "caregiver" }: { state: 
       </label>
       {submit.isError ? <p role="alert" className="text-sm text-red-700">{actionError(submit.error, t("cg.shell.avail.form.sendFailed"))}</p> : null}
       {sent ? <p role="status" className="text-sm font-medium text-emerald-800">{sent}</p> : null}
-      <Button type="submit" disabled={disabled}>{submit.isPending ? t("cg.shell.avail.form.sending") : direct ? "Save change" : t("cg.shell.avail.form.submit")}</Button>
+      <div className="flex flex-wrap items-center gap-2">
+  <Button type="submit" disabled={disabled}>{submit.isPending ? t("cg.shell.avail.form.sending") : direct ? "Save change" : t("cg.shell.avail.form.submit")}</Button>
+        <UnsavedNote show={dirty && !submit.isPending} />
+      </div>
     </form>
   );
 }

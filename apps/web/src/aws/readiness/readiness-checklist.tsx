@@ -19,6 +19,11 @@ import { useShiftExceptions } from "./shift-exception-data";
 import { useReadinessOverrides } from "./readiness-overrides-data";
 import { InfoTip } from "../ui/info-tip";
 import { HelpLine } from "../ui/help-line";
+import { confirmLeave, useUnsavedChanges } from "../unsaved-changes";
+import { UnsavedNote } from "../unsaved-changes-ui";
+
+const ROW_FORM = "readiness-row-form";
+const EMPTY = { result: "approved", note: "", date: "", email: "", reason: "" };
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm";
@@ -49,14 +54,17 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   const overrides = useReadinessOverrides(caregiverRecordId, isDoc && canCompliance);   // available only where the release switch is on
   const exceptions = useShiftExceptions(caregiverRecordId, isDoc && hasPermission("overrides.manage"));   // the Owner only, and only where its switch is on
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
-  const [f, setF] = useState({ result: "approved", note: "", date: "", email: "", reason: "" });
+  const [f, setF] = useState(EMPTY);
   const key = useRef(newIdempotencyKey());
   const base = `/v1/caregivers/${encodeURIComponent(caregiverRecordId)}`;
   const set = (k: keyof typeof f) => (v: string) => { setF((o) => ({ ...o, [k]: v })); key.current = newIdempotencyKey(); };
+  // Entries in the open form that would be lost on closing it or leaving the page.
+  const dirty = panel !== null && panel !== "view" && panel !== "details" && [f.note, f.date, f.email, f.reason].some((v) => v.trim() !== "");
+  useUnsavedChanges(dirty, ROW_FORM);
 
   async function run(task: () => Promise<unknown>, done: string, failure: string) {
     setState({ busy: true, error: null, done: null });
-    try { await task(); await refresh(); key.current = newIdempotencyKey(); setPanel(null); setState({ busy: false, error: null, done }); }
+    try { await task(); await refresh(); key.current = newIdempotencyKey(); setPanel(null); setF(EMPTY); setState({ busy: false, error: null, done }); }
     catch (cause) { setState({ busy: false, error: message(cause, failure), done: null }); }
   }
   const sendLink = () => run(() => api.post(`${base}/signin-link`, { organizationId: activeOrganizationId }), "Sign-in link sent.", "The sign-in link was not sent.");
@@ -67,7 +75,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
       if (!hasContact) await api.post(`${base}/signin-link`, { organizationId: activeOrganizationId });
     }, hasContact ? "Contact email saved." : "Email saved and sign-in link sent.", hasContact ? "The contact email could not be saved." : "The sign-in link was not sent.");
   };
-  const toggle = (p: Exclude<Panel, null>) => { setState((s) => ({ ...s, error: null, done: null })); setPanel(panel === p ? null : p); };
+  const toggle = (p: Exclude<Panel, null>) => confirmLeave(() => { setState((s) => ({ ...s, error: null, done: null })); setF(EMPTY); setPanel(panel === p ? null : p); }, ROW_FORM);
 
   const a = item.nextAction;
   const actions: ReactNode[] = [];
@@ -161,7 +169,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
           ) : <p className="text-xs text-slate-600">Only an administrator can verify the result. This records that it was requested.</p>}
           <div><label htmlFor={`bg-note-${caregiverRecordId}`} className="block text-xs font-medium text-slate-700">Evidence note (no results or personal details)</label>
             <input id={`bg-note-${caregiverRecordId}`} value={f.note} maxLength={500} onChange={(e) => set("note")(e.target.value)} className={inputClass} /></div>
-          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Save"}</Button>
+          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving..." : "Save"}</Button>
         </form>
       ) : null}
       {panel === "training" ? (
@@ -177,14 +185,14 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
           {a === "reopen"
             ? <div className="sm:col-span-2"><label htmlFor={`tr-reason-${caregiverRecordId}`} className="block text-xs font-medium text-slate-700">Reason</label><input id={`tr-reason-${caregiverRecordId}`} value={f.reason} maxLength={500} onChange={(e) => set("reason")(e.target.value)} className={inputClass} /></div>
             : <div className="sm:col-span-2"><label htmlFor={`tr-date-${caregiverRecordId}`} className="block text-xs font-medium text-slate-700">Completed on (blank = today)</label><input id={`tr-date-${caregiverRecordId}`} type="date" value={f.date} onChange={(e) => set("date")(e.target.value)} className={inputClass} /></div>}
-          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Save"}</Button>
+          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving..." : "Save"}</Button>
         </form>
       ) : null}
       {panel === "contact" ? (
         <form className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); void addAndSend(); }}>
           <div><label htmlFor={`ct-email-${caregiverRecordId}`} className="block text-xs font-medium text-slate-700">Caregiver's own email</label>
             <input id={`ct-email-${caregiverRecordId}`} type="email" inputMode="email" autoComplete="off" value={f.email} maxLength={254} onChange={(e) => set("email")(e.target.value)} className={inputClass} /></div>
-          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : hasContact ? "Save contact email" : "Save and send sign-in link"}</Button>
+          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving..." : hasContact ? "Save contact email" : "Save and send sign-in link"}</Button>
           <p className="text-xs text-slate-600 sm:col-span-2">{hasContact ? "This changes the contact address. The existing sign-in stays the same." : "The caregiver gets an email with a temporary password and sets their own at first sign-in."}</p>
         </form>
       ) : null}
@@ -198,7 +206,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
           <p className="text-sm text-amber-950">It does not allow a blocked shift: CPR, TB, background and service approval still apply.</p>
           <div><label htmlFor={`ov-reason-${caregiverRecordId}`} className="block text-xs font-medium text-slate-800">Reason (required)</label>
             <textarea id={`ov-reason-${caregiverRecordId}`} value={f.reason} maxLength={500} rows={3} onChange={(e) => set("reason")(e.target.value)} className={inputClass} /></div>
-          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Waive first sign-in"}</Button>
+          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving..." : "Waive first sign-in"}</Button>
         </form>
       ) : null}
       {panel === "extend" ? (
@@ -211,9 +219,10 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
         }}>
           <div><label htmlFor={`ex-date-${item.requirement}`} className="block text-xs font-medium text-slate-700">New due date</label><input id={`ex-date-${item.requirement}`} type="date" value={f.date} min={item.dueDate ?? undefined} onChange={(e) => set("date")(e.target.value)} className={inputClass} /></div>
           <div><label htmlFor={`ex-reason-${item.requirement}`} className="block text-xs font-medium text-slate-700">Reason (required)</label><input id={`ex-reason-${item.requirement}`} value={f.reason} maxLength={500} onChange={(e) => set("reason")(e.target.value)} className={inputClass} /></div>
-          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Extend"}</Button>
+          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving..." : "Extend"}</Button>
         </form>
       ) : null}
+      <UnsavedNote show={dirty && !state.busy} />
       {state.error ? <p role="alert" className="mt-1 text-sm text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="mt-1 text-sm text-emerald-800">{state.done}</p> : null}
       </> : null} />

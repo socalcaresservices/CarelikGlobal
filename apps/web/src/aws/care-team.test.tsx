@@ -324,7 +324,9 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
     fireEvent.click(within(cprRow).getByRole("button", { name: "Extend" }));
     fireEvent.click(within(cprRow).getAllByRole("button", { name: "Extend" }).at(-1)!); // the form's own Extend button, with nothing filled in
     expect(await within(cprRow).findByRole("alert")).toHaveTextContent("Choose the new due date");
+    expect(within(cprRow).queryByText("Unsaved changes")).toBeNull();   // nothing entered yet
     fireEvent.change(within(cprRow).getByLabelText("New due date"), { target: { value: "2026-11-15" } });
+    expect(within(cprRow).getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(within(cprRow).getAllByRole("button", { name: "Extend" }).at(-1)!);
     expect(await within(cprRow).findByRole("alert")).toHaveTextContent("reason");
     fireEvent.change(within(cprRow).getByLabelText("Reason (required)"), { target: { value: "Clinic booked (synthetic)" } });

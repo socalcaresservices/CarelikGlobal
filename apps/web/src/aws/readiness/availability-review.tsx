@@ -1,3 +1,5 @@
+import { useUnsavedChanges } from "../unsaved-changes";
+import { UnsavedNote } from "../unsaved-changes-ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@carelik/ui";
@@ -59,6 +61,8 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
       api.post(`/v1/availability/requests/${encodeURIComponent(row.requestId)}/review`, { organizationId: activeOrganizationId, decision, note: note.trim() || null }, { idempotencyKey: key.current }),
     onSuccess: onDone,
   });
+  const dirty = note.trim() !== "" && !decide.isSuccess;
+  useUnsavedChanges(dirty);
   if (preview.isLoading) return <p className="mt-3 text-sm text-slate-500">Loading…</p>;
   if (preview.isError || !preview.data) return <p role="alert" className="mt-3 text-sm text-red-700">{actionError(preview.error, "The details could not be loaded.")}</p>;
   const p = preview.data;
@@ -93,9 +97,12 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
             </label>
           ) : null}
           {decide.isError ? <p role="alert" className="text-sm text-red-700">{actionError(decide.error, "The decision was not saved. Try again.")}</p> : null}
-          <Button type="button" variant={choice === "decline" ? "danger" : "primary"} disabled={decide.isPending || (choice === "decline" && note.trim().length < 3)} onClick={() => decide.mutate(choice)}>
-            {decide.isPending ? "Saving…" : choice === "decline" ? "Save: decline" : "Save: approve"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant={choice === "decline" ? "danger" : "primary"} disabled={decide.isPending || (choice === "decline" && note.trim().length < 3)} onClick={() => decide.mutate(choice)}>
+              {decide.isPending ? "Saving..." : choice === "decline" ? "Save: decline" : "Save: approve"}
+            </Button>
+            <UnsavedNote show={dirty && !decide.isPending} />
+          </div>
         </div>
       ) : <p className="text-sm text-slate-600">Only an administrator can approve or decline.</p>}
     </div>
