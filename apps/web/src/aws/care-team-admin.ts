@@ -23,6 +23,8 @@ export interface Caregiver {
   openVisits: number;
   /** Server flag: another caregiver in this agency has the same name. */
   duplicateName?: boolean;
+  /** When the record was last changed; sent back on save so a newer change is never overwritten. */
+  updatedAt?: string | null;
   /** Invitation (0025); null when never invited through Ogevia. */
   invitationEmail?: string | null;
   invitedAt?: string | null;

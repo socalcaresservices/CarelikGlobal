@@ -369,7 +369,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
   const [locationOpen, setLocationOpen] = useState(false);   // Home location reads as text until Change is chosen (mockup C2)
   const edit = useProfileEdit(c.caregiverRecordId, {
     first: c.firstName, last: c.lastName, preferred: c.preferredName ?? "", email: contact ?? "", hireDate: hire ?? "", hireType: c.hireType ?? "", mode: c.schedulingMode ?? "fixed",
-    officeIds, zip: location.data?.zip ?? "", city: location.data?.city ?? "", counties, travel,
+    officeIds, zip: location.data?.zip ?? "", city: location.data?.city ?? "", counties, travel, updatedAt: c.updatedAt,
   }, editing);
   const distance = useQuery({
     queryKey: ["location-data", activeOrganizationId],

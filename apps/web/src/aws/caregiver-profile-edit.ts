@@ -13,6 +13,8 @@ import { saveFailed, UNABLE_TO_SAVE, useUnsavedChanges } from "./unsaved-changes
 export interface SavedProfile {
   first: string; last: string; preferred: string; email: string; hireDate: string; hireType: string; mode: string;
   officeIds: string[] | null; zip: string; city: string; counties: string[] | null; travel: TravelPreference | null;
+  /** When the record was last changed, as the server sent it: a save is refused if someone else has changed it since. */
+  updatedAt?: string | null | undefined;
 }
 type Text = string | undefined;
 interface Draft {
@@ -33,6 +35,8 @@ export function useProfileEdit(caregiverRecordId: string, saved: SavedProfile, e
   const qc = useQueryClient();
   const { activeOrganizationId } = useOrganization();
   const [d, setD] = useState<Draft>({});
+  // The version the unsaved entries were typed against: a background reload must not move it forward under them.
+  const [seen, setSeen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -61,7 +65,7 @@ export function useProfileEdit(caregiverRecordId: string, saved: SavedProfile, e
   const changes: Change[] = [];
   if (first.trim() !== saved.first || last.trim() !== saved.last || preferred.trim() !== saved.preferred) changes.push({
     label: "Name", path: `${base}/details`, keyed: true, done: ["first", "last", "preferred"],
-    body: { ...org, firstName: first.trim(), lastName: last.trim(), preferredName: preferred.trim() || null },
+    body: { ...org, firstName: first.trim(), lastName: last.trim(), preferredName: preferred.trim() || null, ...(seen ?? saved.updatedAt ? { expectedUpdatedAt: seen ?? saved.updatedAt } : {}) },
     invalid: !first.trim() || !last.trim() ? "Enter the caregiver's first and last name." : null,
   });
   if (email.trim().toLowerCase() !== saved.email.toLowerCase()) changes.push({
@@ -96,8 +100,8 @@ export function useProfileEdit(caregiverRecordId: string, saved: SavedProfile, e
   const dirty = editing && changes.length > 0;
   useUnsavedChanges(dirty);
 
-  const set = (patch: Draft) => { setD((o) => ({ ...o, ...patch })); setError(null); setDone(false); };
-  const reset = () => { setD({}); setError(null); setDone(false); };
+  const set = (patch: Draft) => { setSeen((v) => v ?? saved.updatedAt ?? null); setD((o) => ({ ...o, ...patch })); setError(null); setDone(false); };
+  const reset = () => { setD({}); setSeen(null); setError(null); setDone(false); };
 
   /** Resolves true only when every changed part was saved. */
   async function save(): Promise<boolean> {
@@ -122,7 +126,7 @@ export function useProfileEdit(caregiverRecordId: string, saved: SavedProfile, e
     // Saved entries are dropped only after the server's record has been read again; what did not save stays.
     setD((o) => { const next = { ...o }; for (const c of ok) for (const k of c.done) delete next[k]; return next; });
     setBusy(false);
-    if (!failed.length) { setDone(true); return true; }
+    if (!failed.length) { setSeen(null); setDone(true); return true; }
     const reasons = failed.map(({ change, cause }) => `${change.label}: ${saveFailed(cause).replace(UNABLE_TO_SAVE, "").trim() || "no reason was given."}`).join(" ");
     setError(ok.length
       ? `${list(ok.map((c) => c.label))} saved. ${list(failed.map((f) => f.change.label))} not saved. Your unsaved entries are still here. ${reasons}`

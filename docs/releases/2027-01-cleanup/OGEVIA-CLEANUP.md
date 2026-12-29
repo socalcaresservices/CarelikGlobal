@@ -127,7 +127,7 @@ After two failed tries with the same approach, find the cause or change approach
 | B5 | If saving fails, show "Unable to save. Your entries are still here." and keep every entry. | C7 | PARTIAL | People, Services, Planned usage and the caregiver profile forms use the shared save pattern (unsaved-changes.test.tsx, staff-pages.test.tsx, planned-usage.test.tsx, services-concurrent-care.test.tsx). Left: Change office, sign-in, employment status, schedule color, clearing the contact email and other edit screens |
 | B6 | If only part saves, say which part saved and which did not. | C7 | PARTIAL | Caregiver Overview form names the parts saved and not saved (unsaved-changes.test.tsx). Left: other multi-part edit screens |
 | B7 | Warn before leaving with unsaved changes: Keep editing or Discard changes. | C9 | PARTIAL | People, Services, Planned usage and the caregiver profile forms use the shared save pattern (unsaved-changes.test.tsx, staff-pages.test.tsx, planned-usage.test.tsx, services-concurrent-care.test.tsx). The leave warning shows above side panels and names what is being edited. Left: Manage sign-in and employment status forms, client pages and other edit screens; browser check |
-| B8 | If someone else changed the record first, do not overwrite it silently. | - | NOT STARTED | Not built: no record version is sent or checked; office and county saves replace the whole set (last write wins) |
+| B8 | If someone else changed the record first, do not overwrite it silently. | - | PARTIAL | Caregiver name and client details saves send the version being edited; the server refuses an older one (`record-changed-elsewhere`, unsaved-changes.test.tsx). Local only. Left: offices, counties, contact, employment and other edit screens are still last write wins |
 | B9 | The same save behavior is used on every edit screen in this work. | C7, S2 | PARTIAL | People, Services, Planned usage and the caregiver profile forms use the shared save pattern (unsaved-changes.test.tsx, staff-pages.test.tsx, planned-usage.test.tsx, services-concurrent-care.test.tsx). Left: the other edit screens in this work still have their own state and messages |
 
 ### P. Caregiver profile
@@ -235,7 +235,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 8 | BUILT 46 | PARTIAL 28 | BLOCKED 0 | NOT STARTED 2 | TOTAL 84
+PASS 8 | BUILT 46 | PARTIAL 29 | BLOCKED 0 | NOT STARTED 1 | TOTAL 84
 
 Tested means local, synthetic data. Deployed is "no" for every row: nothing in this cleanup is on TEST or production. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -257,7 +257,7 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | B5 | PARTIAL | partial | unsaved-changes.test.tsx, web suite | compared, differences | no |
 | B6 | PARTIAL | partial | unsaved-changes.test.tsx; local browser | compared, differences | no |
 | B7 | PARTIAL | partial | unsaved-changes.test.tsx (organization switch and sign out not tested; not checked in a real browser) | not captured | no |
-| B8 | NOT STARTED | no | no | N/A | no |
+| B8 | PARTIAL | partial | record-changed-elsewhere.db.test.ts, unsaved-changes.test.tsx | not captured | no |
 | B9 | PARTIAL | partial | web suite (listed forms only) | not captured | no |
 | P1 | PARTIAL | partial | web suite | compared, differences | no |
 | P2 | BUILT | yes | web suite | compared, differences | no |

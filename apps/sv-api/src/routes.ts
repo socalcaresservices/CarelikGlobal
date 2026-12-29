@@ -299,6 +299,17 @@ const CLIENT_STATUSES = ["active", "inactive", "discharged"] as const;
 /** 0054: Applicant, Interview, Offer, Onboarding, Pending documents, Approved ("ready"), Active, Inactive. */
 const CAREGIVER_STATUSES = ["applicant", "interview", "offer", "onboarding", "pending_documents", "ready", "active", "inactive"] as const;
 const NEW_CAREGIVER_STATUSES = ["applicant", "onboarding", "ready", "active"] as const;
+/**
+ * B8: a save never silently replaces someone else's change. The caller sends the updatedAt it was looking at; if the record has
+ * moved on and does not already hold what is being saved (a retry of a save that did work), the save is refused.
+ * The transaction lock makes two such saves of one record take turns.
+ */
+async function refuseIfChanged(db: Queryable, list: string, org: string, idKey: string, id: string, expected: string, alreadySaved: (current: Record<string, any>) => boolean) {
+  await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${id}`]);
+  const current = (await rows(db, list, [org])).find((r) => r[idKey] === id) as Record<string, any> | undefined;
+  if (current && new Date(current.updatedAt).getTime() !== new Date(expected).getTime() && !alreadySaved(current))
+    throw new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
+}
 function caregiverNames(body: Record<string, unknown>) {
   return {
     first: text(body.firstName, "firstName", 80, { required: true }),
@@ -769,7 +780,10 @@ export const ROUTES: Record<string, Route> = {
       const rules = addressRules() && !location;
       if (rules) requireCity(c.city);
       const zip = serviceZip(body.serviceZip, false);
+      const expected = body.expectedUpdatedAt ? timestamp(body.expectedUpdatedAt, "expectedUpdatedAt") : null;
       await tx(async (db) => {
+        if (expected) await refuseIfChanged(db, "select * from ogevia_api.list_clients($1)", c.org, "clientId", client, expected,
+          (r) => r.legalFirstName === c.first && r.legalLastName === c.last && (r.clientTypeId ?? null) === (c.type ?? null) && (r.caregiverDisplayCode ?? null) === (c.label ?? null));
         if (location) c.city = ((await first(db, "select ogevia_api.get_client_service_location($1,$2) as r", [c.org, client])).r as { city: string | null }).city ?? null;   // the service city: the Details edit keeps it as it is
         // with the rules on, the service ZIP must exist after this edit: either sent now or already on the client record
         if (rules && !zip) {
@@ -1196,7 +1210,12 @@ export const ROUTES: Record<string, Route> = {
       const key = idempotencyKey(event.headers);
       const org = uuid(body.organizationId, "organizationId");
       const n = caregiverNames(body);
-      await tx((db) => db.query("select ogevia_api.update_caregiver($1, $2, $3, $4, $5, $6)", [org, record, n.first, n.last, n.preferred, key]));
+      const expected = body.expectedUpdatedAt ? timestamp(body.expectedUpdatedAt, "expectedUpdatedAt") : null;
+      await tx(async (db) => {
+        if (expected) await refuseIfChanged(db, "select * from ogevia_api.list_caregivers($1)", org, "caregiverRecordId", record, expected,
+          (r) => r.firstName === n.first && r.lastName === n.last && (r.preferredName ?? null) === (n.preferred ?? null));
+        await db.query("select ogevia_api.update_caregiver($1, $2, $3, $4, $5, $6)", [org, record, n.first, n.last, n.preferred, key]);
+      });
       return { ok: true };
     },
   },
