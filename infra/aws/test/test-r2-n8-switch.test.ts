@@ -50,6 +50,7 @@ SW["serviceDelivery13"] = SW["serviceDelivery"][:13]   # TEST today after the Co
 SW["serviceDelivery10"] = SW["serviceDelivery"][:10]   # TEST as it is today: the ten routes live before the Concurrent Care increment
 SW["cprTbReceived"] = ["POST /v1/caregivers/{caregiverRecordId}/cpr-tb/received"]
 SW["officeAccess"] = ["GET /v1/office-access", "POST /v1/office-access/grants", "POST /v1/office-access/enforcement", "GET /v1/office-access/history"]
+SW["shiftExceptions"] = ["GET /v1/caregivers/{caregiverRecordId}/shift-exceptions", "POST /v1/caregivers/{caregiverRecordId}/shift-exceptions", "POST /v1/shift-exceptions/{exceptionId}/revoke", "GET /v1/shift-override", "POST /v1/shift-override/preview", "POST /v1/shift-override"]
 def build(switches, key, extra=False):
     env = {"DB_NAME": "ogevia_sv_test", "COVER_ALERT_ADDRESS_RULES": "on", "SMS_MODE": "mock", "SERVICE_LOCATION": "on", "EMAIL_FUNCTION_NAME": "Ogevia-prod-NotificationEmail"}
     if "serviceDelivery" in switches or "serviceDelivery10" in switches or "serviceDelivery13" in switches or "serviceDelivery17" in switches or "serviceDelivery29" in switches: env["SERVICE_DELIVERY_ACCESS"] = (os.environ.get("SD_ACC") or "owner")   # the owner pilot: the CDK stack sets this together with the ten routes
@@ -144,7 +145,7 @@ esac
 [[ "$1" == "--version" ]] && { echo 9.15.4; exit 0; }
 if [[ "$*" == *"cdk synth"* ]]; then out=""; prev=""; for x in "$@"; do [[ "$prev" == "--output" ]] && out="$x"; prev="$x"; done
   cfg="$(cat "$PWD/infra/aws/lib/config.ts")"; extra=0; sws=""
-  for x in homeLabels authorizationWorklist signatureEmail serviceAddresses caregiverSignIn coverageReadiness seriesDecisions careDecisions familyAccess familySigning language parentPortalOffice serviceDelivery cprTbReceived officeAccess; do [[ "$cfg" == *"$x: true"* ]] && sws="$sws,$x"; done
+  for x in homeLabels authorizationWorklist signatureEmail serviceAddresses caregiverSignIn coverageReadiness seriesDecisions careDecisions familyAccess familySigning language parentPortalOffice serviceDelivery cprTbReceived officeAccess shiftExceptions; do [[ "$cfg" == *"$x: true"* ]] && sws="$sws,$x"; done
   [[ "$cfg" == *"assignmentHistory: true"* && "$cfg" == *"notifications: true"* && "$cfg" == *"openShiftSms: true"* && "$cfg" == *"serviceLocation: true"* && "$cfg" == *"readinessOverrides: true"* ]] || { echo "the earlier switches were not kept ON" >&2; exit 7; }
   [[ "$cfg" == *"notificationEmail:"* && "$cfg" == *"allowedRecipients: ["* ]] || { echo "the email configuration was not kept" >&2; exit 7; }
   [[ -f ${JSON.stringify(join(st, "extra"))} && -n "$sws" ]] && extra=1
@@ -320,7 +321,7 @@ describe("TEST_R2_N8_SWITCH.sh", () => {
 
   it("January switches: januaryCode deploys code only; a switch adds only its routes, keeps the access value and earlier switches, and verifies its migrations without applying them", () => {
     const before = ["homeLabels", "authorizationWorklist", "signatureEmail", "serviceAddresses", "caregiverSignIn", "coverageReadiness"];
-    for (const c of [{ sw: "januaryCode", stage: "stage9a", live: [] as string[], mig: "0169", off: false }, { sw: "officeAccess", stage: "stage9c", live: ["cprTbReceived"], mig: "0175", off: true }]) {
+    for (const c of [{ sw: "januaryCode", stage: "stage9a", live: [] as string[], mig: "0169", off: false }, { sw: "januaryCode", stage: "stage9a", live: ["shiftExceptions"], mig: "0177", off: false }, { sw: "officeAccess", stage: "stage9c", live: ["cprTbReceived"], mig: "0175", off: true }]) {
       const s = setup([...before, "serviceDelivery", ...c.live]);
       try {
         const env = { SD_ACC: "all", OGEVIA_SWITCH: c.sw, OGEVIA_SWITCHES_ON: [...before, ...c.live, "serviceDelivery"].join(","), OGEVIA_SD_ACCESS: "all" };
@@ -333,7 +334,7 @@ describe("TEST_R2_N8_SWITCH.sh", () => {
         if (c.off) expect(r.stdout).toContain(`EXPECTED-ONLY: YES (${c.stage}, off)`); else expect(r.stdout).not.toContain(`(${c.stage}, off)`);
         const cl = calls(s).split("\n");
         expect(cl).toContain(`ledger verify ${c.mig}`);
-        expect(cl.includes("ledger verify 0123")).toBe(!c.off);   // 0123's checks no longer hold once 0170-0174 are applied
+        expect(cl.includes("ledger verify 0123")).toBe(!c.off && !c.live.includes("shiftExceptions"));   // 0123's checks no longer hold once 0170-0174 are applied
         expect(cl.some((l) => /^ledger (apply|rollback)/.test(l))).toBe(false);
         expect(gitClean(s)).toBe(true);
       } finally { done(s); }

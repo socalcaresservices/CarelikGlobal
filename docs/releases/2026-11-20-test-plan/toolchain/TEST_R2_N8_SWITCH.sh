@@ -124,6 +124,8 @@ CODE_INCREMENT=0; [[ "$SW" =~ ^(concurrentCare|operationalOverrides|dataManageme
 SD_ACCESS="${OGEVIA_SD_ACCESS:-owner}"
 # 0170-0174 replace the functions the 0123 object checks look at, so a January switch (run after them) verifies only its own migrations
 BASE_MIG=0123; [[ "$JANUARY_SWITCH" == 1 ]] && BASE_MIG=""
+# A later code release (januaryCode again) on a TEST that already has 0170-0177 and a January switch ON: 0123's and 0169's state is past; verify the newest January migration instead.
+if [[ "$SW" == januaryCode && ",$SWITCHES_ON," =~ ,(cprTbReceived|officeAccess|officeProfile|shiftExceptions), ]]; then BASE_MIG=""; MIGS="0177"; fi
 [[ "$SD_ACCESS" =~ ^(owner|management|all)$ ]] || stop "OGEVIA_SD_ACCESS must be owner, management or all"
 [[ "$CODE_INCREMENT" == 1 || "$JANUARY_SWITCH" == 1 || -z "${OGEVIA_SD_ACCESS:-}" ]] || stop "OGEVIA_SD_ACCESS is only for OGEVIA_SWITCH=concurrentCare, operationalOverrides or dataManagement"
 if [[ "$CODE_INCREMENT" == 1 || "$JANUARY_SWITCH" == 1 ]]; then [[ ",$SWITCHES_ON," == *",serviceDelivery,"* ]] || stop "$SW is an increment: OGEVIA_SWITCHES_ON must include serviceDelivery (it is already ON in TEST)"; fi
