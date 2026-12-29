@@ -179,7 +179,7 @@ export function HourLimitsPanel({ from, to, canManage }: { from: string; to: str
             <div><label htmlFor="hl-week" className="block text-xs font-medium text-slate-600">Hours a week (optional)</label><input id="hl-week" inputMode="decimal" value={form.weeklyHours} onChange={(e) => setForm({ ...form, weeklyHours: e.target.value })} className={inputClass} /></div>
             <div className="sm:col-span-2"><label htmlFor="hl-reason" className="block text-xs font-medium text-slate-600">Reason</label><input id="hl-reason" value={form.reason} maxLength={500} onChange={(e) => setForm({ ...form, reason: e.target.value })} className={inputClass} /></div>
             {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-            {state.saved ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">Saved.</p> : null}
+            {state.saved ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">Changes saved.</p> : null}
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button type="submit" disabled={state.busy}>Save limit</Button>
               <Button type="button" variant="secondary" disabled={state.busy} onClick={() => void save(true)}>Remove this limit</Button>

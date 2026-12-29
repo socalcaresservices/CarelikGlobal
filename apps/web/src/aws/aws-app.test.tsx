@@ -397,7 +397,7 @@ describe("AWS build: manager review and billing-review data", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(api.calls.some((c) => c.method === "POST" && c.path.endsWith("/review"))).toBe(true));
     expect(api.calls.find((c) => c.method === "POST" && c.path.endsWith("/review"))!.body).toMatchObject({ decision: "verified" });
-    expect(await within(card).findByTestId("document-saved")).toHaveTextContent(/^Saved\. Approved/);
+    expect(await within(card).findByTestId("document-saved")).toHaveTextContent(/^Changes saved\. Approved/);
     expect(screen.getByRole("button", { name: "Request document" })).toBeInTheDocument();
     expect(api.calls.some((c) => c.path.startsWith("/v1/documents/people"))).toBe(true);
   });
@@ -408,7 +408,7 @@ describe("AWS build: manager review and billing-review data", () => {
     fireEvent.click(await within(card).findByRole("button", { name: "Reject" }));
     fireEvent.change(within(card).getByLabelText(/Reason for rejecting/), { target: { value: "Photo is blurry; upload a clear one (synthetic)" } });
     fireEvent.click(within(card).getByRole("button", { name: "Save rejection" }));
-    expect(await within(card).findByTestId("document-saved")).toHaveTextContent(/^Saved\. Rejected/);
+    expect(await within(card).findByTestId("document-saved")).toHaveTextContent(/^Changes saved\. Rejected/);
     const posts = api.calls.filter((c) => c.method === "POST" && c.path.endsWith("/review"));
     expect(posts).toHaveLength(1);
     expect(posts[0]!.body).toEqual({ decision: "rejected", reason: "Photo is blurry; upload a clear one (synthetic)" });

@@ -141,7 +141,7 @@ describe("Action needed", () => {
     const sent = calls.find((c) => c.method === "POST")!;
     expect(sent.body).toMatchObject({ organizationId: ORG, confirmationOverdueHours: 24, reviewOverdueHours: null, documentReviewOverdueHours: null });
     expect(sent.key).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await within(box).findByRole("status")).toHaveTextContent("Saved");
+    expect(await within(box).findByRole("status")).toHaveTextContent("Changes saved.");
   }, 30000);
 
   it("a manager without organization.update sees the deadlines and no form", async () => {

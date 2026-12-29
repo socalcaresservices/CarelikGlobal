@@ -34,9 +34,9 @@ describe("sign-in page language", () => {
   });
   it("tells a person who never finished first sign-in to use the invitation, in both languages", () => {
     page();
-    expect(screen.getByText(/First time signing in\?.*not "Forgot password".*Ask your office to resend it/)).toBeInTheDocument();
+    expect(screen.getByText(/First time\? Use your emailed temporary password\. No email\? Contact your office\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Español" }));
-    expect(screen.getByText(/¿Es tu primera vez\?.*contraseña temporal.*Pide a tu oficina/)).toBeInTheDocument();
+    expect(screen.getByText(/¿Primera vez\? Usa la contraseña temporal de tu correo\. ¿No lo recibiste\? Contacta a tu oficina\./)).toBeInTheDocument();
   });
   it("the visitor can choose Spanish; the page, the expired notice and a connection failure are Spanish", async () => {
     page();

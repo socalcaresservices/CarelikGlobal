@@ -1,3 +1,4 @@
+import { RecordOffice } from "./record-office";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Button } from "@carelik/ui";
@@ -81,6 +82,7 @@ export function PickupRequestsPanel({ onDone }: { onDone: (text: string) => void
             <li key={first.shiftId} className="rounded-lg border border-slate-200 bg-og-card p-2 text-sm" data-testid="pickup-shift">
               <p className="font-semibold text-slate-950" data-testid="pickup-start">Shift starts {pacific(first.startsAt)}</p>
               <p className="font-semibold text-slate-950">{when(first.startsAt)}–{time(first.endsAt)} · {clientLabel(first, true)}{first.serviceName ? ` · ${first.serviceName}` : ""} · {formatDuration(first.minutes)}</p>
+              <RecordOffice code={first.clientCode} />
               <fieldset className="mt-1">
                 <legend className="sr-only">Choose who to confirm for this shift</legend>
                 <ul className="space-y-1">

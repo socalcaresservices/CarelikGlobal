@@ -207,7 +207,7 @@ function useReviewDecision(doc: StaffDocument, onSaved: (savedMessage: string) =
       setState({ busy: false, error: null });
       setRejecting(false);
       setReason("");
-      onSaved(choice === "verified" ? "Saved. Approved: your name and the time are recorded." : "Saved. Rejected: the reason is recorded and the person can upload a replacement.");
+      onSaved(choice === "verified" ? "Changes saved. Approved: your name and the time are recorded." : "Changes saved. Rejected: the reason is recorded and the person can upload a replacement.");
     } catch (cause) {
       setState({ busy: false, error: message(cause, "The review was not saved. Try again.") });
     }

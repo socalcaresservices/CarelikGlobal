@@ -102,7 +102,7 @@ function ApprovalForm({ ov, urgent }: { ov: CcOverview; urgent: boolean }) {
         </>
       )}
       {st.error ? <p role="alert" className="text-sm text-red-700">{st.error}</p> : null}
-      {st.done ? <p role="status" className="text-sm text-green-800">Saved.</p> : null}
+      {st.done ? <p role="status" className="text-sm text-green-800">Changes saved.</p> : null}
       <Button type="submit" disabled={st.busy}>{urgent ? "Record urgent overlap" : "Approve overlapping care"}</Button>
     </form>
   );
@@ -204,7 +204,7 @@ function ReviewHours({ ov }: { ov: CcOverview }) {
       <label className={lab}>Urgent overlaps must be reviewed within (hours)<input type="number" min={1} max={168} className={field} value={hours} onChange={(e) => setHours(e.target.value)} /></label>
       <label className={lab}>Note<input className={field} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       <Button type="submit" variant="secondary" disabled={st.busy}>Save</Button>
-      {st.error ? <p role="alert" className="w-full text-sm text-red-700">{st.error}</p> : null}{st.done ? <p role="status" className="w-full text-sm text-green-800">Saved.</p> : null}
+      {st.error ? <p role="alert" className="w-full text-sm text-red-700">{st.error}</p> : null}{st.done ? <p role="status" className="w-full text-sm text-green-800">Changes saved.</p> : null}
       <HelpLine>This is the agency's internal review time. It is separate from any incident-reporting deadline that applies to an event.</HelpLine>
     </form>
   );
