@@ -1,3 +1,5 @@
+import { confirmLeave, useUnsavedChanges } from "../unsaved-changes";
+import { UnsavedNote } from "../unsaved-changes-ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Button } from "@carelik/ui";
@@ -23,6 +25,7 @@ function useRefresh() {
 }
 
 const REQUIREMENT = { cpr: "CPR", tb: "TB" } as const;
+const REVOKE_FORM = "revoke-override-form";
 
 function RevokeOverrideDialog({ override, requirement, onClose }: { override: ReadinessOverride; requirement: string; onClose: () => void }) {
   const api = useAwsApi();
@@ -31,6 +34,9 @@ function RevokeOverrideDialog({ override, requirement, onClose }: { override: Re
   const [reason, setReason] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const key = useRef(newIdempotencyKey());
+  const dirty = reason.trim() !== "";
+  useUnsavedChanges(dirty, REVOKE_FORM);
+  const close = () => confirmLeave(onClose, REVOKE_FORM);
   async function submit() {
     if (reason.trim().length < 5) return setState({ busy: false, error: "Write the reason for revoking this override (at least 5 characters)." });
     setState({ busy: true, error: null });
@@ -41,7 +47,7 @@ function RevokeOverrideDialog({ override, requirement, onClose }: { override: Re
     } catch (cause) { setState({ busy: false, error: message(cause, "The override was not revoked.") }); }
   }
   return (
-    <Dialog title="Revoke override" onClose={onClose} testId="override-revoke-dialog">
+    <Dialog title="Revoke override" onClose={close} testId="override-revoke-dialog">
       <p className="text-sm text-slate-900"><strong>{requirement === "tb" ? "TB" : "CPR"}</strong> · allowed {formatDateTime(override.approvedAt)}{override.approvedByName ? ` by ${override.approvedByName}` : ""}</p>
       <p className="text-sm text-slate-700">Revoking puts the block back in force if the document issue is still open. The exception stays in the history.</p>
       <label className="block text-sm font-medium text-slate-900">Reason (required)
@@ -49,7 +55,8 @@ function RevokeOverrideDialog({ override, requirement, onClose }: { override: Re
       </label>
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" className={rowButton} onClick={onClose}>Cancel</button>
+        <UnsavedNote show={dirty && !state.busy} className="mr-auto" />
+        <button type="button" className={rowButton} onClick={close}>Cancel</button>
         <Button type="button" disabled={state.busy} onClick={() => void submit()}>{state.busy ? "Saving..." : "Revoke override"}</Button>
       </div>
     </Dialog>
