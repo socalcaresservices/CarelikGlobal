@@ -108,6 +108,39 @@ describe("a manager with North only", () => {
   });
 });
 
+describe("continuity backup follows the office (H5)", () => {
+  it("a limited manager's backup holds their office only; the Owner's holds both; who saved it is recorded", async () => {
+    // Fixture rows written with triggers off: these caregivers are not cleared for new work, and this test is about who sees which row.
+    const fx = await db.admin.connect();
+    await fx.query("set session_replication_role = replica");
+    for (const [client, cg, from] of [[w.clientA1, cgN, 26], [cS, cgS, 28]] as const) {
+      await fx.query(`insert into ogevia.shifts (organization_id, client_id, service_id, caregiver_record_id, starts_at, ends_at, status, created_by)
+               values ($1,$2,$3,$4, now() + make_interval(hours => $5), now() + make_interval(hours => $5 + 1), 'scheduled', $6)`, [w.orgA, client, w.serviceA, cg, from, w.ownerA.userId]);
+    }
+    await fx.query("set session_replication_role = origin");
+    fx.release();
+    const code = async (id: string) => (await q("select client_code from ogevia.clients where id = $1", [id]))[0].client_code as string;
+    const [north1, south1] = [await code(w.clientA1), await code(cS)];
+    const pack = async (actor: Actor) => { const r = await call("POST /v1/continuity/pack", actor, { body: org() }); expect(r.status, JSON.stringify(r.body)).toBe(200); return JSON.stringify(r.body.pack); };
+    const all = await pack(w.ownerA);
+    for (const text of [north1, south1, "CG-N", "CG-S"]) expect(all).toContain(text);
+    const mine = await pack(w.managerA);
+    for (const text of [north1, "CG-N"]) expect(mine).toContain(text);
+    for (const text of [south1, "CG-S"]) expect(mine).not.toContain(text);
+    expect((await q("select count(*)::int n from ogevia.continuity_exports where organization_id = $1 and exported_by = $2", [w.orgA, w.managerA.userId]))[0].n).toBe(1);
+  });
+});
+
+describe("on-call numbers follow the office (G5)", () => {
+  it("a limited manager sees their office's and the agency-wide numbers, not another office's", async () => {
+    const add = (label: string, officeId: string | null, phone: string) => call("POST /v1/sms-oncall", w.ownerA, { body: { ...org(), action: "add", officeId, label, phone } });
+    for (const [label, office, phone] of [["North line", north, "+12025550101"], ["South line", south, "+12025550102"], ["Agency line", null, "+12025550103"]] as const) expect((await add(label, office, phone)).status).toBe(200);
+    const seen = async (actor: Actor) => ((await call("GET /v1/sms-oncall", actor, { query: org() })).body.contacts as { label: string }[]).map((c) => c.label).sort();
+    expect(await seen(w.ownerA)).toEqual(["Agency line", "North line", "South line"]);
+    expect(await seen(w.managerA)).toEqual(["Agency line", "North line"]);
+  });
+});
+
 describe("0172 routes", () => {
   it("travel preference and receipt details follow the caregiver's office", async () => {
     for (const route of ["GET /v1/caregivers/{caregiverRecordId}/travel-preference", "GET /v1/caregivers/{caregiverRecordId}/cpr-tb/receipts"]) {

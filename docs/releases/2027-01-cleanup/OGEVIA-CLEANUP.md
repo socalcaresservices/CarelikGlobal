@@ -195,7 +195,7 @@ After two failed tries with the same approach, find the cause or change approach
 | G2 | One setting decides what staff see: the offices they are added to. Add a person to an office and they see it. Remove them and they stop seeing it right away. The Owner always sees every office. | S2, S3 | BUILT | Local tests only; not on TEST or production. `office-access-0171`, sv-api office-access (switch off). Left: S2, S3; release |
 | G3 | Only the Owner, or someone the Owner already lets manage staff, can add or remove offices for a person. Nobody can add an office to themselves. | S2 | BUILT | Local tests only; not on TEST or production. `office-access-0171` (who can grant; nobody changes their own). Left: S2 |
 | G4 | A caregiver works across approved offices and services with one profile, and sees only their own assignments. Families see only their own client. | C1, C5, S3 | BUILT | sv-api tenant-isolation-sweep (caregiver sees own only), family suites. Left: C1, C5, S3 |
-| G5 | The server enforces office access on lists, search, reports, exports and direct links. Every office rule is checked on the server, not only hidden on screen. | - | PARTIAL | Local tests only; not on TEST or production. Lists, direct ids, reads and exports enforced (`office-access-0171`). Not yet office-filtered (OFFICE-ACCESS-0171-COVERAGE.md): caregiver cover alerts, staff list (partial), care-alert staff, on-call list, preview warnings |
+| G5 | The server enforces office access on lists, search, reports, exports and direct links. Every office rule is checked on the server, not only hidden on screen. | - | PARTIAL | Local tests only; not on TEST or production. Lists, direct ids, reads and exports enforced (`office-access-0171`). Not yet office-filtered (OFFICE-ACCESS-0171-COVERAGE.md): caregiver cover alerts, staff list (partial), care-alert staff, preview warnings (the on-call list is now filtered) |
 | G6 | One Office picker filters scheduling, clients, staff, reports and related pages. It lists only the offices the person is added to. All offices means all of theirs. A person with one office does not see the picker. | all | BUILT | Local tests only; not on TEST or production. Header selector integrated (office-access.test.tsx; server narrowing `office-access-0171`). Left: compare on all screens |
 | G7 | Agency Settings and Offices become one page. Each office has its own address. Letters use the client's office. | S4 | PARTIAL | One Agency and offices page; a one-client printed report carries that office's address. Left: other printed pages and multi-client reports use the agency address; S4 |
 | G8 | (new) Seeing an office and being approved to work in it are separate. A caregiver office means they may work there; it never opens office records to them. | S2 | BUILT | Local tests only; not on TEST or production. `office-access-0171`, `office-role-kept`: caregiver eligibility and own work untouched by access. Left: S2 |
@@ -213,7 +213,7 @@ After two failed tries with the same approach, find the cause or change approach
 | H2 | Two-caregiver approvals keep their current rules and open from one button. | S5 | BUILT | Opens from one button; rules unchanged; message counts only undecided overlaps as waiting |
 | H3 | Planned usage lists clients with a target and shows one message for those without. Remove the empty chart. | S6 | BUILT | Lines without a target are counted and listed; no chart on the page (planned-usage.test.tsx). Left: S6 |
 | H4 | Continuity becomes Outage backup. Old link redirects. Every current rule on that page is kept. | S7 | BUILT | Menu and page say Outage backup at `/outage-backup`; `/continuity` redirects. Left: S7 |
-| H5 | Only Owner and Manager can download the backup, for offices they may see. Save who and when, and show it on the page. | S7 | PARTIAL | Owner and Manager only, who and when saved and shown (`continuity`, continuity.test.tsx). Left: the pack has no office filter, so an office-limited Manager is refused instead of getting their offices; S7 |
+| H5 | Only Owner and Manager can download the backup, for offices they may see. Save who and when, and show it on the page. | S7 | BUILT | Owner and Manager only, who and when saved and shown; an office-limited Manager's pack holds their offices only (sv-api `office-gaps`). Left: S7 visual; TEST |
 | H6 | If none was downloaded in 24 hours, show one line in Action Needed for owners and managers. No Dashboard banner. | - | BUILT | One line on Action needed for Owner and manager when no backup in 24 hours (or never); Dashboard banner removed; `continuity.test.tsx`, `sidebar-home.test.tsx`. Web only, not counted in the Action needed total. Left: owner check, release |
 | H7 | Report what client information the backup contains, whether the file is encrypted, and which offices it covers. | - | PASS | STEP-1-REPORT.md (H7); synthetic pack downloaded from the local app and inspected; office filter absent in `create_continuity_pack` (0079) |
 | H8 | Business Compliance page is unchanged and still opens from Setup. | S1 | BUILT | Route and Setup menu entry present; sv-api business-document-attachments. Left: S1 |
@@ -235,7 +235,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 8 | BUILT 49 | PARTIAL 26 | BLOCKED 0 | NOT STARTED 1 | TOTAL 84
+PASS 8 | BUILT 50 | PARTIAL 25 | BLOCKED 0 | NOT STARTED 1 | TOTAL 84
 
 Tested means local, synthetic data. Deployed is "no" for every row: nothing in this cleanup is on TEST or production. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -313,7 +313,7 @@ Tested means local, synthetic data. Deployed is "no" for every row: nothing in t
 | H2 | BUILT | yes | concurrent-care-panel.test.tsx, services-concurrent-care.test.tsx | compared, differences | no |
 | H3 | BUILT | partial | web suite | not captured | no |
 | H4 | BUILT | partial | web suite | not captured | no |
-| H5 | PARTIAL | partial | web suite | not captured | no |
+| H5 | BUILT | partial | sv-api office-gaps.db.test.ts, continuity.test.tsx | not captured | no |
 | H6 | BUILT | yes | continuity.test.tsx, sidebar-home.test.tsx | N/A | no |
 | H7 | PASS | yes | synthetic pack inspected | N/A | no |
 | H8 | BUILT | yes | web suite | not captured | no |

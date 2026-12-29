@@ -13,7 +13,8 @@ Status: implemented and tested locally. NOT applied, NOT deployed. The route lis
 - `POST /v1/office-profile` and `POST /v1/services/{serviceId}/offices` (0172) stay Owner-only: their permissions belong to no other role.
 - Office eligibility: with limits on, a new caregiver and client pairing is refused (shift, series, pickup, care request, standing assignment) when the caregiver is not assigned to the client's office or the service is not offered there. It applies to the Owner too. Existing assignments stay; `step1/E2-office-eligibility.sql` lists them. A client or caregiver with no office is not blocked by assignment. Travel radius, counties and coverage never block.
 - Staff alerts (cover, availability request, concurrent care about a client, care request, daily coverage digest) reach only staff who may view the record's office, falling back to the Owner and Administrators.
-- Still not office-filtered: caregiver cover alerts (they can reach a caregiver who would be refused), SMS on-call numbers (already set per office), and the other items below.
+- Since 2026-12-29: the continuity backup (`POST /v1/continuity/pack`) is open to an office-limited Manager and holds their offices only, and `GET /v1/sms-oncall` lists their offices' and agency-wide numbers only.
+- Still not office-filtered: caregiver cover alerts (they can reach a caregiver who would be refused), and the other items below.
 
 ## Not enforced or not verified (0171 alone)
 - Emails, SMS, cover alerts, daily digests and other background jobs are not office-filtered.

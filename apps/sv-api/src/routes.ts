@@ -4734,7 +4734,15 @@ export const ROUTES: Record<string, Route> = {
   },
   "GET /v1/sms-oncall": {
     mutating: false,
-    handle: async ({ event, tx }) => ({ contacts: await tx((db) => rows(db, "select * from ogevia_api.list_sms_oncall($1)", [orgParam(event)])) }),
+    handle: async ({ event, tx }) => ({
+      contacts: await tx(async (db) => {
+        const contacts = await rows(db, "select * from ogevia_api.list_sms_oncall($1)", [orgParam(event)]);
+        if (!contacts.length) return contacts;
+        // G5: list_offices answers only with the offices this person may see (all of them while office limits are off).
+        const seen = new Set((await rows(db, "select * from ogevia_api.list_offices($1)", [orgParam(event)])).map((o) => o.officeId));
+        return contacts.filter((c) => c.officeId === null || seen.has(c.officeId));
+      }),
+    }),
   },
   "POST /v1/sms-oncall": {
     mutating: true,

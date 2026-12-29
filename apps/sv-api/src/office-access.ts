@@ -38,7 +38,7 @@ export const OFFICE_CLOSED_READS: ReadonlySet<string> = new Set([
   "GET /v1/accounts", "GET /v1/staff/duplicates", "GET /v1/staff/merge-preview", "GET /v1/staff-merges", "GET /v1/imports",
 ]);
 /** POSTs that only read (or build a download from reads): run scoped like a GET. */
-export const OFFICE_READ_POSTS: ReadonlySet<string> = new Set(["POST /v1/matching/candidates", "POST /v1/readiness/evaluate", "POST /v1/exports"]);
+export const OFFICE_READ_POSTS: ReadonlySet<string> = new Set(["POST /v1/matching/candidates", "POST /v1/readiness/evaluate", "POST /v1/exports", "POST /v1/continuity/pack"]);
 /** Writes on the caller's own notices. */
 const OWN_WRITES: ReadonlySet<string> = new Set(["POST /v1/notifications/read", "POST /v1/notification-center/mark", "POST /v1/care-notifications/read"]);
 /** Writes that name their records only in the body: allowed only when the body names at least one, and every one passes. */
