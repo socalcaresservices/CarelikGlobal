@@ -1536,7 +1536,9 @@ export function ServiceVerificationPage() {
                     : signatureKind === "verbal" ? t("cg.visit.done.visit") : t("cg.visit.done.signature")}
                 </h1>
                 <p className="mt-2 text-sm text-slate-500">
-                  {confirmationMode === "exception"
+                  {visitHours
+                    ? (confirmationMode === "exception" || (wave1 && result.status === "administrator_review") ? t("cg.visit.hours.officeReview") : null)
+                    : confirmationMode === "exception"
                     ? t("cg.visit.done.subNone")
                     : wave1 && result.status === "administrator_review"
                       ? t("cg.visit.done.subReview")
@@ -1573,7 +1575,8 @@ export function ServiceVerificationPage() {
                     : "success"
                 }
               />
-              {result.outcome ? (
+              {/* With the server hours shown, the caregiver sees only those and whether the office will review: no billing figures, rules or reasons. */}
+              {visitHours ? null : result.outcome ? (
                 (() => {
                   const methodLabel = methodText(t, result.outcome.confirmation_method);
                   const clean = result.status === "signed";

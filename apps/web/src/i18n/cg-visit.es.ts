@@ -53,6 +53,7 @@ export const cgVisitEs: Record<keyof typeof cgVisitEn, string> = {
   "cg.visit.hours.panel": "Horas de {month}",
   "cg.visit.hours.endBy": "Termine antes de las {time}",
   "cg.visit.hours.callOffice": "Llame a la oficina",
+  "cg.visit.hours.officeReview": "La oficina lo revisará",
   "cg.visit.hours.confirmed": "Confirmadas",
   "cg.visit.hours.left": "Por registrar",
   "cg.visit.balance.note": "Cuenta solo el tiempo confirmado. Las horas restantes que ve la oficina también restan el tiempo pendiente y el reservado para visitas programadas, así que pueden ser menos.",

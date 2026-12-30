@@ -52,6 +52,7 @@ export const cgVisitEn = {
   "cg.visit.hours.panel": "Hours for {month}",
   "cg.visit.hours.endBy": "End by {time}",
   "cg.visit.hours.callOffice": "Call the office",
+  "cg.visit.hours.officeReview": "Office will review",
   "cg.visit.hours.confirmed": "Confirmed",
   "cg.visit.hours.left": "Left to record",
   "cg.visit.balance.note": "Counts confirmed time only. The office Hours left also deducts time that is Pending and Reserved for scheduled visits, so it can be lower.",
