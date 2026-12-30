@@ -12,7 +12,7 @@
 | CI | validate, postgres, harness passed on the commit |
 | Not covered | Any later commit (including fb5a28cd) |
 
-Status: approved. **Not confirmed as deployed.** TEST web still serves `b9f89e17`.
+Status: approved, **never deployed**. TEST served `b9f89e17` until `428913d3` replaced it (`TEST-APPROVAL-2026-12-30.md`).
 
 ## Conflicting evidence (2026-12-30)
 | What | Says |
@@ -22,3 +22,5 @@ Status: approved. **Not confirmed as deployed.** TEST web still serves `b9f89e17
 | Relayed by session_01FCn44NfFsnLfLX4KUJS9DK: the Owner's read-only CloudShell check at about 03:10 UTC shows the TEST WebOrigin bundle carries `b9f89e17` only | The web was not updated |
 
 The post-deploy check fails when the served bundle is not the named commit, so that line does not match the live site. Why it was produced is unknown. Whether the API code changed is unknown. An earlier version of this record said TEST served `33b46741`; that was wrong.
+
+Relayed later by session_01FCn44NfFsnLfLX4KUJS9DK: the Owner does not recall running it.
