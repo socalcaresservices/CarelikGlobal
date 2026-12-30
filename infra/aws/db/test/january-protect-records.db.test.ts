@@ -1,9 +1,9 @@
 // January cleanup, proof rows I1, I2, I8, D3, D7 and E6. SYNTHETIC data only.
 // Seeds recorded work on the schema before 0170, applies the January pending migrations on top, and compares every existing row.
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, asActor, createTestDb, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, approveForService, asActor, createHelperShift, createTestDb, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const files = readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort();
@@ -159,5 +159,41 @@ describe("a one-shift exception changes nothing else (E6)", () => {
     }
     expect(grew).toContain("operational_override_decisions");
     expect(grew).toContain("audit_events");
+  });
+});
+
+describe("a block and the label, QR, NFC and visit-screen clock-in (D7)", () => {
+  const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+  const punch = (hash: string | null, org: string | null, intent: "arrival" | "departure", shift: string | null, visit: string | null) =>
+    call(w.caregiverA1, "select ogevia_api.record_punch($1,$2,$3,$4,$5,34.0522,-118.2437,20,$6,false) as r", [hash, org, intent, shift, visit, randomUUID()]).then((r) => r[0].r as { outcome: string; visitId: string });
+
+  it("refuses to clock in while blocked, and still clocks out a visit that was already running", async () => {
+    const rec = await recordOf(w.caregiverA1);
+    const background = (result: "approved" | "not_approved") => call(w.ownerA, "select ogevia_api.verify_background_check($1,$2,$3,'Synthetic result',null)", [w.orgA, rec, result]);
+    const home = await freshClient(db, w, w.caregiverA1, 600);
+    const place = (await call(w.ownerA, "select ogevia_api.save_service_location($1,$2,null,'home','Client home','100 Synthetic Way','Synthetictown','CA','90001',34.0522,-118.2437) as id", [w.orgA, home.client]))[0].id as string;
+    const token = randomBytes(32).toString("hex");
+    await call(w.ownerA, "select ogevia_api.register_home_labels($1,$2::jsonb)", [w.orgA, JSON.stringify([{ code: "OGL-D7TESTAB", hash: sha(token), sealed: "sealed:synthetic" }])]);
+    await call(w.ownerA, "select ogevia_api.assign_home_label($1,'OGL-D7TESTAB',$2,true,false)", [w.orgA, place]);
+    await approveForService(db, w, w.caregiverA1, home.service);
+    await createHelperShift(db, w.orgA, w.caregiverA1.userId, home.client, home.service);
+    const shift = (await q("select id from ogevia.shifts where client_id = $1 and status = 'scheduled'", [home.client]))[0].id as string;
+    const visits = async () => (await q("select count(*)::int n from ogevia.service_visits"))[0].n as number;
+
+    await background("not_approved");
+    const before = await visits();
+    // by the label (QR or NFC carry the same token) and by the visit screen
+    for (const attempt of [punch(sha(token), null, "arrival", null, null), punch(null, w.orgA, "arrival", shift, null)]) {
+      expect(await attempt.then((r) => r.outcome, (e: { code: string }) => `refused:${e.code}`)).not.toBe("saved");
+    }
+    expect(await visits()).toBe(before);
+
+    await background("approved");
+    const arrived = await punch(sha(token), null, "arrival", null, null);
+    expect(arrived).toMatchObject({ outcome: "saved" });
+    await ageVisit(db, arrived.visitId, 30);
+    await background("not_approved");
+    expect(await punch(sha(token), null, "departure", null, null)).toMatchObject({ outcome: "saved" });
+    await background("approved");
   });
 });
