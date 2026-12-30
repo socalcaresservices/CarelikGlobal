@@ -15,6 +15,7 @@ import { TierLine } from "./queue-tier-line";
 import { StatusChip } from "./ui/status-chip";
 import { linkClass } from "./ui-classes";
 import { InfoTip } from "./ui/info-tip";
+import { RecordOffice } from "./record-office";
 
 const LIMIT = 6;
 
@@ -57,6 +58,7 @@ export function TodaysVisits() {
                 <span className="min-w-0 flex-1 text-og-ink">
                   <span className="font-semibold">{s.clientName ?? s.clientCode}</span>
                   <span className="text-og-sub"> · {open ? "No caregiver" : (s.caregiverName ?? s.caregiverCode ?? "Caregiver assigned")}</span>
+                  <RecordOffice code={s.clientCode} />
                 </span>
                 {open ? <StatusChip tone={coverageTone(s.startsAt, now)}>{coverageTone(s.startsAt, now) === "red" ? "Critical" : "Urgent"}</StatusChip>
                   : blocked ? <StatusChip tone={blocked.tone} className="" >{blocked.label}</StatusChip>

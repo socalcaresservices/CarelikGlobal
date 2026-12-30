@@ -17,7 +17,8 @@ export function chipFor(i: ReadinessItem): { label: string; tone: Tone; mark?: "
   if (i.state === "overdue") return { label: "Overdue", tone: "warn", mark: "!" };
   if (i.state === "problem") return { label: /rejected/i.test(d) ? "Rejected" : /expired/i.test(d) ? "Expired" : "Needs attention", tone: "bad" };
   if (i.requirement === "background" && /requested/i.test(d)) return { label: "Requested", tone: "saved" };
-  if (i.requirement === "background" && /not approved/i.test(d)) return { label: "Not approved", tone: "bad" };
+  // Rules sheet (C7): a background check that did not pass, or has not been confirmed, reads "Not cleared". "Not approved" is the word for a service.
+  if (i.requirement === "background") return { label: "Not cleared", tone: /not approved/i.test(d) ? "bad" : "neutral" };
   if (i.requirement === "signin") return { label: "Not signed in", tone: "neutral" };
   if (doc && /not uploaded/i.test(d) && (i.state === "unmet" || i.blocksShifts)) return { label: "Not uploaded", tone: "neutral" };
   if (i.state === "pending") return { label: "Due soon", tone: "warn" };

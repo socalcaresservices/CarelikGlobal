@@ -22,6 +22,7 @@ import { ConcurrentCareActionSection } from "./concurrent-care-panel";
 import { OperationalExceptionsSection, OverrideSettingsSection } from "./operational-overrides-panel";
 import { useServiceDeliveryAvailable } from "./home-labels-data";
 import { HelpLine } from "./ui/help-line";
+import { RecordOffice } from "./record-office";
 
 const PAGE = 25;
 interface Filters { queue: string; category: string; severity: string; client: string; caregiver: string; service: string }
@@ -52,6 +53,7 @@ function IssueCard({ issue }: { issue: ActionIssue }) {
         <p className="min-w-0 flex-1 basis-[10rem] break-words text-sm font-semibold text-og-ink">
           {KIND_LABEL[issue.kind] ?? issue.kind}{who ? ` · ${who}` : ""}{phrase ? <span className="font-normal text-og-sub"> · {phrase}</span> : null}
           <span className="sr-only"> {issue.recommendedAction}</span>
+          <RecordOffice clientId={issue.clientId} code={issue.clientCode} />
         </p>
         <p className="basis-full text-xs text-og-sub md:basis-auto" data-testid="issue-deadline">
           {issue.deadline ? `${issue.severity === "critical" ? "Was due" : "Due"} ${formatNumericDate(issue.deadline)} ${formatClockTime(issue.deadline)}` : "No deadline"}
