@@ -424,3 +424,14 @@ Source: `OWNER-CURRENT-DECISIONS-HANDOFF.md` (commit `0f08388c`).
 - **G9, superseded 2026-12-28:** (new) What staff can change follows their role, only inside the offices they see. The server refuses anything else.
 
 Superseded mockup text (pictures are kept as approved; the rule above wins): C3 banner "New shifts are blocked until TB is received or a manager extends the date" (neither receipt nor extension releases a hold); C3 CPR "Received" row showing "No restriction"; S2 and S3 "Can override a block" for Administrators or Managers (Owner only); C4 wording offering "mark it received, extend the date" as ways to assign.
+
+## Session split (recorded 2026-12-30)
+
+The Owner's directives name "32 BUILT and six PARTIAL" per session but no row IDs, and neither session holds an Owner-written list. This split was proposed by Session 2 by evidence type and adopted by Session 1. The Owner can change it.
+
+| Session | BUILT (32) | PARTIAL (6) |
+|---|---|---|
+| 1 (integration, pins, backend contracts, tracker) | D1-D4, D7-D10, E1, E2, E4, E5, E7, F5, G1-G4, G6, G8, G9, G12, G13, H2, H5, H6, I1, I2, I4, I5, I6, I8 | B8, B9, G5, G10, G11, I7 |
+| 2 (visual, screenshots, responsive, interface checks) | A3-A9, B1-B7, P1-P10, F3, F6, F7, F9, H1, H3, H4, H8 | A1, A2, F2, F4, G7, D6 |
+
+D7 left Session 1's BUILT list on 2026-12-30 (PASS). A row Session 2 has checked locally stays BUILT until its TEST and Owner acceptance gates are met.
