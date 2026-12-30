@@ -73,6 +73,14 @@ describe("Owner override where the shift is saved", () => {
     expect(box.getByText("Details").closest("div")).toContainElement(box.getByRole("heading", { name: "Override" }));
     expect(screen.getAllByText("Details")).toHaveLength(1);
   });
+  it("D6: a block for authorized hours reads Not billable, and other blocks do not", async () => {
+    setup({ blocks: [HOURS, block("authorization", "authorization_shortfall", "Synthetic shortfall.")] });
+    const drawer = await openAssign();
+    const [hours, authorization] = within(await drawer.findByRole("group", { name: "Owner override" })).getAllByTestId("override-block");
+    expect(authorization).toHaveTextContent("Not billable");
+    expect(hours).not.toHaveTextContent("Not billable");
+  });
+
   it("a new shift is approved and saved directly, without first saving it open", async () => {
     const { calls } = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Add shift" }));

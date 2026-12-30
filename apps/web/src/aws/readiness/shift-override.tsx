@@ -84,6 +84,7 @@ export function ShiftOverride({ target, serviceId, preview, save: context, note,
         {blocks.map((b) => (
           <li key={`${b.check}:${b.code}`} data-testid="override-block" className="break-words rounded-lg bg-red-100 px-3.5 py-2.5 text-red-900">
             <strong className="block">{b.message}</strong>
+            {b.check === "authorization" ? <span className="my-0.5 inline-block rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Not billable</span> : null}
             <span className="block">{nextAction(b.check, b.allowed && allAllowed)}</span>
             <span className="block text-xs font-semibold">{b.allowed ? "Can be overridden" : "Cannot be overridden"}</span>
           </li>
