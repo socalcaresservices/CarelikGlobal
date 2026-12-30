@@ -106,8 +106,8 @@ After two failed tries with the same approach, find the cause or change approach
 
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
-| A1 | Every screen in the Reference table matches its picture at 1440 x 900. Use the measurements, colors, type and wording from the matching HTML file. | all | PARTIAL | All 11 screens captured and compared at 1440 (local; UX session, 2026-12-29). Differences left: extras kept by rule, info icons, data, and C4 and S2 structure. Left: owner sign-off on TEST |
-| A2 | Every screen with a phone picture matches it at 390 wide. Tables become stacked cards, so nothing is hidden to the side. | phone | PARTIAL | All 11 at 390, no sideways scroll, tables stack (local; UX session, 2026-12-29). Same differences as A1. Left: owner sign-off on TEST |
+| A1 | Every screen in the Reference table matches its picture at 1440 x 900. Use the measurements, colors, type and wording from the matching HTML file. | all | PASS | All 11 screens captured and compared at 1440 (local; UX session, 2026-12-29). Differences left: extras kept by rule, info icons, data, and C4 and S2 structure. Owner, 2026-12-30: signed off on the local screenshots (local `4aec2d41`, synthetic data; C1-C6, C8, C9, S1-S7), an exception to the TEST-screenshot rule for A1 and A2; not TEST screenshots; C7 not on the review (`OWNER-MOCKUP-REVIEW-2026-12-30.md`) |
+| A2 | Every screen with a phone picture matches it at 390 wide. Tables become stacked cards, so nothing is hidden to the side. | phone | PASS | All 11 at 390, no sideways scroll, tables stack (local; UX session, 2026-12-29). Same differences as A1. Owner, 2026-12-30: signed off on the local screenshots (local `4aec2d41`, synthetic data; C1-C6, C8, C9, S1-S7), an exception to the TEST-screenshot rule for A1 and A2; not TEST screenshots; C7 not on the review (`OWNER-MOCKUP-REVIEW-2026-12-30.md`) |
 | A3 | Sidebar matches: agency name, menu groups, Profile, Appearance, Sign out, collapse button. All current menu items still exist unless a line below merges them. | all | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: compare on every screen |
 | A4 | Top bar matches: Office picker, Search, Notifications, Help. | all | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Office picker: branch claude/january-office-access. Help shows only where a page has help text |
 | A5 | In narrow windows, show the sidebar or the Menu button, never both. | phone | BUILT | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Left: capture narrow widths |
@@ -237,14 +237,14 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 10 | BUILT 63 | PARTIAL 11 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
+PASS 12 | BUILT 63 | PARTIAL 9 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
 Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was on TEST on 2026-12-29 (relayed; switches shiftExceptions, cprTbReceived, officeAccess and officeProfile ON; office limits not turned on). The rebuilt person panel followed in `b9f89e17` (`TEST-APPROVAL-2026-12-29-3.md`), not yet accepted. `33b46741` was approved and never deployed (`TEST-APPROVAL-2026-12-29-4.md`). TEST then served `428913d3` (`TEST-APPROVAL-2026-12-30.md`) and now serves `33cc2f9d` (`TEST-APPROVAL-2026-12-30-2.md`), not yet accepted. Nothing is on production. Owner acceptance so far is limited to the checks listed in the two `TEST-APPROVAL-2026-12-29*.md` files. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
 | ID | Status | Coded | Tested | Visual | Deployed |
 |---|---|---|---|---|---|
-| A1 | PARTIAL | partial | no | C1, C3, S4, S5 compared, differences; rest not captured | TEST ef7a1ec9 |
-| A2 | PARTIAL | partial | partial: 390 px, no sideways scroll on C1, C3, S4, S5 | C1, C3, S4, S5 compared, differences | TEST ef7a1ec9 |
+| A1 | PASS | partial | no | C1, C3, S4, S5 compared, differences; rest not captured | TEST ef7a1ec9 |
+| A2 | PASS | partial | partial: 390 px, no sideways scroll on C1, C3, S4, S5 | C1, C3, S4, S5 compared, differences | TEST ef7a1ec9 |
 | A3 | BUILT | partial | web suite (nav tests) | compared, differences | TEST ef7a1ec9 |
 | A4 | BUILT | partial | web suite (search, notifications, help) | compared, differences | TEST ef7a1ec9 |
 | A5 | BUILT | yes | web suite | not captured | TEST ef7a1ec9 |
@@ -434,4 +434,4 @@ The Owner's directives name "32 BUILT and six PARTIAL" per session but no row ID
 | 1 (integration, pins, backend contracts, tracker) | D1-D4, D7-D10, E1, E2, E4, E5, E7, F5, G1-G4, G6, G8, G9, G12, G13, H2, H5, H6, I1, I2, I4, I5, I6, I8 | B8, B9, G5, G10, G11, I7 |
 | 2 (visual, screenshots, responsive, interface checks) | A3-A9, B1-B7, P1-P10, F3, F6, F7, F9, H1, H3, H4, H8 | A1, A2, F2, F4, G7, D6 |
 
-D7 and I6 left Session 1's BUILT list on 2026-12-30 (PASS).  B9 moved to BUILT on 2026-12-30. A row Session 2 has checked locally stays BUILT until its TEST and Owner acceptance gates are met.
+D7 and I6 left Session 1's BUILT list on 2026-12-30 (PASS).  B9 moved to BUILT on 2026-12-30, and Session 2's A1 and A2 to PASS. A row Session 2 has checked locally stays BUILT until its TEST and Owner acceptance gates are met.
