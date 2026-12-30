@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { VisitHours } from "@/lib/sv-backend";
-import { EndByReminder, hoursNumber, VisitHoursPanel } from "./visit-hours";
+import { EndByReminder, VisitHoursPanel } from "./visit-hours";
+import { hoursNumber } from "./visit-hours-data";
 
 vi.mock("@/i18n/core", () => ({ useI18n: () => ({ t: (k: string, v?: Record<string, string>) => `${k}${v ? ` ${Object.values(v).join(" ")}` : ""}` }) }));
 

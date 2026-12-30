@@ -1,23 +1,8 @@
 // The caregiver's hours on the Verify Visit screens: Authorized, Used, Available for this client, service and month, from the server's one calculation (0178),
 // and a time to end by when it is close. The daily and weekly limits behind it are never shown.
-import { useQuery } from "@tanstack/react-query";
-import type { ServiceVerificationBackend, VisitHours, VisitHoursFor } from "@/lib/sv-backend";
+import type { VisitHours } from "@/lib/sv-backend";
+import { hoursNumber } from "./visit-hours-data";
 import { useI18n } from "@/i18n/core";
-
-/** 1800 -> "30", 690 -> "11.5", 1430 -> "23.83". */
-export const hoursNumber = (minutes: number) => String(Math.round((Math.max(minutes, 0) / 60) * 100) / 100);
-
-export function useVisitHours(backend: ServiceVerificationBackend, organizationId: string | null | undefined, of: VisitHoursFor | null, refreshMs?: number, /** before / during / after: each step asks again, never reusing the step before it. */ step = "") {
-  const q = useQuery({
-    queryKey: ["caregiver-visit-hours", organizationId, step, of],
-    queryFn: () => backend.getVisitHours!(organizationId!, of!),
-    enabled: !!backend.getVisitHours && !!organizationId && !!of,
-    refetchInterval: refreshMs ?? false,
-    retry: false,
-    staleTime: 0,
-  });
-  return q.data ?? null;   // null on a server without the calculation: the screen keeps what it showed before
-}
 
 export function VisitHoursPanel({ hours }: { hours: VisitHours }) {
   const { t } = useI18n();

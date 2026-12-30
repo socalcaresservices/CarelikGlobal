@@ -2,7 +2,8 @@
 // A time is saved only when the person presses "Clock in" or "Clock out" (an explicit authenticated action with a retry key). A repeated scan, a reload or a second phone can
 // never turn an arrival into a checkout: the server decides from the preview, and the checkout is a separate, deliberate button.
 import { useServiceVerificationBackend } from "@/lib/sv-backend-supabase";
-import { EndByReminder, useVisitHours, VisitHoursPanel } from "./visit-hours";
+import { EndByReminder, VisitHoursPanel } from "./visit-hours";
+import { useVisitHours } from "./visit-hours-data";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "react-router-dom";

@@ -1,5 +1,6 @@
 import { AFTER_END_MESSAGE, WINDOW_CLOSED_MESSAGE, endTimingMessage, startTimingMessage } from "@/lib/visit-timing";
-import { EndByReminder, useVisitHours, VisitHoursPanel } from "@/aws/visit-hours";
+import { EndByReminder, VisitHoursPanel } from "@/aws/visit-hours";
+import { useVisitHours } from "@/aws/visit-hours-data";
 import { useI18n } from "@/i18n/core";
 import type { MessageKey } from "@/i18n/en";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
