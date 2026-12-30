@@ -37,6 +37,16 @@ describe("notifications bell", () => {
     expect(post.key).toBeTruthy();
   });
 
+  it("the top-bar number includes the notification centre, so it cannot read 0 while the centre holds unread items", async () => {
+    renderAws("/", PERMS, {
+      "GET /v1/notifications": () => json(200, { notifications: { asOf: new Date().toISOString(), unread: 0, items: [] } }),
+      "GET /v1/notification-center": () => json(200, { notifications: { asOf: new Date().toISOString(), unread: 17, items: [] } }),
+    });
+    await waitFor(() => expect(screen.getByTestId("notifications-button").getAttribute("aria-label")).toBe("Notifications: 17 unread"));
+    fireEvent.click(screen.getByTestId("notifications-button"));
+    expect(screen.getByTestId("bell-center-link")).toHaveTextContent("Notification centre (17 new)");
+  });
+
   it("R68: an item names the client when the directory has the name, and keeps the code when it has none", async () => {
     const items = [note({ clientCode: "CL-7" }), note({ id: "n2", clientCode: "CL-8" })];
     renderAws("/", PERMS, {

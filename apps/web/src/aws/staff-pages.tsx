@@ -279,7 +279,7 @@ export function StaffPage() {
                 return (
                   <PersonRow key={r.staffKey} row={r} open={open} step={stepOf(r)} offices={officeText(r)} work={workText(r)} caregiver={r.caregiverRecordId ? caregiverOf.get(r.caregiverRecordId) : undefined}
                     canManage={canManage} canAccounts={canAccounts} canCaregivers={canCaregivers} types={activeTypes}
-                    onOpen={(kind) => { setPanel({ kind, row: r }); setDone(null); }} onClose={() => setPanel(null)} onDone={finish} />
+                    onOpen={(kind) => confirmLeave(() => { setPanel({ kind, row: r }); setDone(null); }, PERSON_FORM)} onClose={() => setPanel(null)} onDone={finish} />
                 );
               })}
             </tbody>

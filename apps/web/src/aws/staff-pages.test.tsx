@@ -76,6 +76,8 @@ function fakeApi(role: Role) {
       case "POST /v1/staff-types/dddddddd-0000-4000-8000-000000000001/rename":
       case "POST /v1/staff-types/dddddddd-0000-4000-8000-000000000001/active":
         return json(200, { staffType: { id: T_MANAGER } });
+      case `POST /v1/staff/${PROFILE_NEW}`:   // edit saved
+        return json(200, {});
       case `POST /v1/staff/${PROFILE_NEW}/invitation`:
         return json(201, { invitation: { profileId: PROFILE_NEW } });
       case `POST /v1/staff/${PROFILE_PENDING}/invitation/resend`:
@@ -212,6 +214,7 @@ describe("Staff", () => {
     fireEvent.change(within(edit).getByLabelText("Status"), { target: { value: "inactive" } });
     expect(within(edit).getByText(/also stops their access to this organization.*Accounts > Enable/)).toBeInTheDocument();
     fireEvent.click(within(edit).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard changes" }));   // the changed status is not dropped silently
     fireEvent.click((await manage("Nia NoAccess")).getByRole("button", { name: "Edit: Nia NoAccess" }));
     edit = await screen.findByRole("form", { name: "Edit staff" });
     fireEvent.change(within(edit).getByLabelText("Status"), { target: { value: "inactive" } });
@@ -226,6 +229,7 @@ describe("Staff", () => {
     fireEvent.change(within(edit).getByLabelText("Status"), { target: { value: "inactive" } });
     fireEvent.click(within(edit).getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(lastPost(api, `/v1/staff/${PROFILE_NEW}`)?.body).toMatchObject({ status: "inactive", displayName: "Nia NoAccess" }));
+    await waitFor(() => expect(screen.queryByTestId("drawer")?.textContent ?? "closed").toBe("closed"));   // the panel closes once the save is confirmed
 
     fireEvent.click(within(await rowOf("Nia NoAccess")).getByRole("button", { name: "Invite: Nia NoAccess" }));
     const invite = await screen.findByRole("form", { name: "Invite to sign in" });
@@ -286,6 +290,35 @@ describe("Staff", () => {
     fireEvent.click(save);
     await waitFor(() => expect(screen.getAllByRole("status").map((e) => e.textContent)).toContain("Changes saved."));
     expect(lastPost(api, `/v1/staff-roles/${MGR}`)?.body).toEqual({ organizationId: ORG, role: "scheduler", reason: "New duties" });
+  });
+
+  // Owner on TEST, 2026-12-30: "no warning when i added data and moved on". The panel is modal (backdrop and Escape close it), so those ways are covered here;
+  // the Add office staff form is in the page, so a click on a person in the list used to drop its entries silently.
+  it.each([
+    ["Escape", async () => { fireEvent.keyDown(document, { key: "Escape" }); }],
+    ["a click outside the panel", async () => { fireEvent.click(screen.getByTestId("drawer").firstElementChild!); }],
+  ])("asks before unsaved panel entries are dropped by %s", async (_way, leave) => {
+    renderAt("/staff", "organization_owner");
+    const panel = await manage("Synthetic Manager");
+    fireEvent.change(panel.getByLabelText("Role"), { target: { value: "scheduler" } });
+    await leave();
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Keep editing" }));
+    expect(panel.getByLabelText("Role")).toHaveValue("scheduler");
+  });
+  it.each([
+    ["the person's name", /^Synthetic Manager$/],
+    ["the row's next step", /^Manage: Synthetic Manager$/],
+  ])("asks before a half-filled Add office staff form is dropped by clicking %s", async (_way, name) => {
+    renderAt("/staff", "organization_owner");
+    await rowOf("Synthetic Manager");
+    fireEvent.click(screen.getByRole("button", { name: "Add person" }));
+    fireEvent.click(screen.queryByRole("button", { name: "Add office staff" }) ?? screen.getByRole("button", { name: "Add person" }));
+    const typed = await screen.findByLabelText(/^Name/);
+    fireEvent.change(typed, { target: { value: "Synthetic Newperson" } });
+    fireEvent.click(within(await rowOf("Synthetic Manager")).getByRole("button", { name }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("Synthetic Newperson");
+    expect(screen.queryByRole("region", { name: "Manage Synthetic Manager" })).not.toBeInTheDocument();
   });
 
   it("the job title is saved with the same Save; for an account without a profile it adds the profile", async () => {
