@@ -9,3 +9,7 @@
 **What it covers:** acceptance of the differences between those screens and their mockups (A1, A2, and the "compared, differences" notes).
 
 **What it does not cover:** TEST screenshots. The standing rule is that a visual requirement is not complete without the mockup beside the actual TEST screenshot, so no row status changes from this.
+
+## A1 and A2 exception (relayed, awaiting the Owner's word to the lead)
+
+Relayed by Session 2 at about 18:04 UTC, quoting the Owner: "count the local screenshots as the sign-off for A1 and A2". As relayed, it covers A1 and A2 only: an exception to the TEST-screenshot rule, on the 15-screen review above. Not C7, not other rows. A1 and A2 stay PARTIAL until the Owner confirms it to the lead.
