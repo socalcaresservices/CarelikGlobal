@@ -237,7 +237,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 8 | BUILT 64 | PARTIAL 12 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
+PASS 9 | BUILT 63 | PARTIAL 12 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
 Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was on TEST on 2026-12-29 (relayed; switches shiftExceptions, cprTbReceived, officeAccess and officeProfile ON; office limits not turned on). The rebuilt person panel followed in `b9f89e17` (`TEST-APPROVAL-2026-12-29-3.md`), not yet accepted. `33b46741` was approved and never deployed (`TEST-APPROVAL-2026-12-29-4.md`). TEST then served `428913d3` (`TEST-APPROVAL-2026-12-30.md`) and now serves `33cc2f9d` (`TEST-APPROVAL-2026-12-30-2.md`), not yet accepted. Nothing is on production. Owner acceptance so far is limited to the checks listed in the two `TEST-APPROVAL-2026-12-29*.md` files. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -277,7 +277,7 @@ Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was
 | D4 | BUILT | yes | blocks-0170.db.test.ts, care-team.test.tsx | compared, differences | TEST ef7a1ec9 |
 | D5 | PASS | no | no | N/A | no |
 | D6 | PARTIAL | partial | web suite | compared, differences | TEST ef7a1ec9 |
-| D7 | BUILT | yes | blocks-0170.db.test.ts | N/A | TEST ef7a1ec9 |
+| D7 | PASS | yes | january-protect-records.db.test.ts, blocks-0170.db.test.ts | N/A | TEST ef7a1ec9 |
 | D8 | BUILT | yes | blocks-0170.db.test.ts | compared, differences | TEST ef7a1ec9 |
 | D9 | BUILT | yes | blocks-0170.db.test.ts | N/A | TEST ef7a1ec9 |
 | D10 | BUILT | yes | blocks-0170.db.test.ts, office-profile-0172.db.test.ts, care-team.test.tsx | compared, differences | TEST ef7a1ec9 |
