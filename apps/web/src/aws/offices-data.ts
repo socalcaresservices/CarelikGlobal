@@ -83,6 +83,19 @@ export function usePeopleFacets(enabled = true) {
 }
 
 /** Kept for the Billing review and Reports filters (0110): a client's offices by id and by code, primary first. */
+/**
+ * The office whose address a printed report carries (G7): the chosen client's primary office, else the office the report is
+ * narrowed to, else the one office every printed row belongs to. A report that spans offices has none and uses the agency's.
+ */
+export function printOfficeIdFor(a: { clientOffices: readonly string[] | undefined; hasClientFilter: boolean; officeFilter: string; rowOffices: ReadonlyArray<readonly string[] | undefined> }): string | undefined {
+  if (a.clientOffices?.[0]) return a.clientOffices[0];
+  if (a.hasClientFilter) return undefined;
+  if (a.officeFilter && a.officeFilter !== "none") return a.officeFilter;
+  if (a.officeFilter === "none" || a.rowOffices.length === 0) return undefined;
+  const first = a.rowOffices[0]?.[0];
+  return first && a.rowOffices.every((o) => o?.[0] === first) ? first : undefined;
+}
+
 export function useClientOffices(enabled: boolean) {
   const f = usePeopleFacets(enabled);
   return { byClientId: f.clientOffices, byClientCode: f.clientOfficesByCode, ready: f.ready };
