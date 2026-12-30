@@ -177,7 +177,7 @@ describe("Caregiver record", () => {
     expect(await screen.findByRole("button", { name: /Compliance hold\s*On hold/ }, { timeout: 20000 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Documents" }));
     const cpr = await screen.findByTestId("doc-cpr", {}, { timeout: 20000 });
-    await waitFor(() => expect(cpr).toHaveTextContent(/Expired/), { timeout: 20000 });
+    await waitFor(() => expect(cpr).toHaveTextContent(/Overdue/), { timeout: 20000 });
     await waitFor(() => expect(screen.getByTestId("doc-tb")).toHaveTextContent(/Verified/), { timeout: 20000 });
     expect(screen.queryByText(/^Eligible$/)).toBeNull();
   }, 60000);

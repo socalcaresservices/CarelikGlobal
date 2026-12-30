@@ -46,6 +46,12 @@ describe("status words from the rules sheet (C7)", () => {
     expect(bg(null)).toEqual({ label: "Not cleared", tone: "neutral" });
     expect(bg("Requested")).toMatchObject({ label: "Requested" });
   });
+  it("an expired CPR or TB reads Overdue, never Expired; other requirements keep their own word", () => {
+    const of = (requirement: string) => chipFor({ requirement, state: "problem", detail: "Expired", extra: {} } as never);
+    expect(of("cpr")).toEqual({ label: "Overdue", tone: "warn", mark: "!" });
+    expect(of("tb")).toEqual({ label: "Overdue", tone: "warn", mark: "!" });
+    expect(of("training")).toMatchObject({ label: "Expired" });
+  });
 });
 
 describe("Office on a printed report (G7)", () => {

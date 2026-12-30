@@ -15,6 +15,8 @@ export function chipFor(i: ReadinessItem): { label: string; tone: Tone; mark?: "
   if (waiver === "extended") return { label: "Extended", tone: "warn" };
   if (waiver === "awaiting_review" || /waiting for review/i.test(d)) return { label: "Needs verification", tone: "warn" };
   if (i.state === "overdue") return { label: "Overdue", tone: "warn", mark: "!" };
+  // Rules sheet (C7): a CPR or TB that has expired reads "Overdue", the same word as one past its due date. The Date column still says when it expired.
+  if (doc && i.state === "problem" && /expired/i.test(d)) return { label: "Overdue", tone: "warn", mark: "!" };
   if (i.state === "problem") return { label: /rejected/i.test(d) ? "Rejected" : /expired/i.test(d) ? "Expired" : "Needs attention", tone: "bad" };
   if (i.requirement === "background" && /requested/i.test(d)) return { label: "Requested", tone: "saved" };
   // Rules sheet (C7): a background check that did not pass, or has not been confirmed, reads "Not cleared". "Not approved" is the word for a service.
