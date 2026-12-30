@@ -61,12 +61,12 @@ describe("Find caregivers (client page)", () => {
     await screen.findAllByText(/Alpha/, {}, { timeout: 15000 });
     expect(screen.queryByTestId("caregiver-finder")).toBeNull();
   }, 40000);
-  it("once a date is chosen it shows the client's authorised hours from the same utilisation read, and never calls it before", async () => {
+  it("once a date is chosen it shows the client's authorized hours from the same utilisation read, and never calls it before", async () => {
     setup(["clients.manage", "clients.names.manage", "clients.names.read", "authorizations.read", "authorizations.update", "visits.read", "documents.read", "matching.read", "shifts.manage"]);
     const box = await screen.findByTestId("caregiver-finder", {}, { timeout: 15000 });
     expect(within(box).queryByTestId("client-calendar-hours")).toBeNull();
     fireEvent.change(screen.getByTestId("finder-date"), { target: { value: "2026-12-30" } });
     await waitFor(() => expect(within(box).getByTestId("client-calendar-hours").textContent).toMatch(/Personal care/), { timeout: 15000 });
-    expect(within(box).getByTestId("client-calendar-hours").textContent).toMatch(/Authorised/);
+    expect(within(box).getByTestId("client-calendar-hours").textContent).toMatch(/Authorized/);
   }, 40000);
 });

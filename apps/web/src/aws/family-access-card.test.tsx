@@ -39,8 +39,8 @@ describe("Family access card", () => {
     expect(await screen.findByText(/Invitation sent to new@example.com/)).toBeTruthy();
     // an existing person: choosing a relationship does not tick signing; the agency ticks it, and saves relationship, signing and hours together
     fireEvent.change(screen.getAllByLabelText("Relationship")[0]!, { target: { value: "mother" } });
-    expect((screen.getAllByLabelText(/Authorised to sign completed visits/)[0] as HTMLInputElement).checked).toBe(false);
-    fireEvent.click(screen.getAllByLabelText(/Authorised to sign completed visits/)[0]!); fireEvent.click(screen.getByLabelText(/Can see hours/));
+    expect((screen.getAllByLabelText(/Authorized to sign completed visits/)[0] as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getAllByLabelText(/Authorized to sign completed visits/)[0]!); fireEvent.click(screen.getByLabelText(/Can see hours/));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(posts.find(([p]) => p === "/v1/family-access/entitlements/e1/details")?.[1]).toMatchObject({ relationship: "mother", canSign: true, canViewHours: true }));
     expect(await screen.findByText("Changes saved. The change is recorded in the history.")).toBeTruthy();   // only after the server answered
@@ -51,7 +51,7 @@ describe("Family access card", () => {
   it("signing cannot be ticked for a person with no relationship, and a saved row shows the agency's own words for Other", async () => {
     api = { get: async () => ({ people: [person, { ...person, entitlementId: "e2", representativeId: "r2", displayName: "Fran Friend", loginEmail: "fran@example.com", relationship: "other", relationshipOther: "Family friend", canSign: true, status: "active" }] }), post: async () => ({}) } as any;
     mount(); await screen.findByText("Pat Parent");
-    expect((screen.getAllByLabelText(/Authorised to sign completed visits/)[0] as HTMLInputElement).disabled).toBe(true);   // Pat has no relationship
+    expect((screen.getAllByLabelText(/Authorized to sign completed visits/)[0] as HTMLInputElement).disabled).toBe(true);   // Pat has no relationship
     expect(screen.getByText(/Other: Family friend · May sign visits/)).toBeTruthy();
   });
   it("shows the server's refusal in words and changes nothing on screen", async () => {

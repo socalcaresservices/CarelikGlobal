@@ -70,7 +70,7 @@ describe("familyRequestProgress: plain words, never scheduled before a caregiver
 describe("relationshipLabel (0141)", () => {
   it("names each relationship, uses the agency's words for Other, and says Not set for an older entry", () => {
     expect(relationshipLabel("client_self")).toBe("Client (self)"); expect(relationshipLabel("mother")).toBe("Mother"); expect(relationshipLabel("father")).toBe("Father");
-    expect(relationshipLabel("legal_guardian")).toBe("Legal guardian"); expect(relationshipLabel("authorised_representative")).toBe("Authorised representative");
+    expect(relationshipLabel("legal_guardian")).toBe("Legal guardian"); expect(relationshipLabel("authorised_representative")).toBe("Authorized representative");
     expect(relationshipLabel("other", " Family friend ")).toBe("Other: Family friend"); expect(relationshipLabel("other")).toBe("Other");
     expect(relationshipLabel(null)).toBe("Not set"); expect(relationshipLabel("unknown")).toBe("Not set");
     expect(FAMILY_RELATIONSHIPS.map(([k]) => k)).toEqual(["client_self", "mother", "father", "legal_guardian", "authorised_representative", "other"]);

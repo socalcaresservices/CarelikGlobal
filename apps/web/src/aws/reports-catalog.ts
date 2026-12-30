@@ -8,7 +8,7 @@ const any = (...p: string[]) => (can: (x: string) => boolean) => p.some(can);
 const V = "/service-verification/reports";
 export const REPORTS: readonly ReportEntry[] = [
   { id: "hours", group: "Hours & authorizations", title: "Hours by service and authorization", what: "Authorized, worked, confirmed, billable, reserved and hours left, with the authorization rows behind every total.", to: "/reporting?tab=hours", exports: true, allowed: any("visits.read") },
-  { id: "util-month", group: "Hours & authorizations", title: "Utilisation by month", what: "Month-by-month authorised, worked, billable-eligible, billing-approved, over-limit and unused hours.", to: "/?tab=trends", exports: true, allowed: any("visits.read") },
+  { id: "util-month", group: "Hours & authorizations", title: "Utilisation by month", what: "Month-by-month authorized, worked, billable-eligible, billing-approved, over-limit and unused hours.", to: "/?tab=trends", exports: true, allowed: any("visits.read") },
   { id: "util-client", group: "Hours & authorizations", title: "Client utilisation", what: "Each client's hours for the month, service by service, with a link to the client's calendar.", to: "/?tab=utilisation", exports: true, allowed: any("visits.read") },
   { id: "reconciliation", group: "Hours & authorizations", title: "Monthly reconciliation per client", what: "Each client and authorization for the month, from authorized to billed.", to: `${V}?view=reconciliation`, exports: true, allowed: any("visits.read") },
   { id: "worklist", group: "Hours & authorizations", title: "Authorization worklist", what: "Authorizations that need attention: ending, nearly used or over the limit.", to: "/authorizations/worklist", exports: true, allowed: any("shifts.manage", "visits.manage") },

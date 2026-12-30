@@ -58,8 +58,8 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
         <label className="block text-sm font-medium">Email<input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label>
         <label className="block text-sm font-medium">Relationship to the client<select required value={rel} onChange={(e) => setRel(e.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3"><option value="">Choose…</option>{FAMILY_RELATIONSHIPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         {rel === "other" ? <label className="block text-sm font-medium">Specify the relationship<input required value={other} onChange={(e) => setOther(e.target.value)} maxLength={100} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3" /></label> : null}
-        <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Authorised to sign completed visits (a relationship alone never allows this)</label>
-        <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={hours} onChange={(e) => setHours(e.target.checked)} /> Allow this person to see authorised and remaining hours (hours only, never rates)</label>
+        <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Authorized to sign completed visits (a relationship alone never allows this)</label>
+        <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={hours} onChange={(e) => setHours(e.target.checked)} /> Allow this person to see authorized and remaining hours (hours only, never rates)</label>
         <div className="sm:col-span-2"><InviteLanguageSelect id="family-invite-language" value={lang} onChange={setLang} /></div>
         <Button type="submit" disabled={invite.isPending || !email || !rel || (rel === "other" && other.trim().length < 2)} className="min-h-11">{invite.isPending ? "Saving..." : "Send invitation"}</Button>
         <div className="flex items-center"><UnsavedNote show={inviteDirty && !invite.isPending} /></div>
@@ -70,7 +70,7 @@ export function FamilyAccessCard({ clientId }: { clientId: string }) {
   );
 }
 
-/** One authorised person for this client: relationship, signing authority and hours are saved together and recorded in the audit history. */
+/** One authorized person for this client: relationship, signing authority and hours are saved together and recorded in the audit history. */
 function PersonRow({ p, saving, resending, removing, onSave, onResend, onRemove }: { p: Person; saving: boolean; resending: boolean; removing: boolean; onSave: (d: Details) => void; onResend: () => void; onRemove: () => void }) {
   const start: Details = { relationship: p.relationship ?? "", relationshipOther: p.relationshipOther ?? "", canSign: p.canSign === true, canViewHours: p.canViewHours };
   const [d, setD] = useState<Details>(start);
@@ -89,7 +89,7 @@ function PersonRow({ p, saving, resending, removing, onSave, onResend, onRemove 
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-xs font-medium">Relationship<select value={d.relationship} onChange={(e) => setD({ ...d, relationship: e.target.value, canSign: e.target.value === "" ? false : d.canSign })} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"><option value="">Choose…</option>{FAMILY_RELATIONSHIPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         {d.relationship === "other" ? <label className="block text-xs font-medium">Specify<input value={d.relationshipOther} onChange={(e) => setD({ ...d, relationshipOther: e.target.value })} maxLength={100} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label> : null}
-        <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={d.canSign} disabled={d.relationship === ""} onChange={(e) => setD({ ...d, canSign: e.target.checked })} /> Authorised to sign completed visits</label>
+        <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={d.canSign} disabled={d.relationship === ""} onChange={(e) => setD({ ...d, canSign: e.target.checked })} /> Authorized to sign completed visits</label>
         <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={d.canViewHours} onChange={(e) => setD({ ...d, canViewHours: e.target.checked })} /> Can see hours</label>
       </div>
       <div className="flex flex-wrap items-center gap-2"><Button type="button" className="min-h-11" disabled={saving || !dirty || !valid} onClick={() => onSave(d)}>{saving ? "Saving..." : "Save changes"}</Button><UnsavedNote show={dirty && !saving} /></div>

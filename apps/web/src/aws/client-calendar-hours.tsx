@@ -1,5 +1,5 @@
-// Client calendar hours line (tracker C2.5): for ONE client and the month on screen, the authorised, delivered (verified), scheduled/reserved and available hours from the same server read the Planned
-// usage page uses (GET /v1/utilisation). Delivered and Available are NOT worked-per-visit figures and are never netted against each other; "Available" is the authorised time still remaining, not a target.
+// Client calendar hours line (tracker C2.5): for ONE client and the month on screen, the authorized, delivered (verified), scheduled/reserved and available hours from the same server read the Planned
+// usage page uses (GET /v1/utilisation). Delivered and Available are NOT worked-per-visit figures and are never netted against each other; "Available" is the authorized time still remaining, not a target.
 // Shown only where the feature is on and only when a client is chosen; a failed read says so instead of showing zeros.
 import { useQuery } from "@tanstack/react-query";
 import { formatDuration } from "@/lib/service-verification";
@@ -20,15 +20,15 @@ export function ClientCalendarHours({ clientId, month }: { clientId: string; mon
     retry: false,
   });
   if (!clientId || !canRead || !available) return null;
-  if (q.isError) return <p role="alert" data-testid="client-calendar-hours" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-red-700">Authorised, delivered and available hours could not be loaded for this client.</p>;
-  if (!q.data) return <p role="status" data-testid="client-calendar-hours" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">Loading this client's authorised hours…</p>;
+  if (q.isError) return <p role="alert" data-testid="client-calendar-hours" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-red-700">Authorized, delivered and available hours could not be loaded for this client.</p>;
+  if (!q.data) return <p role="status" data-testid="client-calendar-hours" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">Loading this client's authorized hours…</p>;
   const rows = q.data.rows;
-  if (rows.length === 0) return <p data-testid="client-calendar-hours" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">This client has no authorised time this month.</p>;
+  if (rows.length === 0) return <p data-testid="client-calendar-hours" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">This client has no authorized time this month.</p>;
   return (
     <div data-testid="client-calendar-hours" className="space-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800">
       {rows.map((r) => (
         <p key={`${r.serviceId}-${r.authorizationLineageId ?? ""}`} data-testid="client-calendar-hours-row">
-          <strong>{r.serviceName}</strong> · Authorised <strong>{formatDuration(r.authorizedMinutes)}</strong> · Delivered (verified) <strong>{formatDuration(r.verifiedDeliveredMinutes)}</strong> · Scheduled / reserved <strong>{formatDuration(r.scheduledAheadMinutes)}</strong> · Available <strong>{formatDuration(r.hoursLeftMinutes)}</strong>
+          <strong>{r.serviceName}</strong> · Authorized <strong>{formatDuration(r.authorizedMinutes)}</strong> · Delivered (verified) <strong>{formatDuration(r.verifiedDeliveredMinutes)}</strong> · Scheduled / reserved <strong>{formatDuration(r.scheduledAheadMinutes)}</strong> · Available <strong>{formatDuration(r.hoursLeftMinutes)}</strong>
           {r.hasPlannedTarget ? <> · Planned target <strong>{formatDuration(r.plannedMinutes)}</strong></> : null}
         </p>
       ))}

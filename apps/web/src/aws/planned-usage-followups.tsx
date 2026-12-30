@@ -1,5 +1,5 @@
 // Dashboard > Utilisation: follow-up opportunities from the planned-usage rules (GET /v1/utilisation, the same source and query key as the Planned usage page). Advisory only: it lists
-// clients to review; it never schedules, messages anyone or changes an authorisation. A client with no planned target is counted but never called behind. Hidden where the feature is off.
+// clients to review; it never schedules, messages anyone or changes an authorization. A client with no planned target is counted but never called behind. Hidden where the feature is off.
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Card } from "@carelik/ui";
@@ -41,7 +41,7 @@ export function PlannedUsageFollowUps({ current }: { current: string }) {
           {follow.slice(0, 8).map((r) => (
             <li key={`${r.clientId}-${r.serviceId}-${r.authorizationLineageId ?? ""}`} className="flex flex-wrap items-baseline justify-between gap-2 py-1.5" data-testid="planned-followup-row">
               <span><span className="font-medium">{clientLabel(r) ?? "—"}</span> · {r.serviceName}</span>
-              <span className="text-og-sub">{statusWord(r.status)} · projected {percentText(r.projectedUtilisationPercent)} · {formatDuration(r.hoursLeftMinutes)} authorised left{r.attentionReasons.length > 0 ? ` · ${r.attentionReasons.map(reasonWord).join("; ")}` : ""}</span>
+              <span className="text-og-sub">{statusWord(r.status)} · projected {percentText(r.projectedUtilisationPercent)} · {formatDuration(r.hoursLeftMinutes)} authorized left{r.attentionReasons.length > 0 ? ` · ${r.attentionReasons.map(reasonWord).join("; ")}` : ""}</span>
             </li>
           ))}
         </ul>

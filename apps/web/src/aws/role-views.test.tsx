@@ -34,7 +34,7 @@ describe("No invented figures", () => {
   it("with no monthly data the Utilisation tab shows an empty table, no sample client names and no fabricated totals", async () => {
     renderAws("/?tab=utilisation", ["visits.read"], { ...quiet, "GET /v1/reports/monthly-chain": () => json(200, { rows: [] }), "GET /v1/reports/utilisation": () => json(200, { services: [] }) });
     expect(await screen.findByTestId("client-util-empty", {}, { timeout: 20000 })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId("kpi-authorized")).toHaveTextContent(/^Authorised0 min|Authorised.*(0 min|—)/), { timeout: 20000 });
+    await waitFor(() => expect(screen.getByTestId("kpi-authorized")).toHaveTextContent(/^Authorised0 min|Authorized.*(0 min|—)/), { timeout: 20000 });
     expect(screen.queryAllByTestId("client-util-row")).toHaveLength(0);
     expect(screen.getByTestId("kpi-utilisation")).toHaveTextContent("—");
   }, 60000);

@@ -22,7 +22,7 @@ import { HelpLine } from "./ui/help-line";
 const sym = { agrees: "✓", differs: "●", unavailable: "—", info: "ⓘ" } as const;
 const word = { agrees: "Agree", differs: "Differ", unavailable: "Could not check", info: "Different measures" } as const;
 
-/** Dashboard, Client utilisation, Reports, Authorisations and Scheduling checked against each other for one month (reconciliation-model.ts). */
+/** Dashboard, Client utilisation, Reports, Authorizations and Scheduling checked against each other for one month (reconciliation-model.ts). */
 function ReconciliationCheck({ month }: { month: string }) {
   const api = useAwsApi();
   const rawApi = useContext(AwsApiContext);

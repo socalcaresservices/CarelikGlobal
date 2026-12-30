@@ -1,4 +1,4 @@
-// Parent & Family Portal (0140, switch familyAccess). A signed-in authorised representative sees ONLY this area: Home, Schedule, Request Care, Visit History, Notifications, My Access.
+// Parent & Family Portal (0140, switch familyAccess). A signed-in authorized representative sees ONLY this area: Home, Schedule, Request Care, Visit History, Notifications, My Access.
 // FamilyGate asks the server who the person is (GET /v1/family/me). Staff and caregivers are not representatives, so they get the normal app untouched; a representative never reaches
 // the staff screens (the server refuses them anyway: a family sign-in has no agency membership). The client in the address is only a request: the server decides every time.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
@@ -32,7 +32,7 @@ function useFmt() {
 }
 
 /**
- * Owner/Management preview (0157). The SAME portal screens, shown to an authorised staff member for ONE parent. Read-only in three independent ways: the API handed to the screens refuses every call
+ * Owner/Management preview (0157). The SAME portal screens, shown to an authorized staff member for ONE parent. Read-only in three independent ways: the API handed to the screens refuses every call
  * except a GET (and adds the preview parameter, which the server only honours for a staff member who may manage this agency's parents, audits, and runs read-only), the sign and request forms are not shown,
  * and nothing here can sign out or change the staff member's own language. It never reads or changes the staff member's own sign-in.
  */
@@ -265,7 +265,7 @@ function HomeScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) 
   );
 }
 
-/** Authorised, scheduled/reserved, used and remaining, in the office's own terms. Hours only; never a rate or an amount. */
+/** Authorized, scheduled/reserved, used and remaining, in the office's own terms. Hours only; never a rate or an amount. */
 function HoursBar({ hours }: { hours: Hours[] }) {
   const { t } = useI18n();
   return <div className="space-y-4">{hours.map((h) => {

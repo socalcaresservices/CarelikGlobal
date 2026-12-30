@@ -1,4 +1,4 @@
-// 0143 (R65, switch familySigning): the agency's view of visits waiting for an authorised family signer, and the reminder intervals. Shown under Visits & EVV > Checked out without signature.
+// 0143 (R65, switch familySigning): the agency's view of visits waiting for an authorized family signer, and the reminder intervals. Shown under Visits & EVV > Checked out without signature.
 // It appears only when the server answers (the feature is on and the person may read visits). It reads and sets reminders; it never changes hours, payroll, billing or Sandata.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,7 +35,7 @@ export function FamilySigningPanel() {
     <tbody>{rows.map((r) => <tr key={r.visitId} className="align-top odd:bg-slate-50">
       <td className="px-2 py-2"><ClientCell name={r.clientName} code={r.clientCode} duplicate={r.duplicateName} /></td><td className="px-2 py-2"><CaregiverCell name={r.caregiverName} /></td><td className="whitespace-nowrap px-2 py-2">{reportDate(r.serviceDate)}</td><td className="whitespace-nowrap px-2 py-2">{hours(r.workedMinutes)}</td>
       <td className="whitespace-nowrap px-2 py-2">{STATUS[r.status] ?? r.status}</td>
-      <td className="px-2 py-2">{r.signerName ? <><p className="whitespace-nowrap">{r.signerName}</p><p className="text-xs text-slate-500">{rel(r.signerRelationship)}</p></> : <span className="whitespace-nowrap">No authorised signer</span>}</td>
+      <td className="px-2 py-2">{r.signerName ? <><p className="whitespace-nowrap">{r.signerName}</p><p className="text-xs text-slate-500">{rel(r.signerRelationship)}</p></> : <span className="whitespace-nowrap">No authorized signer</span>}</td>
       <td className="whitespace-nowrap px-2 py-2"><p>Last: {r.lastReminderStage ? `${STAGE[r.lastReminderStage] ?? r.lastReminderStage}, ${stamp(r.lastReminderAt)}` : "none yet"}</p><p className="text-xs text-slate-500">Next: {stamp(r.nextReminderAt)}</p></td>
       <td className="whitespace-nowrap px-2 py-2">{r.status === "signed" ? stamp(r.signedAt) : r.needsOfficeFollowup || (r.status === "needs_signature" && !r.signerName) ? <strong className="text-amber-800">Office follow-up</strong> : "—"}</td>
     </tr>)}</tbody></table></div>;

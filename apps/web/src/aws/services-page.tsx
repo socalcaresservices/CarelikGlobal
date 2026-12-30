@@ -68,7 +68,7 @@ function AddServiceForm({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** 0154: may two caregivers be scheduled at the same time for one client on this service? Off unless an administrator turns it on, with a reason. Each overlapping shift still uses its own authorised minutes. */
+/** 0154: may two caregivers be scheduled at the same time for one client on this service? Off unless an administrator turns it on, with a reason. Each overlapping shift still uses its own authorized minutes. */
 function ConcurrentCareControl({ s, allowed }: { s: AgencyService; allowed: boolean }) {
   const api = useAwsApi();
   const queryClient = useQueryClient();

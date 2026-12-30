@@ -57,20 +57,20 @@ const choose = async (id: string) => {
 };
 afterEach(() => cleanup());
 
-describe("Authorised hours above the calendar", () => {
-  it("shows each service on its own line for the selected client: 'Respite — Authorised: 40 h', 'Personal Care — Authorised: 12.5 h'; services are not combined; nothing sits inside a day cell", async () => {
+describe("Authorized hours above the calendar", () => {
+  it("shows each service on its own line for the selected client: 'Respite — Authorized: 40 h', 'Personal Care — Authorized: 12.5 h'; services are not combined; nothing sits inside a day cell", async () => {
     const fn = vi.fn(async (_org: string, clientId: string | null) => clientId === C1
       ? [row(C1, "s-resp", "Respite", "l1", 2400), row(C1, "s-pc", "Personal Care", "l2", 750)]
       : [row(C2, "s-resp", "Respite", "l3", 600)]);
     setup(fn as never);
-    expect(screen.queryByTestId("authorised-hours")).toBeNull(); // no client chosen yet
+    expect(screen.queryByTestId("authorized-hours")).toBeNull(); // no client chosen yet
     await choose(C1);
-    const list = await screen.findByTestId("authorised-hours");
+    const list = await screen.findByTestId("authorized-hours");
     const items = within(list).getAllByRole("listitem").map((li) => li.textContent);
-    expect(items).toEqual(["Personal Care — Authorised: 12.5 h", "Respite — Authorised: 40 h"]);
-    expect(screen.getAllByText(/Authorised:/)).toHaveLength(2);
+    expect(items).toEqual(["Personal Care — Authorized: 12.5 h", "Respite — Authorized: 40 h"]);
+    expect(screen.getAllByText(/Authorized:/)).toHaveLength(2);
     const grid = screen.getByRole("grid");
-    expect(within(grid).queryByText(/Authorised/)).toBeNull();
+    expect(within(grid).queryByText(/Authorized/)).toBeNull();
     expect(list).not.toHaveTextContent(/Hours left|Billable|Pending|Reserved/); // not the Hours left breakdown
   });
 
@@ -86,13 +86,13 @@ describe("Authorised hours above the calendar", () => {
       : [row(C2, "s-resp", "Respite", "l3", 600)]);
     setup(fn as never);
     await choose(C1);
-    expect(await screen.findByText(line("Respite — Authorised: 40 h"))).toBeInTheDocument();
+    expect(await screen.findByText(line("Respite — Authorized: 40 h"))).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Calendar month"), { target: { value: OTHER } });
-    expect(await screen.findByText(line("Respite — Authorised: 20 h"))).toBeInTheDocument();
+    expect(await screen.findByText(line("Respite — Authorized: 20 h"))).toBeInTheDocument();
     expect(fn).toHaveBeenCalledWith(ORG, C1, `${OTHER}-01`);
     fireEvent.change(screen.getByLabelText("Calendar client"), { target: { value: C2 } });
-    expect(await screen.findByText(line("Respite — Authorised: 10 h"))).toBeInTheDocument();
-    expect(screen.queryByText(line("Respite — Authorised: 20 h"))).toBeNull();
+    expect(await screen.findByText(line("Respite — Authorized: 10 h"))).toBeInTheDocument();
+    expect(screen.queryByText(line("Respite — Authorized: 20 h"))).toBeNull();
   });
 
   it("loading, error and no-authorization are different: loading text, an alert that is not a zero, and 'No authorization this month'", async () => {
@@ -100,16 +100,16 @@ describe("Authorised hours above the calendar", () => {
     const pending = new Promise<unknown[]>((r) => { release = r; });
     setup(vi.fn(() => pending) as never);
     await choose(C1);
-    expect(await screen.findByText("Loading authorised hours…")).toBeInTheDocument();
+    expect(await screen.findByText("Loading authorized hours…")).toBeInTheDocument();
     release([]);
     expect(await screen.findByText("No authorization this month")).toBeInTheDocument();
     cleanup();
     setup(vi.fn(async () => { throw new Error("boom"); }) as never);
     await choose(C1);
-    const alert = await screen.findByTestId("authorised-hours-error");
+    const alert = await screen.findByTestId("authorized-hours-error");
     expect(alert).toHaveAttribute("role", "alert");
     expect(alert).toHaveTextContent("not shown as zero");
-    expect(screen.queryByText(/Authorised: 0/)).toBeNull();
+    expect(screen.queryByText(/Authorized: 0/)).toBeNull();
   });
 
   it("only the CURRENT authorization counts: an earlier authorization of the same service is history, never added or listed as authorized time", async () => {
@@ -117,7 +117,7 @@ describe("Authorised hours above the calendar", () => {
     const current = { ...row(C1, "s-resp", "Respite", "l-new", 1200), authorizationPeriodStart: "2026-08-01", authorizationPeriodEnd: "2026-12-31" };
     setup(vi.fn(async () => [earlier, current]) as never);
     await choose(C1);
-    expect(await screen.findByText(line("Respite — Authorised: 20 h"))).toBeInTheDocument();
+    expect(await screen.findByText(line("Respite — Authorized: 20 h"))).toBeInTheDocument();
     expect(screen.queryByText(/100 h/)).not.toBeInTheDocument();
     // the totals table does not list the earlier authorization (it carries no activity)
     const table = await screen.findByRole("table", { name: "Monthly service totals" });
@@ -130,7 +130,7 @@ describe("Authorised hours above the calendar", () => {
     const current = { ...row(C1, "s-resp", "Respite", "l-new", 1200), authorizationPeriodStart: "2026-08-01", authorizationPeriodEnd: "2026-12-31" };
     setup(vi.fn(async () => [earlier, current]) as never);
     await choose(C1);
-    expect(await screen.findByText(line("Respite — Authorised: 20 h"))).toBeInTheDocument();
+    expect(await screen.findByText(line("Respite — Authorized: 20 h"))).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "Monthly service totals" });
     expect(within(table).getByText(/Earlier authorization \(history\)/)).toBeInTheDocument();
   });

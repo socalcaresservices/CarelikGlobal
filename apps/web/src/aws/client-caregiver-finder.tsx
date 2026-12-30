@@ -57,7 +57,7 @@ export function ClientCaregiverFinder({ clientId }: { clientId: string }) {
           <label className="text-sm font-medium text-slate-800">From<input type="time" className={field} value={start} onChange={(e) => setStart(e.target.value)} /></label>
           <label className="text-sm font-medium text-slate-800">To<input type="time" className={field} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
         </div>
-        {/* the same authorised / delivered / scheduled / available read as the Schedule and Planned usage (GET /v1/utilisation): no second calculation */}
+        {/* the same authorized / delivered / scheduled / available read as the Schedule and Planned usage (GET /v1/utilisation): no second calculation */}
         {date ? <ClientCalendarHours clientId={clientId} month={date.slice(0, 7)} /> : null}
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" disabled={find.isPending} onClick={run}>{find.isPending ? "Looking…" : "Find caregivers"}</Button>

@@ -1,5 +1,5 @@
-// Planned usage: authorised, planned, scheduled, worked, verified, billable and remaining hours for each client and service in a month, with the owner's checkpoint rules.
-// ADVISORY ONLY: nothing on this page creates shifts, changes an authorisation, contacts a family or changes billing. Reads GET /v1/utilisation (permission and agency are enforced by the server);
+// Planned usage: authorized, planned, scheduled, worked, verified, billable and remaining hours for each client and service in a month, with the owner's checkpoint rules.
+// ADVISORY ONLY: nothing on this page creates shifts, changes an authorization, contacts a family or changes billing. Reads GET /v1/utilisation (permission and agency are enforced by the server);
 // a planned target needs clients.manage, the thresholds need organization.update. Names are shown only where the server returns them.
 import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -89,7 +89,7 @@ const GROUPS: Record<string, string[]> = {
   untargeted: ["no_planned_target", "monitoring", "not_started"],
   closed: ["month_closed", "no_authorized_time"],
 };
-const GROUP_WORD: Record<string, string> = { attention: "Needs attention", ontrack: "On track", untargeted: "No target / monitoring", closed: "Closed / no authorisation" };
+const GROUP_WORD: Record<string, string> = { attention: "Needs attention", ontrack: "On track", untargeted: "No target / monitoring", closed: "Closed / no authorization" };
 const groupOfStatus = (s: string) => Object.keys(GROUPS).find((g) => GROUPS[g]!.includes(s)) ?? "untargeted";
 
 export function PlannedUsagePage() {
@@ -140,7 +140,7 @@ export function PlannedUsagePage() {
     <div className="space-y-3.5">
       <LeaveGuard page="this page" />
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1.5"><h1 className="text-[22px] font-bold leading-tight text-og-ink">Planned usage</h1><InfoTip label="About Planned usage">An authorisation is a maximum, not a requirement to use it all. At risk and behind pace use the planned target only. Advisory only: nothing here schedules anyone, changes an authorisation, contacts a family or changes billing.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h1 className="text-[22px] font-bold leading-tight text-og-ink">Planned usage</h1><InfoTip label="About Planned usage">An authorization is a maximum, not a requirement to use it all. At risk and behind pace use the planned target only. Advisory only: nothing here schedules anyone, changes an authorization, contacts a family or changes billing.</InfoTip></div>
         <label className="ml-auto flex items-center gap-2 text-xs font-semibold text-og-sub">Month<input type="month" className={field} value={month} onChange={(e) => setMonth(e.target.value)} /></label>
       </div>
       <Card className="px-[18px] py-3.5">
@@ -153,7 +153,7 @@ export function PlannedUsagePage() {
       </Card>
       {q.isLoading ? <p role="status">Loading planned usage…</p> : null}
       {q.isError ? <p role="alert" className="text-red-700">Planned usage could not be loaded. Try again; nothing was changed.</p> : null}
-      {q.data && all.length === 0 ? <p>No clients with authorised time for this month.</p> : null}
+      {q.data && all.length === 0 ? <p>No clients with authorized time for this month.</p> : null}
       {q.data && all.length > 0 && rows.length === 0 ? <p>No lines match.</p> : null}
       {all.length > 0 ? (
         <Card className="min-w-0 p-0" data-testid="planned-usage-table">

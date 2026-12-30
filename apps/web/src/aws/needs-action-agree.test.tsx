@@ -93,7 +93,7 @@ describe("Dashboard hours by location (0132)", () => {
 
 describe("Dashboard hours cards with View breakdown (mockup)", () => {
   const svc = { services: [{ serviceId: "sv1", serviceCode: "PCS", serviceName: "Personal care", clientCount: 2, authorizedMinutes: 6000, scheduledMinutes: 0, workedMinutes: 3000, billableMinutes: 3000, reviewMinutes: 0, approvedMinutes: 0, remainingMinutes: 3000, linesWithoutRate: 0, committedMinutes: 3000, overLimitMinutes: 0, nearLimitAuthorizations: 0, criticalAuthorizations: 0, expiringAuthorizations: 0, needsReconciliationMinutes: 0, heldReviewMinutes: 0 }] };
-  it("the three duplicate summary cards are consolidated: Operations has no Hours summary, and Authorised drills to the rows from the Utilisation tab", async () => {
+  it("the three duplicate summary cards are consolidated: Operations has no Hours summary, and Authorized drills to the rows from the Utilisation tab", async () => {
     renderAws("/?office=o2", PERMS, {
       "GET /v1/action-issues": () => json(200, list(ISSUES)), "GET /v1/reports/utilisation": () => json(200, svc),
       "GET /v1/offices": () => json(200, { offices: [{ officeId: "o2", name: "South", isActive: true, clientCount: 1 }] }),

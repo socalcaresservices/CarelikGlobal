@@ -9,11 +9,11 @@ const row = (over: Record<string, unknown>) => ({ serviceId: "s1", serviceCode: 
 const H = (over: Partial<HistoryRow>): HistoryRow => ({ month: "2026-10", open: false, authorized: 6000, worked: 4600, billable: 4500, approved: null, over: 0, reserved: 0, available: 1500, unused: 1500, utilisation: 0.75, ...over });
 
 describe("model", () => {
-  it("sums the service rows; utilisation is billable over authorised; unused is each authorisation's unused time", () => {
+  it("sums the service rows; utilisation is billable over authorized; unused is each authorization's unused time", () => {
     const f = monthFigures([row({ authorizedMinutes: 6000, billableMinutes: 4500, remainingMinutes: 1500, hoursLeftMinutes: 1500 }), row({ serviceId: "s2", authorizedMinutes: 600, billableMinutes: 600, remainingMinutes: 0, hoursLeftMinutes: 0 })]);
     expect(f).toEqual({ authorized: 6600, worked: 0, billable: 5100, approved: 0, over: 0, reserved: 0, available: 1500, unused: 1500, utilisation: 5100 / 6600 });
   });
-  it("no authorised time: utilisation is null, never 0% or NaN; no rows: all zeros", () => {
+  it("no authorized time: utilisation is null, never 0% or NaN; no rows: all zeros", () => {
     expect(monthFigures([row({ authorizedMinutes: 0 })]).utilisation).toBeNull();
     expect(monthFigures([])).toMatchObject({ authorized: 0, billable: 0, utilisation: null });
     expect(percent(null)).toBe("—");
