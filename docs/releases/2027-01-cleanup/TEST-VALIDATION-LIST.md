@@ -54,6 +54,60 @@ People, Office access limits, Turn limits on. Give the test Manager and Schedule
 | G1 | The before-and-after gain/loss query (`step1/G1-gain-loss.sql`), run before turning limits on |
 | I1, I2, I8 | Counts and samples immediately before and after a Production release (its own approval) |
 
-## D. Visual and save-behaviour rows (Session 2)
+## D. Screens and saving
 
-To be added from Session 2: A3-A9, B1-B7, P1-P10, F3, F6, F7, F9, H1, H3, H4.
+
+### Whole app
+
+| # | Rows | Open | Do this | It passes when | Yes/No |
+|---|---|---|---|---|---|
+| 25 | A3 | Any page | Look at the side menu | Agency name, eight menu lines, then Profile, Appearance, Sign out and a collapse button | |
+| 26 | A4 | Any page | Look at the top bar | Office picker, Search, Notifications; Help only where a page has help text | |
+| 27 | A5 | Any page | Narrow the window slowly, or use a phone | Side menu or a Menu button, never both; no sideways scrolling | |
+| 28 | A6 | A caregiver, People, Planned usage | Scan the page | No "Saved" badges and no Edit on every row (Agency and offices, and Services, keep one Edit per row, as drawn) | |
+| 29 | A7 | A caregiver, Readiness; Setup, Services | Look at colored squares and chips | Every color has a word beside it | |
+| 30 | A8 | Reports, Hours; Planned usage | Read the headings | "Authorized" and "authorization", never "authorised" | |
+| 31 | A9 | Appearance | Switch each choice, then back | Stays readable each time; the choice is kept after reload | |
+
+### Saving (a test caregiver)
+
+| # | Rows | Open | Do this | It passes when | Yes/No |
+|---|---|---|---|---|---|
+| 32 | B1 | Caregivers, a caregiver, Overview | Click "Edit profile" | The columns become one form with one "Save changes" | |
+| 33 | B2 | Same form | Change nothing, then change Travel radius | "Save changes" is off at first; "Unsaved changes" appears after the change | |
+| 34 | B3 | Same form | Click "Save changes" | Button reads "Saving..." and cannot be clicked twice | |
+| 35 | B4 | Same form | Wait, then reload | "Changes saved", and the new value is still there | |
+| 36 | B5 | Any edit form | Go offline, change a field, save | "Unable to save. Your entries are still here." and the entry is kept | |
+| 37 | B6 | Edit profile | Change two fields where one cannot save (hard to force by hand; skip if you cannot) | The message names which part saved and which did not | |
+| 38 | B7 | Edit profile with a change made | Click another menu line | "Leave without saving?"; "Keep editing" keeps the entry | |
+
+### Caregiver profile
+
+| # | Rows | Open | Do this | It passes when | Yes/No |
+|---|---|---|---|---|---|
+| 39 | P1 | A caregiver | Click each of the four header figures | Assigned clients opens Assignments & availability; the other three open Readiness | |
+| 40 | P2 | Overview on a desktop | Do not scroll | "Contact and access", "Employment", "Offices and travel" all visible | |
+| 41 | P3 | Overview | Find "Manage sign-in", "Change status", "Change office" | One link each; each opens its own step | |
+| 42 | P4 | Edit profile | Type in "Search offices to add" and "Search counties to add" | Several can be added; each has its own search box | |
+| 43 | P5 | Overview | Read Travel radius and Travel coverage | 40 miles, "Agency starting value", unless changed | |
+| 44 | P6 | Overview | Click "Office history (n)" | A dated list opens; closed until clicked | |
+| 45 | P7 | Readiness, then Assignments & availability | Compare | Readiness has requirement and service tables; Assignments does not repeat them | |
+| 46 | P8 | Assignments & availability (caregiver with clients) | Read the table | Client, Service, Weekly schedule, Next visit and the week's scheduled hours; Office only with several offices | |
+| 47 | P9 | Assignments & availability | Scroll | Weekly availability, requests, skills, preferences and color visible without opening anything | |
+| 48 | P10 | Readiness, then Documents | Compare CPR and TB | The same status word on both | |
+
+### People and setup
+
+| # | Rows | Open | Do this | It passes when | Yes/No |
+|---|---|---|---|---|---|
+| 49 | F3 | Setup, People | Read the "All" count; change the Office picker | Each person once (press "Show more" past 100); picking an office shortens the list and counts | |
+| 50 | F6 | People, click a staff name | Read "Job title" | A label only; changing it changes no access | |
+| 51 | F7 | People, Roles | Count the roles | Six roles, including Administrator | |
+| 52 | F9 | People | "Import from a file"; turn a test sign-in off and on; send an invite; reset a password or code | Each works (reset was not checked locally) | |
+| 53 | H1 | Setup, Services | Read the table | One row per service: Offered at, Approved caregivers, Two caregivers at once, Status | |
+| 54 | H3 | Planned usage | Read the page | Clients with a target listed; one message counts those without; no empty chart | |
+| 55 | H4 | Add /continuity after the site address | Press Enter | Lands on Outage backup | |
+| 56 | G7 | Reports, Service Verification reports | Narrow to one client or one office, then Print preview | That office's name and address; across offices, the agency address | |
+| 57 | F4 | People, click a Manager or Administrator | Read the panel | "Approve background checks" and "Extend CPR/TB dates" show Allowed or Not allowed | |
+
+H8 is line 13. Screen labels are as on `4aec2d41`; part D was run locally by Session 2 on synthetic data, not on TEST. About 35 minutes.
