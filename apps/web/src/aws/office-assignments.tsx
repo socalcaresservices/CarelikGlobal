@@ -68,8 +68,8 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
   async function save(nextPrimary: string | null, nextSecondary: string[]) {
     setState({ busy: true, error: null, saved: false });
     try {
-      // B8: a caregiver save says which offices it started from, so a change made elsewhere in the meantime is refused, not overwritten.
-      await api.post(path, { organizationId: activeOrganizationId, primaryOfficeId: nextPrimary, secondaryOfficeIds: nextSecondary, ...(kind === "caregiver" ? { expectedOfficeIds: ids } : {}) });
+      // B8: the save says which offices it started from, so a change made elsewhere in the meantime is refused, not overwritten.
+      await api.post(path, { organizationId: activeOrganizationId, primaryOfficeId: nextPrimary, secondaryOfficeIds: nextSecondary, expectedOfficeIds: ids });
       await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); await queryClient.invalidateQueries({ queryKey: ["assignment-history"] });
       await queryClient.invalidateQueries({ queryKey: ["offices"] });
       await queryClient.invalidateQueries({ queryKey: ["client-offices"] });
