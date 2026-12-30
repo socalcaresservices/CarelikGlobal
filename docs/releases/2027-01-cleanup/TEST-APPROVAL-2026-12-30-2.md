@@ -18,4 +18,4 @@ Status: approved and deployed by the Owner.
 - Pasted by the Owner to the lead: `POST-DEPLOY CHECK OK (release 33cc2f9d2020b10431801b24aff4f1cdf20c9aa7, serviceDelivery on)`.
 - Lead's own read of `https://demo.ogevia.com` at 05:57 UTC: the served bundle carries `33cc2f9d`, built for TEST; `index.html` last modified 05:55:54 UTC.
 - CI (validate, postgres, harness) had passed before the run.
-- Owner acceptance: pending.
+- **Owner acceptance: all five passed** ("all pass move on", to the lead, 2026-12-30): 8-line menu with nothing missing; a second named training recorded and kept; Add office staff warns before leaving; top-bar notification count not 0 with unread items; sign-in sentence gone. Covers part of A3, A4, A8, B7 and the trainings request; no row is accepted as a whole.
