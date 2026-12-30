@@ -1,0 +1,15 @@
+# TEST release approval, 2026-12-30 (second)
+
+**Source:** the Owner, directly to the lead: "Approve TEST 33cc2f9d", in answer to "Do you approve releasing 33cc2f9d to TEST once its CI passes?"
+
+| Item | Value |
+|---|---|
+| Scope | TEST only. No Production |
+| Commit | `33cc2f9d2020b10431801b24aff4f1cdf20c9aa7` |
+| Release pin | `PROPOSED_INTEGRATED_PINS_bff67585.json` |
+| Steps | Code only (januaryCode), with every switch now ON listed |
+| Migrations / new switches | None |
+| Condition | CI passes on the commit |
+| Not covered | Any later commit |
+
+Status: approved, **not yet deployed**.
