@@ -104,7 +104,7 @@ function PeopleHeader({ tab, onDone, onAddStaff }: { tab: "people" | "roles"; on
   return (
     <>
       <header className="flex flex-wrap items-center gap-x-2 gap-y-3">
-        <div className="mr-auto flex items-center gap-1.5"><h1 className={setupTitle}>People</h1><InfoTip label="About People">Staff and caregivers, their roles and sign-in access.</InfoTip></div>
+        <div className="mr-auto flex items-center gap-1.5"><h1 className={setupTitle}>People</h1></div>
         {canManage ? (
           <>
             <span className={`contents [&>button]:inline-flex [&>button]:min-h-[44px] [&>button]:items-center [&>button]:rounded-lg [&>button]:border [&>button]:border-og-line [&>button]:bg-og-card [&>button]:px-3.5 [&>button]:text-sm [&>button]:font-semibold [&>button]:text-og-ink [&>button]:no-underline md:[&>button]:min-h-[38px]`}>
@@ -684,7 +684,7 @@ function AccessForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label={enabling ? "Enable access" : "Disable access"}>
-      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{enabling ? "Enable" : "Disable"} access for {row.displayName}</h2><InfoTip label="About this section">Turns this person&apos;s sign-in access on or off.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{enabling ? "Enable" : "Disable"} access for {row.displayName}</h2></div>
       <label className="block text-sm font-medium text-slate-800">Reason
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} className={inputClass} />
       </label>
@@ -705,7 +705,7 @@ function History({ row, onClose }: { row: StaffRow; onClose: () => void }) {
   return (
     <section aria-label={`History of ${row.displayName}`} className="space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">History of {row.displayName}</h2><InfoTip label="About this section">Changes made to this person&apos;s record.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">History of {row.displayName}</h2></div>
         <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
       </div>
       {events.isLoading ? <p className="text-sm text-slate-500" role="status">Loading…</p> : null}

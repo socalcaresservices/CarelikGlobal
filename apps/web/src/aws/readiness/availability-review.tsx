@@ -71,8 +71,8 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
   return (
     <div className="mt-2 space-y-2 border-t border-slate-200 pt-2">
       <div className="grid gap-4 sm:grid-cols-2">
-        <section aria-label="Current hours"><div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Current</h4><InfoTip label="About Current">The hours approved today.</InfoTip></div><Hours kind={row.kind} windows={currentWindows} unavailable={currentUnavailable} /></section>
-        <section aria-label="Proposed hours"><div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Proposed</h4><InfoTip label="About Proposed">The hours being requested.</InfoTip></div><Hours kind={row.kind} windows={p.proposed} unavailable={row.kind === "date" && p.proposed.length === 0} /></section>
+        <section aria-label="Current hours"><div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Current</h4></div><Hours kind={row.kind} windows={currentWindows} unavailable={currentUnavailable} /></section>
+        <section aria-label="Proposed hours"><div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Proposed</h4></div><Hours kind={row.kind} windows={p.proposed} unavailable={row.kind === "date" && p.proposed.length === 0} /></section>
       </div>
       <section aria-label="Affected shifts">
         <div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Affected shifts</h4><InfoTip label="About Affected shifts">Booked shifts outside the proposed hours.</InfoTip></div>

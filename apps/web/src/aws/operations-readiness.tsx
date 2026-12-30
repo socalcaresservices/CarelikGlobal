@@ -69,7 +69,7 @@ export function OperationsReadinessPage() {
       </section> : null}
 
       {d ? <section aria-label="Documents" className="space-y-1 rounded-og border border-og-line bg-og-card p-3">
-        <div className="flex items-center gap-1.5"><h2 className="font-semibold">Documents</h2><InfoTip label="About Documents">Documents that are expiring or need action.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="font-semibold">Documents</h2></div>
         {missing("overview") || !d.overview?.documents ? <p role="alert" className="text-sm text-amber-900" data-testid="ops-missing-documents">Not available to your role. It is not shown as none.</p> : (
           <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
             {([["Overdue", d.overview.documents.overdue], ["Due soon", d.overview.documents.dueSoon], ["Waiting for review", d.overview.documents.awaitingReview], ["Review overdue", d.overview.documents.reviewOverdue], ["Rejected", d.overview.documents.rejected]] as const).map(([label, n]) => (
@@ -80,7 +80,7 @@ export function OperationsReadinessPage() {
       </section> : null}
 
       {d ? <section aria-label="Open shifts" className="space-y-1 rounded-og border border-og-line bg-og-card p-3">
-        <div className="flex items-center gap-1.5"><h2 className="font-semibold">Open shifts (next {d.overview?.urgentWindowHours ?? 48} hours)</h2><InfoTip label="About this section">Upcoming shifts that still need a caregiver.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="font-semibold">Open shifts (next {d.overview?.urgentWindowHours ?? 48} hours)</h2></div>
         {missing("overview") || !d.overview?.upcoming ? <p role="alert" className="text-sm text-amber-900" data-testid="ops-missing-shifts">Not available to your role. It is not shown as none.</p>
           : d.overview.upcoming.count === 0 ? <p className="text-sm text-og-sub">Every shift in this window has a caregiver who may work it.</p>
           : <div className="overflow-x-auto"><table className="w-full text-left text-sm" aria-label="Open shifts">
@@ -96,7 +96,7 @@ export function OperationsReadinessPage() {
       </section> : null}
 
       {d ? <section aria-label="Compliance alerts" className="space-y-1 rounded-og border border-og-line bg-og-card p-3">
-        <div className="flex items-center gap-1.5"><h2 className="font-semibold">Compliance alerts</h2><InfoTip label="About Compliance alerts">Compliance items from the readiness records.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="font-semibold">Compliance alerts</h2></div>
         {missing("compliance") || !d.compliance ? <p role="alert" className="text-sm text-amber-900" data-testid="ops-missing-compliance">Not available to your role. It is not shown as none.</p> : (
           <>
             <HelpLine>{d.compliance.enforcementActive ? "Compliance rules are being enforced." : "Compliance rules are report-only: nobody is blocked yet."}</HelpLine>

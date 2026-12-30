@@ -8,7 +8,6 @@ import { useOrganization } from "@/providers/organization-provider";
 import { hoursLabel, useAwsApi, type UtilisationRow } from "./aws-workspace";
 import { ExportMenu } from "./export-menu";
 import { monthFigures, monthList, percent, pointsChange, type HistoryRow } from "./utilisation-history-model";
-import { InfoTip } from "./ui/info-tip";
 
 const RANGES = [{ n: 1, label: "Last month" }, { n: 3, label: "Last 3 months" }, { n: 6, label: "Last 6 months" }, { n: 12, label: "Last 12 months" }] as const;
 const monthName = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -41,7 +40,7 @@ export function UtilisationHistory({ currentMonth, office }: { currentMonth: str
   return (
     <Card className="space-y-2 p-3" data-testid="utilisation-history">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Utilisation by month</h2><InfoTip label="About Utilisation by month">Authorised, worked and unused hours for each month.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Utilisation by month</h2></div>
         <div role="group" aria-label="Months shown" className="flex flex-wrap gap-1.5">
           {RANGES.map((r) => (
             <button key={r.n} type="button" aria-pressed={range === r.n} onClick={() => setRange(r.n)} className={`min-h-[44px] rounded-full border px-3 text-sm md:min-h-[32px] ${range === r.n ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{r.label}</button>

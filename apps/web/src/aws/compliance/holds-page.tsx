@@ -88,7 +88,7 @@ function HoldCard({ h }: { h: ComplianceHold }) {
           <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-950">
             <Link className="underline" to={`/care-team/${h.caregiverRecordId}`}>{h.caregiverName}</Link>
             <span className="ml-2 text-xs font-normal text-slate-600">{h.caregiverCode}</span>
-          </h2><InfoTip label="About this section">This caregiver&apos;s hold, why it applies and the work it affects.</InfoTip></div>
+          </h2></div>
           <span className="text-xs text-slate-600">Since {formatDateTime(h.openedAt)}{h.automatic ? " · automatic" : ""}</span>
         </div>
 
@@ -104,7 +104,7 @@ function HoldCard({ h }: { h: ComplianceHold }) {
         ) : null}
 
         <section aria-label="Why" className="mt-2">
-          <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Why</h3><InfoTip label="About Why">The reason the hold applies.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Why</h3></div>
           <ul className="divide-y divide-slate-50 text-sm text-slate-800">
             {h.reasons.map((r) => {
               const fix = fixLink(r, h.caregiverRecordId);
@@ -126,7 +126,7 @@ function HoldCard({ h }: { h: ComplianceHold }) {
         </section>
 
         <section aria-label="Shifts to cover" className="mt-2">
-          <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shifts to cover ({h.affectedShifts.length})</h3><InfoTip label="About this section">Scheduled shifts affected by this hold.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shifts to cover ({h.affectedShifts.length})</h3></div>
           {h.affectedShifts.length === 0 ? <p className="text-sm text-slate-600">No scheduled shifts are affected.</p> : (
             <ul className="divide-y divide-slate-100 text-sm">
               {h.affectedShifts.map((s) => (
@@ -141,7 +141,7 @@ function HoldCard({ h }: { h: ComplianceHold }) {
 
         {h.affectedAssignments.length > 0 ? (
           <section aria-label="Standing assignments" className="mt-2">
-            <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Standing assignments ({h.affectedAssignments.length})</h3><InfoTip label="About this section">Ongoing assignments affected by this hold.</InfoTip></div>
+            <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Standing assignments ({h.affectedAssignments.length})</h3></div>
             <ul className="text-sm text-slate-800">
               {h.affectedAssignments.map((a) => (
                 <li key={a.assignmentId}>{clientLabel(a, true) ?? "Client"} · from {formatDateOnly(a.effectiveStart)}{a.effectiveEnd ? ` to ${formatDateOnly(a.effectiveEnd)}` : ""}</li>

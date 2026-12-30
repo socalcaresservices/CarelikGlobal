@@ -415,7 +415,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
       <div className={`grid divide-og-line max-[900px]:grid-cols-1 max-[900px]:divide-y ${canManage ? "min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] min-[901px]:divide-x" : ""}`}>
         {canManage ? (
           <div className={column}>
-            <div className="flex items-center gap-1.5"><h3 className={columnTitle}>Contact and access</h3><InfoTip label="About Contact and access">Contact details and the app sign-in.</InfoTip></div>
+            <div className="flex items-center gap-1.5"><h3 className={columnTitle}>Contact and access</h3></div>
             {editing ? (
               <div data-testid="row-name">
                 <Field label="First name">{text("First name", edit.first, "first")}</Field>
@@ -450,7 +450,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
         ) : null}
         {canManage ? (
           <div className={column}>
-            <div className="flex items-center gap-1.5"><h3 className={columnTitle}>Employment</h3><InfoTip label="About Employment">Employment status and dates.</InfoTip></div>
+            <div className="flex items-center gap-1.5"><h3 className={columnTitle}>Employment</h3></div>
             <FieldRows names={{ "Employment status": "Status", "Manage employment status": "Change status" }}>
               <EmploymentStatusRow caregiverRecordId={c.caregiverRecordId} onChanged={refreshCareTeam} />
             </FieldRows>
@@ -480,7 +480,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
           </div>
         ) : null}
         <div className={column}>
-          <div className="flex items-center gap-1.5"><h3 className={columnTitle}>Offices and travel</h3><InfoTip label="About Offices and travel">The caregiver&apos;s offices and where they are willing to travel.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h3 className={columnTitle}>Offices and travel</h3></div>
           <div data-testid="row-offices">
             <Field label="Primary office" panel={office ? <OfficeAssignmentsControl kind="caregiver" subjectId={c.caregiverRecordId} /> : null}>
               {officeIds === null ? muted("Not available yet") : officeIds[0] ? officeName(officeIds[0]) : muted("Unassigned")}

@@ -121,7 +121,7 @@ export function HourLimitsPanel({ from, to, canManage }: { from: string; to: str
   return (
     <div className="space-y-3">
       <section aria-label="Hours scheduled this week">
-        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-slate-900">Scheduled hours by week</h3><InfoTip label="About Scheduled hours by week">Planned shift hours per caregiver for the week.</InfoTip></div><InfoTip label="About scheduled hours">These totals use planned shifts. Clocked hours are in visit reports.</InfoTip>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-slate-900">Scheduled hours by week</h3></div><InfoTip label="About scheduled hours">These totals use planned shifts. Clocked hours are in visit reports.</InfoTip>
         {load.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
         {load.isError ? <p role="alert" className="text-sm text-red-700">{(load.error as Error).message}</p> : null}
         {load.data && load.data.length === 0 ? <p className="text-sm text-slate-600">No caregiver is scheduled this week.</p> : null}
@@ -144,7 +144,7 @@ export function HourLimitsPanel({ from, to, canManage }: { from: string; to: str
         </ul>
       </section>
       <section aria-label="Hour limits">
-        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-slate-900">Limits</h3><InfoTip label="About Limits">Daily and weekly work-hour limits.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-slate-900">Limits</h3></div>
         {policy.data?.applies ? (
           <div data-testid="work-hour-policy" className="mb-2 rounded-lg border border-slate-300 bg-og-card px-3 py-2 text-sm text-slate-900">
             <p className="font-semibold">Agency limit: {formatDuration(policy.data.maxDailyMinutes ?? 0)} a day and {formatDuration(policy.data.maxWeeklyMinutes ?? 0)} a week.</p>

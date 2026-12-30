@@ -256,7 +256,7 @@ function OfficeSection() {
       {note ? <p role={note.ok ? "status" : "alert"} className={`mt-1 text-sm ${note.ok ? "text-og-sub" : "text-red-700"}`}>{note.text}</p> : null}
       {hasPermission("shifts.manage") ? (
         <div className="mt-3">
-          <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">What was sent</h3><InfoTip label="About What was sent">Cover-shift alerts that were sent.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">What was sent</h3></div>
           {history.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
           {history.isError ? <p role="alert" className="text-sm text-red-700">The history could not be loaded.</p> : null}
           {history.data && history.data.length === 0 ? <p className="text-sm text-og-sub" data-testid="history-empty">Nothing has been sent yet.</p> : null}

@@ -240,7 +240,7 @@ function ConcurrentCareStrip() {
   return (
     <>
       <div className={`${setupCard} flex flex-col items-start gap-2 px-3.5 py-3 md:flex-row md:items-center md:gap-3 md:px-[18px] md:py-2.5`}>
-        <div className="flex items-center gap-1.5"><h2 className="text-[15px] font-bold text-og-ink">Two caregivers at once</h2><InfoTip label="About Two caregivers at once">Which services allow two caregivers at once.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="text-[15px] font-bold text-og-ink">Two caregivers at once</h2></div>
         <p className="flex-1 text-[13px] text-og-sub">{summary}</p>
         <button type="button" className={setupButton} aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Hide approvals" : "View approvals"}</button>
       </div>
@@ -293,7 +293,7 @@ export function ServicesPage() {
     <div className="space-y-3.5">
       <LeaveGuard page="this page" />
       <header className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-[1_1_200px] items-center gap-1.5"><h1 className="text-[22px] font-bold text-og-ink">Services</h1><InfoTip label="About Services">The services the agency offers.</InfoTip></div>
+        <div className="flex min-w-0 flex-[1_1_200px] items-center gap-1.5"><h1 className="text-[22px] font-bold text-og-ink">Services</h1></div>
         {canManage && !adding ? <button type="button" className={setupPrimary} onClick={() => setAdding(true)}>Add service</button> : null}
       </header>
       {!canManage ? <p className="text-[13px] text-og-sub">Only the agency Administrator can change this list.</p> : null}

@@ -196,7 +196,7 @@ export function OutageVisitsPage() {
           </>
         ) : null}
       </Card>
-      <Card className="p-3"><div className="flex items-center gap-1.5 mb-2"><h2 className="text-base font-semibold">Enter a record</h2><InfoTip label="About Enter a record">Enter one paper outage record.</InfoTip></div><EntryForm onDone={setDone} /></Card>
+      <Card className="p-3"><div className="flex items-center gap-1.5 mb-2"><h2 className="text-base font-semibold">Enter a record</h2></div><EntryForm onDone={setDone} /></Card>
       <details className="rounded-xl border border-slate-200 bg-og-card p-3">
         <summary className="min-h-[44px] md:min-h-[32px] cursor-pointer text-base font-semibold">Close a number that was not used</summary>
         <div className="mt-2"><NotUsedForm onDone={setDone} /></div>

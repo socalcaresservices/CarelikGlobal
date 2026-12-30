@@ -8,7 +8,6 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAvailabilityAttention, useAwsApi } from "./aws-workspace";
 import { AvailabilityReview } from "./readiness/availability-review";
 import { REQUEST_STATUS_LABEL } from "./readiness/format";
-import { InfoTip } from "./ui/info-tip";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 interface AnyRow { requestId: string; caregiverCode: string; caregiverName: string; status: string; reviewedAt: string | null; reviewNote: string | null }
@@ -35,7 +34,7 @@ export function AvailabilityRequestsPage() {
   return (
     <div className="max-w-5xl space-y-3">
       <p><Link to="/care-team" className="text-sm underline">← Care Team</Link></p>
-      <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Availability requests{att.data ? <span className="font-og-mono tabular-nums" data-testid="pending-count"> · {att.data.pending} pending</span> : null}</h1><InfoTip label="About this section">Caregivers&apos; requests to change their available hours.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Availability requests{att.data ? <span className="font-og-mono tabular-nums" data-testid="pending-count"> · {att.data.pending} pending</span> : null}</h1></div>
       {focus && pending.isSuccess && !stillPending ? (
         decided ? (
           <Card><p role="status" className="text-sm text-slate-900" data-testid="request-resolved">

@@ -274,7 +274,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
       ) : null}
       {selected && isResolved(selected.status) ? (
         <Card>
-          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">{clientLabel(selected)} · {selected.serviceName}</h2><InfoTip label="About this section">The selected care request and what has been decided about it.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">{clientLabel(selected)} · {selected.serviceName}</h2></div>
           <p className="mt-1 text-sm text-slate-700">This request is <span className="font-semibold">{selected.status.replaceAll("_", " ")}</span>{selected.assignedCaregiverName ? ` (${selected.assignedCaregiverName})` : ""}. Nothing to match or assign.</p>
           {selected.decision === "rejected" && selected.decisionReason ? <p className="mt-1 text-sm text-slate-800" data-testid="rejected-reason">Rejected. Reason shown to the family: {selected.decisionReason}</p> : null}
           {selected.decision === "closed" && selected.decisionReason ? <p className="mt-1 text-sm text-slate-800" data-testid="closed-reason">Closed by the office. Reason (not shown to the family): {selected.decisionReason}</p> : null}
@@ -289,7 +289,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
           {offerLink ? <div className="mt-3 rounded-lg bg-slate-50 p-3"><InfoTip label="Help">Secure fallback link. Caregivers with Ogevia access also see the opportunity in-app.</InfoTip><div className="mt-2 flex gap-2"><input readOnly value={offerLink} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1 text-xs" /><Button size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(offerLink)}>Copy</Button></div></div> : null}
         </Card>
         <Card>
-          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">Responses</h2><InfoTip label="About Responses">Caregivers who were offered this request and their answers.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">Responses</h2></div>
           {selected && selected.requestedMinutes > LONG_SHIFT_MINUTES ? <div className="mt-2"><LongShiftNotice minutes={selected.requestedMinutes} confirmed={longOk} onChange={setLongOk} /></div> : null}
           <div className="mt-3 space-y-2">{(offers.data?.offers ?? []).map((o) => <div key={o.offerId} className="flex items-center justify-between rounded-lg border border-slate-100 p-3"><div><p className="text-sm font-medium">{o.caregiverName}</p><p className="text-xs text-slate-500">{o.status.replaceAll("_"," ")}</p></div>{o.status==="available" ? <Button size="sm" loading={assign.isPending} disabled={!!selected && selected.requestedMinutes > LONG_SHIFT_MINUTES && !longOk} onClick={() => assign.mutate(o.offerId)}>Assign</Button> : null}</div>)}</div>
           {assign.isError ? <p role="alert" className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="assign-error">Nobody was assigned. {failureText(assign.error)}</p> : null}

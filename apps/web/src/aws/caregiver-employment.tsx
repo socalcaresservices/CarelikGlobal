@@ -155,7 +155,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
       ) : null}
       {d.history.length > 0 ? (
         <section aria-label="Employment history" className="text-sm">
-          <div className="flex items-center gap-1.5"><h4 className="font-semibold text-slate-950">History</h4><InfoTip label="About History">Earlier employment status changes.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h4 className="font-semibold text-slate-950">History</h4></div>
           <ul className="mt-1 space-y-0.5">{d.history.map((h, i) => (
             <li key={i}>{formatDateTime(h.at)} · {KIND_LABEL[h.kind] ?? h.kind}: {EMPLOYMENT_LABEL[h.employmentStatus]}{h.lastDayWorked ? `, last day ${formatDateOnly(h.lastDayWorked)}` : ""}{h.effectiveDate ? `, effective ${formatDateOnly(h.effectiveDate)}` : ""} · {h.reason}{h.by ? ` · ${h.by}` : ""}</li>))}</ul>
         </section>

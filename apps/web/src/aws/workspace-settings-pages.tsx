@@ -113,7 +113,7 @@ export function BrandingSettingsPage() {
   return (
     <div className="w-full space-y-3">
       <LeaveGuard page="this page" />
-      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-slate-950">Agency branding</h1><InfoTip label="About Agency branding">The name, color and logo your agency shows.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-slate-950">Agency branding</h1></div>
       <p className="text-sm"><Link to="/settings/visit-rules" className="font-medium underline">Visit rules</Link></p>
       <HelpLine details="Warning colors (such as ACTION NEEDED) stay red.">Shown to every role in your agency.</HelpLine>
       <div className="grid items-start gap-3 lg:grid-cols-2">
@@ -263,7 +263,7 @@ function LogoSettings() {
   }
   return (
     <Card className="space-y-2">
-      <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-900">Agency logo</h2><InfoTip label="About Agency logo">The logo shown in the sidebar and on printed reports.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-900">Agency logo</h2></div>
       {logo.data ? <img src={logo.data} alt="Current agency logo" className="h-14 max-w-[200px] object-contain" /> : <p className="text-sm text-slate-500">No logo yet.</p>}
       <label className="block text-sm font-medium text-slate-700">
         Logo image (PNG or JPEG, up to 512 KB)

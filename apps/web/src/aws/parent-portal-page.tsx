@@ -49,7 +49,7 @@ export function ParentPortalPage() {
   }
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Parent Portal</h1><InfoTip label="About Parent Portal">Parent access, signatures, documents and reported problems.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Parent Portal</h1></div>
       <div role="tablist" aria-label="Parent Portal" className="flex flex-wrap gap-1.5">
         {TABS.map(([k, name]) => (
           <button key={k} type="button" role="tab" id={`pp-tab-${k}`} aria-selected={tab === k} aria-controls="pp-panel" onClick={() => go({ tab: k })}
@@ -88,7 +88,7 @@ function ParentsTab({ onPreview }: { onPreview: (p: ParentRow) => void }) {
   return (
     <>
       <Card className="p-3">
-        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Parents with access</h2><InfoTip label="About Parents with access">Parents who have been invited and their access.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Parents with access</h2></div>
         {q.data.length === 0 ? <p className="mt-2 text-sm text-slate-700">Nobody has been invited yet. Choose a client below to invite a parent.</p> : (
           <div className="mt-2 overflow-x-auto">
             <table className="w-full text-left text-sm" aria-label="Parents with access">
@@ -116,7 +116,7 @@ function ParentsTab({ onPreview }: { onPreview: (p: ParentRow) => void }) {
         {err ? <p role="alert" className="mt-2 text-sm text-red-700">{err instanceof Error ? err.message : "That did not work. Please try again."}</p> : null}
       </Card>
       <Card className="p-3">
-        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Invite or change access for a client</h2><InfoTip label="About Invite or change access for a client">Invite a parent or change their access to a client.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Invite or change access for a client</h2></div>
         <label className="mt-2 block text-sm font-medium">Client
           <select value={clientId} onChange={(e) => setClientId(e.target.value)} className={`mt-1 block w-full ${field}`}>
             <option value="">Choose a client…</option>
@@ -135,9 +135,9 @@ function SignaturesTab() {
   const q = useQuery({ queryKey: ["family-office-responses", activeOrganizationId], retry: false, enabled: !!activeOrganizationId, queryFn: async () => (await api.get<{ responses: ResponseRow[] }>("/v1/family-office/responses", { organizationId: activeOrganizationId })).responses });
   return (
     <>
-      <Card className="p-3"><div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Waiting for a signature, and signed visits</h2><InfoTip label="About Waiting for a signature, and signed visits">Visits waiting for a parent&apos;s signature and visits already signed.</InfoTip></div><div className="mt-2"><FamilySigningPanel /></div></Card>
+      <Card className="p-3"><div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Waiting for a signature, and signed visits</h2></div><div className="mt-2"><FamilySigningPanel /></div></Card>
       <Card className="p-3">
-        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Signed documents</h2><InfoTip label="About Signed documents">Documents parents have signed.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Signed documents</h2></div>
         {q.isPending ? <p role="status" className="mt-2 text-sm text-slate-600">Loading…</p> : q.isError ? <div className="mt-2"><Unavailable what="The signed documents list" /></div>
           : <ResponseList rows={q.data.filter((r) => r.outcome === "confirmed")} empty="No parent has signed a visit yet." />}
       </Card>

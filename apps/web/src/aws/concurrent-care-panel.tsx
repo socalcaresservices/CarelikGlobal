@@ -268,20 +268,20 @@ export function ConcurrentCarePanel() {
               <li key={`${a.approval_id ?? a.shift_id}-${i}`} className="flex flex-wrap gap-x-2"><strong>{ATTENTION_LABEL[a.item]}</strong><span>{nameOf(a.client_id, "client")} · {nameOf(a.service_id, "service")}</span>{a.due_at ? <span className="text-slate-600">due {when(a.due_at)}</span> : null}{a.overdue ? <span className="font-semibold text-red-700">Overdue</span> : null}</li>
             ))}</ul>
           )}
-          {ov.permissions.billing || mayApprove ? <><div className="flex items-center gap-1.5"><h3 className="pt-2 text-sm font-semibold">This month's hours</h3><InfoTip label="About This month's hours">Hours for this client and service in the current month.</InfoTip></div><HoursTable /></> : null}
+          {ov.permissions.billing || mayApprove ? <><div className="flex items-center gap-1.5"><h3 className="pt-2 text-sm font-semibold">This month's hours</h3></div><HoursTable /></> : null}
         </div>
       ) : null}
       {tab === "approvals" ? (
         <div className="space-y-4">
           {mayApprove ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">New approval</h3><InfoTip label="About New approval">Records an approval before the overlap happens.</InfoTip></div><ApprovalForm ov={ov} urgent={false} /></section> : null}
           {ov.permissions.record_urgent ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">Urgent safety overlap (approved afterwards)</h3><InfoTip label="About Urgent safety overlap (approved afterwards)">Records an overlap that had to start before approval.</InfoTip></div><ApprovalForm ov={ov} urgent /></section> : null}
-          {ov.approvals ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">Approvals and history</h3><InfoTip label="About Approvals and history">Current and earlier approvals for this client and service.</InfoTip></div>{approvals.length === 0 ? <p className="text-sm text-slate-600">No approvals yet.</p> : <ul className="space-y-2">{approvals.map((a) => <ApprovalRow key={a.id} a={a} ov={ov} />)}</ul>}</section> : null}
+          {ov.approvals ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">Approvals and history</h3></div>{approvals.length === 0 ? <p className="text-sm text-slate-600">No approvals yet.</p> : <ul className="space-y-2">{approvals.map((a) => <ApprovalRow key={a.id} a={a} ov={ov} />)}</ul>}</section> : null}
         </div>
       ) : null}
       {tab === "reasons" ? (
         <div className="space-y-4">
           {ov.review_hours !== null && ov.permissions.configure ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">Review time</h3><InfoTip label="About Review time">How long management has to review an urgent overlap.</InfoTip></div><ReviewHours ov={ov} /></section> : ov.review_hours !== null ? <HelpLine>Urgent overlaps are reviewed within {ov.review_hours} hours.</HelpLine> : null}
-          {ov.reasons ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">Reasons</h3><InfoTip label="About Reasons">The reasons that can be chosen for an approval.</InfoTip></div>{ov.permissions.reasons ? <ReasonsEditor ov={ov} /> : <ul className="list-disc pl-5 text-sm">{ov.reasons.filter((r) => r.active).map((r) => <li key={r.id}>{r.label}</li>)}</ul>}</section> : null}
+          {ov.reasons ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">Reasons</h3></div>{ov.permissions.reasons ? <ReasonsEditor ov={ov} /> : <ul className="list-disc pl-5 text-sm">{ov.reasons.filter((r) => r.active).map((r) => <li key={r.id}>{r.label}</li>)}</ul>}</section> : null}
         </div>
       ) : null}
     </Card>
@@ -298,7 +298,7 @@ export function ConcurrentCareActionSection({ enabled }: { enabled: boolean }) {
   const overdue = items.filter((i) => i.overdue).length;
   return (
     <section aria-label="Concurrent care approvals" className="space-y-0.5" data-testid="cc-action-section">
-      <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-og-ink">Concurrent care approvals <span className="font-og-mono tabular-nums">{items.length}</span>{overdue ? <span className="ml-2 text-red-700">{overdue} overdue</span> : null}</h2><InfoTip label="About this section">Overlap requests and approvals that management can act on.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-og-ink">Concurrent care approvals <span className="font-og-mono tabular-nums">{items.length}</span>{overdue ? <span className="ml-2 text-red-700">{overdue} overdue</span> : null}</h2></div>
       <ul className="divide-y divide-og-line rounded-og border border-og-line bg-og-card">
         {items.map((a, i) => (
           <li key={`${a.approval_id ?? a.shift_id}-${i}`} className="flex flex-wrap items-center gap-x-3 px-2 py-1 text-sm">
