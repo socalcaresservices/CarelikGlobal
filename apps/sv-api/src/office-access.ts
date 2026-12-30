@@ -36,6 +36,7 @@ export const OFFICE_NEUTRAL_ROUTES: ReadonlySet<string> = new Set([
 /** Reads that stay closed to limited staff: they list people from account and staff tables that carry no office. */
 export const OFFICE_CLOSED_READS: ReadonlySet<string> = new Set([
   "GET /v1/accounts", "GET /v1/staff/duplicates", "GET /v1/staff/merge-preview", "GET /v1/staff-merges", "GET /v1/imports",
+  "GET /v1/care-alert-staff",      // staff names; choosing who receives care alerts is already closed to limited staff
 ]);
 /** POSTs that only read (or build a download from reads): run scoped like a GET. */
 export const OFFICE_READ_POSTS: ReadonlySet<string> = new Set(["POST /v1/matching/candidates", "POST /v1/readiness/evaluate", "POST /v1/exports", "POST /v1/continuity/pack"]);

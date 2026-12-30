@@ -432,7 +432,7 @@ Status: implemented and tested locally. NOT applied, NOT deployed. The route lis
 
 ## NOT ENFORCED or PARTIAL reads (5)
 - GET /v1/staff - PARTIAL: caregivers narrowed; other staff are all listed
-- GET /v1/care-alert-staff - NOT ENFORCED: staff names are not office-scoped
+- GET /v1/care-alert-staff - closed to limited staff (2026-12-30): staff names carry no office
 - GET /v1/cover-notification-settings - NOT ENFORCED: agency settings, not narrowed
 - GET /v1/sms-settings - NOT ENFORCED: agency SMS settings, not narrowed
 - GET /v1/sms-oncall - NOT ENFORCED: lists every office's on-call entry
