@@ -227,7 +227,7 @@ After two failed tries with the same approach, find the cause or change approach
 | I3 | Tenant isolation: another agency's people, offices, files and backup cannot be opened. | - | PASS | sv-api tenant-isolation-sweep (every route with all pending migrations, files and backup), `continuity`, `office-access-0171`, `one-shift-exception-0173`. Local, synthetic data |
 | I4 | Sign-in, invitations, password and code recovery, and the English/Spanish sign-in page still work. | - | BUILT | packages/auth suites, login-page and login-route tests, caregiver-signin-admin. Left: real invitation and recovery on TEST |
 | I5 | One caregiver works two offices and two services without a second profile, and payroll hours add up across both. | C5 | BUILT | One profile, two offices, two services: scheduled and worked hours add up (`office-gaps-0175`). Left: C5 visual; TEST |
-| I6 | Existing tests, type check, lint and build pass. | - | BUILT | Integration branch after the 2026-12-29 merges: lint, typecheck, build pass; web 2,073; sv-api 163; shared 120; ui 73; auth 157; infra unit 1,194 (with the regenerated pin); database suites 2,014 (infra) and 378 (sv-api). With the 0089-0102 layer loaded, infra database suites have 40 older failures that assume the chain ends at 0088 or that the layer is absent. Left: repeat at the release commit |
+| I6 | Existing tests, type check, lint and build pass. | - | PASS | At release commit `d3088237` (2026-12-30): lint, typecheck, build pass; web 2,104; sv-api 163; shared 120; ui 73; auth 157; infra unit 1,194; database suites 2,018 (infra) and 384 (sv-api), none skipped; CI validate, postgres and harness pass. The optional 0089-0102 layer is not part of this gate (40 older failures when it is loaded) |
 | I7 | Pages stay usable with 300 or more caregivers. Lists do not load everything at once. | S1 | PARTIAL | Caregiver list draws 100 rows at a time (`caregiver-list-paging`, 320 synthetic). Left: the server still sends every record; staff and client lists; load test |
 | I8 | (new) No destructive migration and no deletion of production data, at any step. New tables and columns only add; anything retired is kept and hidden. | - | BUILT | January pending migrations delete or change no existing row and drop no column (`january-protect-records`, review of 0176 and 0177). Holds only once the release is done as planned |
 
@@ -237,7 +237,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 9 | BUILT 63 | PARTIAL 12 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
+PASS 10 | BUILT 62 | PARTIAL 12 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
 Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was on TEST on 2026-12-29 (relayed; switches shiftExceptions, cprTbReceived, officeAccess and officeProfile ON; office limits not turned on). The rebuilt person panel followed in `b9f89e17` (`TEST-APPROVAL-2026-12-29-3.md`), not yet accepted. `33b46741` was approved and never deployed (`TEST-APPROVAL-2026-12-29-4.md`). TEST then served `428913d3` (`TEST-APPROVAL-2026-12-30.md`) and now serves `33cc2f9d` (`TEST-APPROVAL-2026-12-30-2.md`), not yet accepted. Nothing is on production. Owner acceptance so far is limited to the checks listed in the two `TEST-APPROVAL-2026-12-29*.md` files. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -324,7 +324,7 @@ Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was
 | I3 | PASS | yes | db suites including office-profile-0172.db.test.ts | N/A | TEST ef7a1ec9 |
 | I4 | BUILT | yes | web and auth suites | not captured | TEST ef7a1ec9 |
 | I5 | BUILT | partial | office-gaps-0175.db.test.ts, office-assignments.test.tsx | not captured | TEST ef7a1ec9 |
-| I6 | BUILT | partial | see evidence | N/A | TEST ef7a1ec9 |
+| I6 | PASS | yes | test:all, lint, typecheck, build, CI at d3088237 | N/A | TEST d3088237 |
 | I7 | PARTIAL | partial | caregiver-list-paging.test.tsx | not captured | TEST ef7a1ec9 |
 | I8 | BUILT | yes | review of pending migrations | N/A | TEST ef7a1ec9 |
 
@@ -434,4 +434,4 @@ The Owner's directives name "32 BUILT and six PARTIAL" per session but no row ID
 | 1 (integration, pins, backend contracts, tracker) | D1-D4, D7-D10, E1, E2, E4, E5, E7, F5, G1-G4, G6, G8, G9, G12, G13, H2, H5, H6, I1, I2, I4, I5, I6, I8 | B8, B9, G5, G10, G11, I7 |
 | 2 (visual, screenshots, responsive, interface checks) | A3-A9, B1-B7, P1-P10, F3, F6, F7, F9, H1, H3, H4, H8 | A1, A2, F2, F4, G7, D6 |
 
-D7 left Session 1's BUILT list on 2026-12-30 (PASS). A row Session 2 has checked locally stays BUILT until its TEST and Owner acceptance gates are met.
+D7 and I6 left Session 1's BUILT list on 2026-12-30 (PASS). A row Session 2 has checked locally stays BUILT until its TEST and Owner acceptance gates are met.
