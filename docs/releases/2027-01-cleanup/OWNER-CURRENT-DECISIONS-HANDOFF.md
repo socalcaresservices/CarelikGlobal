@@ -57,6 +57,8 @@ Source for every entry unless stated: Owner PR #185 comment of 2026-12-28, https
 
 Screen wording chosen by the screens track to fit OD-1228-02 (not a new Owner decision): the holds report and chip that said "Admin Approved" now say "Owner exception".
 
+**Owner, 2026-12-30 (to the lead):** only the training called "training" blocks new shifts; other required trainings do not ("thats okay"). E5 retirement approved for TEST. D9 report must carry names.
+
 ## Open questions
 
 None recorded that stop work. The Owner still has to confirm the E3 list of blocks (row E3, BLOCKED).

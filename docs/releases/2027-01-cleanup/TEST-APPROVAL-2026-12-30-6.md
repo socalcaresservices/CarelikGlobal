@@ -16,5 +16,5 @@ Status: approved and deployed.
 
 ## Result
 - Lead's own read at 19:50 UTC: `https://demo.ogevia.com` and `https://d2xumch5w0izfg.cloudfront.net` both serve `70c3b543`; `index.html` last modified 19:48:18 UTC.
-- The CloudShell post-deploy output was not received, so the API checks are not confirmed here.
+- Full CloudShell output received from the Owner: `POST-DEPLOY CHECK OK (release 70c3b543c99db44a4a513737b17912f2f787ac42, serviceDelivery on)`; 432 routes, 0 added; database unchanged (ledger 0177).
 - Owner acceptance: not yet given.
