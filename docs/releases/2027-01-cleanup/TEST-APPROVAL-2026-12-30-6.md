@@ -12,4 +12,9 @@
 | Condition | CI passes on the commit (passed: validate, postgres, harness) |
 | Not covered | Any later commit |
 
-Status: approved. Not yet deployed.
+Status: approved and deployed.
+
+## Result
+- Lead's own read at 19:50 UTC: `https://demo.ogevia.com` and `https://d2xumch5w0izfg.cloudfront.net` both serve `70c3b543`; `index.html` last modified 19:48:18 UTC.
+- The CloudShell post-deploy output was not received, so the API checks are not confirmed here.
+- Owner acceptance: not yet given.
