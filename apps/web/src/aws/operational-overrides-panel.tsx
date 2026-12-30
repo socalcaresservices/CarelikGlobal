@@ -2,14 +2,31 @@ import { useState } from "react";
 import { Button, Card } from "@carelik/ui";
 import { isSwitchedOff } from "./home-labels-data";
 import { useOrganization } from "@/providers/organization-provider";
-import { FAMILY_LABEL, FLAG_LABEL, REASON_LABEL, REVIEW_LABEL, useOperationalOverrides, useOverrideCommand, type OverrideFamily } from "./operational-overrides-data";
+import { Link } from "react-router-dom";
+import { caregiverName, useCaregivers } from "./care-team-admin";
+import { FAMILY_LABEL, FLAG_LABEL, REASON_LABEL, REVIEW_LABEL, useOperationalOverrides, useOverrideCommand, type OoGap, type OverrideFamily } from "./operational-overrides-data";
 import { InfoTip } from "./ui/info-tip";
-import { HelpLine } from "./ui/help-line";
 
 const field = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 const lab = "block text-xs font-medium text-slate-600";
 const err = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
+
+/** Caregivers whose background clearance, or its paperwork, is missing: each one named and linked to the record where it is fixed. */
+function RequirementGaps({ gaps }: { gaps: OoGap[] }) {
+  const names = new Map((useCaregivers().data ?? []).map((c) => [c.caregiverRecordId, caregiverName(c)] as const));
+  if (gaps.length === 0) return null;
+  // The server sends these rows with camel-case keys; the older spelling is read too so nothing goes blank.
+  const idOf = (g: OoGap) => (g as OoGap & { caregiverRecordId?: string }).caregiverRecordId ?? g.caregiver_record_id;
+  return (
+    <div data-testid="requirement-gaps"><h3 className="text-sm font-medium">Worker requirements</h3>
+      <ul className="text-sm">{gaps.map((g) => { const id = idOf(g); return (
+        <li key={`${id}-${g.requirement}`} className="flex flex-wrap items-center gap-x-2 border-t border-slate-100 py-1">
+          {id ? <Link className="font-semibold text-og-link underline" to={`/care-team/${id}?tab=readiness`}>{names.get(id) ?? "Open the caregiver"}</Link> : null}
+          <span>{g.gap === "clearance_missing" ? "Clearance missing" : "Clearance obtained, paperwork missing"} ({g.requirement}){g.statement ? `: ${g.statement}` : ""}</span>
+        </li>); })}</ul></div>
+  );
+}
 
 function FlagRow({ id, text }: { id: string; text: string }) {
   const run = useOverrideCommand();
@@ -86,7 +103,7 @@ export function OverrideSettingsSection({ enabled }: { enabled: boolean }) {
   return (
     <Card data-testid="override-settings" className="space-y-3 p-4">
       <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-900">Who can decide, and work-hour limits</h2><InfoTip label="About Who can decide, and work-hour limits">Who may approve scheduling overrides and the work-hour limits. Legally required background clearance cannot be overridden by anyone. A missing clearance and missing paperwork for a clearance already obtained are shown separately below.</InfoTip></div>
-      {newRules ? <HelpLine>Only you, the Owner, can make scheduling overrides.</HelpLine> : <fieldset className="space-y-1"><legend className="text-sm font-medium">Managers who may record decisions</legend>
+      {newRules ? <p className="text-xs text-slate-600">Only you, the Owner, can make scheduling overrides.</p> : <fieldset className="space-y-1"><legend className="text-sm font-medium">Managers who may record decisions</legend>
         {FAMILIES.map((f) => <div key={f} className="flex flex-wrap items-center gap-3 text-sm"><span className="w-48">{FAMILY_LABEL[f]}</span>{ROLES.map((r) => <label key={r} className="flex items-center gap-1"><input type="checkbox" checked={has(f, r)} onChange={(e) => void act({ action: "set_delegation", family: f, role: r, enabled: e.target.checked, reason: "Changed in settings" }, "Saved.")} />{r.replace("organization_", "").replace("_", " ")}</label>)}</div>)}
       </fieldset>}
       {newRules ? <fieldset className="space-y-1"><legend className="text-sm font-medium">Who may approve records (besides you)</legend>
@@ -100,11 +117,7 @@ export function OverrideSettingsSection({ enabled }: { enabled: boolean }) {
         <Button type="submit" variant="secondary" className="min-h-11">Save limits</Button>
       </form>
       {d.workHourPolicy?.applies ? <p className="text-xs text-slate-600">Current: {Math.round((d.workHourPolicy.max_daily_minutes ?? 0) / 60)} h per day, {Math.round((d.workHourPolicy.max_weekly_minutes ?? 0) / 60)} h per week.</p> : null}
-      {d.requirementGaps.length ? (
-        <div><div className="flex items-center gap-1.5"><h3 className="text-sm font-medium">Worker requirements</h3><InfoTip label="About Worker requirements">Background and document requirements for workers.</InfoTip></div>
-          <ul className="text-sm">{d.requirementGaps.map((g) => <li key={g.caregiver_record_id + g.requirement} className="border-t border-slate-100 py-1">{g.gap === "clearance_missing" ? "Clearance missing" : "Clearance obtained, paperwork missing"} ({g.requirement}): {g.statement}
-            {g.gap === "clearance_obtained_documentation_missing" ? null : null}</li>)}</ul></div>
-      ) : null}
+      <RequirementGaps gaps={d.requirementGaps} />
       {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
       {msg ? <p role="status" className="text-sm text-green-800">{msg}</p> : null}
     </Card>

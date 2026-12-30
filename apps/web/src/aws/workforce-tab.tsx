@@ -80,7 +80,7 @@ function Unfilled({ caps, scope }: { caps: Map<string, Capacity>; scope: ReturnT
   const unfilled = (q.data ?? []).filter((s) => s.coverageState === "needs_coverage" && Date.parse(s.endsAt) >= now && scope.clientIn(s.clientId)).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   return (
     <section aria-label="Unfilled shifts" className="space-y-1" data-testid="unfilled-shifts">
-      <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Unfilled shifts, next 7 days{scope.county ? ` (clients in ${scope.county === "none" ? "no county" : `${scope.county} County`})` : ""}: <span className="font-og-mono tabular-nums">{unfilled.length}</span></h3><InfoTip label="About this section">Shifts without a caregiver in the next 7 days.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Unfilled shifts, next 7 days{scope.county ? ` (clients in ${scope.county === "none" ? "no county" : `${scope.county} County`})` : ""}: <span className="font-og-mono tabular-nums">{unfilled.length}</span></h3></div>
       {unfilled.length === 0 ? <p className="text-sm text-og-sub">Every shift in the next 7 days has a caregiver.</p> : (
         <ul className="space-y-1">
           {unfilled.map((s) => (
@@ -142,12 +142,11 @@ export function WorkforceTab() {
   return (
     <Card className="space-y-3 p-3" data-testid="workforce-tab">
       <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Workforce</h2><InfoTip label="About Workforce">Who can cover unfilled care. Nothing is assigned, called or messaged here; the server checks service approval, availability, compliance, overlap and hours when you assign.</InfoTip></div>
-      <section aria-label="Filters" className="space-y-1 rounded-md border border-og-line p-2" data-testid="workforce-scope-bar">
+      <section aria-label="Filters" data-testid="workforce-scope-bar">
         <div className="flex flex-wrap items-end gap-2">
           {scope.facets.ready ? <label className="text-xs font-semibold text-og-sub">County<select value={scope.county} onChange={(e) => scope.setCounty(e.target.value)} className={field2} data-testid="wf-county"><option value="">All counties</option>{counties.map((c) => <option key={c} value={c}>{c}</option>)}<option value="none">No county set</option></select></label> : null}
           {!scope.headerOnly && scope.officesOn && scope.offices.length > 0 ? <label className="text-xs font-semibold text-og-sub">Caregiver office<select value={scope.office} onChange={(e) => scope.setOffice(e.target.value)} className={field2} data-testid="wf-office"><option value="">All offices</option>{scope.offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}<option value="none">No office</option></select></label> : null}
         </div>
-        <div data-testid="workforce-county-note"><HelpLine>Scope: {scope.scopeLine}. A caregiver with two offices counts under each, so office totals overlap: never add them. All offices counts each caregiver once. Workload is agency-wide, not per office. An office does not mean assigned. County matches any county served (clients and unfilled shifts: the client's service county).</HelpLine></div>
       </section>
       {scope.blocked ? <p data-testid="workforce-blocked" className="text-sm font-semibold text-red-700">Unavailable. {scope.reason} The caregiver counts, the table and the unfilled shifts are not shown, and this is not zero.</p> : null}
       {checks || d.readiness.isError || !hasPermission("readiness.read") ? (
@@ -159,7 +158,7 @@ export function WorkforceTab() {
       {!scope.blocked ? <>
       <Unfilled caps={caps} scope={scope} />
       <section aria-label="Training and compliance" className="space-y-1" data-testid="compliance-summary">
-        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Training and compliance</h3><InfoTip label="About Training and compliance">CPR, TB and hold status by caregiver group.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Training and compliance</h3></div>
         {docsUnavailable ? <p className="text-sm text-og-sub" data-testid="docs-unavailable">Required-document status is unavailable{d.canSeeDocs ? " (it could not be loaded)" : " for your role"}. Groups that depend on it are not shown as zero.</p> : null}
         <div role="group" aria-label="Compliance groups" className="flex flex-wrap gap-1.5">
           <button type="button" aria-pressed={group === "all"} onClick={() => setGroup("all")} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${group === "all" ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>All <span className="font-og-mono tabular-nums">{inScope.length}</span></button>
@@ -169,15 +168,9 @@ export function WorkforceTab() {
             return <button key={g.key} type="button" title={g.hint} aria-pressed={group === g.key} onClick={() => setGroup(g.key)} data-testid={`cg-${g.key}`} className={`min-h-11 rounded-full border px-3 text-sm md:min-h-8 ${group === g.key ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{g.label} <span className="font-og-mono tabular-nums">{n}</span></button>;
           })}
         </div>
-        <ul className="list-disc space-y-0.5 pl-5 text-xs text-og-sub">
-          <li>A caregiver can be in more than one group, so the groups are not added up.</li>
-          <li>“Fully compliant” means CPR and TB verified and valid, none ending within 30 days, and no hold.</li>
-          <li>CPR and TB are the only required work documents in the readiness records; no other training records exist there, so none are shown.</li>
-          <li>Service-specific qualification is the service approval column. Open a caregiver to review or renew documents.</li>
-        </ul>
       </section>
       <section aria-label="Caregivers" className="space-y-2">
-        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Caregivers</h3><InfoTip label="About Caregivers">Caregivers with their approvals, workload, coverage area and availability.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Caregivers</h3></div>
         {failed.length > 0 ? <p data-testid="workforce-failed" className="text-sm text-red-700">Could not load {failed.join(", ")}. Those columns are shown as unavailable, not as empty or zero.</p> : null}
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs font-semibold text-og-sub">Search<input value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} className={field} placeholder="Name or code" /></label>
@@ -199,8 +192,11 @@ export function WorkforceTab() {
             </table>
           </div>
         ) : null}
-        <details className="text-xs text-og-sub" data-testid="workforce-legend"><summary className="min-h-11 cursor-pointer py-2 font-semibold md:min-h-6 md:py-0">What each column means (eight different things)</summary>
+        <details className="text-xs text-og-sub" data-testid="workforce-legend"><summary className="min-h-11 cursor-pointer py-2 font-semibold md:min-h-6 md:py-0">How to read this page</summary>
           <ul className="list-disc space-y-0.5 pl-5">
+            <li data-testid="workforce-county-note">Scope: {scope.scopeLine}. A caregiver with two offices counts under each, so office totals overlap: never add them. All offices counts each caregiver once. Workload is agency-wide, not per office. An office does not mean assigned. County matches any county served (clients and unfilled shifts: the client's service county).</li>
+            <li>A caregiver can be in more than one compliance group, so the groups are not added up. “Fully compliant” means CPR and TB verified and valid, none ending within 30 days, and no hold.</li>
+            <li data-testid="workforce-notes">Remaining capacity is the caregiver's own weekly limit, else the agency policy ({policy?.applies && policy.maxWeeklyMinutes ? `${formatDuration(policy.maxWeeklyMinutes)} a week` : "no weekly policy set"}). A caregiver with no limit shows “No limit set”, not unlimited. Nothing here assigns anyone.</li>
             <li><strong>Employment status</strong>: onboarding, ready, active or inactive. Not a permission to take a shift.</li>
             <li><strong>Service approval</strong>: the services the agency approved the caregiver for today. Approval for two services does not make the caregiver eligible for a particular shift.</li>
             <li><strong>Availability</strong>: the hours the caregiver says they can work (open the row). It is not a schedule.</li>
@@ -210,7 +206,6 @@ export function WorkforceTab() {
             <li><strong>Coverage area</strong>: the counties and offices on record. It shows where a caregiver may serve, not where they are scheduled.</li>
             <li><strong>Actual scheduling eligibility</strong>: decided for one shift at a time (time, client, service, availability, compliance, overlap, hours). See “Eligible caregivers” on each unfilled shift; the server checks it again on assignment.</li>
           </ul></details>
-        <div data-testid="workforce-notes"><HelpLine>Remaining capacity is the caregiver's own weekly limit, else the agency policy ({policy?.applies && policy.maxWeeklyMinutes ? `${formatDuration(policy.maxWeeklyMinutes)} a week` : "no weekly policy set"}). A caregiver with no limit shows “No limit set”, not unlimited. Nothing here assigns anyone.</HelpLine></div>
       </section>
       </> : null}
     </Card>

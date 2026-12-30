@@ -180,7 +180,7 @@ function FinancialTab({ moneyBars, missingRates, style, colors, loading, failed 
       {loading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {failed ? <p role="alert" className="text-sm text-red-700">The figures could not be loaded. They are not shown as zero.</p> : null}
       {!loading && !failed ? <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4">
-        <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Billing and potential revenue opportunities</h2><InfoTip label="About Billing and potential revenue opportunities">Approved billing and the estimated value of unused hours.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Billing and potential revenue opportunities</h2></div>
         <DashboardVisual title="Approved billing and potential unused value" style={style} colors={colors} current="bar"
           data={moneyBars.map(({ label, cents }) => ({ label, value: cents, display: moneyLabel(cents) ?? "Unavailable" }))} />
         {moneyBars.length === 0 ? <p className="text-sm text-og-sub">No rated authorizations cover this month, so no dollar figures are available.</p> : null}
@@ -254,7 +254,6 @@ export function AwsHomePage() {
     <div className="space-y-3">
       <PageHeader
         title="Dashboard"
-        lead="Current staffing, documents, visit review and hours, with links to each list."
         action={
           <div className="flex flex-wrap items-center gap-3">
           {tab !== "utilisation" ? <><label className="flex items-center gap-2 text-xs font-semibold text-og-sub">
@@ -316,8 +315,8 @@ export function AwsHomePage() {
           <p className="text-sm text-og-sub">{ending} {ending === 1 ? "authorization ends" : "authorizations end"} within 30 days. Review end dates to see which unused hours may expire.</p>
           <Link className={linkClass} to="/service-verification/reports?view=reconciliation">Review client authorizations</Link>
         </article>
-        {isOwnerFinance ? <article className="space-y-2 rounded-og border border-og-line bg-og-card p-4" data-testid="billing-pointer">
-          <div className="flex items-center gap-1.5"><h2 className="text-lg font-bold text-og-ink">Billing and potential value</h2><InfoTip label="About Billing and potential value">Approved billing and estimated value of unused hours. Approved billing and the estimated value of unused hours now live in one place.</InfoTip></div>
+        {isOwnerFinance ? <article className="flex flex-wrap items-center justify-between gap-2 self-start rounded-og border border-og-line bg-og-card px-4 py-3" data-testid="billing-pointer">
+          <h2 className="text-lg font-bold text-og-ink">Billing and potential value</h2>
           <Link className={linkClass} to="/?tab=financial" data-testid="to-financial-tab">Open the Financial tab</Link>
         </article> : null}
         <article className="space-y-3 rounded-og border border-og-line bg-og-card p-4">
@@ -355,7 +354,7 @@ export function AwsHomePage() {
         <div className="space-y-3 pb-3">
       <section aria-labelledby="util-heading" className="space-y-1">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5"><h2 id="util-heading" className="text-sm font-semibold text-og-ink">Hours this month</h2><InfoTip label="About Hours this month">Where this month&apos;s authorized hours stand.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h2 id="util-heading" className="text-sm font-semibold text-og-ink">Hours this month</h2></div>
           {rows.length > 0 ? <CollapseButton collapsed={hoursFolded} onToggle={toggleHours} label="the hours" /> : null}
         </div>
         {utilisation.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
@@ -405,7 +404,7 @@ export function AwsHomePage() {
       {isOwnerFinance && finance.showSection ? (
         <section aria-labelledby="finance-heading" className="space-y-1">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5"><h2 id="finance-heading" className="text-sm font-semibold text-og-ink">Financial impact</h2><InfoTip label="About Financial impact">Billable value and unused hours value for the month.</InfoTip></div>
+            <div className="flex items-center gap-1.5"><h2 id="finance-heading" className="text-sm font-semibold text-og-ink">Financial impact</h2></div>
             <CollapseButton collapsed={financeFolded} onToggle={toggleFinance} label="the figures" />
           </div>
           <div className="space-y-1.5 rounded-og border border-og-line bg-og-card px-3 py-2">
