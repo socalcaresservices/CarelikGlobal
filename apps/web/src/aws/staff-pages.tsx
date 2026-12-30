@@ -14,6 +14,7 @@ import { Drawer } from "./ui/drawer";
 import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
 import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 import { OfficeAccessSwitch, PersonOfficeAccess } from "./office-access";
+import { PersonDelegations } from "./person-delegations";
 import { PossibleDuplicates } from "./staff-duplicates";
 import { PageHeader } from "./ui/page-header";
 import { useCaregivers, type Caregiver } from "./care-team-admin";
@@ -471,6 +472,7 @@ function ManagePanel({ row, caregiver, canManage, canAccounts, canCaregivers, ty
           </p>
         </div>
         {row.userId ? <PersonOfficeAccess userId={row.userId} personName={row.displayName} /> : null}
+        <PersonDelegations systemRole={row.systemRole} />
         <div className={`${panelBlock} border-t border-og-line pt-3`}>
           <p className="flex items-center justify-between gap-2"><span className={panelLabel}>Sign-in</span><span className={SIGN_IN[row.accessStatus].pill}>{SIGN_IN[row.accessStatus].label}</span></p>
           <div className="flex flex-wrap items-center gap-2">
