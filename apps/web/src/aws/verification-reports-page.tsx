@@ -127,7 +127,7 @@ export function VerificationReportsPage() {
   const def = REPORTS.find((r) => r.key === report)!;
   return (
     <div className="w-full space-y-3" data-org={activeOrganizationId ?? undefined}>
-      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Visits &amp; EVV</h1><InfoTip label="About Visits and EVV">Visit verification reports.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Visits</h1><InfoTip label="About Visits">Visit verification reports.</InfoTip></div>
       <VisitsEvvTabs active={tabForReport(report)} verificationOn />
       {tabForReport(report) === null ? <p className="text-xs text-slate-600">Related report: {def.title}. Billing approval stays on the <Link to="/billing-review" className="underline">Billing</Link> screen.</p> : <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">{def.title}</h2><InfoTip label={`About ${def.title}`}>{"{def.description}"}</InfoTip></div>}
       <p className="text-sm text-slate-600">{def.hint}</p>

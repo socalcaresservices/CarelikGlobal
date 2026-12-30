@@ -369,17 +369,19 @@ describe("Staff", () => {
     expect(await screen.findByText("Only an administrator can manage staff.")).toBeInTheDocument();
     expect(api.calls.some((c) => c.path === "/v1/staff")).toBe(false);   // nothing is even requested
     const nav = screen.getByRole("navigation", { name: "Main" });
-    fireEvent.click(within(nav).getByRole("button", { name: /^Caregivers/ }));
     expect(within(nav).getByRole("link", { name: "Caregivers" })).toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "People" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "People" })).toBeNull();   // not a menu line and not a tab
   });
 
-  it("the owner's Setup menu has the mockup's labels in order; Roles and access, Staff Types and Accounts belong to People", async () => {
+  it("the owner's Setup tabs have the mockup's labels in order; Roles and access, Staff Types and Accounts belong to People", async () => {
     renderAt("/staff", "organization_owner");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(nav).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: "Agency and offices" }).getAttribute("href")).toBe("/settings/offices");
-    for (const gone of ["Staff", "Staff Types", "Roles & Permissions", "Agency Settings", "Accounts"]) expect(within(nav).queryByRole("link", { name: gone })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Setup" })).toHaveAttribute("aria-current", "page");
+    const setup = screen.getByRole("navigation", { name: "Setup pages" });
+    expect(within(setup).getAllByRole("link").map((a) => a.textContent).slice(0, 2)).toEqual(["People", "Agency and offices"]);
+    expect(within(setup).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
+    expect(within(setup).getByRole("link", { name: "Agency and offices" }).getAttribute("href")).toBe("/settings/offices");
+    for (const gone of ["Staff", "Staff Types", "Roles & Permissions", "Agency Settings", "Accounts"]) { expect(within(nav).queryByRole("link", { name: gone })).toBeNull(); expect(within(setup).queryByRole("link", { name: gone })).toBeNull(); }
     const tabs = screen.getByRole("navigation", { name: "People pages" });
     expect(within(tabs).getByRole("link", { name: "Roles and access" }).getAttribute("href")).toBe("/settings/roles");
     await screen.findByRole("table", { name: "People" });
@@ -388,7 +390,8 @@ describe("Staff", () => {
     cleanup();
     renderAt("/settings/roles", "organization_owner");
     const settingsNav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(settingsNav).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
+    expect(within(settingsNav).getByRole("link", { name: "Setup" })).toHaveAttribute("aria-current", "page");
+    expect(within(screen.getByRole("navigation", { name: "Setup pages" })).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
   });
 
   it("search and the Staff Type, Role and Status filters narrow the list; Clear Filters brings everyone back", async () => {

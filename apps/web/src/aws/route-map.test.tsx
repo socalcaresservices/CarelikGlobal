@@ -127,67 +127,93 @@ describe("route map: every mapped route is reachable by its authorised role", ()
   });
 });
 
-const openAllSections = (nav: HTMLElement) => { for (const b of Array.from(nav.querySelectorAll<HTMLElement>('[data-nav-level="section"][aria-expanded="false"]'))) fireEvent.click(b); };
-const linkNames = async () => {
-  const nav = await screen.findByRole("navigation", { name: "Main" });
-  openAllSections(nav);   // a group is closed until the page moves into it or the person opens it
-  return within(nav).getAllByRole("link").map((a) => a.textContent?.replace(/\d+$/, ""));
-};
-const sectionNames = async (nav: HTMLElement) => within(nav).queryAllByTestId("nav-section").map((e) => e.querySelector("button")?.textContent?.replace(/\d+$/, "") ?? e.textContent?.replace(/\d+$/, ""));
+const LINES = ["Dashboard", "Action needed", "Clients", "Caregivers", "Schedule", "Approvals", "Reports", "Setup"];
+const mainNav = () => screen.findByRole("navigation", { name: "Main" });
+const lineNames = async () => within(await mainNav()).getAllByRole("link").map((a) => a.textContent?.replace(/\d+$/, ""));
+/** Opens a menu line and returns the tabs above its page (none where the line has one page). */
+async function tabsOf(line: string): Promise<HTMLElement[]> {
+  const nav = await mainNav();
+  fireEvent.click(within(nav).getByRole("link", { name: line }));
+  await waitFor(() => expect(within(nav).getByRole("link", { name: line })).toHaveAttribute("aria-current", "page"));
+  const strip = screen.queryByTestId("section-tabs");
+  return strip ? within(strip).getAllByRole("link") : [];
+}
+const names = (links: HTMLElement[]) => links.map((a) => a.textContent?.replace(/\d+$/, ""));
+/** Every page name this person can reach from the menu: the lines and the tabs under each. */
+async function everyPage() {
+  const lines = await lineNames();
+  const all = [...lines];
+  for (const line of lines) all.push(...names(await tabsOf(line!)));
+  return all;
+}
 
 describe("route map: the menu shows each destination only to the roles that hold its permission", () => {
-  it("manager: the agreed groups; the related pages are sidebar items and there is no strip of tabs", async () => {
+  it("manager: the eight lines, and under each the pages this role may open, as tabs in the agreed order", async () => {
     renderAt("/", "manager");
-    expect(await linkNames()).toEqual(["Dashboard", "Action Needed", "Clients", "Authorization changes", "Caregivers", "Recruiting", "Documents", "Schedule", "Calendar", "Requests", "Billing", "Visits & EVV", "Outage records", "Records history", "All reports", "Overview", "Visits", "Client schedule", "Services", "Outage backup"]);
-    expect(await sectionNames(screen.getByRole("navigation", { name: "Main" }))).toEqual(["Dashboard", "Action Needed", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup"]);
-    expect(screen.queryByRole("navigation", { name: "Section tabs" })).toBeNull();
+    expect(await lineNames()).toEqual(LINES);
+    expect(names(await tabsOf("Dashboard"))).toEqual([]);
+    expect(names(await tabsOf("Action needed"))).toEqual([]);
+    expect(names(await tabsOf("Clients"))).toEqual(["Clients", "Authorization changes"]);
+    expect(names(await tabsOf("Caregivers"))).toEqual(["Caregivers", "Recruiting", "Documents"]);
+    expect(names(await tabsOf("Schedule"))).toEqual(["Schedule", "Calendar", "Requests"]);
+    expect(names(await tabsOf("Approvals"))).toEqual(["Billing", "Visits", "Outage records"]);
+    expect(names(await tabsOf("Reports"))).toEqual(["All reports", "Overview", "Visits", "Client schedule", "Records history"]);
+    expect(names(await tabsOf("Setup"))).toEqual(["Services", "Outage backup"]);
   });
 
   it("scheduler (shifts.manage, care_requests.read, no billing, no documents): sees Schedule with Requests under it, never Services, Accounts, Documents, Recruiting", async () => {
     renderAt("/", "scheduler");
-    const names = await linkNames();
-    expect(names).toContain("Schedule");
-    expect(names).toContain("Requests");
-    expect(names).toContain("Authorization changes"); // shifts.manage may open the Authorization changes screen
-    for (const hidden of ["Agency and offices", "Services", "Accounts", "Caregivers", "Billing", "Documents", "Recruiting", "Outage backup", "Outage records"]) expect(names).not.toContain(hidden);
+    const all = await everyPage();
+    expect(all).toContain("Schedule");
+    expect(all).toContain("Requests");
+    expect(all).toContain("Authorization changes"); // shifts.manage may open the Authorization changes screen
+    for (const hidden of ["Agency and offices", "Services", "Accounts", "Caregivers", "Billing", "Documents", "Recruiting", "Outage backup", "Outage records", "Setup"]) expect(all).not.toContain(hidden);
   });
 
-  it("owner also sees Agency and offices; Accounts is reached from People, not the menu; the manager sees neither", async () => {
+  it("owner also sees Agency and offices; Accounts is reached from People, not the menu or its tabs; the manager sees neither", async () => {
     renderAt("/", "organization_owner");
-    const nav = await screen.findByRole("navigation", { name: "Main" });
-    openAllSections(nav);
-    expect(within(nav).getByRole("link", { name: "Agency and offices" }).getAttribute("href")).toBe("/settings/offices");
-    expect(within(nav).queryByRole("link", { name: "Accounts" })).toBeNull();
+    const setup = await tabsOf("Setup");
+    expect(setup.find((a) => a.textContent === "Agency and offices")?.getAttribute("href")).toBe("/settings/offices");
+    expect(screen.queryByRole("link", { name: "Accounts" })).toBeNull();
     cleanup();
     renderAt("/", "manager");
-    const nav2 = await screen.findByRole("navigation", { name: "Main" });
-    openAllSections(nav2);
-    expect(within(nav2).getByRole("link", { name: "Services" }).getAttribute("href")).toBe("/settings/services");
-    expect(within(nav2).queryByRole("link", { name: "Agency and offices" })).toBeNull();
-    expect(within(nav2).queryByRole("link", { name: "Accounts" })).toBeNull();
+    const setup2 = await tabsOf("Setup");
+    expect(setup2.find((a) => a.textContent === "Services")?.getAttribute("href")).toBe("/settings/services");
+    expect(names(setup2)).not.toContain("Agency and offices");
+    expect(screen.queryByRole("link", { name: "Accounts" })).toBeNull();
   });
 
   it("caregiver: My Schedule, Verify Visit, Availability and My documents, nothing else", async () => {
     renderAt("/my-shifts", "caregiver");
-    expect(await linkNames()).toEqual(["My Schedule", "Verify Visit", "Availability", "My documents"]);
+    expect(await lineNames()).toEqual(["My Schedule", "Verify Visit", "Availability", "My documents"]);
+    expect(screen.queryByTestId("section-tabs")).toBeNull();
   });
 
-  it("no destination appears twice in the sidebar", async () => {
+  it("no destination appears twice: not among the lines, and not among the tabs of any line", async () => {
     renderAt("/", "manager");
-    const names = await linkNames();
-    expect(new Set(names).size).toBe(names.length);
+    const lines = await lineNames();
+    expect(new Set(lines).size).toBe(lines.length);
+    const seen: string[] = [];
+    for (const line of lines) {
+      const hrefs = (await tabsOf(line!)).map((a) => a.getAttribute("href")!);
+      expect(new Set(hrefs).size, line).toBe(hrefs.length);
+      seen.push(...hrefs);
+    }
+    expect(new Set(seen).size).toBe(seen.length);
   });
 
   it("the links open the existing addresses", async () => {
     renderAt("/", "manager");
-    const nav = await screen.findByRole("navigation", { name: "Main" });
-    openAllSections(nav);
-    const href = (name: string) => within(nav).getByRole("link", { name }).getAttribute("href");
-    expect(href("Requests")).toBe("/schedule/shift-requests");
-    expect(href("Calendar")).toBe("/service-verification/reports?view=calendar");
-    expect(href("Authorization changes")).toBe("/authorization-impacts");
-    fireEvent.click(within(nav).getByRole("link", { name: "Services" }));
+    const href = (links: HTMLElement[], name: string) => links.find((a) => a.textContent === name)?.getAttribute("href");
+    const schedule = await tabsOf("Schedule");
+    expect(href(schedule, "Requests")).toBe("/schedule/shift-requests");
+    expect(href(schedule, "Calendar")).toBe("/service-verification/reports?view=calendar");
+    expect(href(await tabsOf("Clients"), "Authorization changes")).toBe("/authorization-impacts");
+    const setup = await tabsOf("Setup");
     await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent("services"));
-    await waitFor(() => expect(within(nav).getByRole("link", { name: "Services" })).toHaveAttribute("aria-current", "page"));
+    expect(setup.find((a) => a.textContent === "Services")).toHaveAttribute("aria-current", "page");
+    fireEvent.click(setup.find((a) => a.textContent === "Outage backup")!);
+    await waitFor(() => expect(within(screen.getByTestId("section-tabs")).getByRole("link", { name: "Outage backup" })).toHaveAttribute("aria-current", "page"));
+    expect(within(await mainNav()).getByRole("link", { name: "Setup" })).toHaveAttribute("aria-current", "page");
   });
 });

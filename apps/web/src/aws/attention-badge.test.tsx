@@ -86,9 +86,10 @@ describe("navigation highlight", () => {
     expect(await currentItems()).toEqual(["Dashboard"]);
   });
 
-  it("a nested route highlights its own section only, not its parent", async () => {
+  it("a nested route highlights its own menu line and its own tab only", async () => {
     renderAt("/service-verification/reports", "manager", () => json(200, overview()));
-    await waitFor(async () => expect(await currentItems()).toEqual(["Visits"])); // the visit list is its own sidebar item now
+    await waitFor(async () => expect(await currentItems()).toEqual(["Reports"]));   // the visit list is a tab of Reports
+    expect(within(screen.getByTestId("section-tabs")).getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual(["Visits"]);
   });
 });
 

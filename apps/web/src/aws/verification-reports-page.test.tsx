@@ -69,7 +69,7 @@ describe("Visit verification page", () => {
     expect(await screen.findByRole("heading", { name: "Open exceptions" }, { timeout: 15000 })).toBeInTheDocument();
   }, 30000);
 
-  it("shows the four Visits & EVV tabs, reads the open exceptions first and lets a reviewer start and finish a review with a note", async () => {
+  it("shows the four Visits tabs, reads the open exceptions first and lets a reviewer start and finish a review with a note", async () => {
     const exception = { exceptionId: "e1", kind: "location_issue", status: "open", openedAt: "2026-11-23T17:00:00Z", ageHours: 3, caregiverName: "Synthetic CG", clientCode: "CL-1", scheduledStart: "2026-11-23T16:00:00Z", actualTimeIn: "2026-11-23T16:01:00Z", actualTimeOut: null, visitId: "v1" };
     const { requests } = renderPage({ reports: { visit_exceptions: [exception] } });
     await screen.findByRole("heading", { name: "Open exceptions" }, T);
@@ -188,7 +188,7 @@ describe("Visit verification page", () => {
     await screen.findByRole("heading", { name: "Open exceptions" }, T);
     expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull(); expect(screen.queryByRole("button", { name: "Download Excel" })).toBeNull();
   });
-  it("Visits & EVV: the Needs action and Visit records screens carry the same bar; where verification reports are off only the two tabs that work are offered and no exception table is requested", async () => {
+  it("Visits: the Needs action and Visit records screens carry the same bar; where verification reports are off only the two tabs that work are offered and no exception table is requested", async () => {
     const on = renderPage({ start: "/service-verification/reports?view=visits" });
     const bar = await screen.findByTestId("visits-evv-tabs", {}, T);
     await waitFor(() => expect(within(bar).getAllByRole("link").map((a) => a.textContent)).toEqual(expect.arrayContaining(["Needs action", "Visit records", "Signatures", "Corrections & audit"])), T);

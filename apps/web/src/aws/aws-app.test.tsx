@@ -236,9 +236,9 @@ describe("AWS build: manager review and billing-review data", () => {
     // 1590 of 6000 minutes worked = 26.5 h of 100 h; the table sits behind the details control.
     expect((await screen.findAllByText("26.5 h")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Financial impact")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Setup/ })).not.toBeInTheDocument();   // agency settings are for the Administrator
-    fireEvent.click(screen.getByRole("button", { name: /^Approvals/ }));
-    expect(screen.getByRole("link", { name: /^Billing/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Agency and offices" })).not.toBeInTheDocument();   // agency settings are for the Administrator
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: /^Approvals/ }));
+    expect(within(await screen.findByRole("navigation", { name: "Approvals pages" })).getByRole("link", { name: /^Billing/ })).toBeInTheDocument();
     expect(api.calls.some((c) => c.path.startsWith("/v1/attention/overview?organizationId="))).toBe(true);
   });
 
@@ -251,8 +251,8 @@ describe("AWS build: manager review and billing-review data", () => {
     // Caregiver cost and margin are not displayed as a value or as an "Unavailable" card; the reason sits in the definitions.
     expect(screen.queryByText("Unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText(/Caregiver cost and margin$/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Setup/ }));
-    expect(screen.getByRole("link", { name: "Agency and offices" })).toBeInTheDocument();
+    // This owner may open one Setup page (Agency and offices), so the Setup line opens it and there are no tabs.
+    expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: /^Setup/ })).toHaveAttribute("href", "/settings/offices");
   });
 
   it("a missing name is shown explicitly with a way to add it, never replaced by the email", async () => {
@@ -431,11 +431,11 @@ describe("AWS build: manager review and billing-review data", () => {
     expect(api.calls.some((c) => c.method === "POST" && c.path.endsWith("/review"))).toBe(false);
   });
 
-  it("NEEDS ATTENTION opens the exceptions view; the Visits menu item returns to the visit list", async () => {
+  it("NEEDS ATTENTION opens the exceptions view; the Visits tab of Reports returns to the visit list", async () => {
     renderAws("/service-verification/reports?view=exceptions", "manager");
-    expect(await screen.findByRole("heading", { name: "Visits & EVV" })).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: /^Reports/ }));   // Visits is under Reports, closed while another group is current
-    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Visits" }));
+    expect(await screen.findByRole("heading", { name: "Visits" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: /^Reports/ }));
+    fireEvent.click(within(await screen.findByRole("navigation", { name: "Reports pages" })).getByRole("link", { name: "Visits" }));
     expect(await screen.findByRole("heading", { name: "Visit records" })).toBeInTheDocument();
   });
 

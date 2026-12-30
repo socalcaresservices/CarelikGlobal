@@ -150,6 +150,12 @@ export function AwsShell({ children }: PropsWithChildren) {
     if (drawerShown) closeButtonRef.current?.focus();
   }, [drawerShown]);
 
+  // On a phone the tabs scroll inside their strip: keep the tab of the open page in view.
+  useEffect(() => {
+    const tab = document.querySelector<HTMLElement>('[data-testid="section-tabs"] [aria-current="page"]');
+    if (tab && typeof tab.scrollIntoView === "function") tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [location.pathname, location.search]);
+
   const opsReadiness = useOperationsReadinessAvailable(!loading && !!activeOrganizationId && (hasPermission("visits.read") || hasPermission("shifts.manage")));   // the link appears only where the switch is on
   const center = useNotificationCenter(!loading && !!activeOrganizationId);   // the Notifications link appears only where the notifications switch is on
   const { available: verificationOn } = useHomeLabelsAvailable(!loading && !!activeOrganizationId && hasPermission("visits.read"));   // 0124: the Visit verification link appears only where the homeLabels switch is on
@@ -192,10 +198,10 @@ export function AwsShell({ children }: PropsWithChildren) {
   const links: NavLinkDef[] = [
     // Dashboard: the home page and what needs action today.
     { to: "/", label: "Dashboard", group: "Dashboard", show: staff },
-    { to: "/action-needed", label: "Action Needed", group: "Action Needed", show: staff && canSeeAttention },
+    { to: "/action-needed", label: "Action needed", group: "Action Needed", show: staff && canSeeAttention },
     { to: "/operations-readiness", label: "Operations readiness", group: "Dashboard", show: staff && opsReadiness },
-    // Release Train 2 (0113): the notification centre. Caregivers find it under My Work; staff reach it from the Dashboard group and the header bell.
-    { to: "/notifications", label: center.unread > 0 ? ct("cg.shell.nav.notificationsCount", { n: center.unread }) : ct("cg.shell.nav.notifications"), group: staff ? "Dashboard" : "My Work", show: center.available && (staff || hasCaregiverAccess) },
+    // Release Train 2 (0113): the notification centre. Caregivers find it under My Work; staff reach it from the bell in the top bar only (Owner, 2026-12-30).
+    { to: "/notifications", label: center.unread > 0 ? ct("cg.shell.nav.notificationsCount", { n: center.unread }) : ct("cg.shell.nav.notifications"), group: staff ? "Dashboard" : "My Work", tabOnly: staff, under: "Dashboard", show: center.available && (staff || hasCaregiverAccess) },
     // Clients: people we serve, their authorizations and visit stickers.
     { to: "/clients", label: "Clients", group: "Clients", show: hasPermission("clients.names.read") },
     { to: "/authorizations/worklist", label: "Authorization worklist", group: "Clients", show: staff && hasPermission("authorizations.read") && worklistOn },
@@ -210,16 +216,15 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/compliance", label: "Caregiver holds", group: "Caregivers", show: staff && hasPermission("readiness.read") },
     // Scheduling: who works when.
     { to: "/schedule", label: "Schedule", group: "Scheduling", show: hasPermission("shifts.manage") || (staff && canManageVisits) },
-    { to: "/coverage-readiness", label: coverage.data && coverage.data.summary.blocking > 0 ? `Coverage readiness (${coverage.data.summary.blocking})` : "Coverage readiness", group: "Scheduling", show: staff && hasPermission("shifts.manage") && coverage.available },
     { to: REPORTS_PATH, search: "?view=calendar", label: "Calendar", group: "Scheduling", show: canReadVisits, matchView: isCalendarView },
+    { to: "/coverage-readiness", label: coverage.data && coverage.data.summary.blocking > 0 ? `Coverage readiness (${coverage.data.summary.blocking})` : "Coverage readiness", group: "Scheduling", show: staff && hasPermission("shifts.manage") && coverage.available },
     { to: SHIFT_REQUESTS_PATH, label: "Requests", group: "Scheduling", show: hasPermission("care_requests.read") },
-    // Approvals: a person approves; nothing is billed automatically. Billing opens Ready for Approval; Visits & EVV is the one workspace for exceptions, missing visits, signatures and corrections; the two are never merged.
+    // Approvals: a person approves; nothing is billed automatically. Billing opens Ready for Approval; Visits is the one workspace for exceptions, missing visits, signatures and corrections; the two are never merged.
     { to: "/billing-review", label: "Billing", group: "Approvals", show: canBill },
-    { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits & EVV", group: "Approvals", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
-    { to: "/outage-visits", label: "Outage records", group: "Approvals", show: staff && canManageVisits },
-    { to: "/verification", label: "Visit verification", group: "Approvals", tabOnly: true, under: "Visits & EVV", show: staff && canReadVisits && verificationOn },
+    { to: REPORTS_PATH, search: "?view=exceptions", label: "Visits", group: "Approvals", show: canBill ? canReadVisits : staff && canManageVisits, matchView: isExceptionsView },
+    { to: "/verification", label: "Visit verification", group: "Approvals", tabOnly: true, under: "Visits", show: staff && canReadVisits && verificationOn },
     { to: "/parent-portal", label: "Parent Portal", group: "Approvals", show: staff && hasPermission("care_requests.manage") },
-    { to: "/records-history", label: "Records history", group: "Reports", show: staff && (hasPermission("shifts.manage") || hasPermission("authorizations.update") || hasPermission("clients.manage") || hasPermission("caregivers.manage")) },
+    { to: "/outage-visits", label: "Outage records", group: "Approvals", show: staff && canManageVisits },
     // Reports.
     { to: "/reports", label: "All reports", group: "Reports", show: staff && (canReadVisits || hasPermission("shifts.manage")) },
     { to: REPORTS_PATH, search: "?view=overview", label: "Overview", group: "Reports", show: canReadVisits, matchView: isReportView },
@@ -227,6 +232,7 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/planned-usage", label: "Planned usage", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
     { to: "/service-delivery", label: "Service delivery", group: "Reports", show: staff && canReadVisits && serviceDeliveryOn },
     { to: "/reports/client-schedule", label: "Client schedule", group: "Reports", show: hasPermission("shifts.manage") || canReadVisits },
+    { to: "/records-history", label: "Records history", group: "Reports", show: staff && (hasPermission("shifts.manage") || hasPermission("authorizations.update") || hasPermission("clients.manage") || hasPermission("caregivers.manage")) },
     // Setup: administration.
     { to: "/staff", label: "People", group: "Setup", show: staff && hasPermission("staff.read") },
     { to: "/settings/roles", label: "Roles and access", group: "Setup", tabOnly: true, under: "People", show: staff && hasPermission("staff.read") },
@@ -251,13 +257,14 @@ export function AwsShell({ children }: PropsWithChildren) {
     { to: "/documents", label: ct("cg.shell.nav.myDocuments"), group: "My Work", show: hasCaregiverAccess && hasPermission("documents.manage_own") },
   ];
   const groups = visibleGroups(links);
-  const groupLabel = (g: NavGroup) => (g === "My Work" ? ct("cg.shell.nav.myWork") : g);
+  // Owner, 2026-12-30: the office menu is eight lines; every other page is a tab above the page (the caregiver's My Work list is unchanged).
+  const groupLabel = (g: NavGroup) => (g === "My Work" ? ct("cg.shell.nav.myWork") : g === "Scheduling" ? "Schedule" : g === "Action Needed" ? "Action needed" : g);
   // Each badge is ONE server count (COUNT_DEFINITIONS.md). Billing shows what is ready for approval and Visits to review shows exception review: the two are never merged.
   // Red only when the server says Critical.
   const counts = attention.data ?? null;
   const countOf = (l: NavLinkDef): { count: number; critical: number } | null => {
     if (!counts) return null;
-    if (l.label === "Visits & EVV") return counts.approvals.exceptions;
+    if (l.group === "Approvals" && l.label === "Visits") return counts.approvals.exceptions;
     if (l.to === "/care-team" && l.group === "Caregivers") return counts.caregivers;
     if (l.to === "/schedule") return counts.scheduling;
     if (l.to === "/billing-review") return counts.approvals.readyForApproval === null ? null : { count: counts.approvals.readyForApproval, critical: 0 };
@@ -273,6 +280,8 @@ export function AwsShell({ children }: PropsWithChildren) {
     setSeenGroup(current.group);
     setOpenGroups((m) => ({ ...m, [current.group]: true }));
   }
+  // The pages of the open group, as tabs above the page. A group with one page has no tabs; the caregiver's own pages keep their menu.
+  const sectionTabs = current && current.group !== "My Work" && !caregiverBar ? links.filter((l) => l.show && !l.tabOnly && l.group === current.group) : [];
   const agencyName = branding.data?.displayName ?? activeOrganization?.displayName ?? "Organization";
   const accent = branding.data?.accentColor ?? DEFAULT_ACCENT;
   // R19 (owner, 2026-11-10): ONE headline number, issues needing action (Critical + Urgent). It is the bell here and the "Needs action first" list on the dashboard.
@@ -404,7 +413,7 @@ export function AwsShell({ children }: PropsWithChildren) {
                 {b.n > 0 ? b.n : "•"}
               </span>
             );
-            const single = (group === "Dashboard" || group === "Action Needed") && items.length === 1 ? items[0]! : null;
+            const single = group !== "My Work";   // an office line opens its first page; the group's other pages are the tabs above the page
             return (
               // Settings follows the other groups, set apart by a divider.
               <div key={group} className={cn("first:mt-1", collapsed ? "mt-1.5" : "mt-1")} data-testid="nav-section">
@@ -419,12 +428,12 @@ export function AwsShell({ children }: PropsWithChildren) {
                       onFocus={(e) => showTip(groupLabel(group), e.currentTarget)}
                       onMouseLeave={() => setTip(null)}
                       onBlur={() => setTip(null)}
-                      data-nav-level={single ? "tab" : undefined}
+                      data-nav-level={single ? "section" : undefined}
                       className={itemClass(isCurrentGroup)}
                       style={isCurrentGroup && tone ? { backgroundColor: areaTint(group), color: tone } : undefined}
                     >
                       <GroupIcon className="h-4 w-4 shrink-0" aria-hidden="true" style={tone ? { color: tone } : undefined} />
-                      <span className={cn(collapsed && "sr-only")}>{single ? single.label : groupLabel(group)}</span>
+                      <span className={cn("min-w-0 flex-1", collapsed && "sr-only")}>{groupLabel(group)}</span>
                       {groupBadge ? badgeEl(groupBadge, collapsed) : null}
                     </Link>
                   ) : null
@@ -582,6 +591,23 @@ export function AwsShell({ children }: PropsWithChildren) {
         </header>
         <main className={cn("mx-auto px-3 py-3 md:px-6 print:max-w-none print:p-0", WIDE_REPORT_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)) ? "max-w-[1760px]" : "max-w-[1240px]", caregiverBar && "pb-24")}>
           <PendingInvitations />
+          {sectionTabs.length > 1 && current ? (
+            <nav aria-label={`${groupLabel(current.group)} pages`} data-testid="section-tabs" className="-mx-3 mb-3 flex overflow-x-auto border-b border-og-line px-3 md:mx-0 md:px-0 print:hidden">
+              {sectionTabs.map((l) => {
+                const on = isSidebarCurrent(l, current);
+                const badge = badgeOf(l);
+                const tone = areaColour(current.group);
+                return (
+                  <Link key={linkKey(l)} to={`${l.to}${l.search ?? ""}`} aria-current={on ? "page" : undefined}
+                    style={on && tone ? { color: tone, borderColor: tone } : undefined}
+                    className={cn("-mb-px inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-og-accent", on ? "border-og-accent font-semibold text-og-accent" : "border-transparent text-og-sub hover:text-og-ink")}>
+                    {l.label}
+                    {badge ? <span data-testid="tab-badge" aria-label={badge.n > 0 ? ct("cg.shell.nav.waiting", { n: badge.n }) : ct("cg.shell.nav.itemsWaiting")} className={cn("rounded-full px-1.5 text-[11px] font-bold leading-[18px] ring-1", badge.blocking ? "bg-red-100 text-red-800 ring-red-700" : "bg-amber-100 text-amber-900 ring-amber-600")}>{badge.n}</span> : null}
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : null}
           {children}
         </main>
         {caregiverBar ? (

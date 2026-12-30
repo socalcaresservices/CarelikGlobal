@@ -69,7 +69,7 @@ export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (tex
       setSelected(new Set()); setReason(""); setConfirming(false);
       await refreshAfterShiftChange(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["records-history"] });
-      if (r.result.cancelled + r.result.archived === 0) { onDone(`Nothing changed. ${r.result.skipped} ${r.result.skipped === 1 ? "shift was" : "shifts were"} skipped because a visit is recorded for ${r.result.skipped === 1 ? "it" : "them"} or ${r.result.skipped === 1 ? "it was" : "they were"} already handled. Handle a recorded visit from Visits & EVV.`); return; }
+      if (r.result.cancelled + r.result.archived === 0) { onDone(`Nothing changed. ${r.result.skipped} ${r.result.skipped === 1 ? "shift was" : "shifts were"} skipped because a visit is recorded for ${r.result.skipped === 1 ? "it" : "them"} or ${r.result.skipped === 1 ? "it was" : "they were"} already handled. Handle a recorded visit from Visits, under Approvals.`); return; }
       onDone(`${r.result.cancelled} cancelled and ${r.result.archived} archived${r.result.skipped ? `; ${r.result.skipped} skipped (a visit exists, or it was already handled)` : ""}. ${formatDuration(r.result.releasedMinutes)} returned to the authorizations. They are in Records history, where they can be restored.`);
     } catch (cause) { setState({ busy: false, error: fail(cause) }); setConfirming(false); }
   }

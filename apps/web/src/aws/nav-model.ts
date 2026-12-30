@@ -6,6 +6,8 @@
 // Each group lists the destinations shown in the sidebar and, in the strip of tabs above the page, the related pages that keep their place there (`tabOnly`).
 // A tab-only page is highlighted under the sidebar item it belongs to (`under`). Nothing is removed to make the menu shorter.
 // Owner, 2026-12-03: Clients, Caregivers, Scheduling, Approvals, Reports, with administration (Setup) last, pinned to the bottom.
+// Owner, 2026-12-30: the office menu is eight lines (Dashboard, Action needed, Clients, Caregivers, Schedule, Approvals, Reports, Setup). A line opens the
+// group's first page; the group's other pages are the tabs above the page. No address is removed and every `show` condition is unchanged.
 export const NAV_GROUPS = ["Dashboard", "Action Needed", "Clients", "Caregivers", "Scheduling", "Approvals", "Reports", "Setup", "My Work"] as const;
 export type NavGroup = (typeof NAV_GROUPS)[number];
 
