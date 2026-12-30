@@ -364,7 +364,16 @@ export interface MissingScheduledVisit {
   clientName?: string | null; duplicateName?: boolean;
 }
 
+/** The caregiver's hours for one client, service and month, from the server's one calculation (0178). */
+export interface VisitHours {
+  phase: "before" | "after"; month: string; serviceName: string | null; serviceCode: string | null;
+  authorizedMinutes: number; usedMinutes: number; availableMinutes: number; canStart: boolean; endBy: string | null; remind: boolean;
+}
+export type VisitHoursFor = { clientId: string; serviceId: string } | { visitId: string };
+
 export interface ServiceVerificationBackend {
+  /** Absent on the old backend; null when the server has no calculation yet. */
+  getVisitHours?(organizationId: string, of: VisitHoursFor): Promise<VisitHours | null>;
   listMissingScheduledVisits?(organizationId: string, filters: VisitReportFilters): Promise<MissingScheduledVisit[]>;
   listMissingVisitReasonLabels?(organizationId: string): Promise<{ label: string; visits: number }[]>;
   recordMissingScheduledVisit?(input: { organizationId: string; shiftId: string; timeIn: string; timeOut: string; reason: string; reasonLabel?: string; idempotencyKey: string }): Promise<string>;

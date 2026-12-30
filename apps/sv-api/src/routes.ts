@@ -2935,7 +2935,15 @@ export const ROUTES: Record<string, Route> = {
         const [b] = v ? await rows(db, "select * from ogevia_api.get_active_visit_balance($1)", [org]) : [];
         return [v, b];
       });
-      return { visit: visit ? { ...visit, leftToRecordMinutes: balance?.leftToRecordMinutes ?? null } : null };
+      // 0178: the caregiver's Authorized / Used / Available, asked for one client and service, or for one visit. Nothing until the database has the function.
+      const wanted = q(event);
+      const by = wanted.visitId ? [null, null, uuid(wanted.visitId, "visitId")]
+        : wanted.clientId && wanted.serviceId ? [uuid(wanted.clientId, "clientId"), uuid(wanted.serviceId, "serviceId"), null] : null;
+      const hours = by ? await tx(async (db) => {
+        const there = (await first(db, "select to_regprocedure('ogevia_api.get_visit_hours(uuid,uuid,uuid,uuid)') is not null as ok", [])).ok === true;
+        return there ? (await first(db, "select ogevia_api.get_visit_hours($1,$2,$3,$4) as h", [org, ...by])).h : null;
+      }) : undefined;
+      return { visit: visit ? { ...visit, leftToRecordMinutes: balance?.leftToRecordMinutes ?? null } : null, ...(hours !== undefined ? { hours } : {}) };
     },
   },
 
@@ -5855,7 +5863,7 @@ export const ROUTES: Record<string, Route> = {
       const query = q(event);
       return { exceptions: await tx((db) => rows(db, "select * from ogevia_api.list_visit_exceptions($1,$2,$3,$4,$5,$6,$7,$8,$9)", [orgParam(event),
         query.status ? oneOf(query.status, "status", ["open", "in_review", "resolved", "dismissed"] as const) : null,
-        query.kind ? oneOf(query.kind, "kind", ["missing_punch", "failed_punch", "overdue_clock_out", "location_issue", "overlap", "disputed_signature", "correction_request"] as const) : null,
+        query.kind ? oneOf(query.kind, "kind", ["missing_punch", "failed_punch", "overdue_clock_out", "location_issue", "overlap", "disputed_signature", "correction_request", "over_limit"] as const) : null,
         optionalDate(query.from, "from"), optionalDate(query.to, "to"), optionalUuid(query.caregiverUserId, "caregiverUserId"), optionalUuid(query.clientId, "clientId"), optionalUuid(query.serviceId, "serviceId"), optionalUuid(query.officeId, "officeId")])) };
     },
   },

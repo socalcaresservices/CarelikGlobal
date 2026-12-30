@@ -1,5 +1,6 @@
 // AWS Service Verification backend (Phase 6). Maps the camelCase API to the
 // row shapes the existing screens render, so the screens are unchanged.
+import type { VisitHours } from "./sv-backend";
 import type { AwsApiClient } from "@/lib/aws-api";
 import type { Branding } from "@/aws/aws-workspace";
 import { currentFix } from "@/aws/phone-location";
@@ -113,6 +114,10 @@ export function createAwsServiceVerificationBackend(
   return {
     kind: "aws",
     wave1: true,
+    async getVisitHours(organizationId, of) {
+      const r = await api.get<{ hours?: VisitHours | null }>("/v1/visits/active", { organizationId, ...of });
+      return r.hours ?? null;
+    },
     async getActiveVisit(organizationId) {
       const { visit } = await api.get<{ visit: Json | null }>("/v1/visits/active", { organizationId });
       if (!visit) return null;
