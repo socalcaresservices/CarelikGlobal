@@ -260,7 +260,7 @@ Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was
 | B6 | BUILT | partial | unsaved-changes.test.tsx, offices.test.tsx, staff-pages.test.tsx | compared, differences | TEST ef7a1ec9 |
 | B7 | BUILT | partial | web suite | not captured | TEST ef7a1ec9 |
 | B8 | PARTIAL | partial | record-changed-elsewhere.db.test.ts, unsaved-changes.test.tsx | not captured | TEST ef7a1ec9 |
-| B9 | BUILT | partial | web suite (listed forms only) | not captured | TEST ef7a1ec9 |
+| B9 | BUILT | partial | web suite, aws-app.test.tsx, rounding.test.tsx | not captured | TEST ef7a1ec9 |
 | P1 | BUILT | partial | web suite, local browser | compared, differences | TEST ef7a1ec9 |
 | P2 | BUILT | yes | web suite | compared, differences | TEST ef7a1ec9 |
 | P3 | BUILT | yes | office-assignments.test.tsx, web suite | compared, differences | TEST ef7a1ec9 |
@@ -434,4 +434,4 @@ The Owner's directives name "32 BUILT and six PARTIAL" per session but no row ID
 | 1 (integration, pins, backend contracts, tracker) | D1-D4, D7-D10, E1, E2, E4, E5, E7, F5, G1-G4, G6, G8, G9, G12, G13, H2, H5, H6, I1, I2, I4, I5, I6, I8 | B8, B9, G5, G10, G11, I7 |
 | 2 (visual, screenshots, responsive, interface checks) | A3-A9, B1-B7, P1-P10, F3, F6, F7, F9, H1, H3, H4, H8 | A1, A2, F2, F4, G7, D6 |
 
-D7 and I6 left Session 1's BUILT list on 2026-12-30 (PASS). A row Session 2 has checked locally stays BUILT until its TEST and Owner acceptance gates are met.
+D7 and I6 left Session 1's BUILT list on 2026-12-30 (PASS).  B9 moved to BUILT on 2026-12-30. A row Session 2 has checked locally stays BUILT until its TEST and Owner acceptance gates are met.
