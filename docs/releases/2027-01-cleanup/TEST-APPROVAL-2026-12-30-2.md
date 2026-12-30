@@ -12,4 +12,10 @@
 | Condition | CI passes on the commit |
 | Not covered | Any later commit |
 
-Status: approved, **not yet deployed**.
+Status: approved and deployed by the Owner.
+
+## Result
+- Pasted by the Owner to the lead: `POST-DEPLOY CHECK OK (release 33cc2f9d2020b10431801b24aff4f1cdf20c9aa7, serviceDelivery on)`.
+- Lead's own read of `https://demo.ogevia.com` at 05:57 UTC: the served bundle carries `33cc2f9d`, built for TEST; `index.html` last modified 05:55:54 UTC.
+- CI (validate, postgres, harness) had passed before the run.
+- Owner acceptance: pending.
