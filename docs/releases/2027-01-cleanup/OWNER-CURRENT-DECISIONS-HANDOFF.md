@@ -70,7 +70,9 @@ Clarifies the existing EOR requirement (`hire_type` / `scheduling_mode`, migrati
 5. Compliant signed and verified visits go through billing readiness automatically. Assignment, service eligibility, location, EVV, signature and duplicate safeguards stay. Monitor monthly utilization, not attendance. Direct Hire scheduling unchanged.
 6. Later answer on run-over: "caregivers can end visits under 8 hours, if over 8 huours per caregiver they can not end it"; the office then adds the end date and time.
 
-**Open (not assumed):** whether the blocked End attempt time is recorded as office evidence; whether "over 8 hours" is the workday total or one visit; whether the no-sign-out rule also applies at 40 hours or the authorization; which caregivers are "eligible" (assumed `eor` with `flexible`). Item 6 also has to be reconciled with "never erase time worked".
+**Owner, direct to the lead, 2026-12-30:** "Let them record the real end time and flag it", answering whether a caregiver over 8 hours should be able to record the real end time, flagged for the office. This **replaces item 6**: the caregiver signs out with the real time, the visit is held for the office and management is alerted. Working assumptions offered with the question and not objected to: the same at 40 hours or the authorization; "over 8 hours" is the day's total across visits and clients; eligible means `eor` with `flexible`.
+
+**Open when relayed (now answered above):** whether the blocked End attempt time is recorded as office evidence; whether "over 8 hours" is the workday total or one visit; whether the no-sign-out rule also applies at 40 hours or the authorization; which caregivers are "eligible" (assumed `eor` with `flexible`). Item 6 also has to be reconciled with "never erase time worked".
 
 ## Open questions
 
