@@ -178,7 +178,7 @@ After two failed tries with the same approach, find the cause or change approach
 | ID | Requirement | Match | Status | Evidence or what is left |
 |---|---|---|---|---|
 | F1 | Report why the same user shows as Owner in the sidebar and Administrator in Accounts. Fix it before F2. | - | PASS | STEP-1-REPORT.md (F1); test `account-status.test.ts` |
-| F2 | Staff, Accounts, Staff Types and Roles & Permissions become one People page. Old links redirect. | S1 | PARTIAL | One People page with People and Roles tabs. `/accounts` and `/settings/staff-types` still open the old pages: kept on purpose until People covers what they do (OD-1229-01, relayed). Left: that coverage, then redirects; S1 |
+| F2 | Staff, Accounts, Staff Types and Roles & Permissions become one People page. Old links redirect. | S1 | PASS | One People page with People and Roles tabs. Owner, 2026-12-30: keep `/accounts` and `/settings/staff-types` as their own pages, so no redirect (amends this row). S1 counted in the Owner's TEST sign-off for screens |
 | F3 | Each person appears once, with one next step. Filters and counts work and respect the Office picker. | S1 | PASS | One row per person with one next step and filter chips; follows the header Office box (local, synthetic: all 17, then 7 and 5 by office; UX session, 2026-12-29). Owner sign-off on TEST `4c5c8eaa`, 2026-12-30, counted for screens without a side-by-side TEST screenshot. |
 | F4 | Clicking a name opens one panel: role, job title, offices, delegated document permissions (Administrator and Manager only; never scheduling overrides), office history, sign-in and language. | S2 | PASS | One panel with office grants (switch officeAccess off) and save behaviour. Owner sign-off on TEST `4c5c8eaa`, 2026-12-30, counted for screens without a side-by-side TEST screenshot. |
 | F5 | All records, sign-ins and history are kept. Possible duplicates are listed for the owner. Nothing merges automatically. | S1 | PASS | `staff-duplicates-0093`, `staff-merge-0116`, sv-api staff-duplicates, staff-duplicates.test.tsx. Owner sign-off on TEST `4c5c8eaa`, 2026-12-30, counted for screens without a side-by-side TEST screenshot. |
@@ -237,7 +237,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 68 | BUILT 9 | PARTIAL 7 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
+PASS 69 | BUILT 9 | PARTIAL 6 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
 Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was on TEST on 2026-12-29 (relayed; switches shiftExceptions, cprTbReceived, officeAccess and officeProfile ON; office limits not turned on). The rebuilt person panel followed in `b9f89e17` (`TEST-APPROVAL-2026-12-29-3.md`), not yet accepted. `33b46741` was approved and never deployed (`TEST-APPROVAL-2026-12-29-4.md`). TEST then served `428913d3` (`TEST-APPROVAL-2026-12-30.md`) and now serves `33cc2f9d` (`TEST-APPROVAL-2026-12-30-2.md`), not yet accepted. Nothing is on production. Owner acceptance so far is limited to the checks listed in the two `TEST-APPROVAL-2026-12-29*.md` files. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -290,7 +290,7 @@ Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was
 | E7 | PASS | partial | query on synthetic data | N/A | TEST 4c5c8eaa |
 | E8 | PASS | yes | query on local database | N/A | TEST ef7a1ec9 |
 | F1 | PASS | yes | account-status.test.ts | N/A | TEST ef7a1ec9 |
-| F2 | PARTIAL | partial | staff-pages.test.tsx | not captured | TEST ef7a1ec9 |
+| F2 | PASS | partial | staff-pages.test.tsx | not captured | TEST 70c3b543 |
 | F3 | PASS | partial | staff-pages.test.tsx, local browser | not captured | TEST 4c5c8eaa |
 | F4 | PASS | partial | staff-pages.test.tsx | not captured | TEST 4c5c8eaa |
 | F5 | PASS | yes | staff-duplicates.test.tsx | not captured | TEST 4c5c8eaa |

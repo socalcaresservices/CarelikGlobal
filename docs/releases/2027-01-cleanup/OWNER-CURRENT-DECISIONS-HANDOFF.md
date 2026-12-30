@@ -59,6 +59,8 @@ Screen wording chosen by the screens track to fit OD-1228-02 (not a new Owner de
 
 **Owner, 2026-12-30 (to the lead):** only the training called "training" blocks new shifts; other required trainings do not ("thats okay"). E5 retirement approved for TEST. D9 report must carry names.
 
+**Owner, 2026-12-30 (to the lead):** "yes, keep both pages" (F2): Accounts and Staff Types stay as their own pages; no redirect.
+
 ## Open questions
 
 None recorded that stop work. The Owner still has to confirm the E3 list of blocks (row E3, BLOCKED).
