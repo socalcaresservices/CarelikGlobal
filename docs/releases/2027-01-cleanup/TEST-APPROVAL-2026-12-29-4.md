@@ -12,4 +12,10 @@
 | CI | validate, postgres, harness passed on the commit |
 | Not covered | Any later commit (including fb5a28cd) |
 
-Status: approved, result not yet reported. `bc6d844a` and `130ebd27` were superseded before approval and not run.
+Status: approved and run by the Owner.
+
+## Result (pasted by the Owner to the lead)
+- `POST-DEPLOY CHECK OK (release 33b467412814221930bbc63e5d69ddb221ccd223, serviceDelivery on)`.
+- Owner acceptance of this release: not yet reported.
+
+ `bc6d844a` and `130ebd27` were superseded before approval and not run.
