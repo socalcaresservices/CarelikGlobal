@@ -11,7 +11,8 @@ let perms = ["visits.read", "visits.manage"];
 let calls: Array<{ m: string; p: string; body?: any }> = [];
 let listAnswer: () => unknown = () => ({ visits: [] });
 vi.mock("@/providers/organization-provider", () => ({ useOrganization: () => ({ activeOrganizationId: ORG, hasPermission: (p: string) => perms.includes(p) }) }));
-vi.mock("./aws-workspace", () => ({
+vi.mock("./aws-workspace", async () => ({
+  AwsApiContext: (await import("react")).createContext(null),   // the client cell reads it for the office name; none here
   useAwsApi: () => ({
     get: async (p: string) => { calls.push({ m: "GET", p }); if (p === "/v1/family-signing/unsigned") return listAnswer(); if (p === "/v1/family-signing/settings") return { settings: { firstReminderHours: 24, secondReminderHours: 48, emailEnabled: true } }; throw new Error("no route"); },
     post: async (p: string, body: any) => { calls.push({ m: "POST", p, body }); return { saved: true }; },

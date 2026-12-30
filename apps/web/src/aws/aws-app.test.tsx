@@ -266,6 +266,7 @@ describe("AWS build: manager review and billing-review data", () => {
     const hex = await screen.findByLabelText("Hex");
     await waitFor(() => expect(hex).toHaveValue("#1f5f8b"));
     expect(screen.getByRole("button", { name: "Save branding" })).toBeDisabled();   // nothing changed yet
+    expect(screen.getByRole("button", { name: "Save logo" })).toBeDisabled();   // no image chosen yet
     fireEvent.change(hex, { target: { value: "#ffd966" } });
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     expect(screen.getByText(/too light: needs 4\.5:1/)).toBeInTheDocument();
@@ -279,6 +280,22 @@ describe("AWS build: manager review and billing-review data", () => {
     const post = api.calls.find((c) => c.method === "POST" && c.path === "/v1/branding")!;
     expect(post.body).toMatchObject({ organizationId: ORG, accentColor: "#14532d" });
     expect(post.headers["idempotency-key"]).toBeTruthy();
+  });
+
+  it("office profile: Save name is off until the name changes, and a change shows Unsaved changes", async () => {
+    renderAws("/profile", "manager");
+    const save = await screen.findByRole("button", { name: "Save name" });
+    const box = screen.getByLabelText("Your name, as your agency sees it");
+    await waitFor(() => expect(box).not.toHaveValue(""));
+    expect(save).toBeDisabled();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    const saved = (box as HTMLInputElement).value;
+    fireEvent.change(box, { target: { value: `${saved} Jr` } });
+    expect(save).toBeEnabled();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: saved } });
+    expect(save).toBeDisabled();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
 
   it("billing review shows Billing Ready (not billed) and the audited signature view", async () => {

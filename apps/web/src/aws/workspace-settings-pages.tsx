@@ -25,6 +25,9 @@ export function ProfilePage() {
   const [name, setName] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   useEffect(() => setName(displayName ?? ""), [displayName]);
+  // Office staff get the shared save behaviour; the caregiver app keeps its own translated form.
+  const dirty = !cg && name.trim() !== (displayName ?? "").trim();
+  useUnsavedChanges(dirty);
 
   async function submit() {
     const trimmed = name.trim();
@@ -48,11 +51,14 @@ export function ProfilePage() {
         <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-3">
           <label className="block text-sm font-medium text-slate-700">
             {t("cg.prof.nameLabel")}
-            <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoComplete="name" className="mt-0.5 block min-h-11 w-full rounded-md border border-slate-200 px-2 py-1.5 text-base md:min-h-0 md:text-sm" />
+            <input value={name} maxLength={80} onChange={(e) => { setName(e.target.value); setState((o) => ({ ...o, done: false })); }} autoComplete="name" className="mt-0.5 block min-h-11 w-full rounded-md border border-slate-200 px-2 py-1.5 text-base md:min-h-0 md:text-sm" />
           </label>
           {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-          {state.done ? <p role="status" className="text-sm text-emerald-800">{t("cg.prof.saved")}</p> : null}
-          <Button type="submit" disabled={state.busy}>{state.busy ? t("cg.prof.saving") : t("cg.prof.save")}</Button>
+          {state.done ? <p role="status" className="text-sm text-emerald-800">{cg ? t("cg.prof.saved") : "Changes saved."}</p> : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" disabled={state.busy || (!cg && !dirty)}>{state.busy ? (cg ? t("cg.prof.saving") : "Saving...") : t("cg.prof.save")}</Button>
+            <UnsavedNote show={dirty && !state.busy} />
+          </div>
         </form>
       </Card>
       <MyReadiness />
@@ -223,8 +229,10 @@ function LogoSettings() {
   const { activeOrganizationId } = useOrganization();
   const logo = useLogo();
   const [file, setFile] = useState<File | null>(null);
+  const [picker, setPicker] = useState(0);   // a new number gives an empty file box after a save
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const key = useRef(newIdempotencyKey());
+  useUnsavedChanges(!!file);
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["aws-branding"] });
     await queryClient.invalidateQueries({ queryKey: ["organization-letterhead"] });
@@ -237,7 +245,8 @@ function LogoSettings() {
       await api.post("/v1/branding/logo", { organizationId: activeOrganizationId, contentType: prepared.contentType, fileBase64: prepared.base64 }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
       await refresh();
-      setState({ busy: false, error: null, done: "Logo saved." });
+      setFile(null); setPicker((n) => n + 1);
+      setState({ busy: false, error: null, done: "Changes saved." });
     } catch (cause) {
       setState({ busy: false, error: message(cause, "The logo was not saved."), done: null });
     }
@@ -258,13 +267,14 @@ function LogoSettings() {
       {logo.data ? <img src={logo.data} alt="Current agency logo" className="h-14 max-w-[200px] object-contain" /> : <p className="text-sm text-slate-500">No logo yet.</p>}
       <label className="block text-sm font-medium text-slate-700">
         Logo image (PNG or JPEG, up to 512 KB)
-        <input type="file" accept="image/png,image/jpeg" onChange={(e) => { setFile(e.target.files?.[0] ?? null); key.current = newIdempotencyKey(); }} className="mt-1 block w-full text-sm" />
+        <input key={picker} type="file" accept="image/png,image/jpeg" onChange={(e) => { setFile(e.target.files?.[0] ?? null); key.current = newIdempotencyKey(); }} className="mt-1 block w-full text-sm" />
       </label>
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="text-sm text-emerald-800">{state.done}</p> : null}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={state.busy} onClick={() => void upload()}>{state.busy ? "Saving…" : "Save logo"}</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" disabled={state.busy || !file} onClick={() => void upload()}>{state.busy ? "Saving..." : "Save logo"}</Button>
         {logo.data ? <Button type="button" variant="secondary" disabled={state.busy} onClick={() => void remove()}>Remove logo</Button> : null}
+        <UnsavedNote show={!!file && !state.busy} />
       </div>
       <InfoTip label="Help">Stored privately; only people in your agency can see it. It appears in the sidebar and on printed reports.</InfoTip>
     </Card>

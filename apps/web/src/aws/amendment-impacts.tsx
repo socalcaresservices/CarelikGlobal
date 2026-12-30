@@ -13,6 +13,7 @@ import { clientLabel } from "./name-label";
 import { SortButton, SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
 import { InfoTip } from "./ui/info-tip";
+import { RecordOffice } from "./record-office";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
@@ -180,6 +181,7 @@ function ImpactGroups({ groups, narrow, itemRows }: { groups: ImpactGroup[]; nar
             <Card className="space-y-2 p-3 text-sm">
               <div>
                 <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{clientLabel(g.first, true)} · {g.first.serviceName} · version {g.first.newVersionNumber} ({formatDuration(g.first.newMonthlyMinutes)} a month)</h2><InfoTip label="About this section">The shifts and visits affected by this new authorization version.</InfoTip></div>
+                <RecordOffice code={g.first.clientCode} />
                 <p className="text-xs text-slate-600">Amended by {g.first.amendedByName ?? "an administrator"} on {formatDateOnly(g.first.createdAt.slice(0, 10))}. {g.items.length} {g.items.length === 1 ? "item" : "items"} affected.</p>
               </div>
               <ImpactItems group={g} narrow={narrow} itemRows={itemRows} />

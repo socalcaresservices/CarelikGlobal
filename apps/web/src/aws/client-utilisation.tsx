@@ -15,6 +15,7 @@ import { BANDS, clientRows, inBand, type Band, type ClientUtilRow, type Figures 
 import { percent } from "./utilisation-history-model";
 import { InfoTip } from "./ui/info-tip";
 import { HelpLine } from "./ui/help-line";
+import { RecordOffice } from "./record-office";
 
 type SortKey = "available" | "name" | "authorized" | "worked" | "verified" | "billable" | "reserved" | "left" | "over" | "utilisation";
 const COLUMNS = [["Client", "client"], ["Service", "services"], ["Authorised (h)", "authorizedH"], ["Worked Hours (h)", "workedH"], ["Verified Hours (h)", "verifiedH"], ["Billable Hours (h)", "billableH"], ["Billing-Approved Hours (h)", "approvedH"], ["Scheduled / reserved in period (h)", "reservedH"], ["Available now (h)", "availNowH"], ["Historical unused (h)", "unusedH"], ["Over limit (h)", "overH"], ["Utilisation (verified)", "utilisationText"]] as const;
@@ -84,7 +85,7 @@ export function ClientUtilisation({ rows, scopeLine, exportName, failedMonths, l
             <tbody className="font-og-mono tabular-nums text-og-ink">
               {shown.flatMap((r) => [
                 <tr key={r.clientId} className="border-b border-og-line" data-testid="client-util-row">
-                  <th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{clientLabel(r)}<span className="block text-xs font-normal text-og-sub">{r.services.length > 1 ? `${r.services.length} services` : r.serviceNames}</span></th>
+                  <th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{clientLabel(r)}<span className="block text-xs font-normal text-og-sub">{r.services.length > 1 ? `${r.services.length} services` : r.serviceNames}</span><RecordOffice clientId={r.clientId} code={r.clientCode} /></th>
                   <FigureCells f={r} showNow={showNow} showUnused={showUnused} />
                   <td className="whitespace-nowrap py-1 pl-2 text-right font-sans"><Link className="mr-3 inline-flex min-h-11 items-center text-sm font-semibold text-og-link underline md:min-h-8" to={`/schedule?client=${encodeURIComponent(r.clientId)}`} data-testid="client-util-calendar">Calendar<span className="sr-only"> for {clientLabel(r)}</span></Link><button type="button" aria-pressed={picked === r.clientId} onClick={() => setPicked(picked === r.clientId ? null : r.clientId)} className="min-h-11 text-sm font-semibold text-og-link underline md:min-h-8">Review<span className="sr-only"> scheduling for {clientLabel(r)}</span></button></td>
                 </tr>,
