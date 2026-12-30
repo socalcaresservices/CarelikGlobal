@@ -113,7 +113,7 @@ After two failed tries with the same approach, find the cause or change approach
 | A5 | In narrow windows, show the sidebar or the Menu button, never both. | phone | PASS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Owner sign-off on TEST `4c5c8eaa`, 2026-12-30, counted for screens without a side-by-side TEST screenshot. |
 | A6 | No "Saved" badges and no Edit button on every row, anywhere in these screens. | C1 | PASS | No Saved badges and no per-row Edit on C1-C6, S1, S3, S5-S7; S4 and S5 have per-row Edit as their mockups do (UX session, 2026-12-29). Owner sign-off on TEST `4c5c8eaa`, 2026-12-30, counted for screens without a side-by-side TEST screenshot. |
 | A7 | Service colors, caregiver color and status colors stay separate. Every color also has a text label. | C3, C5 | PASS | Every swatch has a text label and no empty pill on C5, C6, S1, S3-S7; Readiness services table has swatches (UX session, 2026-12-29). Owner sign-off on TEST `4c5c8eaa`, 2026-12-30, counted for screens without a side-by-side TEST screenshot. |
-| A8 | Wording matches the pictures. US spelling: "authorized". | all | BUILT | Dates read 12/29/2026 everywhere in the web app (OD-1229-02); other wording compared per screen (UX session, 2026-12-29). Left: owner sign-off; email spelling and digest dates fixed 2026-12-30, not yet on TEST (sign-in and signature email dates already matched) |
+| A8 | Wording matches the pictures. US spelling: "authorized". | all | PASS | Dates read 12/29/2026 everywhere in the web app (OD-1229-02); other wording compared per screen (UX session, 2026-12-29). Email spelling and digest dates fixed and on TEST `70c3b543`. Owner, 2026-12-30: "A8 approved". |
 | A9 | Existing light, dark and Appearance choices still work. Match the pictures in the teal theme. | all | PASS | Coded per AUDIT-2026-12-28 and later UI commits; not re-checked in this update. Owner sign-off on TEST `4c5c8eaa`, 2026-12-30, counted for screens without a side-by-side TEST screenshot. |
 
 ### B. Editing and saving
@@ -237,7 +237,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 ### Gate status by ID (2026-12-29, integration branch)
 
-PASS 67 | BUILT 10 | PARTIAL 7 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
+PASS 68 | BUILT 9 | PARTIAL 7 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
 Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was on TEST on 2026-12-29 (relayed; switches shiftExceptions, cprTbReceived, officeAccess and officeProfile ON; office limits not turned on). The rebuilt person panel followed in `b9f89e17` (`TEST-APPROVAL-2026-12-29-3.md`), not yet accepted. `33b46741` was approved and never deployed (`TEST-APPROVAL-2026-12-29-4.md`). TEST then served `428913d3` (`TEST-APPROVAL-2026-12-30.md`) and now serves `33cc2f9d` (`TEST-APPROVAL-2026-12-30-2.md`), not yet accepted. Nothing is on production. Owner acceptance so far is limited to the checks listed in the two `TEST-APPROVAL-2026-12-29*.md` files. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
@@ -250,7 +250,7 @@ Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was
 | A5 | PASS | yes | web suite | not captured | TEST 4c5c8eaa |
 | A6 | PASS | partial | local browser | compared, differences | TEST 4c5c8eaa |
 | A7 | PASS | partial | local browser, web suite | compared, differences | TEST 4c5c8eaa |
-| A8 | BUILT | partial | web suite | compared, differences | TEST ef7a1ec9 |
+| A8 | PASS | partial | web suite | compared, differences | TEST 70c3b543 |
 | A9 | PASS | yes | web suite | not captured | TEST 4c5c8eaa |
 | B1 | PASS | partial | web suite, unsaved-changes.test.tsx; local browser | compared, differences | TEST 4c5c8eaa |
 | B2 | PASS | partial | web suite | compared, differences | TEST 4c5c8eaa |
