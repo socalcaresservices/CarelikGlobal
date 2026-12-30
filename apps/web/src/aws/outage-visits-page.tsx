@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RecordOffice } from "./record-office";
 import { nameWithCode } from "./name-label";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -186,6 +187,7 @@ export function OutageVisitsPage() {
                     <span className="font-mono">{outageNumber(r.outageNumber)}</span> → visit {r.visitNumber} · {formatDateOnly(r.serviceDate)} · {r.workedMinutes} min · {r.caregiverName}
                     {r.authorizationStatus === "exceeds_authorization" ? <span className="ml-1 font-bold text-red-700">EXCEEDS AUTHORIZATION</span> : null}
                     <span className="ml-1 text-slate-500">({r.visitStatus === "administrator_review" ? "needs review" : r.visitStatus})</span>
+                    <RecordOffice code={r.clientCode} />
                   </li>
                 ))}
               </ul>
