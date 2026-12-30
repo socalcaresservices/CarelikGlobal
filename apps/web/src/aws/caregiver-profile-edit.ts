@@ -73,7 +73,7 @@ export function useProfileEdit(caregiverRecordId: string, saved: SavedProfile, e
     invalid: !email.trim() ? "To remove the contact email, use Clear contact email." : !EMAIL.test(email.trim()) ? "Enter a valid email address." : null,
   });
   if (hireType !== saved.hireType || mode !== saved.mode) changes.push({
-    label: "Hire type and scheduling", path: `${base}/employment`, keyed: true, done: ["hireType", "mode"], body: { ...org, hireType: hireType || null, schedulingMode: mode },
+    label: "Hire type and scheduling", path: `${base}/employment`, keyed: true, done: ["hireType", "mode"], body: { ...org, hireType: hireType || null, schedulingMode: mode, expectedHireType: saved.hireType || null, expectedSchedulingMode: saved.mode },
   });
   if (hireDate !== saved.hireDate) changes.push({
     label: "Hire date", path: `${base}/hire-date`, keyed: true, done: ["hireDate", "reason"], body: { ...org, hireDate, reason: reason.trim() },

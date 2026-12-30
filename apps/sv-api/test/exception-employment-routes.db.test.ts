@@ -52,6 +52,17 @@ describe("exception management and employment over HTTP", () => {
     expect(other.body.result).toEqual({ closed: 0, skipped: rest.length });   // another agency's manager reaches nothing of agency A
   });
 
+  it("B8: an employment status change made from the older status is refused", async () => {
+    const rec = (await db.admin.query("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA2.userId])).rows[0].id as string;
+    const path = { caregiverRecordId: rec };
+    const today = new Date().toISOString().slice(0, 10);
+    const save = (employmentStatus: string) => call("POST /v1/caregivers/{caregiverRecordId}/employment-status", w.ownerA, { path,
+      body: { organizationId: w.orgA, employmentStatus, reason: "Synthetic change", lastDayWorked: today, effectiveDate: today, expectedStatus: "active", expectedPending: null } });
+    const one = await save("on_leave");
+    expect(one.status, JSON.stringify(one.body)).toBe(200);
+    expect((await save("inactive")).status).toBe(409);
+  });
+
   it("employment status: the Owner records a termination, the list and detail show it, a caregiver cannot, another agency cannot, and the shape is validated", async () => {
     const rec = (await db.admin.query("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA2.userId])).rows[0].id;
     const path = { caregiverRecordId: rec };
