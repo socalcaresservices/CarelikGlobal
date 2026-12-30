@@ -33,11 +33,11 @@ describe("Planned usage", () => {
     expect(r).toHaveTextContent("Authorized 100 hr · Remaining 80 hr");
     fireEvent.click(screen.getByRole("button", { name: "Monitoring settings" }));
     expect(screen.getByTestId("thresholds")).toHaveTextContent(/day 10, 15, 20, 25.*85%.*15%/);
-    expect(screen.getByText(/nothing here schedules anyone, changes an authorisation, contacts a family or changes billing/)).toBeInTheDocument();
+    expect(screen.getByText(/nothing here schedules anyone, changes an authorization, contacts a family or changes billing/)).toBeInTheDocument();
     expect(calls.find((c) => c.path === "/v1/utilisation")!.query.get("monthStart")).toBe(`${month}-01`);
   });
 
-  it("with no planned target it shows remaining authorised time and potential unused capacity, never 'behind pace'", async () => {
+  it("with no planned target it shows remaining authorized time and potential unused capacity, never 'behind pace'", async () => {
     renderAws("/planned-usage", PERMS, base([row({ hasPlannedTarget: false, plannedMinutes: null, planPattern: null, expectedByNowMinutes: null, paceGapMinutes: null, status: "no_planned_target", needsAttention: false, attentionReasons: [], projectedUtilisationPercent: 40 })]));
     expect(await screen.findByText(/1 of 1 have no target/)).toBeInTheDocument();
     expect(screen.queryByTestId("planned-usage-row")).toBeNull();
@@ -51,7 +51,7 @@ describe("Planned usage", () => {
 
   it("never hides a line that needs attention just because it has no target", async () => {
     renderAws("/planned-usage", PERMS, base([row({ hasPlannedTarget: false, plannedMinutes: null, status: "over_authorization", attentionReasons: ["over_authorization"] })]));
-    expect(await screen.findByTestId("planned-usage-row")).toHaveTextContent("Worked more than authorised");
+    expect(await screen.findByTestId("planned-usage-row")).toHaveTextContent("Worked more than authorized");
   });
 
   it("saves a planned target with the client, service and spread, and refuses a bad amount without calling the server", async () => {
@@ -132,11 +132,11 @@ describe("Dashboard planned-usage follow-ups", () => {
 
 describe("Client calendar hours line (schedule, one client, month or list view)", () => {
   const sched = { "GET /v1/shifts": () => json(200, { shifts: [] }), "GET /v1/verification-settings": () => json(200, { settings: {} }) };
-  it("shows authorised, delivered (verified), scheduled/reserved and available hours for the chosen client, per service, with the planned target only when one exists", async () => {
+  it("shows authorized, delivered (verified), scheduled/reserved and available hours for the chosen client, per service, with the planned target only when one exists", async () => {
     const { calls } = renderAws("/schedule?client=c1", ["shifts.manage", "visits.read"], { ...sched, "GET /v1/utilisation": () => json(200, { settings: SETTINGS, rows: [row()] }) }, "manager");
     fireEvent.click(await screen.findByRole("button", { name: "List" }, { timeout: 15000 }));
     const line = await screen.findByTestId("client-calendar-hours-row", {}, { timeout: 15000 });
-    expect(line).toHaveTextContent(/Respite · Authorised 100 hr · Delivered \(verified\) 20 hr · Scheduled \/ reserved 10 hr · Available 80 hr · Planned target 50 hr/);
+    expect(line).toHaveTextContent(/Respite · Authorized 100 hr · Delivered \(verified\) 20 hr · Scheduled \/ reserved 10 hr · Available 80 hr · Planned target 50 hr/);
     expect(calls.find((c) => c.path === "/v1/utilisation" && c.query.get("clientId"))!.query.get("clientId")).toBe("c1");
   }, 40000);
   it("a failed read says so instead of showing zeros; no client chosen means no line", async () => {

@@ -92,7 +92,7 @@ export function ClientScheduleReportPage() {
       {enabled && shifts.isSuccess && rows.length === 0 ? <p className="text-sm text-slate-700">No shifts for this client between these dates.</p> : null}
       {rows.length > 0 ? (
         <Card className="p-4">
-          <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold text-slate-950" data-testid="report-title">{title}: schedule{chosenService ? ` (${serviceChoices.find(([id]) => id === chosenService)?.[1]})` : ""}</h2><InfoTip label="About this section">The shifts for the chosen client and dates.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold text-slate-950" data-testid="report-title">{title}: schedule{chosenService ? ` (${serviceChoices.find(([id]) => id === chosenService)?.[1]})` : ""}</h2></div>
           <p className="text-sm text-slate-700">{dayLabel(from)} to {dayLabel(to)}</p>
           {family ? null : <RecordOffice clientId={clientId} />}
           <p className="mt-1 text-sm text-slate-900" data-testid="report-totals">{totals.shifts} shift{totals.shifts === 1 ? "" : "s"} · {hoursText(totals.hours)} hours · {totals.covered} covered · {totals.open} not covered yet</p>

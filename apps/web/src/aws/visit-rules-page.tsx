@@ -129,7 +129,7 @@ export function VisitRulesPage() {
 
       {rules.data && rules.data.length > 0 ? (
         <section aria-labelledby="rule-history">
-          <div className="flex items-center gap-1.5 mb-1"><h2 id="rule-history" className="text-base font-semibold text-slate-950">History</h2><InfoTip label="About History">Earlier versions of the rule.</InfoTip></div>
+          <div className="flex items-center gap-1.5 mb-1"><h2 id="rule-history" className="text-base font-semibold text-slate-950">History</h2></div>
           <AuditList label="Rule versions" maxHeightClass="max-h-48" rows={rules.data.map((r) => ({
             id: String(r.version),
             when: r.source === "system_default" ? "Starting value" : formatDateOnly(r.effectiveFrom),

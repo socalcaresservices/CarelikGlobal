@@ -222,21 +222,21 @@ export function CalendarSummary({
 }
 
 /**
- * Above the client monthly calendar: the month's AUTHORISED hours for each service of the selected client, one line per service ("Respite — Authorised: 40 h").
+ * Above the client monthly calendar: the month's AUTHORISED hours for each service of the selected client, one line per service ("Respite — Authorized: 40 h").
  * The figures are the server's monthly summary (one row per authorization, an amended authorization counted once); nothing is recomputed here beyond adding the
  * rows of one service. It is shown once for the month, never inside a day or a shift, and it is not the Hours left breakdown (that stays in Details elsewhere).
  */
 export function CalendarAuthorizedHours({ rows, state }: { rows: MonthlyServiceSummaryRow[]; state: LoadState }) {
-  if (state === "loading") return <p role="status" className="text-sm text-slate-500 print:hidden" data-testid="authorised-hours-loading">Loading authorised hours…</p>;
-  if (state === "error") return <p role="alert" className="text-sm text-red-700 print:hidden" data-testid="authorised-hours-error">Authorised hours could not be loaded. They are not shown as zero.</p>;
+  if (state === "loading") return <p role="status" className="text-sm text-slate-500 print:hidden" data-testid="authorized-hours-loading">Loading authorized hours…</p>;
+  if (state === "error") return <p role="alert" className="text-sm text-red-700 print:hidden" data-testid="authorized-hours-error">Authorized hours could not be loaded. They are not shown as zero.</p>;
   // One line per service, from the CURRENT authorization only (a replaced one is history and is never added).
   const currentIds = currentAuthorizationIds(rows);
   const list = rows.filter((r) => currentIds.has(r.authorizationLineageId)).map((r) => ({ name: r.serviceName, minutes: r.authorizedMinutes })).sort((a, b) => a.name.localeCompare(b.name));
-  if (list.length === 0) return <p className="text-sm text-slate-600 print:hidden" data-testid="authorised-hours-none">No authorization this month</p>;
+  if (list.length === 0) return <p className="text-sm text-slate-600 print:hidden" data-testid="authorized-hours-none">No authorization this month</p>;
   return (
-    <ul aria-label="Authorised hours by service for the month" className="flex flex-wrap gap-x-6 gap-y-0.5 text-sm text-slate-900 print:hidden" data-testid="authorised-hours">
+    <ul aria-label="Authorized hours by service for the month" className="flex flex-wrap gap-x-6 gap-y-0.5 text-sm text-slate-900 print:hidden" data-testid="authorized-hours">
       {list.map((s) => (
-        <li key={s.name}><span className="font-medium">{s.name}</span> — Authorised: {formatHours(s.minutes)}</li>
+        <li key={s.name}><span className="font-medium">{s.name}</span> — Authorized: {formatHours(s.minutes)}</li>
       ))}
     </ul>
   );

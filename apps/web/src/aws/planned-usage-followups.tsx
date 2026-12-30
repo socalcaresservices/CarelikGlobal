@@ -1,5 +1,5 @@
 // Dashboard > Utilisation: follow-up opportunities from the planned-usage rules (GET /v1/utilisation, the same source and query key as the Planned usage page). Advisory only: it lists
-// clients to review; it never schedules, messages anyone or changes an authorisation. A client with no planned target is counted but never called behind. Hidden where the feature is off.
+// clients to review; it never schedules, messages anyone or changes an authorization. A client with no planned target is counted but never called behind. Hidden where the feature is off.
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Card } from "@carelik/ui";
@@ -9,7 +9,6 @@ import { useAwsApi } from "./aws-workspace";
 import { useServiceDeliveryAvailable } from "./home-labels-data";
 import { clientLabel } from "./name-label";
 import { percentText, reasonWord, statusWord, type UtilRow, type UtilSettings } from "./planned-usage-model";
-import { InfoTip } from "./ui/info-tip";
 
 const FOLLOW_UP = new Set(["at_risk", "behind_pace", "over_authorization", "projected_over"]);
 
@@ -33,7 +32,7 @@ export function PlannedUsageFollowUps({ current }: { current: string }) {
   return (
     <Card className="p-3" data-testid="planned-followups">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Planned-usage follow-ups</h2><InfoTip label="About Planned-usage follow-ups">Clients to follow up against their planned usage.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Planned-usage follow-ups</h2></div>
         <Link className="inline-flex min-h-11 items-center text-sm text-og-link underline md:min-h-6" to="/planned-usage">Open Planned usage</Link>
       </div>
       <p className="text-sm text-og-sub">{follow.length === 0 ? "No clients need a follow-up against their planned usage." : `${follow.length} client service${follow.length === 1 ? "" : "s"} to review.`}{noTarget > 0 ? ` ${noTarget} ${noTarget === 1 ? "has" : "have"} no planned target yet, so ${noTarget === 1 ? "it is" : "they are"} not judged against one.` : ""}</p>
@@ -42,7 +41,7 @@ export function PlannedUsageFollowUps({ current }: { current: string }) {
           {follow.slice(0, 8).map((r) => (
             <li key={`${r.clientId}-${r.serviceId}-${r.authorizationLineageId ?? ""}`} className="flex flex-wrap items-baseline justify-between gap-2 py-1.5" data-testid="planned-followup-row">
               <span><span className="font-medium">{clientLabel(r) ?? "—"}</span> · {r.serviceName}</span>
-              <span className="text-og-sub">{statusWord(r.status)} · projected {percentText(r.projectedUtilisationPercent)} · {formatDuration(r.hoursLeftMinutes)} authorised left{r.attentionReasons.length > 0 ? ` · ${r.attentionReasons.map(reasonWord).join("; ")}` : ""}</span>
+              <span className="text-og-sub">{statusWord(r.status)} · projected {percentText(r.projectedUtilisationPercent)} · {formatDuration(r.hoursLeftMinutes)} authorized left{r.attentionReasons.length > 0 ? ` · ${r.attentionReasons.map(reasonWord).join("; ")}` : ""}</span>
             </li>
           ))}
         </ul>

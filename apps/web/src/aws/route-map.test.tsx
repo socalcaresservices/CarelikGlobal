@@ -105,7 +105,7 @@ const REACHABLE: [string, string, Role][] = [
   ["/service-verification", "verify-visit", "caregiver"],
 ];
 
-describe("route map: every mapped route is reachable by its authorised role", () => {
+describe("route map: every mapped route is reachable by its authorized role", () => {
   it.each(REACHABLE)("%s shows %s for %s", async (path, page, role) => {
     renderAt(path, role);
     await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent(new RegExp(`^${page.replace(/[?.]/g, "\\$&")}$`)));

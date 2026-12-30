@@ -1,15 +1,15 @@
 // Month-by-month utilisation, built ONLY from the existing one-month figures (GET /v1/reports/utilisation, migration 0079; the 0132 office cut when chosen). No new rule, no new endpoint.
 // Definitions (the same words appear on screen):
-//   Authorised          = the authorised time in force that month (the server's partial-period handling).
+//   Authorized          = the authorized time in force that month (the server's partial-period handling).
 //   Worked              = time actually worked on visits.
 //   Billable Hours   = signed visits plus accepted late confirmations (the 0079 Billable bucket). NOT merely worked, and NOT billing-approved.
 //   Billing-Approved Hours    = approved for billing by a person (approvedMinutes); null where the role cannot see it. A separate figure, never folded into Billable.
 //   (Verified Hours, i.e. confirmed time, comes only from the per-client monthly-chain report, so it is shown in Client utilisation, not here.)
 //   Scheduled/Reserved  = time held for shifts ahead, under way, or ended and awaiting reconciliation.
-//   Available           = hours left after billable, approved rounding and reserved time (per authorisation, never netted against another).
-//   Unused              = the sum of each authorisation's unused time after billable, rounding and reserved. For a COMPLETED month it is the historical unused hours.
-//   Over limit          = what an authorisation is beyond its limit; shown, never netted against another authorisation's unused time.
-//   Billable utilisation = Billable Hours / Authorised. Not a revenue figure.
+//   Available           = hours left after billable, approved rounding and reserved time (per authorization, never netted against another).
+//   Unused              = the sum of each authorization's unused time after billable, rounding and reserved. For a COMPLETED month it is the historical unused hours.
+//   Over limit          = what an authorization is beyond its limit; shown, never netted against another authorization's unused time.
+//   Billable utilisation = Billable Hours / Authorized. Not a revenue figure.
 import type { UtilisationRow } from "./aws-workspace";
 
 export interface MonthFigures { authorized: number; worked: number; billable: number; approved: number | null; over: number; reserved: number; available: number; unused: number; utilisation: number | null }
@@ -40,7 +40,7 @@ export function monthList(current: string, count: number): string[] {
   return out;
 }
 
-/** Percentage points between two utilisation figures, or null when either month has no authorised time or the earlier month is still open (month to date is never compared with a full month). */
+/** Percentage points between two utilisation figures, or null when either month has no authorized time or the earlier month is still open (month to date is never compared with a full month). */
 export function pointsChange(prev: HistoryRow | undefined, row: HistoryRow): number | null {
   if (!prev || prev.open || row.open || prev.utilisation === null || row.utilisation === null) return null;
   return Math.round((row.utilisation - prev.utilisation) * 1000) / 10;

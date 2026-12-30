@@ -197,7 +197,7 @@ export function OpenFileButton({ versionId, label, className }: { versionId: str
   );
 }
 
-/** Approve / Reject for an authorised reviewer. Approve saves at once; Reject asks for the reason first. The server still decides who may review (self-review, CPR/TB). */
+/** Approve / Reject for an authorized reviewer. Approve saves at once; Reject asks for the reason first. The server still decides who may review (self-review, CPR/TB). */
 function useReviewDecision(doc: StaffDocument, onSaved: (savedMessage: string) => void) {
   const api = useAwsApi();
   const [reason, setReason] = useState("");

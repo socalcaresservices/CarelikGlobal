@@ -285,7 +285,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
         </div>
       ) : null}
       <div className={cardClass}>
-        <div className="flex items-center gap-1.5 border-b border-og-line px-[18px] py-[17px] max-[900px]:px-3.5"><h2 className="text-[15px] font-bold">Requirements</h2><InfoTip label="About Requirements">What this caregiver still needs before being approved for work.</InfoTip></div>
+        <div className="flex items-center gap-1.5 border-b border-og-line px-[18px] py-[17px] max-[900px]:px-3.5"><h2 className="text-[15px] font-bold">Requirements</h2></div>
         <RecordTable label="Requirements" first="Requirement">
           {items.map((i) => <Row key={i.requirement} item={i} receipt={receipts.find((x) => x.requirement === i.requirement)} caregiverRecordId={caregiverRecordId} canManage={canManage} canCompliance={canCompliance} canExtend={newRules || canCompliance} newRules={newRules} hasContact={hasContact} blocked={blocked.has(i.requirement)} approvedForWork={isApproved}
             canOverride={hasPermission("caregivers.signin_override") && (!newRules || hasPermission("overrides.manage"))} backgroundClear={r.items.find((x) => x.requirement === "background")?.state === "met"} />)}

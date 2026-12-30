@@ -248,7 +248,7 @@ export function VisitReviewPage() {
 
       {inReview ? (
         <Card className="space-y-3 p-3">
-          <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Why this visit needs review</h2><InfoTip label="About Why this visit needs review">The checks that sent this visit to a person.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Why this visit needs review</h2></div>
           <ul className="list-disc space-y-1 pl-5 text-sm text-slate-800">
             {v.reviewReasons.map((r) => <li key={r}>{reasonText(r, v)}</li>)}
           </ul>

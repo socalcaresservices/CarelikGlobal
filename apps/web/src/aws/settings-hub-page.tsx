@@ -37,7 +37,7 @@ export function SettingsHubPage() {
   const visible = groups.map((g) => ({ ...g, entries: g.entries.filter((e) => e.show) })).filter((g) => g.entries.length > 0);
   return (
     <div className="max-w-3xl space-y-4" data-testid="settings-hub">
-      <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">All settings</h1><InfoTip label="About All settings">Every settings page you can open.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">All settings</h1></div>
       {visible.length === 0 ? <p className="text-sm text-slate-600">You do not have access to any settings.</p> : visible.map((g) => (
         <section key={g.title} aria-label={g.title} className="space-y-1">
           <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-700">{g.title}</h2><InfoTip label={`About ${g.title}`}>Settings in this group.</InfoTip></div>

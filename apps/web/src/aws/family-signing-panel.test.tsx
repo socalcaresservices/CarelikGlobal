@@ -28,7 +28,7 @@ describe("family signing panel", () => {
     listAnswer = () => ({ visits: [row(), row({ visitId: "v2", clientCode: "CL-2", status: "needs_signature", signerName: null, signerRelationship: null, lastReminderStage: "second", needsOfficeFollowup: true })] });
     mount();
     expect(await screen.findByText("CL-1042")).toBeTruthy(); expect(screen.getByText("Maria Rivera")).toBeTruthy(); expect(screen.getByText("Mother")).toBeTruthy(); expect(screen.getAllByText("2 h 0 min").length).toBe(2);
-    expect(screen.getByText(/1st reminder/)).toBeTruthy(); expect(screen.getByText("No authorised signer")).toBeTruthy(); expect(screen.getAllByText("Office follow-up").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/1st reminder/)).toBeTruthy(); expect(screen.getByText("No authorized signer")).toBeTruthy(); expect(screen.getAllByText("Office follow-up").length).toBeGreaterThanOrEqual(1);
   });
   it("saves the intervals for a manager and refuses an order that does not make sense before sending", async () => {
     mount(true); await screen.findByLabelText(/First reminder after/);

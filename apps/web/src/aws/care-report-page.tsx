@@ -59,7 +59,7 @@ export function CareReportPage() {
         )}
         {saved ? <p role="status" className="text-sm text-green-800">Changes saved.</p> : null}
       </Card>
-      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">My reports</h2><InfoTip label="About My reports">Reports you sent and where they stand.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">My reports</h2></div>
       <ul className="space-y-1 text-sm">
         {(reports.data ?? []).map((r) => <li key={r.id} className="rounded-lg border border-slate-200 bg-white p-2">{when(r.started_at)}: {REASON_LABEL[r.reason_code] ?? r.reason_code}. {r.status === "reviewed" ? `Reviewed: ${REVIEW_LABEL[r.review_decision ?? ""] ?? ""}` : r.status === "open" ? "Open" : "Waiting for the office"}</li>)}
         {reports.data?.length === 0 ? <li className="text-slate-600">No reports yet.</li> : null}

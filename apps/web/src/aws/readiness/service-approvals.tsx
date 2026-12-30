@@ -138,7 +138,7 @@ function ServiceTable({ caregiverRecordId }: { caregiverRecordId: string }) {
   for (const a of list) if (!rows.has(a.serviceId)) rows.set(a.serviceId, { id: a.serviceId, name: a.serviceName, code: a.serviceCode });
   return (
     <div className={cardClass}>
-      <div className="flex items-center gap-1.5 border-b border-og-line px-[18px] py-[17px] max-[900px]:px-3.5"><h2 className="text-[15px] font-bold">Services this caregiver may work</h2><InfoTip label="About Services this caregiver may work">The services this caregiver is approved to work.</InfoTip></div>
+      <div className="flex items-center gap-1.5 border-b border-og-line px-[18px] py-[17px] max-[900px]:px-3.5"><h2 className="text-[15px] font-bold">Services this caregiver may work</h2></div>
       {message ? <p role="status" className="px-[18px] py-2 text-sm text-emerald-900">{message}</p> : null}
       {q.isLoading ? <p className="px-[18px] py-2 text-sm text-slate-500">Loading…</p> : null}
       {q.isError ? <p role="alert" className="px-[18px] py-2 text-sm text-red-700">{actionError(q.error, "Approvals could not be loaded.")}</p> : null}

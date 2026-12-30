@@ -14,7 +14,6 @@ import { issueCalendar, issueClient, issueDestination, issueSubject, KIND_LABEL,
 import { TierLine } from "./queue-tier-line";
 import { StatusChip } from "./ui/status-chip";
 import { linkClass } from "./ui-classes";
-import { InfoTip } from "./ui/info-tip";
 import { RecordOffice } from "./record-office";
 
 const LIMIT = 6;
@@ -39,7 +38,7 @@ export function TodaysVisits() {
   return (
     <section aria-labelledby="today-heading" className="space-y-1">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5"><h2 id="today-heading" className="text-sm font-semibold text-og-ink">Today&apos;s visits</h2><InfoTip label="About Today's visits">Today&apos;s visits and their current state.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 id="today-heading" className="text-sm font-semibold text-og-ink">Today&apos;s visits</h2></div>
         <Link className={linkClass} to="/schedule">View all</Link>
       </div>
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
@@ -163,7 +162,7 @@ export function TopIssues() {
   return (
     <section aria-labelledby="top-issues-heading" className="space-y-1" data-testid="top-issues">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5"><h2 id="top-issues-heading" className="text-sm font-semibold text-og-ink">Needs action first (Urgent action) <span className="font-og-mono tabular-nums" data-testid="headline-count">· {shownTotal}{chip === "all" ? "" : more}</span></h2><InfoTip label="About this section">Critical and urgent items, the same ones listed in Action needed.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 id="top-issues-heading" className="text-sm font-semibold text-og-ink">Needs action first (Urgent action) <span className="font-og-mono tabular-nums" data-testid="headline-count">· {shownTotal}{chip === "all" ? "" : more}</span></h2></div>
         <Link className={linkClass} to={chip === "all" ? "/action-needed" : chip === "availability" ? AVAILABILITY_REQUESTS_PATH : `/action-needed?group=${chip}`}>View all{shownTotal > shown.length ? ` (${shownTotal}${chip === "all" || chip === "availability" ? "" : more})` : ""}</Link>
       </div>
       <TierLine />

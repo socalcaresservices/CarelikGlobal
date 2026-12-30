@@ -1,5 +1,5 @@
 // C2.6: the calendar tells a visit's times as RECORDED (the caregiver's clock-in and clock-out) apart from times an office CORRECTED afterwards.
-// Evidence is the existing correction record only (is_corrected on the visit report, and each correction's before/after snapshot, written by the server when an authorised person corrects a visit).
+// Evidence is the existing correction record only (is_corrected on the visit report, and each correction's before/after snapshot, written by the server when an authorized person corrects a visit).
 // Nothing is inferred and nothing is changed here: no record is edited, and a corrected time is never shown as a clock-in or clock-out.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";

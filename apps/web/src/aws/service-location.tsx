@@ -63,7 +63,7 @@ export function ServiceLocationCard({ clientId }: { clientId: string }) {
   const suggestion = l.countySuggestion && !form.county ? l.countySuggestion : null;
   return (
     <Card className="p-3" id="service-location" data-testid="service-location">
-      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Service location</h2><InfoTip label="About Service location">Where care is delivered and which office manages the client&apos;s shifts.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Service location</h2></div>
       {!editing ? (
         <>
           <p className="mt-1 text-base font-medium text-slate-950" data-testid="location-summary">{locationSummary(l)}</p>

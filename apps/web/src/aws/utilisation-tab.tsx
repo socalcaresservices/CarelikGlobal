@@ -48,7 +48,7 @@ export function UtilisationTab({ current }: { current: string }) {
             <label className={label}>To month<input type="month" value={scope.to} max={current} onChange={(e) => set({ to: e.target.value })} className={field} data-testid="range-to" /></label>
           </> : null}
         </div>
-        <HelpLine>Ranges are whole calendar months added together month by month. Partial-month dates are not offered because authorised and available hours are only calculated per month.</HelpLine>
+        <HelpLine>Ranges are whole calendar months added together month by month. Partial-month dates are not offered because authorized and available hours are only calculated per month.</HelpLine>
         {customBad ? <p className="text-sm text-red-700" data-testid="range-invalid">Choose both a From and a To month.</p> : null}
         <div className="flex flex-wrap items-end gap-2">
           {data.ready ? <label className={label}>County<select value={scope.county} onChange={(e) => set({ county: e.target.value })} className={field} data-testid="scope-county"><option value="">All counties</option>{counties.map((c) => <option key={c} value={c}>{c}</option>)}<option value="none">No county set</option></select></label> : null}

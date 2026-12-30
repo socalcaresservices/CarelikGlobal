@@ -31,7 +31,7 @@ export function LabelPunchGate({ children }: { children: React.ReactNode }) {
       try { sessionStorage.removeItem(STORAGE); sessionStorage.setItem(QR_FLAG, String(Date.now() + TOKEN_LIFETIME_MS)); } catch { /* Without session storage the person simply lands on the home page after sign-in. */ }
       window.history.replaceState(window.history.state, "", "/l");
     } else if (window.location.pathname === "/l" && window.location.hash) {
-      // NFC and QR now carry the same sticker link. Opening it only previews; the QR flag records which one the phone used (evidence, never an authorisation).
+      // NFC and QR now carry the same sticker link. Opening it only previews; the QR flag records which one the phone used (evidence, never an authorization).
       const token = window.location.hash.slice(1);
       try {
         sessionStorage.removeItem(STORAGE);

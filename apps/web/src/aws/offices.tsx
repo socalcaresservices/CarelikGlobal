@@ -127,12 +127,12 @@ export function OfficesPage() {
   return (
     <div className="space-y-3.5">
       <LeaveGuard page="this page" />
-      <div className="flex items-center gap-1.5"><h1 className="text-[22px] font-bold text-og-ink">Agency and offices</h1><InfoTip label="About Agency and offices">The agency&apos;s offices, contact details, letterhead and invitation look.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h1 className="text-[22px] font-bold text-og-ink">Agency and offices</h1></div>
       {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="text-sm text-emerald-800">{state.done}</p> : null}
       <section className={setupCard}>
         <div className={setupCardHead}>
-          <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>Offices</h2><InfoTip label="About Offices">Offices with their active caregivers and clients.</InfoTip></div>
+          <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>Offices</h2></div>
           {available && !adding ? <button type="button" className={setupPrimary} onClick={() => confirmLeave(() => { setEditing(null); setAdding(true); setState({ busy: false, error: null, done: null }); })}>Add office</button> : null}
         </div>
         {loading ? <p className="px-[18px] py-3 text-sm text-slate-500">Loading…</p> : null}
@@ -253,7 +253,7 @@ function AgencyDetails() {
   return (
     <section className={setupCard} aria-label="Agency details">
       <div className={setupCardHead}>
-        <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>Agency details</h2><InfoTip label="About Agency details">The agency name and contact details used on screens and reports.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>Agency details</h2></div>
         <Link className={setupLink} to="/settings/branding" aria-label="Edit agency details">Edit</Link>
       </div>
       {branding.isError ? <p role="alert" className="px-[18px] py-3 text-sm text-red-700">The agency details could not be loaded.</p> : null}
@@ -324,7 +324,7 @@ function LetterheadPreview({ offices, mainOfficeId }: { offices: OfficeRow[]; ma
   return (
     <section className={setupCard} aria-label="Letterhead preview">
       <div className={setupCardHead}>
-        <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>Letterhead preview</h2><InfoTip label="About Letterhead preview">How the printed report heading will look.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>Letterhead preview</h2></div>
         {offices.length > 1 ? (
           <label className="flex items-center gap-2 text-[13px] text-og-sub">Office<select aria-label="Letterhead for office" value={office!.officeId} onChange={(e) => setPicked(e.target.value)} className="min-h-[44px] max-w-[190px] rounded-lg border border-slate-300 px-2.5 text-sm md:min-h-[36px]">
             {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}

@@ -889,7 +889,7 @@ export function ServiceVerificationReportsPage() {
       }),
     enabled: !!activeOrganizationId && canRead && reportView === "calendar" && !!clientFilter && !!calendarMonthBounds,
   });
-  // Services of the chosen client: its authorisation rows for the month plus any service that has visits (so a service with hours but no visit, or a visit under an ended authorisation, is still offered).
+  // Services of the chosen client: its authorization rows for the month plus any service that has visits (so a service with hours but no visit, or a visit under an ended authorization, is still offered).
   const calendarServiceOptions = useMemo(() => {
     const m = new Map<string, string>();
     for (const r of monthlyServiceSummaryQuery.data ?? []) m.set(r.serviceId, r.serviceName);
@@ -1265,8 +1265,10 @@ export function ServiceVerificationReportsPage() {
   }
 
   const letterhead = letterheadQuery.data;
-  // A report for one client carries that client's office and its address (screen S4); every other report, and an office with no address, uses the agency's.
-  const printOffice = officeList.find((o) => o.officeId === officeIdsByClient.get(clientFilter)?.[0]);
+  // A report for one client carries that client's office and its address (screen S4), and so does a report narrowed to one office.
+  // A report across offices, and an office with no address, uses the agency's.
+  const printOfficeId = officeIdsByClient.get(clientFilter)?.[0] ?? (!clientFilter && officeFilter && officeFilter !== "none" ? officeFilter : undefined);
+  const printOffice = officeList.find((o) => o.officeId === printOfficeId);
   const printOfficeAddress = printOffice ? officeAddressLine(printOffice) : "";
 
   // Running print header and page numbers: the browser repeats these on EVERY printed page (CSS page
@@ -2148,7 +2150,7 @@ export function ServiceVerificationReportsPage() {
                   {" "}· {calendarMonthLabel}
                 </p>
                 {backend.listMonthlyServiceSummary ? (
-                  <div className="mt-1" data-testid="calendar-authorised-hours">
+                  <div className="mt-1" data-testid="calendar-authorized-hours">
                     <CalendarAuthorizedHours
                       rows={calendarServiceRows}
                       state={monthlyServiceSummaryQuery.isLoading ? "loading" : monthlyServiceSummaryQuery.isError ? "error" : "ready"}

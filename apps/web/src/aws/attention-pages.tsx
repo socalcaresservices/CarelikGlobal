@@ -128,7 +128,7 @@ export function UpcomingStaffingPage() {
             <p className="text-sm font-semibold text-og-ink" data-testid="staffing-summary">{plural(u.count, "shift")}</p>
             {byDay(u.shifts).map(([day, items]) => (
               <section key={day} aria-label={day}>
-                <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-og-ink">{weekday(items[0]!.startsAt)} {day}</h2><InfoTip label="About this section">Shifts on this day that need a caregiver or have a blocked one.</InfoTip></div>
+                <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-og-ink">{weekday(items[0]!.startsAt)} {day}</h2></div>
                 <ul className="mt-1 divide-y divide-og-line rounded-og border border-og-line bg-og-card">
                   {items.map((s) => (
                     <li key={s.shiftId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-sm">
@@ -198,7 +198,7 @@ export function VisitQueuePage() {
             {v.reviewIssues > 0 ? <span className="text-og-sub"> · Issues: {v.reviewIssues}</span> : null}
           </p>
           <section aria-label="Needs a decision" className="space-y-1">
-            <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-og-ink">Needs a decision</h2><InfoTip label="About Needs a decision">Visits that are waiting for a person to decide.</InfoTip></div>
+            <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-og-ink">Needs a decision</h2></div>
             {list(decide)}
           </section>
           <section aria-label="Routine follow-up" className="space-y-1">

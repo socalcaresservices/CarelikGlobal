@@ -273,7 +273,7 @@ function HoursBreakdown({ rows, hasHours }: { rows: ChainRow[]; hasHours: boolea
   return (
     <div className="space-y-2 border-t border-og-line pt-2" data-testid="hours-by-service">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Hours by service</h3><InfoTip label="About Hours by service">Hours by service for the selected month.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Hours by service</h3></div>
         <div role="group" aria-label="View" className="flex gap-1.5">
           {(["chart", "table"] as const).map((v) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => choose(v)} className={`min-h-[44px] rounded-full border px-3 text-sm md:min-h-[32px] ${view === v ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{v === "chart" ? "Chart" : "Table"}</button>

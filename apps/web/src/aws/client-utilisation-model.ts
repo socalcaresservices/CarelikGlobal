@@ -5,8 +5,8 @@
 //   Billable  = Billable Hours: signed visits and accepted late confirmations (billableMinutes; 0079's Billable bucket). Not an approval.
 //   Approved  = Billing-Approved Hours by a person (humanApprovedMinutes). null (shown "—") when this role may not see it; never shown as 0.
 // Hours left and Over limit are kept apart per authorization (0079): a negative balance is shown as Over limit, never netted against another authorization's unused time.
-// Utilisation % = Verified / Authorised. A client or service with no authorised time shows "—".
-// Services stay separate: a client authorised for several services keeps one row per service under the client's totals.
+// Utilisation % = Verified / Authorized. A client or service with no authorized time shows "—".
+// Services stay separate: a client authorized for several services keeps one row per service under the client's totals.
 // Location is deliberately NOT a column: shifts carry no office, and the attribution rule is awaiting the owner's decision.
 import type { ChainRow } from "./monthly-chain-report";
 

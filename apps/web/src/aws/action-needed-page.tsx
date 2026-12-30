@@ -241,7 +241,7 @@ export function ActionNeededPage() {
   })();
   return (
     <div className="space-y-3">
-      <PageHeader title="Action needed" lead="Most urgent first. Each item links to its next step. Hover or focus a row for the full recommended action." action={data ? <span className="text-sm font-semibold text-og-ink" data-testid="issue-counts">{data.counts.actionNeeded} need action</span> : undefined} />
+      <PageHeader title="Action needed" action={data ? <span className="text-sm font-semibold text-og-ink" data-testid="issue-counts">{data.counts.actionNeeded} need action</span> : undefined} />
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">The list could not be loaded. Check your connection, then <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>Retry</button>.</p> : null}
       {backupReminder ? <BackupReminderLine text={backupReminder} /> : null}
@@ -253,12 +253,10 @@ export function ActionNeededPage() {
       </nav>
       {tierDef ? <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="tier-filter">
         <span className="rounded-full border border-og-ink bg-og-ink px-3 py-1 text-white">{tierDef.label}: {data ? data.issues.length : "…"}</span>
-        <InfoTip label="About this filter">{tierDef.hint}. The same classification as the Dashboard and Scheduling.</InfoTip>
         <Link className="font-semibold text-og-link underline" to="/action-needed">Show everything</Link>
       </p> : null}
       {group ? <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="group-filter">
         <span className="rounded-full border border-og-ink bg-og-ink px-3 py-1 text-white">{group.label}: {data ? data.issues.length : "…"}</span>
-        <InfoTip label="About this filter">Critical and Urgent items in this group, the same list as the Dashboard chip.</InfoTip>
         <Link className="font-semibold text-og-link underline" to="/action-needed">Show everything</Link>
       </p> : null}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-6" data-testid="issue-filters">

@@ -111,7 +111,7 @@ export function ExceptionsSection() {
   const { hasPermission } = useOrganization();
   const { available } = useHomeLabelsAvailable(hasPermission("visits.read"));
   if (!available) return null;
-  return <section aria-label="Open exceptions" className="space-y-2"><div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Open exceptions</h2><InfoTip label="About Open exceptions">Visit problems that are still open.</InfoTip></div><p className="text-sm text-slate-600">{REPORTS[0]!.hint}</p><ReportTable def={REPORTS[0]!} key="visit_exceptions" /></section>;
+  return <section aria-label="Open exceptions" className="space-y-2"><div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Open exceptions</h2></div><p className="text-sm text-slate-600">{REPORTS[0]!.hint}</p><ReportTable def={REPORTS[0]!} key="visit_exceptions" /></section>;
 }
 
 export function VerificationReportsPage() {
@@ -126,7 +126,7 @@ export function VerificationReportsPage() {
   const def = REPORTS.find((r) => r.key === report)!;
   return (
     <div className="w-full space-y-3" data-org={activeOrganizationId ?? undefined}>
-      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Visits</h1><InfoTip label="About Visits">Visit verification reports.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Visits</h1></div>
       <VisitsEvvTabs active={tabForReport(report)} verificationOn />
       {tabForReport(report) === null ? <p className="text-xs text-slate-600">Related report: {def.title}. Billing approval stays on the <Link to="/billing-review" className="underline">Billing</Link> screen.</p> : <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">{def.title}</h2><InfoTip label={`About ${def.title}`}>{"{def.description}"}</InfoTip></div>}
       <p className="text-sm text-slate-600">{def.hint}</p>
@@ -385,7 +385,7 @@ export function HomeStickersPage() {
   if (!available) return <p className="text-sm text-slate-600">Home stickers are not turned on for your agency yet.</p>;
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Home stickers</h1><InfoTip label="About Home stickers">Home stickers: register, print and check status.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Home stickers</h1></div>
       <LabelInventory />
     </div>
   );

@@ -98,4 +98,14 @@ describe("Printed report letterhead (screen S4)", () => {
     await screen.findByRole("button", { name: "Print / PDF" }, { timeout: 15000 });
     expect(screen.queryByTestId("print-office-address")).not.toBeInTheDocument();
   }, 30000);
+
+  it("a report for several clients narrowed to one office prints that office's address; All offices prints the agency's", async () => {
+    open("");
+    const office = await screen.findByLabelText(/Office/, { selector: "#report-office" }, { timeout: 15000 });
+    expect(screen.queryByTestId("print-office-address")).not.toBeInTheDocument();
+    fireEvent.change(office, { target: { value: "o1" } });
+    expect(await screen.findByTestId("print-office-address")).toHaveTextContent("North · 1 North Way, Temecula, 92590");
+    fireEvent.change(office, { target: { value: "none" } });   // clients with no office: no office address to print
+    await waitFor(() => expect(screen.queryByTestId("print-office-address")).not.toBeInTheDocument());
+  }, 30000);
 });
