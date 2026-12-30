@@ -239,7 +239,7 @@ The "Match" column uses the Ref codes in section 1, not requirement IDs.
 
 PASS 8 | BUILT 64 | PARTIAL 12 | BLOCKED 0 | NOT STARTED 0 | TOTAL 84
 
-Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was on TEST on 2026-12-29 (relayed; switches shiftExceptions, cprTbReceived, officeAccess and officeProfile ON; office limits not turned on). The rebuilt person panel followed in `b9f89e17` (`TEST-APPROVAL-2026-12-29-3.md`), and TEST now serves `33b46741` (`TEST-APPROVAL-2026-12-29-4.md`), neither yet accepted. Nothing is on production. Owner acceptance so far is limited to the checks listed in the two `TEST-APPROVAL-2026-12-29*.md` files. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
+Tested means local, synthetic data. Deployed "TEST ef7a1ec9" means that code was on TEST on 2026-12-29 (relayed; switches shiftExceptions, cprTbReceived, officeAccess and officeProfile ON; office limits not turned on). The rebuilt person panel followed in `b9f89e17` (`TEST-APPROVAL-2026-12-29-3.md`), not yet accepted. `33b46741` is approved but TEST web still serves `b9f89e17` (`TEST-APPROVAL-2026-12-29-4.md`). Nothing is on production. Owner acceptance so far is limited to the checks listed in the two `TEST-APPROVAL-2026-12-29*.md` files. No row passes a visual gate yet. The status of each row is the one in section 5; details of the server, data and permission rows are in `VERIFICATION-ROWS.md` (written before 0176, 0177 and the H6 line were merged).
 
 | ID | Status | Coded | Tested | Visual | Deployed |
 |---|---|---|---|---|---|
