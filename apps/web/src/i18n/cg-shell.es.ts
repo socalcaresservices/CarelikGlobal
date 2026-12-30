@@ -390,7 +390,6 @@ export const cgShellEs: Record<keyof typeof cgShellEn, string> = {
   "cg.svc.revokedKeep": "Las visitas anteriores a esa fecha conservan su aprobación.",
   "cg.err.detail": "Detalle del sistema de la oficina (en inglés): {detail}",
   "cg.auth.tagline": "Operaciones de cuidado",
-  "cg.auth.intro": "Usa la cuenta que tu oficina creó para ti.",
   "cg.auth.signIn": "Iniciar sesión",
   "cg.auth.firstTime": "¿Primera vez? Usa la contraseña temporal de tu correo. ¿No lo recibiste? Contacta a tu oficina.",
   "cg.auth.opening": "Abriendo el inicio de sesión…",

@@ -396,7 +396,6 @@ export const cgShellEn = {
   "cg.svc.revokedKeep": "Visits before that date keep their approval.",
   "cg.err.detail": "Detail from the office system: {detail}",
   "cg.auth.tagline": "Care operations",
-  "cg.auth.intro": "Use the account your office set up for you.",
   "cg.auth.signIn": "Sign in",
   "cg.auth.firstTime": "First time? Use your emailed temporary password. No email? Contact your office.",
   "cg.auth.opening": "Opening sign-in…",

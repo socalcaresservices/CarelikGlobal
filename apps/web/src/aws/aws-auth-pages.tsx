@@ -49,9 +49,6 @@ export function AwsLoginPage() {
       <Card className="w-full max-w-sm">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">{t("cg.auth.tagline")}</p>
         <h1 className="mt-1 text-2xl font-semibold text-slate-950">Ogevia</h1>
-        <p className="mt-2 text-sm text-slate-600">
-          {t("cg.auth.intro")}
-        </p>
         {/* An account that never finished first sign-in gets nothing from "Forgot password", and the hosted page does not say so. */}
         <p className="mt-2 text-sm text-slate-600">{t("cg.auth.firstTime")}</p>
         {notice ? <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{notice}</p> : null}
