@@ -47,3 +47,18 @@ describe("status words from the rules sheet (C7)", () => {
     expect(bg("Requested")).toMatchObject({ label: "Requested" });
   });
 });
+
+describe("Office on a printed report (G7)", () => {
+  it("uses the client's office, then the chosen office, then the one office every row shares", async () => {
+    const { printOfficeIdFor } = await import("./offices-data");
+    const base = { clientOffices: undefined, hasClientFilter: false, officeFilter: "", rowOffices: [] as Array<string[] | undefined> };
+    expect(printOfficeIdFor({ ...base, clientOffices: ["o1", "o2"], hasClientFilter: true, officeFilter: "o2" })).toBe("o1");
+    expect(printOfficeIdFor({ ...base, hasClientFilter: true, officeFilter: "o2" })).toBeUndefined();   // a client with no office: the agency's address
+    expect(printOfficeIdFor({ ...base, officeFilter: "o2" })).toBe("o2");
+    expect(printOfficeIdFor({ ...base, officeFilter: "none", rowOffices: [["o1"]] })).toBeUndefined();
+    expect(printOfficeIdFor({ ...base, rowOffices: [["o1"], ["o1", "o2"]] })).toBe("o1");            // several clients, all of one office
+    expect(printOfficeIdFor({ ...base, rowOffices: [["o1"], ["o2"]] })).toBeUndefined();              // spans offices: the agency's address
+    expect(printOfficeIdFor({ ...base, rowOffices: [["o1"], undefined] })).toBeUndefined();          // a client with no office among them
+    expect(printOfficeIdFor(base)).toBeUndefined();
+  });
+});

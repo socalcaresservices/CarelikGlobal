@@ -61,7 +61,7 @@ import { CalendarAuthorizedHours, CalendarSummary } from "@/components/calendar-
 import { PageHeader } from "@/aws/ui/page-header";
 import { useDashboardAppearance } from "@/aws/appearance/appearance-hooks";
 import { caregiverColor } from "@/aws/caregiver-colors";
-import { officeAddressLine, officeMatches, useClientOffices, useOffices, usePeopleFacets } from "@/aws/offices-data";
+import { officeAddressLine, officeMatches, printOfficeIdFor, useClientOffices, useOffices, usePeopleFacets } from "@/aws/offices-data";
 import { InfoTip } from "@/aws/ui/info-tip";
 import { useEnvironmentMarker } from "@/aws/environment";
 import { AwsApiContext } from "@/aws/aws-workspace";
@@ -1267,7 +1267,8 @@ export function ServiceVerificationReportsPage() {
   const letterhead = letterheadQuery.data;
   // A report for one client carries that client's office and its address (screen S4), and so does a report narrowed to one office.
   // A report across offices, and an office with no address, uses the agency's.
-  const printOfficeId = officeIdsByClient.get(clientFilter)?.[0] ?? (!clientFilter && officeFilter && officeFilter !== "none" ? officeFilter : undefined);
+  // With no client or office chosen, rows that all belong to one office still carry that office's address.
+  const printOfficeId = printOfficeIdFor({ clientOffices: officeIdsByClient.get(clientFilter), hasClientFilter: !!clientFilter, officeFilter: officeFilter ?? "", rowOffices: officesOn && officeMapReady ? rows.map((r) => officeByClient.get(r.client_id)) : [] });
   const printOffice = officeList.find((o) => o.officeId === printOfficeId);
   const printOfficeAddress = printOffice ? officeAddressLine(printOffice) : "";
 
