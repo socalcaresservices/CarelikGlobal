@@ -320,6 +320,7 @@ async function refuseIfSetChanged(db: Queryable, org: string, record: string, fa
   if (!same(current, expected) && !same(current, saving))
     throw new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
 }
+const changedElsewhere = () => new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
 /** The optional list a screen says it started from; absent means an older screen, accepted as before. */
 function expectedList(value: unknown, name: string): string[] | null {
   if (value === undefined || value === null) return null;
@@ -1252,9 +1253,22 @@ export const ROUTES: Record<string, Route> = {
     mutating: true,
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
-      const [result] = await tx((db) => rows(db, "select * from ogevia_api.set_caregiver_employment_status($1,$2,$3,$4,$5,$6,$7)", [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),
-        oneOf(body.employmentStatus, "employmentStatus", ["active", "inactive", "on_leave", "resigned", "terminated"] as const), text(body.reason, "reason", 500, { required: true }),
-        optionalDate(body.lastDayWorked, "lastDayWorked"), optionalDate(body.effectiveDate, "effectiveDate"), idempotencyKey(event.headers)]));
+      const org = uuid(body.organizationId, "organizationId");
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const next = oneOf(body.employmentStatus, "employmentStatus", ["active", "inactive", "on_leave", "resigned", "terminated"] as const);
+      const params = [org, record, next, text(body.reason, "reason", 500, { required: true }), optionalDate(body.lastDayWorked, "lastDayWorked"), optionalDate(body.effectiveDate, "effectiveDate"), idempotencyKey(event.headers)];
+      // B8: the status and scheduled change the screen started from. A retry of a save that worked already shows the new value.
+      const expected = text(body.expectedStatus, "expectedStatus", 20);
+      const expectedPending = text(body.expectedPending, "expectedPending", 20);
+      const [result] = await tx(async (db) => {
+        if (expected) {
+          await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${record}`]);
+          const now = (await first(db, "select ogevia_api.get_caregiver_employment($1,$2) as j", [org, record])).j as { employmentStatus: string; pending?: { employmentStatus: string } | null };
+          const moved = now.employmentStatus !== expected || (now.pending?.employmentStatus ?? null) !== (expectedPending ?? null);
+          if (moved && now.employmentStatus !== next && now.pending?.employmentStatus !== next) throw changedElsewhere();
+        }
+        return rows(db, "select * from ogevia_api.set_caregiver_employment_status($1,$2,$3,$4,$5,$6,$7)", params);
+      });
       return { result };
     },
   },
@@ -2312,8 +2326,21 @@ export const ROUTES: Record<string, Route> = {
       const key = idempotencyKey(event.headers);
       const hire = body.hireType === null || body.hireType === undefined || body.hireType === "" ? null : oneOf(body.hireType, "hireType", ["direct_hire", "eor"] as const);
       const mode = oneOf(body.schedulingMode, "schedulingMode", ["fixed", "flexible"] as const);
-      const [result] = await tx((db) => rows(db, "select * from ogevia_api.set_caregiver_employment($1, $2, $3, $4, $5, $6)",
-        [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), hire, mode, text(body.reason, "reason", 500), key]));
+      const org = uuid(body.organizationId, "organizationId");
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const params = [org, record, hire, mode, text(body.reason, "reason", 500), key];
+      // B8: by value, not by updatedAt, because one profile save also writes the name first.
+      const expectedMode = text(body.expectedSchedulingMode, "expectedSchedulingMode", 20);
+      const expectedHire = text(body.expectedHireType, "expectedHireType", 20);
+      const [result] = await tx(async (db) => {
+        if (expectedMode) {
+          await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${record}`]);
+          const now = (await rows(db, "select * from ogevia_api.list_caregivers($1)", [org])).find((r) => (r as Record<string, unknown>).caregiverRecordId === record) as Record<string, unknown> | undefined;
+          const holds = (h: string | null, m: string) => !!now && (now.hireType ?? null) === h && (now.schedulingMode ?? "fixed") === m;
+          if (now && !holds(expectedHire, expectedMode) && !holds(hire, mode)) throw changedElsewhere();
+        }
+        return rows(db, "select * from ogevia_api.set_caregiver_employment($1, $2, $3, $4, $5, $6)", params);
+      });
       return { result };
     },
   },

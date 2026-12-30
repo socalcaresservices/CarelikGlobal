@@ -58,3 +58,18 @@ describe("client details", () => {
     expect((await read()).legalFirstName).toBe("Casey");
   });
 });
+
+describe("caregiver hire type and scheduling", () => {
+  const first = async () => ((await call("GET /v1/caregivers", w.ownerA, { query: ownerQuery() })).body.caregivers[0]) as Record<string, any>;
+
+  it("refuses a hire type and scheduling change made from the older values", async () => {
+    const c = await first();
+    const path = { caregiverRecordId: c.caregiverRecordId as string };
+    const was = { expectedHireType: c.hireType ?? null, expectedSchedulingMode: c.schedulingMode ?? "fixed" };
+    const save = (hireType: string, schedulingMode: string) => call("POST /v1/caregivers/{caregiverRecordId}/employment", w.ownerA, { path, body: { organizationId: w.orgA, hireType, schedulingMode, ...was }, key: randomUUID() });
+    expect((await save("eor", "flexible")).status).toBe(200);
+    expect((await save("eor", "flexible")).status).toBe(200);   // already holds it: a retry
+    expect((await save("direct_hire", "fixed")).status).toBe(409);
+  });
+
+});

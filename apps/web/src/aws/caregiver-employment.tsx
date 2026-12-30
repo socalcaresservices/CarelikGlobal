@@ -80,7 +80,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
     setBusy(true); setError(null);
     try {
       const r = await api.post<{ result: Result }>(`/v1/caregivers/${encodeURIComponent(caregiverRecordId)}/employment-status`,
-        { organizationId: activeOrganizationId, employmentStatus: target, reason: reason.trim(), lastDayWorked: target === "active" ? null : last || null, effectiveDate: target === "active" ? null : eff || null }, { idempotencyKey: key });
+        { organizationId: activeOrganizationId, employmentStatus: target, reason: reason.trim(), lastDayWorked: target === "active" ? null : last || null, effectiveDate: target === "active" ? null : eff || null, expectedStatus: d.employmentStatus, expectedPending: d.pending?.employmentStatus ?? null }, { idempotencyKey: key });
       setDone(r.result); setConfirming(false); setReason(""); setKey(newIdempotencyKey());
       for (const k of ["aws-caregivers", "caregiver-readiness", "assignment-history", "people-facets", "aws-document-people", "caregiver-employment"]) await qc.invalidateQueries({ queryKey: [k] });
       await onChanged();
