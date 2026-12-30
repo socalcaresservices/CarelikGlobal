@@ -135,7 +135,7 @@ describe("a client's Assigned Offices", () => {
     fireEvent.change(select, { target: { value: NORTH } });
     expect(posts.some((p) => p.path === `/v1/clients/${CLIENT}/offices`)).toBe(false);   // choosing does not save
     fireEvent.click(save);
-    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/clients/${CLIENT}/offices`, body: { organizationId: ORG, primaryOfficeId: NORTH, secondaryOfficeIds: [] } }));
+    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/clients/${CLIENT}/offices`, body: { organizationId: ORG, primaryOfficeId: NORTH, secondaryOfficeIds: [], expectedOfficeIds: expect.any(Array) } }));
     expect(await screen.findByRole("list", { name: "Assigned Offices" })).toHaveTextContent("Primary");
   });
   it("shows a retired assigned office with its name and lets the manager remove it", async () => {
@@ -143,7 +143,7 @@ describe("a client's Assigned Offices", () => {
     const list = await screen.findByRole("list", { name: "Assigned Offices" }, { timeout: 15000 });
     expect(list).toHaveTextContent("South Office (retired)");
     fireEvent.click(within(list).getByRole("button", { name: "Remove South Office" }));
-    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/clients/${CLIENT}/offices`, body: { organizationId: ORG, primaryOfficeId: null, secondaryOfficeIds: [] } }));
+    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/clients/${CLIENT}/offices`, body: { organizationId: ORG, primaryOfficeId: null, secondaryOfficeIds: [], expectedOfficeIds: expect.any(Array) } }));
   });
   it("offers a Service County list and saves the chosen county", async () => {
     const { posts } = renderAt(`/clients/${CLIENT}`, { perms: ["clients.names.read", "clients.manage", "visits.read"], offices: "on" });

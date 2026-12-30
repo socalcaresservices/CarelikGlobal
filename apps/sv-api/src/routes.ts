@@ -311,10 +311,11 @@ async function refuseIfChanged(db: Queryable, list: string, org: string, idKey: 
     throw new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
 }
 /** B8 for sets that are replaced whole (offices, counties): refused when the stored set is neither what the screen started from nor already what it is saving. */
-async function refuseIfSetChanged(db: Queryable, org: string, caregiver: string, facet: "caregiverOffices" | "caregiverCounties", field: "officeId" | "county", expected: string[], saving: string[]) {
-  await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${caregiver}`]);
+async function refuseIfSetChanged(db: Queryable, org: string, record: string, facet: "caregiverOffices" | "caregiverCounties" | "clientOffices", field: "officeId" | "county", expected: string[], saving: string[]) {
+  await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${record}`]);
+  const idKey = facet === "clientOffices" ? "clientId" : "caregiverRecordId";
   const facets = (await first(db, "select ogevia_api.list_people_facets($1) as f", [org])).f as Record<string, Record<string, string>[]>;
-  const current = (facets[facet] ?? []).filter((r) => r.caregiverRecordId === caregiver).map((r) => r[field]!);
+  const current = (facets[facet] ?? []).filter((r) => r[idKey] === record).map((r) => r[field]!);
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
   if (!same(current, expected) && !same(current, saving))
     throw new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
@@ -4615,7 +4616,12 @@ export const ROUTES: Record<string, Route> = {
       const body = parseBody(event.body, event.isBase64Encoded);
       const primary = body.primaryOfficeId === null || body.primaryOfficeId === undefined ? null : uuid(body.primaryOfficeId, "primaryOfficeId");
       const secondary = body.secondaryOfficeIds === undefined || body.secondaryOfficeIds === null ? [] : Array.isArray(body.secondaryOfficeIds) && body.secondaryOfficeIds.length <= 20 ? body.secondaryOfficeIds.map((x) => uuid(x, "secondaryOfficeIds")) : (() => { throw new ApiError(400, "bad_request", "secondaryOfficeIds must be a short list"); })();
-      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_person_offices($1,'client',$2,$3,$4::uuid[]) as r", [uuid(body.organizationId, "organizationId"), uuid(p(event).clientId, "clientId"), primary, secondary])).r) };
+      const org = uuid(body.organizationId, "organizationId"), client = uuid(p(event).clientId, "clientId");
+      const expected = expectedList(body.expectedOfficeIds, "expectedOfficeIds");
+      return { status: await tx(async (db) => {
+        if (expected) await refuseIfSetChanged(db, org, client, "clientOffices", "officeId", expected, primary ? [primary, ...secondary] : secondary);
+        return (await first(db, "select ogevia_api.set_person_offices($1,'client',$2,$3,$4::uuid[]) as r", [org, client, primary, secondary])).r;
+      }) };
     },
   },
 
