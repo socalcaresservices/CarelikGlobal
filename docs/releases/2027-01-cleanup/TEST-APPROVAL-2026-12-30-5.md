@@ -18,4 +18,4 @@ Status: approved and deployed by the Owner.
 - Pasted by the Owner to the lead with the run output: `POST-DEPLOY CHECK OK (release 4c5c8eaafd0d5ecb4d2620692f0f42098da8aa92, serviceDelivery on)`; 0 routes added; database ledger 0177, unchanged.
 - Lead's own read at 18:37 UTC: `https://demo.ogevia.com` and `https://d2xumch5w0izfg.cloudfront.net` both serve `4c5c8eaa`; `index.html` last modified 18:30:22 UTC.
 - The run reported 466 of 500 CloudFormation resources in the API stack.
-- Owner acceptance: not yet given.
+- **Owner acceptance:** "validated all, pass" (to the lead, 2026-12-30), on `TEST-VALIDATION-LIST.md`. Line numbers were not reported one by one; B6 could be skipped if it could not be forced, so it stays BUILT.
