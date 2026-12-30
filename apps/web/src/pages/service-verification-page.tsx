@@ -450,7 +450,7 @@ export function ServiceVerificationPage() {
   const visitHours = useVisitHours(backend, activeOrganizationId,
     phase === "select" && selectedClientId && selectedServiceId ? { clientId: selectedClientId, serviceId: selectedServiceId }
     : phase === "active" && active ? { visitId: active.visit_id }
-    : phase === "confirm" && visitId ? { visitId } : null,
+    : (phase === "confirm" || phase === "success") && visitId ? { visitId } : null,
     phase === "active" ? 60_000 : undefined, phase);
   const elapsedSeconds = active
     ? Math.max(0, (nowTick - new Date(active.time_in).getTime()) / 1000)
@@ -1560,6 +1560,7 @@ export function ServiceVerificationPage() {
                   </p>
                 ) : null}
               </div>
+              {visitHours ? <VisitHoursPanel hours={visitHours} /> : null}
               <StatusBadge
                 label={
                   result.status === "administrator_review"
