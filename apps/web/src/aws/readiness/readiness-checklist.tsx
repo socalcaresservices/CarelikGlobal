@@ -32,7 +32,7 @@ const btn = linkButton;
 function useRefreshReadiness() {
   const qc = useQueryClient();
   return async () => {
-    for (const k of ["caregiver-readiness", "aws-caregivers", "aws-staff", "aws-accounts", "caregiver-compliance", "compliance-holds", "document-readiness"]) await qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["caregiver-readiness", "caregiver-onboarding", "aws-caregivers", "aws-staff", "aws-accounts", "caregiver-compliance", "compliance-holds", "document-readiness"]) await qc.invalidateQueries({ queryKey: [k] });
   };
 }
 

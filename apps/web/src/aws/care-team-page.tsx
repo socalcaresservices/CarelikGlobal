@@ -21,6 +21,7 @@ import { CaregiverReadiness } from "./readiness/caregiver-readiness";
 import { ReadinessCard } from "./readiness/readiness-card";
 import { AvailabilityReview } from "./readiness/availability-review";
 import { ReadinessChecklist } from "./readiness/readiness-checklist";
+import { CaregiverTrainings, TrainingList } from "./readiness/trainings";
 import { useCaregiverReadiness, useSigninOverrides } from "./readiness/readiness-data";
 import { OverrideBadge } from "./readiness/override-badge";
 import { SendSignInLink } from "./readiness/send-signin-link";
@@ -253,6 +254,7 @@ export function CareTeamPage() {
       ) : null}
       {/* Status first, then the list, then the control rows: readiness and availability requests are collapsed one-line summaries below the list. */}
       <div id="readiness-setup"><ReadinessCard /></div>
+      <TrainingList />
       <AvailabilityReview />
     </div>
   );
@@ -548,6 +550,7 @@ function ReadinessTab({ c, canManage }: { c: Caregiver; canManage: boolean }) {
   return (
     <div className="space-y-3">
       <ReadinessChecklist caregiverRecordId={c.caregiverRecordId} canManage={canManage} hasContact={!!c.hasContact} />
+      <CaregiverTrainings caregiverRecordId={c.caregiverRecordId} canManage={canManage} />
       {hasPermission("caregiver_services.read") ? <CaregiverServices caregiverRecordId={c.caregiverRecordId} /> : null}
     </div>
   );
