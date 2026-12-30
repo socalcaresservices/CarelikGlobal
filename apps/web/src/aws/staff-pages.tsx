@@ -1,4 +1,5 @@
 import { InviteLanguageSelect } from "./invite-language";
+import { useListPaging } from "./list-paging";
 import { reportDate, reportTime } from "./report-format";
 import { inviteLanguageBody, type InviteLanguage } from "./invite-language-model";
 import { Fragment, useEffect, useState, type FormEvent } from "react";
@@ -232,6 +233,7 @@ export function StaffPage() {
     email: { get: (r) => r.contactEmail },
     phone: { get: (r) => r.phone },
   });
+  const paging = useListPaging(rows.length);
   if (!canRead) return <NotAllowed />;
   const filtered = !!person || needle !== "" || typeFilter !== ALL || roleFilter !== ALL || statusFilter !== ALL || recordFilter !== ALL;
   const clear = () => { if (person) setParams({}); setChip("all"); setSearch(""); setTypeFilter(ALL); setRoleFilter(ALL); setStatusFilter(ALL); setRecordFilter(ALL); };
@@ -275,7 +277,7 @@ export function StaffPage() {
               </tr>
             </thead>
             <tbody className={ui.tbody}>
-              {rows.map((r) => {
+              {rows.slice(0, paging.limit).map((r) => {
                 const open = panel && panel.kind !== "add" && panel.row.staffKey === r.staffKey ? panel : null;
                 return (
                   <PersonRow key={r.staffKey} row={r} open={open} step={stepOf(r)} offices={officeText(r)} work={workText(r)} caregiver={r.caregiverRecordId ? caregiverOf.get(r.caregiverRecordId) : undefined}
@@ -285,6 +287,7 @@ export function StaffPage() {
               })}
             </tbody>
           </table>
+          {paging.more}
         </div>
       ) : null}
       <OfficeAccessSwitch />

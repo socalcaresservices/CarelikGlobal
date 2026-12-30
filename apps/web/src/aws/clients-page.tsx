@@ -1,4 +1,5 @@
 import { ImportButton } from "./import-drawer";
+import { useListPaging } from "./list-paging";
 import { useQueryClient } from "@tanstack/react-query";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
@@ -178,6 +179,7 @@ export function ClientsPage() {
   const [countyFilter, setCountyFilter] = useState("");
   const countiesInUse = useMemo(() => [...new Set(facets.clientCounty.values())].sort(), [facets.clientCounty]);
   const shown = useMemo(() => sortClients(filterClients(clients.data ?? [], { search, status, authorization }), sort).filter((c) => officeMatches(officeFilter, officeOf.get(c.clientId)) && countyMatches(countyFilter, facets.clientCounty.get(c.clientId))), [clients.data, search, status, authorization, sort, officeFilter, countyFilter, officeOf, facets.clientCounty]);
+  const cards = useListPaging(shown.length);
   if (!hasPermission("clients.names.read")) return <p className="text-sm text-slate-600">You do not have access to client records.</p>;
   const counts = (clients.data ?? []).reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.status]: (acc[c.status] ?? 0) + 1 }), {});
   return (
@@ -231,9 +233,12 @@ export function ClientsPage() {
       {view === "list" ? (
         shown.length > 0 ? <ClientList clients={shown} offices={officesOn && facets.ready && severalOffices(offices) ? offices : null} officeOf={officeOf} countyOf={facets.clientCounty} /> : null
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Clients as cards">
-          {shown.map((c) => <ClientCard key={c.clientId} c={c} offices={officesOn && facets.ready && severalOffices(offices) ? offices : null} officeIds={officeOf.get(c.clientId)} county={facets.clientCounty.get(c.clientId)} />)}
-        </ul>
+        <>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Clients as cards">
+            {shown.slice(0, cards.limit).map((c) => <ClientCard key={c.clientId} c={c} offices={officesOn && facets.ready && severalOffices(offices) ? offices : null} officeIds={officeOf.get(c.clientId)} county={facets.clientCounty.get(c.clientId)} />)}
+          </ul>
+          {cards.more}
+        </>
       )}
     </div>
   );
@@ -263,6 +268,7 @@ function ClientList({ clients: input, offices, officeOf, countyOf }: { clients: 
     status: { get: (c) => STATUS_LABEL[c.status] },
     authorization: { get: (c) => c.currentAuthorizations, kind: "number" },
   });
+  const paging = useListPaging(clients.length);
   return (
     <div className="rounded-xl border border-slate-200 bg-og-card">
       <table className="w-full text-left text-sm" aria-label="Clients as a list">
@@ -278,7 +284,7 @@ function ClientList({ clients: input, offices, officeOf, countyOf }: { clients: 
           </tr>
         </thead>
         <tbody>
-          {clients.map((c, i) => (
+          {clients.slice(0, paging.limit).map((c, i) => (
             <tr key={c.clientId} className="border-b border-slate-100 last:border-0">
               <td className="w-10 px-3 py-1 text-right tabular-nums text-slate-600" data-testid="row-no">{i + 1}</td>
               <th scope="row" className="px-3 py-1 font-medium text-slate-950">
@@ -294,6 +300,7 @@ function ClientList({ clients: input, offices, officeOf, countyOf }: { clients: 
           ))}
         </tbody>
       </table>
+      {paging.more}
     </div>
   );
 }
