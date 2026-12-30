@@ -1,4 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
@@ -183,6 +185,9 @@ export function BillingRoundingSettingsPage() {
     queryFn: async () => (await api.get<{ policies: Policy[] }>("/v1/billing-rounding/policies", { organizationId: activeOrganizationId })).policies,
   });
   const [f, setF] = useState({ payer: "", serviceId: "", method: "none" as Method, increment: "15", basis: "" as Basis | "", ref: "", refDate: "", from: "", reason: "" });
+  const [base, setBase] = useState(f);
+  const dirty = JSON.stringify(f) !== JSON.stringify(base);
+  useUnsavedChanges(dirty);
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const key = useRef(newIdempotencyKey());
   const set = (k: keyof typeof f, v: string) => { setF((x) => ({ ...x, [k]: v })); key.current = newIdempotencyKey(); };
@@ -204,13 +209,15 @@ export function BillingRoundingSettingsPage() {
       key.current = newIdempotencyKey();
       await qc.invalidateQueries({ queryKey: ["aws-rounding-policies"] });
       await qc.invalidateQueries({ queryKey: ["aws-rounding-preview"] });
-      setState({ busy: false, error: null, done: `Saved as version ${r.policy.version}, effective ${formatDateOnly(f.from)}. Earlier versions and approved adjustments are unchanged.` });
-    } catch (cause) { setState({ busy: false, error: message(cause, "The policy was not saved."), done: null }); }
+      setBase(f);
+      setState({ busy: false, error: null, done: `Changes saved. Saved as version ${r.policy.version}, effective ${formatDateOnly(f.from)}. Earlier versions and approved adjustments are unchanged.` });
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), done: null }); }
   }
 
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Billing rounding policies</h1><InfoTip label="About Billing rounding policies">Payer rounding rules, saved as versions. None unless you add one; clock times and payroll never change. Follow the payer's own rules: a choice here does not change what the payer accepts. Never exceeds authorized minutes.</InfoTip></div>
+      <LeaveGuard page="this rounding policy" />
       {canManage ? (
         <Card>
           <div className="flex items-center gap-1.5 mb-2"><h2 className="text-base font-semibold">New policy version</h2><InfoTip label="About New policy version">Adds a rounding rule for one payer and service from an effective date.</InfoTip></div>
@@ -252,7 +259,7 @@ export function BillingRoundingSettingsPage() {
               <input id="rp-reason" value={f.reason} onChange={(e) => set("reason", e.target.value)} className={inputClass} /></div>
             {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
             {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">{state.done}</p> : null}
-            <div className="sm:col-span-2"><Button type="submit" className="min-h-11" disabled={state.busy}>{state.busy ? "Saving…" : "Save new version"}</Button></div>
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-2"><Button type="submit" className="min-h-11" disabled={state.busy || !dirty}>{state.busy ? "Saving…" : "Save new version"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
           </form>
         </Card>
       ) : null}

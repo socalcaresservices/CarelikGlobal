@@ -351,13 +351,17 @@ describe("AWS build: manager review and billing-review data", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     expect(screen.getByTestId("scheduled-time")).toHaveTextContent("9:00 AM – 11:30 AM");
     expect(screen.getByTestId("evv-time")).toHaveTextContent("9:05 AM – 11:05 AM");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();   // nothing changed yet (B2)
     fireEvent.click(screen.getByRole("button", { name: "Use scheduled duration" }));
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     expect(screen.getByLabelText("Billing minutes")).toHaveValue("150");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Give the reason for this billing time.");
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Synthetic: arrived 9:05 for a 9:00 start; full visit delivered" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText(/Saved\. Approve billing when you are ready\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Changes saved\. Approve billing when you are ready\./)).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     const save = api.calls.filter((c) => c.method === "POST" && c.path === `/v1/visits/${VISIT}/billing-approval`).at(-1)!;
     expect(save.body).toMatchObject({ basis: "scheduled_duration", proposedMinutes: null, saveOnly: true, reason: expect.stringContaining("arrived 9:05") });
     fireEvent.click(screen.getByRole("button", { name: "Approve billing" }));

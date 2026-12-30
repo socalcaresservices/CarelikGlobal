@@ -1,4 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 import { RecordOffice } from "./record-office";
 import { nameWithCode } from "./name-label";
 import { SortTh } from "./ui/sort-th";
@@ -35,8 +37,13 @@ const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: 
 
 /** One open form at a time. The idempotency key is fixed when the form opens, so a retry cannot approve twice. */
 type Pending =
-  | { kind: "approve"; row: BillingReviewRow; minutes: string; start: string; end: string; basis: "manual" | "scheduled_duration"; reason: string; saved: boolean; key: string; busy: boolean; error: string | null }
+  | { kind: "approve"; row: BillingReviewRow; minutes: string; start: string; end: string; basis: "manual" | "scheduled_duration"; reason: string; saved: boolean; base: string; key: string; busy: boolean; error: string | null }
   | { kind: "void"; approval: BillingApprovalRow; reason: string; key: string; busy: boolean; error: string | null };
+
+/** The billing-time entries, to tell whether anything changed since the form opened or was last saved. */
+const entries = (p: { minutes: string; start: string; end: string; basis: string; reason: string }) => JSON.stringify([p.minutes, p.start, p.end, p.basis, p.reason]);
+const DRAWER = "billing-drawer";
+const opened = (p: Omit<Extract<Pending, { kind: "approve" }>, "base">): Pending => ({ ...p, base: entries(p) });
 
 /**
  * Billing review and human billing approval. Ready for Review means the automatic
@@ -56,6 +63,8 @@ export function BillingReviewPage() {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const dirty = pending?.kind === "approve" ? entries(pending) !== pending.base : !!pending?.reason;
+  useUnsavedChanges(dirty, DRAWER);
   const narrow = useIsNarrow();
   const [filters, setFilters] = useState<BillingFilters>(NO_FILTERS);
 
@@ -103,14 +112,14 @@ export function BillingReviewPage() {
           });
         }
         if (saveOnly) {
-          setPending({ ...pending, busy: false, saved: true, error: null });
+          setPending({ ...pending, busy: false, saved: true, base: entries(pending), error: null });
           await queryClient.invalidateQueries({ queryKey: ["aws-billing-review"] });
           return;
         }
         setNotice(`Visit ${row.visitNumber ?? ""} is Approved for Billing (${formatHours(minutes)} h). It has not been submitted or paid.`);
         setPending(null);
       } catch (cause) {
-        setPending({ ...pending, busy: false, error: cause instanceof Error ? cause.message : "Approval failed. Nothing was approved; try again." });
+        setPending({ ...pending, busy: false, error: saveOnly ? saveFailed(cause) : cause instanceof Error ? cause.message : "Approval failed. Nothing was approved; try again." });
         return;
       }
     } else {
@@ -192,7 +201,7 @@ export function BillingReviewPage() {
                         {r.shortVisit ? <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-900 ring-1 ring-amber-600" data-testid="short-visit-chip">Short visit: review</span> : null}
                         {r.exceedsScheduled ? <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-900 ring-1 ring-amber-600">Longer than scheduled</span> : null}
                         {r.proposalMinutes ? <span className="text-xs text-slate-700">Saved: {r.proposalMinutes} min</span> : null}
-                        <Button type="button" className="min-h-[28px] whitespace-nowrap px-3 py-0.5 text-xs [@media(pointer:coarse)]:min-h-[44px]" onClick={() => { setNotice(null); setPending({ kind: "approve", row: r, minutes: String(r.proposalMinutes ?? approvableMinutes(r)), start: r.proposalTimeIn ? timeInputValue(r.proposalTimeIn, tz) : "", end: r.proposalTimeOut ? timeInputValue(r.proposalTimeOut, tz) : "", basis: r.proposalBasis ?? "manual", reason: r.proposalReason ?? "", saved: false, key: newIdempotencyKey(), busy: false, error: null }); }}>
+                        <Button type="button" className="min-h-[28px] whitespace-nowrap px-3 py-0.5 text-xs [@media(pointer:coarse)]:min-h-[44px]" onClick={() => { setNotice(null); setPending(opened({ kind: "approve", row: r, minutes: String(r.proposalMinutes ?? approvableMinutes(r)), start: r.proposalTimeIn ? timeInputValue(r.proposalTimeIn, tz) : "", end: r.proposalTimeOut ? timeInputValue(r.proposalTimeOut, tz) : "", basis: r.proposalBasis ?? "manual", reason: r.proposalReason ?? "", saved: false, key: newIdempotencyKey(), busy: false, error: null })); }}>
                           Approve
                         </Button>
                         </div>
@@ -406,13 +415,15 @@ export function BillingReviewPage() {
               <Button type="submit" disabled={pending.busy}>
                 {pending.busy ? "Saving…" : pending.kind === "approve" ? "Approve billing" : "Void approval"}
               </Button>
-              {pending.kind === "approve" ? <Button type="button" variant="secondary" disabled={pending.busy} onClick={() => void submitPending(true)}>Save changes</Button> : null}
-              <Button type="button" variant="secondary" disabled={pending.busy} onClick={() => setPending(null)}>Cancel</Button>
+              {pending.kind === "approve" ? <Button type="button" variant="secondary" disabled={pending.busy || !dirty} onClick={() => void submitPending(true)}>Save changes</Button> : null}
+              <Button type="button" variant="secondary" disabled={pending.busy} onClick={() => confirmLeave(() => setPending(null), DRAWER)}>Cancel</Button>
+              <UnsavedNote show={dirty && !pending.busy} />
             </div>
           </form>
         </aside>
         </div>
       ) : null}
+      <LeaveGuard page="this billing form" />
       <RoundingSection from={from} to={to} refreshKey={approvalsQuery.dataUpdatedAt} />
       {signature ? (
         <Card>
@@ -495,7 +506,7 @@ function BillingTimePanel({ pending, tz, onChange }: { pending: ApprovePending; 
         {needReason ? "Reason (required)" : "Reason (optional)"}
         <input value={pending.reason} maxLength={1000} onChange={(e) => onChange({ reason: e.target.value })} className={`${field} w-full`} />
       </label>
-      {pending.saved ? <p role="status" className="text-sm text-emerald-800">Saved. Approve billing when you are ready.</p> : null}
+      {pending.saved ? <p role="status" className="text-sm text-emerald-800">Changes saved. Approve billing when you are ready.</p> : null}
     </div>
   );
 }
