@@ -44,14 +44,18 @@ function PersonLanguage({ api, userId, children }: { api?: AwsApiClient | undefi
 }
 
 /** The compact EN | ES switch. A radio group, so a screen reader announces the choice. */
-export function LanguageSwitch({ className }: { className?: string | undefined }) {
+export function LanguageSwitch({ className, quiet = false }: { className?: string | undefined; quiet?: boolean }) {
   const { language, setLanguage, t, saveFailed } = useI18n();
   return (
     <>
-    <div role="radiogroup" aria-label={t("lang.label")} className={className ?? "inline-flex overflow-hidden rounded-lg border border-slate-300 bg-white text-sm"}>
+    <div role="radiogroup" aria-label={t("lang.label")} className={className ?? (quiet ? "inline-flex gap-4 text-[15px]" : "inline-flex overflow-hidden rounded-lg border border-slate-300 bg-white text-sm")}>
       {LANGUAGES.map((l) => (
         <button key={l.code} type="button" role="radio" aria-checked={language === l.code} lang={l.code} onClick={() => setLanguage(l.code)}
-          className={`min-h-11 px-3 font-medium ${language === l.code ? "bg-violet-800 text-white" : "text-slate-700"}`}>{l.label}</button>
+          className={quiet
+            ? `min-h-11 min-w-11 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#6C75FC] ${language === l.code ? "font-bold text-[#001676]" : "text-[#545B73]"}`
+            : `min-h-11 px-3 font-medium ${language === l.code ? "bg-violet-800 text-white" : "text-slate-700"}`}>
+          {quiet && language === l.code ? <span className="border-b-2 border-[#001676] pb-0.5">{l.label}</span> : l.label}
+        </button>
       ))}
     </div>
     {saveFailed ? <p role="status" className="mt-1 text-xs text-amber-900">{t("cg.lang.saveFail")}</p> : null}

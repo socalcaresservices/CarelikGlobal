@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { LanguageProvider } from "@/i18n";
+import { LanguageProvider, LanguageSwitch } from "@/i18n";
 
 const auth = vi.hoisted(() => ({ user: null as unknown, loading: false, signIn: vi.fn(async () => { throw new TypeError("Failed to fetch"); }), sessionExpired: true, error: null }));
 vi.mock("@carelik/auth", () => ({ useAuth: () => auth }));
@@ -34,9 +34,21 @@ describe("sign-in page language", () => {
   });
   it("tells a person who never finished first sign-in to use the invitation, in both languages", () => {
     page();
-    expect(screen.getByText(/First time\? Use your emailed temporary password\. No email\? Contact your office\./)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "First time signing in?" })).toBeInTheDocument();
+    expect(screen.getByText('Use the temporary password we emailed you, not "Forgot password." No email? Contact your office.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Español" }));
-    expect(screen.getByText(/¿Primera vez\? Usa la contraseña temporal de tu correo\. ¿No lo recibiste\? Contacta a tu oficina\./)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "¿Es tu primera vez?" })).toBeInTheDocument();
+    expect(screen.getByText('Usa la contraseña temporal que te enviamos por correo, no "¿Olvidó su contraseña?". ¿No tienes el correo? Llama a tu oficina.')).toBeInTheDocument();
+  });
+  it("names the page with the logo", () => {
+    page();
+    expect(screen.getByRole("heading", { level: 1, name: "Ogevia" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Ogevia" })).toHaveAttribute("src", "/ogevia-logo.png");
+  });
+  it("only this page asks for the quiet language switch; the others keep the original", () => {
+    render(<QueryClientProvider client={new QueryClient()}><LanguageProvider><LanguageSwitch /></LanguageProvider></QueryClientProvider>);
+    expect(screen.getByRole("radiogroup").className).toContain("border-slate-300");
+    expect(screen.getByRole("radio", { name: "English" }).className).toContain("bg-violet-800");
   });
   it("the visitor can choose Spanish; the page, the expired notice and a connection failure are Spanish", async () => {
     page();
