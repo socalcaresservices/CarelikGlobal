@@ -2711,6 +2711,14 @@ export const ROUTES: Record<string, Route> = {
       const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
       const body = parseBody(event.body, event.isBase64Encoded);
       const org = uuid(body.organizationId, "organizationId");
+      // A link cannot bring back a sign-in that is switched off: say what does, in place of "they can reset their sign-in from the sign-in page".
+      // The summary comes with 0127 and may not be readable by this caller; then this check is skipped and the route answers as before.
+      const off = await tx(async (db) => {
+        await db.query("savepoint signin_state");
+        try { const [s] = await rows(db, "select * from ogevia_api.get_caregiver_signin_summary($1, $2)", [org, record]); await db.query("release savepoint signin_state"); return (s as { signinState?: string } | undefined)?.signinState === "removed"; }
+        catch { await db.query("rollback to savepoint signin_state"); return false; }
+      });
+      if (off) throw new ApiError(409, "conflict", "This caregiver's app access is off, so a sign-in link will not work. An inactive caregiver is brought back with Approve for work; a removed sign-in is switched on again by an Administrator in Accounts.");
       const { email, invited } = await tx(async (db) => (await db.query("select * from ogevia_api.get_signin_contact($1, $2)", [org, record])).rows[0] as { email: string; invited: boolean });
       if (!invited) {
         const normalized = await tx(async (db) =>

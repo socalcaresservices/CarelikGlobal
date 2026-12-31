@@ -439,7 +439,7 @@ function OverviewTab({ c, canManage, onManageSignIn }: { c: Caregiver; canManage
                 {signInEmail ?? muted(summary ? (summary.signinState === "none" ? "No sign-in yet" : summary.signinState === "removed" ? "App access removed" : "Address held by the sign-in service") : c.hasSignIn ? "Address held by the sign-in service" : "No sign-in yet")}
                 {differs ? <span className="flex items-center gap-1.5 text-xs font-medium text-amber-900" data-testid="signin-differs">Different from the contact email<InfoTip label="About the two addresses">{summary ? "Shift alerts go to the contact email; the sign-in stays as it is." : "Open-shift alerts go to the contact email; the sign-in stays as it is."}</InfoTip></span> : null}
               </Field>
-              <Field label="App access" panel={signIn && summary ? <SigninManager caregiverRecordId={c.caregiverRecordId} summary={summary} onSendInvitation={onManageSignIn} /> : null}>
+              <Field label="App access" panel={signIn && summary ? <SigninManager caregiverRecordId={c.caregiverRecordId} summary={summary} onSendInvitation={onManageSignIn} inactive={c.status === "inactive"} /> : null}>
                 <StatusChip tone={signInState === "active" ? "ok" : signInState === "pending" ? "warn" : "neutral"}>
                   {signInState === "active" ? <><span aria-hidden="true">✓ </span>Signed in</> : signInState === "pending" ? "Invited, not signed in yet" : summary ? (signInState === "removed" ? "App access removed" : "No sign-in") : signInLabel(c)}
                 </StatusChip>

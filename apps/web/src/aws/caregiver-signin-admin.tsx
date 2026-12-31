@@ -70,7 +70,7 @@ export function ContactEmailNotes({ caregiverRecordId, summary, onCleared }: { c
 }
 
 /** Manage sign-in: what the Admin may do depends on the state of the sign-in. */
-export function SigninManager({ caregiverRecordId, summary, onSendInvitation }: { caregiverRecordId: string; summary: SigninSummary; onSendInvitation: () => void }) {
+export function SigninManager({ caregiverRecordId, summary, onSendInvitation, inactive = false }: { caregiverRecordId: string; summary: SigninSummary; onSendInvitation: () => void; /** the caregiver record is Inactive */ inactive?: boolean }) {
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
   const { state, run } = useAction();
@@ -99,8 +99,14 @@ export function SigninManager({ caregiverRecordId, summary, onSendInvitation }: 
 
   if (summary.signinState === "removed") return (
     <div className="space-y-2" data-testid="signin-manager">
-      <HelpLine>App access was removed. The caregiver record, assignments, visits, documents and history are kept; the caregiver cannot sign in.</HelpLine>
-      <HelpLine>To give access back, an Administrator can switch the account on again in Accounts.</HelpLine>
+      {/* Two separate switches (Owner, 2026-12-31: keep them separate and say so): Approve for work brings an inactive caregiver back; only an Administrator switches a removed sign-in on again. */}
+      {inactive ? <>
+        <HelpLine>This caregiver is inactive, so they cannot sign in. The caregiver record, assignments, visits, documents and history are kept.</HelpLine>
+        <HelpLine>To bring them back, use Approve for work. If app access was also removed, their sign-in stays off after that until an Administrator switches the account on again in Accounts.</HelpLine>
+      </> : <>
+        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="app-access-off">App access is off. This caregiver cannot sign in, even if they are approved for work.</p>
+        <HelpLine>To give access back, an Administrator switches the account on again in Accounts. The caregiver record, assignments, visits, documents and history are kept.</HelpLine>
+      </>}
     </div>
   );
 

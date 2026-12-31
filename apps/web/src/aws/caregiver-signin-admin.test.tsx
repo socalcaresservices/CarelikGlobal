@@ -7,11 +7,12 @@ afterEach(() => { cleanup(); sessionStorage.clear(); });
 const CG = "abababab-0000-4000-8000-000000000009";
 type S = { contactEmail: string | null; signinEmail: string | null; signinState: "none" | "pending" | "active" | "removed"; pendingChangeEmail: string | null; pendingChangeExpiresAt: string | null };
 const alertDestination = (s: S) => (s.contactEmail ? "contact" : s.signinEmail && s.signinState !== "none" ? "signin" : "none");
-const caregiver = (s: S) => ({ caregiverRecordId: CG, caregiverCode: "CG-NEW00001", firstName: "Synthetic", lastName: "Reed", preferredName: null, status: "active", workStatus: "approved", readinessMet: 3, readinessTotal: 5, signedIn: s.signinState === "active",
+const caregiver = (s: S) => ({ caregiverRecordId: CG, caregiverCode: "CG-NEW00001", firstName: "Synthetic", lastName: "Reed", preferredName: null, status: recordStatus, workStatus: "approved", readinessMet: 3, readinessTotal: 5, signedIn: s.signinState === "active",
   hasSignIn: s.signinState !== "none", signInStatus: "active", activeAssignments: 1, plannedAssignments: 0, openVisits: 0, invitationEmail: s.signinEmail, invitedAt: "2026-11-02T00:00:00Z", invitationLastSentAt: null, invitationSendCount: 1, firstSignedInAt: s.signinState === "active" ? "2026-11-03T00:00:00Z" : null, hireType: "direct", schedulingMode: "fixed" });
 const MANAGER = ["caregivers.manage", "visits.manage", "visits.read", "readiness.read", "readiness.manage"];   // NO staff.read: the roster would be unreadable
 let s: S;
-beforeEach(() => { s = { contactEmail: "reed.contact@example.invalid", signinEmail: "reed.signin@example.invalid", signinState: "active", pendingChangeEmail: null, pendingChangeExpiresAt: null }; });
+let recordStatus = "active";
+beforeEach(() => { recordStatus = "active"; s = { contactEmail: "reed.contact@example.invalid", signinEmail: "reed.signin@example.invalid", signinState: "active", pendingChangeEmail: null, pendingChangeExpiresAt: null }; });
 const server = (extra: Record<string, Handler> = {}): Record<string, Handler> => ({
   "GET /v1/caregivers": () => json(200, { caregivers: [caregiver(s)] }),
   [`GET /v1/caregivers/${CG}/readiness`]: () => json(200, { readiness: { caregiverRecordId: CG, status: "approved", approved: true, met: 3, total: 5, waitingOn: [], hireDate: null, graceDays: 30, cprTbDueDate: null, enforcementActive: false, items: [] } }),
@@ -148,7 +149,22 @@ describe("Active sign-in", () => {
     fireEvent.change(within(group).getByLabelText(/Reason/), { target: { value: "Left the agency" } });
     fireEvent.click(yes);
     await waitFor(() => expect(calls.find((c) => c.path.endsWith("/app-access/remove"))?.body).toMatchObject({ reason: "Left the agency" }));
-    await waitFor(() => expect(screen.getByTestId("signin-manager")).toHaveTextContent("App access was removed"));
+    // approved for work, but the sign-in is off: the page says so and says who switches it on
+    await waitFor(() => expect(screen.getByTestId("app-access-off")).toHaveTextContent("App access is off. This caregiver cannot sign in, even if they are approved for work."));
+    expect(screen.getByTestId("signin-manager")).toHaveTextContent("an Administrator switches the account on again in Accounts");
+    expect(screen.getByTestId("signin-manager")).not.toHaveTextContent("Approve for work to bring");
+  });
+});
+
+describe("app access is off", () => {
+  it("an inactive caregiver: the page points to Approve for work, and says the sign-in may still need an Administrator", async () => {
+    recordStatus = "inactive"; s.signinState = "removed";
+    await open();
+    fireEvent.click(await within(rowOf("row-app-signin")).findByRole("button", { name: "Manage sign-in" }));
+    const m = await screen.findByTestId("signin-manager");
+    expect(m).toHaveTextContent("This caregiver is inactive, so they cannot sign in.");
+    expect(m).toHaveTextContent("To bring them back, use Approve for work. If app access was also removed, their sign-in stays off after that until an Administrator switches the account on again in Accounts.");
+    expect(screen.queryByTestId("app-access-off")).toBeNull();
   });
 });
 
