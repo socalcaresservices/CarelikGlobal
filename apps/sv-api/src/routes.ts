@@ -4705,6 +4705,15 @@ export const ROUTES: Record<string, Route> = {
       const expected = expectedList(body.expectedOfficeIds, "expectedOfficeIds");
       return { status: await tx(async (db) => {
         if (expected) await refuseIfSetChanged(db, org, client, "clientOffices", "officeId", expected, primary ? [primary, ...secondary] : secondary);
+        // Owner rule: a client is never in two offices (a caregiver may be). 0177 refuses it in the database; this refuses it here too, so it
+        // holds where 0177 is not applied yet. An older record that already has several may keep or drop them, never gain one.
+        const wanted = [...new Set(primary ? [primary, ...secondary] : secondary)];
+        if (wanted.length > 1) {
+          await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${client}`]);
+          const facets = (await first(db, "select ogevia_api.list_people_facets($1) as f", [org])).f as Record<string, Record<string, string>[]>;
+          const held = (facets.clientOffices ?? []).filter((r) => r.clientId === client).map((r) => r.officeId!);
+          if (!wanted.every((id) => held.includes(id))) throw new ApiError(409, "conflict", "A client has one office. Change the office instead of adding another.");
+        }
         return (await first(db, "select ogevia_api.set_person_offices($1,'client',$2,$3,$4::uuid[]) as r", [org, client, primary, secondary])).r;
       }) };
     },
