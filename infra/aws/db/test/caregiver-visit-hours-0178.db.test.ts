@@ -1,7 +1,7 @@
 // 0178: one calculation for the caregiver's Authorized / Used / Available, and the hour limits held against time actually worked. SYNTHETIC data only.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, asActor, createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { ageVisit, asActor, createTestDb, freshClient, pinOrgLocalClock, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const DOWN = new URL("../pending/rollback/0178_caregiver_visit_hours.down.sql", import.meta.url);
@@ -25,6 +25,9 @@ const clearVisits = async (a: Actor) => {
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 1780);
+  // These cases age visits back by up to 500 minutes and expect them on today's local date. Soon after the agency's midnight that is yesterday, so the
+  // agency clock is put in the afternoon or evening (the fixture's own zone control; no application code or assertion changes).
+  await pinOrgLocalClock(db, w.orgA, { hourWindow: [12, 22], monthSafe: false, targetHour: 17 });
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
   await db.admin.query("insert into ogevia.organization_work_hour_policies (organization_id, version, mode, max_daily_minutes, max_weekly_minutes, effective_from, basis) values ($1, 99, 'block', 480, 2400, now() - interval '30 days', 'Synthetic 8 and 40 hour policy')", [w.orgA]);
 }, 240_000);
