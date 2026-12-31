@@ -1,4 +1,4 @@
-// Owner decision 2026-12-22: a caregiver lands on My Schedule, which shows what to do now (visit in progress, else next shift today). SYNTHETIC data only.
+// Owner decision 2026-12-31 (replaces 2026-12-22): a caregiver lands on My clients. My Schedule still shows what to do now (visit in progress, else next shift today). SYNTHETIC data only.
 import { cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, renderAws, type Handler } from "./test-support";
@@ -13,8 +13,12 @@ const base = (shifts: unknown[], active: unknown, lang: "en" | "es" = "en") => (
 const sh = (id: string, s: number, e: number, coverageState = "covered") => ({ shiftId: id, startsAt: soon(s), endsAt: soon(e), clientCode: "CL-0001", clientName: "Rosa Synthetic", serviceName: "Personal care", coverageState, canCallOut: true });
 
 describe("caregiver landing", () => {
-  it("opening the app root lands on My Schedule, with the next shift today and a way to Verify Visit", async () => {
-    renderAws("/", CG, base([sh("ffffffff-0000-4000-8000-000000000001", 20, 80)], null), "caregiver");
+  it("opening the app root lands on My clients", async () => {
+    renderAws("/", CG, { ...base([], null), "GET /v1/clients/assigned": () => json(200, { clients: [] }) }, "caregiver");
+    expect(await screen.findByRole("heading", { name: "My clients" }, { timeout: 15000 })).toBeInTheDocument();
+  }, 40000);
+  it("My Schedule shows the next shift today and a way to Verify Visit", async () => {
+    renderAws("/my-shifts", CG, base([sh("ffffffff-0000-4000-8000-000000000001", 20, 80)], null), "caregiver");
     const card = await screen.findByTestId("today-next-action", {}, { timeout: 15000 });
     expect(card).toHaveTextContent("Up next");
     expect(card).toHaveTextContent("Personal care");

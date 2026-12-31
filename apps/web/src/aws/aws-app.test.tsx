@@ -165,11 +165,8 @@ describe("AWS build: caregiver vertical slice", () => {
   it("login → today's visit → start → end → signature → submitted, all through the AWS API", async () => {
     const { api } = renderAws("/", "caregiver");
 
-    // Landing sends caregivers to My Schedule (owner decision 2026-12-22); Verify Visit is one tap away. Only the assigned client code is shown.
-    expect(await screen.findByRole("region", { name: /calendar/i }, { timeout: COLD_RENDER_MS })).toBeInTheDocument();
-    fireEvent.click((await screen.findAllByRole("link", { name: "Verify Visit" }))[0]!);
-    fireEvent.click(await screen.findByRole("button", { name: /Start an unscheduled visit/ }, { timeout: COLD_RENDER_MS }));
-    fireEvent.click(await screen.findByRole("button", { name: /Client C-104/ }));
+    // Landing is My clients (owner decision 2026-12-31): the assigned clients by name or code; one tap opens the assignment.
+    fireEvent.click(await screen.findByRole("button", { name: /Client C-104/ }, { timeout: COLD_RENDER_MS }));
     const details = await screen.findByRole("group", { name: "Visit details" });
     await waitFor(() => expect(details).toHaveTextContent("ClientC-104"));
     // Nothing is scheduled for this client: a reason is required before the visit can start (Wave 1).
@@ -217,7 +214,7 @@ describe("AWS build: caregiver vertical slice", () => {
 
   it("never creates a Supabase client in the AWS runtime", async () => {
     renderAws("/service-verification", "caregiver");
-    await screen.findByRole("heading", { name: "Today's visits" });
+    await screen.findByRole("heading", { name: "My clients" });
     expect(isSupabaseClientCreated()).toBe(false);
   });
 });
@@ -470,7 +467,7 @@ describe("AWS build: manager review and billing-review data", () => {
 
   it("a caregiver sees no billing or records navigation", async () => {
     renderAws("/service-verification", "caregiver");
-    await screen.findByRole("heading", { name: "Today's visits" });
+    await screen.findByRole("heading", { name: "My clients" });
     expect(screen.getByText("CAREGIVER VIEW")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Action needed/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Approvals" })).not.toBeInTheDocument();

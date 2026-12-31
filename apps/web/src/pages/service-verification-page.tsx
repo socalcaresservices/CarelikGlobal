@@ -109,7 +109,7 @@ const METHOD_KEY: Record<string, MessageKey> = {
 };
 const methodText = (t: T, method: string | null | undefined) => (method && METHOD_KEY[method] ? t(METHOD_KEY[method]!) : method ? CONFIRMATION_METHOD_LABEL[method] ?? method : "—");
 /** The app's own scheduling labels and timing warnings, in the selected language. Anything else (a server message) is shown as received. */
-const windowText = (t: T, text: string) => text === UNLINKED_VISIT_LABEL ? t("cg.visit.list.unscheduled") : text === FLEXIBLE_VISIT_LABEL ? t("cg.visit.flexible") : text;
+const windowText = (t: T, text: string) => text === UNLINKED_VISIT_LABEL ? t("cg.visit.unscheduledVisit") : text === FLEXIBLE_VISIT_LABEL ? t("cg.visit.flexible") : text;
 const timingText = (t: T, text: string | null) => {
   if (!text) return text;
   if (text === WINDOW_CLOSED_MESSAGE) return t("cg.visit.windowClosed");
@@ -131,81 +131,46 @@ function reasonText(t: T, code: string, o: { methodLabel: string; ruleMinutes: n
 // The caregiver's entry list. "Scheduled today" comes from the server: the
 // next_scheduled_* window is only set for the caller's own, not-called-out
 // shift on the organization's current local date (both backends).
+/** The caregiver's assigned clients: each name opens that assignment. */
 function ClientChoiceList({
-  heading,
-  emptyText,
+  label,
   clients,
-  selectedClientId,
   onChoose,
   t,
 }: {
   t: T;
-  heading: string;
-  emptyText?: string;
+  label: string;
   clients: AssignedClient[];
-  selectedClientId: string;
   onChoose: (clientId: string) => void;
 }) {
-  const headingId = `client-list-${heading.toLowerCase().replace(/\W+/g, "-")}`;
+  const shared = sharedNames(clients.map((c) => c.display_label));
   return (
-    <div>
-      <h2
-        id={headingId}
-        className="text-xs font-semibold uppercase tracking-wide text-slate-500"
-      >
-        {heading}
-      </h2>
-      {clients.length === 0 && emptyText ? (
-        <p className="mt-2 rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">
-          {emptyText}
-        </p>
-      ) : (
-        <ul className="mt-2 space-y-2" aria-labelledby={headingId}>
-          {clients.map((client, _i, all) => {
-            const shared = sharedNames(all.map((c) => c.display_label));
-            const selected = client.client_id === selectedClientId;
-            return (
-              <li key={client.client_id}>
-                <button
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => onChoose(client.client_id)}
-                  className={cn(
-                    "flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-2 text-left",
-                    selected
-                      ? "border-indigo-600 bg-indigo-50 ring-2 ring-indigo-200"
-                      : "border-slate-200 bg-og-card hover:border-slate-300",
-                  )}
-                >
-                  <span className="min-w-0">
-                    <span className="block font-semibold text-slate-950">
-                      {caregiverClientLabel(client.display_label, client.client_code, t("cg.visit.client"), shared)}
-                    </span>
-                    <span className="block text-sm text-slate-600">
-                      {client.next_scheduled_starts_at
-                        ? windowText(t, formatScheduledWindow(
-                            client.next_scheduled_starts_at,
-                            client.next_scheduled_ends_at,
-                          ))
-                        : t("cg.visit.notScheduledToday")}
-                      {client.active_service_count === 1 ? null : ` · ${t("cg.visit.services.count", { n: client.active_service_count })}`}
-                    </span>
-                    {startTimingMessage(client.next_scheduled_starts_at, client.next_scheduled_ends_at, Date.now())
-                      ? <span className="mt-1 block text-sm text-amber-800" aria-live="polite" data-testid="timing-warning">{timingText(t, startTimingMessage(client.next_scheduled_starts_at, client.next_scheduled_ends_at, Date.now()))}</span> : null}
-                  </span>
-                  {selected ? (
-                    <Check
-                      className="h-5 w-5 shrink-0 text-indigo-600"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
+    <ul className="space-y-2" aria-label={label}>
+      {clients.map((client) => (
+        <li key={client.client_id}>
+          <button
+            type="button"
+            onClick={() => onChoose(client.client_id)}
+            className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-og-card px-4 py-2 text-left hover:border-slate-300"
+          >
+            <span className="min-w-0">
+              <span className="block font-semibold text-slate-950">
+                {caregiverClientLabel(client.display_label, client.client_code, t("cg.visit.client"), shared)}
+              </span>
+              {client.next_scheduled_starts_at || client.active_service_count > 1 ? (
+                <span className="block text-sm text-slate-600">
+                  {[client.next_scheduled_starts_at ? windowText(t, formatScheduledWindow(client.next_scheduled_starts_at, client.next_scheduled_ends_at)) : null,
+                    client.active_service_count > 1 ? t("cg.visit.services.count", { n: client.active_service_count }) : null].filter(Boolean).join(" · ")}
+                </span>
+              ) : null}
+              {startTimingMessage(client.next_scheduled_starts_at, client.next_scheduled_ends_at, Date.now())
+                ? <span className="mt-1 block text-sm text-amber-800" aria-live="polite" data-testid="timing-warning">{timingText(t, startTimingMessage(client.next_scheduled_starts_at, client.next_scheduled_ends_at, Date.now()))}</span> : null}
+            </span>
+            <span aria-hidden="true" className="text-xl text-slate-400">›</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -254,7 +219,7 @@ function BrandHeader({
       <StatusBadge
         label={t(STATUS_KEY[status])}
         tone={
-          status === "Visit in progress" || status === "Saved"
+          status === "Saved"
             ? "success"
             : status === "Client confirmation"
               ? "warning"
@@ -341,7 +306,6 @@ export function ServiceVerificationPage() {
   const [unscheduledReason, setUnscheduledReason] = useState("");
   const [serverWantsReason, setServerWantsReason] = useState(false);
   // R8: the list of clients not scheduled today stays closed behind one labelled link; unscheduled visits are provisional.
-  const [showUnscheduled, setShowUnscheduled] = useState(false);
   const [verbalName, setVerbalName] = useState("");
   const [attested, setAttested] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -384,12 +348,6 @@ export function ServiceVerificationPage() {
         (client) => !client.next_scheduled_starts_at,
       ),
     [clientsQuery.data],
-  );
-
-  // Only clients with an active service can be started at all; a client with none is never offered.
-  const unscheduledChoices = useMemo(
-    () => notScheduledToday.filter((client) => client.active_service_count > 0),
-    [notScheduledToday],
   );
 
   const selectedClient = useMemo(
@@ -565,12 +523,6 @@ export function ServiceVerificationPage() {
       setSelectedShiftId(null);
     }
   }, [selectedShiftId, shiftsQuery.data]);
-
-  // With exactly one visit scheduled today there is nothing to choose: it is selected, so the Start button is ready.
-  useEffect(() => {
-    if (phase !== "select" || selectedClientId || scheduledToday.length !== 1) return;
-    setSelectedClientId(scheduledToday[0]!.client_id);
-  }, [phase, selectedClientId, scheduledToday]);
 
   function invalidateVisitData() {
     void queryClient.invalidateQueries({
@@ -816,17 +768,18 @@ export function ServiceVerificationPage() {
               className="space-y-4"
               aria-labelledby="select-visit-heading"
             >
-              <div>
-                <h1
-                  id="select-visit-heading"
-                  className="text-xl font-semibold text-slate-950"
-                >
-                  {t("cg.visit.select.title")}
-                </h1>
-                <p className="mt-1 text-sm text-slate-500">
-                  {t("cg.visit.select.sub", { date: formatVisitDate(new Date(nowTick).toISOString()) })}
-                </p>
-              </div>
+              {selectedClient ? (
+                <div>
+                  <button type="button" className="inline-flex min-h-11 items-center text-sm font-medium text-indigo-700 underline underline-offset-2" onClick={() => chooseClient("")}>
+                    ‹ {t("cg.visit.myClients")}
+                  </button>
+                  <h1 id="select-visit-heading" className="text-xl font-semibold text-slate-950">
+                    {caregiverClientShort(selectedClient.display_label ?? selectedClient.client_name, selectedClient.client_code)}
+                  </h1>
+                </div>
+              ) : (
+                <h1 id="select-visit-heading" className="text-xl font-semibold text-slate-950">{t("cg.visit.myClients")}</h1>
+              )}
 
               {clientsQuery.isLoading ? (
                 <p className="text-sm text-slate-500">{t("cg.visit.loading.visits")}</p>
@@ -840,55 +793,11 @@ export function ServiceVerificationPage() {
                 </p>
               ) : null}
               {clientsQuery.isSuccess && clientsQuery.data.length === 0 ? (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                  <p className="font-semibold">
-                    {t("cg.visit.noClients.title")}
-                  </p>
-                  <p className="mt-1">
-                    {t("cg.visit.noClients.body")}
-                  </p>
-                </div>
+                <p className="rounded-2xl bg-slate-50 p-3 text-sm text-slate-700">{t("cg.visit.noClients.title")}</p>
               ) : null}
 
-              {clientsQuery.isSuccess && clientsQuery.data.length > 0 ? (
-                <div className="space-y-4">
-                  <ClientChoiceList
-                    t={t}
-                    heading={t("cg.visit.list.scheduled")}
-                    emptyText={t("cg.visit.list.none")}
-                    clients={scheduledToday}
-                    selectedClientId={selectedClientId}
-                    onChoose={chooseClient}
-                  />
-                  {unscheduledChoices.length > 0 ? (
-                    <div>
-                      <button
-                        type="button"
-                        aria-expanded={showUnscheduled}
-                        onClick={() => setShowUnscheduled((open) => !open)}
-                        className="inline-flex min-h-11 items-center text-sm font-medium text-indigo-700 underline underline-offset-2"
-                      >
-                        {t("cg.visit.list.unscheduledLink")}
-                      </button>
-                      {showUnscheduled ? (
-                        <div className="mt-2 space-y-2" data-testid="unscheduled-path">
-                          {scheduleFree ? null : (
-                            <p className="rounded-2xl bg-amber-50 p-3 text-xs text-amber-900">
-                              <span className="font-semibold">{t("cg.visit.list.provisional.label")}</span> {t("cg.visit.list.provisional.body")}
-                            </p>
-                          )}
-                          <ClientChoiceList
-                            t={t}
-                            heading={t("cg.visit.list.unscheduled")}
-                            clients={unscheduledChoices}
-                            selectedClientId={selectedClientId}
-                            onChoose={chooseClient}
-                          />
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
+              {!selectedClient && (clientsQuery.data?.length ?? 0) > 0 ? (
+                <ClientChoiceList t={t} label={t("cg.visit.myClients")} clients={[...scheduledToday, ...notScheduledToday]} onChoose={chooseClient} />
               ) : null}
 
               {selectedClient ? (
@@ -919,6 +828,7 @@ export function ServiceVerificationPage() {
                           new Date(nowTick).toISOString(),
                       )}
                     </dd>
+                    {scheduleFree && !selectedClient.next_scheduled_starts_at ? null : (<>
                     <dt className="text-slate-500">{t("cg.visit.scheduled")}</dt>
                     <dd className="font-semibold">
                       {windowText(t, formatScheduledWindow(
@@ -926,6 +836,7 @@ export function ServiceVerificationPage() {
                         selectedClient.next_scheduled_ends_at,
                       ))}
                     </dd>
+                    </>)}
                   </dl>
                   {!selectedClient.next_scheduled_starts_at && !scheduleFree ? (
                     <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
@@ -1098,6 +1009,7 @@ export function ServiceVerificationPage() {
                 </div>
               ) : null}
 
+              {selectedClient ? (<>
               <div className="rounded-2xl bg-slate-50 p-3 text-center">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   {t("cg.visit.time.pacific")}
@@ -1134,7 +1046,7 @@ export function ServiceVerificationPage() {
 
               <Button
                 type="button"
-                className="min-h-14 w-full bg-emerald-600 text-base font-bold text-white shadow-lg shadow-emerald-100 hover:bg-emerald-700"
+                className="min-h-14 w-full bg-[#0F766E] text-base font-bold text-white shadow-lg shadow-teal-100 hover:bg-[#0B5E5B]"
                 disabled={
                   !selectedClient ||
                   !selectedService ||
@@ -1147,6 +1059,7 @@ export function ServiceVerificationPage() {
               >
                 {t("cg.visit.dual.start")}
               </Button>
+              </>) : null}
             </section>
           ) : null}
 
@@ -1167,9 +1080,9 @@ export function ServiceVerificationPage() {
                     {t("cg.visit.active.locked")}
                   </p>
                 </div>
-                <span className="flex items-center gap-2 rounded-full bg-emerald-100 px-3 py-2 text-sm font-extrabold uppercase tracking-wide text-emerald-800 ring-2 ring-emerald-200">
-                  <span className="h-3 w-3 animate-pulse rounded-full bg-emerald-600 ring-4 ring-emerald-200" />{" "}
-                  {t("cg.visit.live")}
+                <span data-testid="visit-status" className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#DBEEFE] px-3 py-2 text-sm font-extrabold uppercase tracking-wide text-[#0B4A75]">
+                  <span aria-hidden="true" className="h-3 w-3 animate-pulse rounded-full bg-[#0B4A75]" />{" "}
+                  {t("cg.visit.inProgress")}
                 </span>
               </div>
 
@@ -1192,7 +1105,7 @@ export function ServiceVerificationPage() {
                 </div>
               </div>
 
-              <div className="mx-auto flex h-56 w-56 flex-col items-center justify-center rounded-full border-8 border-sky-100 bg-gradient-to-br from-white to-sky-50 text-center shadow-xl shadow-sky-100/70 ring-4 ring-sky-50">
+              <div className="mx-auto flex h-56 w-56 flex-col items-center justify-center rounded-full border-8 border-[#BBDDF7] bg-[#DBEEFE] text-center text-[#0B4A75] shadow-xl shadow-sky-100/70">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   {t("cg.visit.timeIn")}
                 </p>
@@ -1204,7 +1117,7 @@ export function ServiceVerificationPage() {
                 </p>
               </div>
 
-              <p className="text-center text-sm text-slate-600">
+              {scheduleFree && !active.scheduled_starts_at ? null : <p className="text-center text-sm text-slate-600">
                 {active.scheduled_starts_at ? t("cg.visit.scheduledShiftPrefix") : ""}
                 <span className="font-semibold text-slate-900">
                   {windowText(t, formatScheduledWindow(
@@ -1212,7 +1125,7 @@ export function ServiceVerificationPage() {
                     active.scheduled_ends_at,
                   ))}
                 </span>
-              </p>
+              </p>}
 
               {visitHours ? (
                 <div className="space-y-3">
@@ -1244,7 +1157,7 @@ export function ServiceVerificationPage() {
               {endTimingMessage(active.scheduled_ends_at, nowTick) ? <p className="rounded-xl bg-amber-50 p-3 text-center text-sm text-amber-900" aria-live="polite" data-testid="timing-warning">{timingText(t, endTimingMessage(active.scheduled_ends_at, nowTick))}</p> : null}
               <Button
                 type="button"
-                className="min-h-14 w-full bg-rose-600 text-base font-bold text-white shadow-lg shadow-rose-100 hover:bg-rose-700"
+                className="min-h-14 w-full bg-[#C62828] text-base font-bold text-white shadow-lg shadow-rose-100 hover:bg-[#A31F1F]"
                 loading={saving}
                 onClick={endVisit}
               >
@@ -1565,7 +1478,21 @@ export function ServiceVerificationPage() {
                   </p>
                 ) : null}
               </div>
-              {visitHours ? <VisitHoursPanel hours={visitHours} /> : null}
+              {visitHours ? (
+                <>
+                  <dl aria-label={t("cg.visit.result.aria")} className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 p-3 text-left text-sm">
+                    <dt className="text-slate-500">{t("cg.visit.result.worked")}</dt>
+                    <dd className="font-semibold text-slate-950">{formatDuration(result.worked_minutes)}</dd>
+                    <dt className="text-slate-500">{t("cg.visit.result.confirmed")}</dt>
+                    <dd className="font-semibold text-slate-950">{formatDuration(result.outcome?.verified_minutes ?? (result.status === "signed" ? result.worked_minutes : 0))}</dd>
+                    <dt className="text-slate-500">{t("cg.visit.result.billable")}</dt>
+                    <dd className="font-semibold text-slate-950">{formatDuration(result.outcome?.billable_minutes ?? result.billable_minutes)}</dd>
+                    <dt className="text-slate-500">{t("cg.visit.result.billing")}</dt>
+                    <dd className="font-semibold text-slate-950">{result.status === "signed" ? t("cg.visit.result.billingReady") : t("cg.visit.result.needsReview")}</dd>
+                  </dl>
+                  <VisitHoursPanel hours={visitHours} />
+                </>
+              ) : null}
               <StatusBadge
                 label={
                   result.status === "administrator_review"
@@ -1578,7 +1505,7 @@ export function ServiceVerificationPage() {
                     : "success"
                 }
               />
-              {/* With the server hours shown, the caregiver sees only those and whether the office will review: no billing figures, rules or reasons. */}
+              {/* With the server hours shown, the result is above: no rules or reasons. */}
               {visitHours ? null : result.outcome ? (
                 (() => {
                   const methodLabel = methodText(t, result.outcome.confirmation_method);
@@ -1654,7 +1581,7 @@ export function ServiceVerificationPage() {
                 </p>
               </div>
               <Button type="button" className="min-h-12 w-full" onClick={reset}>
-                {t("cg.visit.result.next")}
+                {t("cg.visit.result.done")}
               </Button>
             </section>
           ) : null}

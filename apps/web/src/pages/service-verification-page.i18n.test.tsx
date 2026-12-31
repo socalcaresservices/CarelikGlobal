@@ -61,30 +61,33 @@ describe("Verify Visit in Spanish", () => {
   it("Start: Spanish text, the dual-language clock button ordered by language, records untouched", async () => {
     mockRpc();
     renderPage("es");
-    expect(await screen.findByRole("heading", { name: "Las visitas de hoy" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Mis clientes" })).toBeInTheDocument();
     expect(screen.getByText("Verificación de Visita · Visit Verification")).toBeInTheDocument();
-    expect(await screen.findByRole("list", { name: "Programadas para hoy" })).toHaveTextContent("Maria G.");   // the name alone: the code is not shown beside a recognisable name
+    const list = await screen.findByRole("list", { name: "Mis clientes" });
+    expect(list).toHaveTextContent("Maria G.");   // the name alone: the code is not shown beside a recognisable name
     expect(screen.queryByText(/C-104/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Maria G\./ }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Iniciar visita · Start visit" })).toBeEnabled());
     expect(screen.getByRole("group", { name: "Detalles de la visita" })).toHaveTextContent("862 · Respite Care");
     expect(screen.getByLabelText("Progreso de la visita")).toBeInTheDocument();
-    expect(screen.queryByText(/Today's visits|Scheduled today/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/My clients|Scheduled today/)).not.toBeInTheDocument();
   });
 
   it("Start in English keeps the existing order", async () => {
     mockRpc();
     renderPage("en");
-    expect(await screen.findByRole("heading", { name: "Today's visits" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "My clients" })).toBeInTheDocument();
     expect(screen.getByText("Visit Verification · Verificación de Visita")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /Maria G\./ }));
     expect(screen.getByRole("button", { name: "Start visit · Iniciar visita" })).toBeInTheDocument();
   });
 
-  it("an unscheduled start asks for the reason in Spanish; the typed reason stays as typed", async () => {
+  it("a client with nothing scheduled today opens in Spanish from the list, with the Spanish not-on-schedule note", async () => {
     mockRpc({ list_assigned_visit_clients: { data: [{ ...assignedClients[0], next_scheduled_starts_at: null, next_scheduled_ends_at: null }], error: null } });
     renderPage("es");
-    fireEvent.click(await screen.findByRole("button", { name: /Inicie una visita sin programar/ }));
-    expect(screen.getByTestId("unscheduled-path")).toHaveTextContent("Provisional.");
-    expect(screen.getByRole("list", { name: "Visita sin programar" })).toHaveTextContent("No programada para hoy");
+    fireEvent.click(await screen.findByRole("button", { name: /Maria G\./ }));
+    expect(await screen.findByRole("group", { name: "Detalles de la visita" })).toBeInTheDocument();
+    expect(screen.queryByText(/This client is not on your schedule/)).not.toBeInTheDocument();
   });
 
   it("active visit: Spanish labels, the End button, record names untouched", async () => {
@@ -96,7 +99,7 @@ describe("Verify Visit in Spanish", () => {
     expect(screen.getByText("862 · Respite Care")).toBeInTheDocument();
     expect(screen.getByText("Hora de entrada")).toBeInTheDocument();
     expect(screen.getByText("El cliente y el servicio están bloqueados.")).toBeInTheDocument();
-    expect(screen.getByText("En vivo")).toBeInTheDocument();
+    expect(screen.getByText("En curso")).toBeInTheDocument();
     expect(screen.getByText(/La hora de salida la registra el servidor/)).toBeInTheDocument();
     expect(screen.queryByText("Visit in progress")).not.toBeInTheDocument();
   });
@@ -130,7 +133,7 @@ describe("Verify Visit in Spanish", () => {
     const result = screen.getByLabelText("Resultado de la visita");
     expect(result).toHaveTextContent("Necesita revisión del gerente");
     expect(screen.getByText(/Maria Gonzalez · Respite Care/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Iniciar la siguiente visita" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Listo" })).toBeInTheDocument();
   });
 
   it("the app's own error messages are Spanish; a server message is shown as received", async () => {

@@ -639,7 +639,7 @@ const WIDE_REPORT_PATHS = ["/verification", "/service-verification/reports"];
 /** Caregivers land on My Schedule (today first); everyone else on Home. */
 export function AwsLanding({ home }: { home: React.ReactNode }) {
   const { role, hasPermission } = useOrganization();
-  if (role === "caregiver") return <Navigate to="/my-shifts" replace />;   // owner decision 2026-12-22: My Schedule is the caregiver landing
+  if (role === "caregiver") return <Navigate to="/service-verification" replace />;   // owner decision 2026-12-31: a caregiver lands on My clients
   if (hasPermission("visits.read")) return <>{home}</>;
   return <p className="text-sm text-slate-600">Your role has no Service Verification screens.</p>;
 }
