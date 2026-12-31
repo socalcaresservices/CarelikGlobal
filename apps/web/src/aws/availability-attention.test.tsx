@@ -52,7 +52,7 @@ describe("the request page", () => {
   it("opens and highlights the exact request from the notification; the count falls when it is approved and again when another is declined", async () => {
     renderAws(`/care-team/availability-requests?request=${REQ2}`, REVIEWER, server([row(REQ1, "CG-A", "Dana Sample"), row(REQ2, "CG-B", "Sam Example")]).handlers, "organization_owner");
     const focused = await screen.findByTestId("focused-request");
-    expect(focused).toHaveTextContent("CG-B"); expect(focused).toHaveTextContent("Sam Example");
+    expect(focused).not.toHaveTextContent("CG-B"); expect(focused).toHaveTextContent("Sam Example");
     await waitFor(() => expect(screen.getByTestId("pending-count")).toHaveTextContent("2 pending"));
     expect(await within(focused).findByRole("button", { name: "Save: approve" })).toBeInTheDocument();   // its review panel is already open
     fireEvent.click(within(focused).getByRole("button", { name: "Save: approve" }));

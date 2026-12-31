@@ -230,7 +230,7 @@ describe("Scheduling page", () => {
       const panel = await screen.findByTestId("pickup-requests");
       expect(panel).toHaveTextContent("Caregiver requests for open shifts (1)");
       expect(panel).toHaveTextContent("Nobody is assigned until you confirm");
-      expect(panel).toHaveTextContent("Synthetic Caregiver One (CG-1)");
+      expect(panel).toHaveTextContent("Synthetic Caregiver One"); expect(panel).not.toHaveTextContent("(CG-1)");
       expect(panel).toHaveTextContent("Nobody asking can be confirmed right now");   // the only request is blocked: nobody is preselected
       expect(within(panel).getByRole("note")).toHaveTextContent("Would be refused now: Over the daily hour limit.");
       fireEvent.click(within(panel).getByTestId("pickup-choice"));

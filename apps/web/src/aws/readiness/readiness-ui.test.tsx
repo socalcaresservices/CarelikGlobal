@@ -298,7 +298,7 @@ describe("Review services (the move to approved services)", () => {
 
   it("a manager can review the list but cannot select", async () => {
     renderAt("/care-team/services-review", { role: "manager", reviewPairs: pairs });
-    expect(await screen.findByText("Synthetic Alpha (CG-0001) · Personal care")).toBeInTheDocument();
+    expect(await screen.findByText("Synthetic Alpha · Personal care")).toBeInTheDocument();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 });

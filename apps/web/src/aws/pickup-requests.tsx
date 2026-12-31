@@ -91,7 +91,7 @@ export function PickupRequestsPanel({ onDone }: { onDone: (text: string) => void
                       <label className="flex min-h-11 items-start gap-2">
                         <input type="radio" name={`pick-${first.shiftId}`} className="mt-1" checked={chosenId === r.requestId} disabled={busy !== null} onChange={() => setChosen((c) => ({ ...c, [first.shiftId]: r.requestId }))} data-testid="pickup-choice" />
                         <span className="min-w-0">
-                          <span className="font-medium text-slate-950">{i + 1}. {r.caregiverName ?? r.caregiverCode} ({r.caregiverCode})</span>
+                          <span className="font-medium text-slate-950">{i + 1}. {r.caregiverName ?? r.caregiverCode}</span>
                           <span className="block text-slate-700" data-testid="pickup-asked">Asked {pacific(r.requestedAt)}</span>
                           {r.requestId === defaultId ? <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900" data-testid="pickup-earliest">Earliest eligible request</span> : null}
                           {r.blockers.length > 0 ? <span role="note" className="block text-red-800">Would be refused now: {r.blockers.join(" ")}</span> : <span className="block text-emerald-800">No problem found right now.</span>}

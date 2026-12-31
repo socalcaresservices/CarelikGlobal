@@ -277,7 +277,7 @@ export function ServicesReviewPage() {
             <label className="flex min-h-[44px] items-start gap-3 text-sm">
               {canApprove ? <input type="checkbox" className="mt-1 h-5 w-5" checked={picked.has(pairKey(p))} onChange={() => toggle(p)} aria-label={`Select ${p.caregiverName} for ${p.serviceName}`} /> : null}
               <span>
-                <span className="font-medium text-slate-900">{p.caregiverName} ({p.caregiverCode}) · {p.serviceName}</span>
+                <span className="font-medium text-slate-900">{p.caregiverName} · {p.serviceName}</span>
                 <span className="block text-slate-700">{p.activeAssignments} assignment{p.activeAssignments === 1 ? "" : "s"} · {p.futureShifts} future shift{p.futureShifts === 1 ? "" : "s"} · {p.pastVisits} past visit{p.pastVisits === 1 ? "" : "s"}{p.lastVisitOn ? ` (last ${formatDateOnly(p.lastVisitOn)})` : ""}</span>
                 {p.approvalState === "revoked" || p.approvalState === "expired" ? <span className="block font-medium text-amber-900">{SERVICE_STATE_LABEL[p.approvalState]}</span> : null}
               </span>

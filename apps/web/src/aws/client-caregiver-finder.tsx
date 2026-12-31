@@ -72,7 +72,7 @@ export function ClientCaregiverFinder({ clientId }: { clientId: string }) {
               <ul className="space-y-1.5">
                 {eligible.map((c: Candidate) => (
                   <li key={c.caregiverRecordId} className="rounded-md border border-slate-200 px-2 py-1.5 text-sm" data-testid="finder-eligible">
-                    <p className="font-semibold text-slate-900">{c.name} <span className="font-normal text-slate-500">({c.caregiverCode})</span></p>
+                    <p className="font-semibold text-slate-900">{c.name}</p>
                     <p className="text-xs text-slate-700">{ELIGIBILITY_LABEL.eligible} · {scoreLabel(c.score)}{c.assignedToClient ? " · Already works with this client" : ""} · Scheduled that week: {hm(c.scheduledMinutesThatWeek)}</p>
                     {c.warnings.map((w) => <p key={w.check + w.message} className="text-xs text-amber-900">Not yet confirmed: {w.message}</p>)}
                   </li>
@@ -85,7 +85,7 @@ export function ClientCaregiverFinder({ clientId }: { clientId: string }) {
                 <ul className="mt-1 space-y-1.5">
                   {others.map((c) => (
                     <li key={c.caregiverRecordId} className="text-sm" data-testid="finder-blocked">
-                      <p className="font-medium text-slate-900">{c.name} <span className="font-normal text-slate-500">({c.caregiverCode})</span> · {ELIGIBILITY_LABEL[c.eligibility]}</p>
+                      <p className="font-medium text-slate-900">{c.name} · {ELIGIBILITY_LABEL[c.eligibility]}</p>
                       <ul className="list-disc pl-5 text-xs text-slate-700">{c.blockedChecks.map((b) => <li key={b.check}>{b.message}</li>)}</ul>
                     </li>
                   ))}

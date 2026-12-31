@@ -137,7 +137,7 @@ export function AvailabilityReview({ caregiverRecordId, focusRequestId }: { care
           <li key={r.requestId} ref={r.requestId === focusRequestId ? focusRef : undefined} data-testid={r.requestId === focusRequestId ? "focused-request" : undefined}
             className={`rounded-md border px-2 py-1.5 ${r.requestId === focusRequestId ? "border-teal-700 ring-2 ring-teal-700" : "border-slate-200"}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium text-slate-900">{r.caregiverName} <span className="font-normal text-slate-500">({r.caregiverCode})</span></p>
+              <p className="text-sm font-medium text-slate-900">{r.caregiverName}</p>
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${REQUEST_STATUS_BADGE[r.status] ?? ""}`}>{REQUEST_STATUS_LABEL[r.status] ?? r.status}</span>
             </div>
             <p className="mt-1 text-sm text-slate-700">{r.kind === "weekly" ? "Weekly hours" : "Specific date"} · from {formatDateOnly(r.effectiveFrom)}{r.kind === "weekly" && r.effectiveUntil ? ` to ${formatDateOnly(r.effectiveUntil)}` : ""}</p>
