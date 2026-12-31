@@ -11,7 +11,7 @@
 #   REPO=<checkout at the release commit> OGEVIA_RELEASE_COMMIT=<full sha> OGEVIA_APP_BASE=<the same sha> WORK=<work dir> OGEVIA_DEPLOY_APPROVAL=<owner TEST authorization reference> bash TEST_R2_N8_SWITCH.sh [deploy]
 #   OGEVIA_NO_CONFIRM=1 skips the typed confirmation (automated test only).
 # January cleanup (after 0169; TEST only). januaryCode = CODE ONLY: the release's Handler code and web, every January switch OFF (deploy it BEFORE migrations 0170-0177).
-#   OGEVIA_SWITCH=<januaryCode|cprTbReceived (0170, 1 route)|officeAccess (0171+0175, 4 routes)|officeProfile (0172, 6 routes)|shiftExceptions (0173+0174+0176, 6 routes)>, one per run, serviceDelivery in OGEVIA_SWITCHES_ON.
+#   OGEVIA_SWITCH=<januaryCode|cprTbReceived (0170, 1 route)|officeAccess (0171+0175, 4 routes)|officeProfile (0172, 6 routes)|shiftExceptions (0173+0174+0176, 6 routes)|assignmentRequests (0183, 3 routes)>, one per run, serviceDelivery in OGEVIA_SWITCHES_ON.
 # Rollback modes (typed confirmation each; run in this order):  rollback-web | rollback-routes | rollback-api   (the database is rolled back separately with TEST_PENDING_LEDGER.sh rollback 0125 / 0124)
 set -euo pipefail
 set +x +H
@@ -112,20 +112,22 @@ case "$SW" in
     OFFICE_ROUTES_GET="/v1/office-profile /v1/caregivers/$ZERO/travel-preference /v1/caregivers/$ZERO/cpr-tb/receipts"; OFFICE_ROUTES_POST="/v1/office-profile /v1/services/$ZERO/offices /v1/caregivers/$ZERO/travel-preference";;
   shiftExceptions)       STAGE=stage9e; NEW_ROUTES=6; MIGS="0173 0174 0176"
     OFFICE_ROUTES_GET="/v1/caregivers/$ZERO/shift-exceptions /v1/shift-override"; OFFICE_ROUTES_POST="/v1/caregivers/$ZERO/shift-exceptions /v1/shift-exceptions/$ZERO/revoke /v1/shift-override/preview /v1/shift-override";;
+  assignmentRequests)    STAGE=stage9f; NEW_ROUTES=3; MIGS="0183"   # caregiver change requests (Owner, 2026-12-31): 0183 needs 0181 and 0182 applied first (the ledger tool refuses otherwise)
+    OFFICE_ROUTES_GET="/v1/assignment-change-requests"; OFFICE_ROUTES_POST="/v1/assignment-change-requests /v1/assignment-change-requests/$ZERO/decision";;
   emailRecipient)        STAGE=stage8f; NEW_ROUTES=0;  MIGS="0127"
     OFFICE_ROUTES_GET=""; OFFICE_ROUTES_POST=""
     : "${OGEVIA_NEW_RECIPIENT:?set OGEVIA_NEW_RECIPIENT to the ONE address being added (it is not stored in Git)}";;
   *) stop "OGEVIA_SWITCH must be homeLabels, authorizationWorklist, signatureEmail, serviceAddresses, caregiverSignIn or emailRecipient";;
 esac
 SWITCHES_ON="${OGEVIA_SWITCHES_ON:-}"
-for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|seriesDecisions|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|staffDuplicates|importRollback|operationsReadiness|emailBounce|cprTbReceived|officeAccess|officeProfile|shiftExceptions)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
-JANUARY_SWITCH=0; [[ "$SW" =~ ^(cprTbReceived|officeAccess|officeProfile|shiftExceptions)$ ]] && JANUARY_SWITCH=1
+for x in ${SWITCHES_ON//,/ }; do [[ "$x" =~ ^(homeLabels|authorizationWorklist|signatureEmail|serviceAddresses|caregiverSignIn|coverageReadiness|seriesDecisions|careDecisions|familyAccess|familySigning|language|parentPortalOffice|serviceDelivery|staffDuplicates|importRollback|operationsReadiness|emailBounce|cprTbReceived|officeAccess|officeProfile|shiftExceptions|assignmentRequests)$ && "$x" != "$SW" ]] || stop "OGEVIA_SWITCHES_ON may list only the OTHER Release 2 switches that are already ON"; done
+JANUARY_SWITCH=0; [[ "$SW" =~ ^(cprTbReceived|officeAccess|officeProfile|shiftExceptions|assignmentRequests)$ ]] && JANUARY_SWITCH=1
 CODE_INCREMENT=0; [[ "$SW" =~ ^(concurrentCare|operationalOverrides|dataManagement|billingReview|januaryCode)$ ]] && CODE_INCREMENT=1   # no switch-OFF assembly
 SD_ACCESS="${OGEVIA_SD_ACCESS:-owner}"
 # 0170-0174 replace the functions the 0123 object checks look at, so a January switch (run after them) verifies only its own migrations
 BASE_MIG=0123; [[ "$JANUARY_SWITCH" == 1 ]] && BASE_MIG=""
 # A later code release (januaryCode again) on a TEST that already has 0170-0177 and a January switch ON: 0123's and 0169's state is past; verify the newest January migration instead.
-if [[ "$SW" == januaryCode && ",$SWITCHES_ON," =~ ,(cprTbReceived|officeAccess|officeProfile|shiftExceptions), ]]; then BASE_MIG=""; MIGS="0177"; fi
+if [[ "$SW" == januaryCode && ",$SWITCHES_ON," =~ ,(cprTbReceived|officeAccess|officeProfile|shiftExceptions|assignmentRequests), ]]; then BASE_MIG=""; MIGS="0177"; fi
 [[ "$SD_ACCESS" =~ ^(owner|management|all)$ ]] || stop "OGEVIA_SD_ACCESS must be owner, management or all"
 [[ "$CODE_INCREMENT" == 1 || "$JANUARY_SWITCH" == 1 || -z "${OGEVIA_SD_ACCESS:-}" ]] || stop "OGEVIA_SD_ACCESS is only for OGEVIA_SWITCH=concurrentCare, operationalOverrides or dataManagement"
 if [[ "$CODE_INCREMENT" == 1 || "$JANUARY_SWITCH" == 1 ]]; then [[ ",$SWITCHES_ON," == *",serviceDelivery,"* ]] || stop "$SW is an increment: OGEVIA_SWITCHES_ON must include serviceDelivery (it is already ON in TEST)"; fi
@@ -175,7 +177,7 @@ bounce = (sw == "emailBounce" and on == "true") or "emailBounce" in names   # bo
 names = [x for x in names if x != "emailBounce"]
 flip = "staffDuplicates" in names                      # an EXISTING key on TEST (false): flip it, never add a duplicate key
 add = ", requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true" + "".join(", %s: true" % x for x in names if x != "staffDuplicates")
-january = sw in ("cprTbReceived", "officeAccess", "officeProfile", "shiftExceptions")   # both assemblies keep the live access value
+january = sw in ("cprTbReceived", "officeAccess", "officeProfile", "shiftExceptions", "assignmentRequests")   # both assemblies keep the live access value
 if january or (sw in ("concurrentCare", "operationalOverrides", "dataManagement", "billingReview", "januaryCode") and on == "true"): add += ', serviceDeliveryAccess: "%s"' % sd_access   # the increment: serviceDelivery is already in names (earlier switches)
 new = old[:-3] + add + " },"
 if flip:

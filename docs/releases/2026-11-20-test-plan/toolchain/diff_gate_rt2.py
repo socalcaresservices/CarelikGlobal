@@ -45,6 +45,10 @@ STAGES = {
         "routes": {"GET /v1/caregivers/{caregiverRecordId}/shift-exceptions", "POST /v1/caregivers/{caregiverRecordId}/shift-exceptions", "POST /v1/shift-exceptions/{exceptionId}/revoke", "GET /v1/shift-override", "POST /v1/shift-override/preview", "POST /v1/shift-override"},
         "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
     },
+    "stage9f": {   # Switch assignmentRequests (0183, caregiver change requests): 3 routes
+        "routes": {"GET /v1/assignment-change-requests", "POST /v1/assignment-change-requests", "POST /v1/assignment-change-requests/{requestId}/decision"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
+    },
     "stage8o": {   # Release 2, bounce and complaint handling (migration 0134): NO route; new Handler code; the SES configuration set, its event destination, an encrypted SNS topic (key, alias, policy), the API's subscription and invoke permission, two SES reputation alarms; the email function gains its configuration-set variable and send permission; the Handler gains EMAIL_EVENTS_TOPIC_ARN. Nothing else.
         "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {}, "bounce": True,
     },
