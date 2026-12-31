@@ -4966,7 +4966,7 @@ export const ROUTES: Record<string, Route> = {
       const args = [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), travelRadius(body.radiusMiles), text(body.coverage, "coverage", 30)];
       type Travel = { radiusMiles: number | null; coverage: string | null };
       const checked = "expectedRadiusMiles" in body || "expectedCoverage" in body;
-      const expected: Travel = { radiusMiles: travelRadius(body.expectedRadiusMiles), coverage: text(body.expectedCoverage, "expectedCoverage", 30) };
+      const expected: Travel = { radiusMiles: typeof body.expectedRadiusMiles === "number" ? body.expectedRadiusMiles : null /* only compared, never stored: not a reason to refuse before the permission check */, coverage: text(body.expectedCoverage, "expectedCoverage", 30) };
       return { status: await tx(async (db) => {
         if (checked) await refuseIfValueChanged<Travel>(db, args[1] as string,
           async () => { const r = (await first(db, "select ogevia_api.get_caregiver_travel_preference($1,$2) as r", [args[0], args[1]])).r as Partial<Travel> | null; return r ? { radiusMiles: r.radiusMiles ?? null, coverage: r.coverage ?? null } : undefined; },
