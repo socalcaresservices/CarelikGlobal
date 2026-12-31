@@ -7,10 +7,10 @@ import { LanguageSwitch } from "@/i18n";
 import { useI18n } from "@/i18n/core";
 import { localizedFailure } from "@/lib/localized-failure";
 
-/** The environment band sits above the card on every sign-in screen (TEST and not-verified builds; production shows none). */
+/** The environment band sits above every sign-in screen (TEST and not-verified builds; production shows none). */
 function Centered({ children }: PropsWithChildren) {
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex min-h-screen flex-col bg-white">
       <EnvironmentBanner />
       <div className="flex flex-1 items-center justify-center px-4">{children}</div>
     </div>
@@ -45,19 +45,31 @@ export function AwsLoginPage() {
 
   const notice = failure ?? (error ? localizedFailure(error, t("cg.auth.startFail"), t, language) : null) ?? (sessionExpired ? t("cg.auth.expired") : null);
   return (
-    <Centered>
-      <Card className="w-full max-w-sm">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">{t("cg.auth.tagline")}</p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-950">Ogevia</h1>
-        {/* An account that never finished first sign-in gets nothing from "Forgot password", and the hosted page does not say so. */}
-        <p className="mt-2 text-sm text-slate-600">{t("cg.auth.firstTime")}</p>
-        {notice ? <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{notice}</p> : null}
-        <Button type="button" className="mt-6 w-full" loading={redirecting} disabled={loading || redirecting} onClick={() => void start()}>
-          {redirecting ? t("cg.auth.opening") : t("cg.auth.signIn")}
-        </Button>
-        <LanguageSwitch className="mt-4 inline-flex overflow-hidden rounded-lg border border-slate-300 bg-white text-sm" />
-      </Card>
-    </Centered>
+    <div className="flex min-h-screen flex-col bg-white font-og">
+      <EnvironmentBanner />
+      <div className="flex flex-1 flex-col px-6 pb-10 pt-4">
+        <div className="flex flex-col items-end">
+          <LanguageSwitch quiet />
+        </div>
+        <main className="flex flex-1 items-center justify-center">
+          <div className="w-full max-w-[380px]">
+            <h1 className="mb-12 flex justify-center">
+              <img src="/ogevia-logo.png" alt="Ogevia" width={220} height={148} className="h-auto w-[220px]" />
+            </h1>
+            {notice ? <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{notice}</p> : null}
+            <Button type="button" loading={redirecting} disabled={loading || redirecting} onClick={() => void start()}
+              className="h-[52px] w-full rounded-xl bg-[#001676] text-[17px] font-semibold text-white hover:bg-[#0A2BB0] hover:opacity-100 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#6C75FC] disabled:hover:bg-slate-200">
+              {redirecting ? t("cg.auth.opening") : t("cg.auth.signIn")}
+            </Button>
+            <div className="mt-8 border-t border-[#E1E4EE] pt-6 text-center">
+              {/* An account that never finished first sign-in gets nothing from "Forgot password", and the hosted page does not say so. */}
+              <h2 className="text-[15px] font-semibold text-[#14182B]">{t("cg.auth.firstTimeTitle")}</h2>
+              <p className="mt-1 text-[15px] leading-[23px] text-[#545B73]">{t("cg.auth.firstTime")}</p>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
   );
 }
 
