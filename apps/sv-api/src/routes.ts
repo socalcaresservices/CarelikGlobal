@@ -326,6 +326,10 @@ const changedElsewhere = () => new ApiError(409, "conflict", "Someone else chang
  * travel preference): the screen sends what it started from; the save is refused when what is stored is neither that nor already
  * what is being saved (a retry of a save that worked). Nothing is sent by older screens, and then nothing is checked.
  */
+/** 0181 is applied on this database (code is deployed before the migration). */
+const hasReinstatement = async (db: Queryable) =>
+  ((await db.query("select to_regprocedure('ogevia_api.record_caregiver_reinstatement(uuid,uuid,date,text[],text)') is not null as ok")).rows[0] as { ok: boolean }).ok;
+
 async function refuseIfValueChanged<T>(db: Queryable, record: string, read: () => Promise<T | undefined>, expected: T, saving: T, same: (a: T, b: T) => boolean) {
   await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${record}`]);
   // The comparison is a read the caller may not be allowed to make (or that an older database does not have). Such a read must not
@@ -1265,8 +1269,13 @@ export const ROUTES: Record<string, Route> = {
   "GET /v1/caregivers/{caregiverRecordId}/employment-status": {
     mutating: false,
     handle: async ({ event, tx }) => {
-      const [r] = await tx((db) => rows(db, "select ogevia_api.get_caregiver_employment($1,$2) as j", [orgParam(event), uuid(p(event).caregiverRecordId, "caregiverRecordId")]));
-      return { employment: (r as { j: unknown }).j };
+      const org = orgParam(event); const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      return tx(async (db) => {
+        const [r] = await rows(db, "select ogevia_api.get_caregiver_employment($1,$2) as j", [org, record]);
+        // 0181: what a resigned or terminated caregiver needs before coming back (null when the rule does not apply, or before 0181 is applied).
+        const reinstatement = (await hasReinstatement(db)) ? (await first(db, "select ogevia_api.get_caregiver_reinstatement($1,$2) as j", [org, record])).j : null;
+        return { employment: { ...((r as { j: Record<string, unknown> }).j), reinstatement } };
+      });
     },
   },
   "POST /v1/caregivers/{caregiverRecordId}/employment-status": {
@@ -1286,6 +1295,13 @@ export const ROUTES: Record<string, Route> = {
           const now = (await first(db, "select ogevia_api.get_caregiver_employment($1,$2) as j", [org, record])).j as { employmentStatus: string; pending?: { employmentStatus: string } | null };
           const moved = now.employmentStatus !== expected || (now.pending?.employmentStatus ?? null) !== (expectedPending ?? null);
           if (moved && now.employmentStatus !== next && now.pending?.employmentStatus !== next) throw changedElsewhere();
+        }
+        // 0181: a resigned or terminated caregiver comes back with the signed form on file (and, after 30 days, a new hire date and everything checked off again).
+        // Recorded in THIS transaction: if the reactivation below is refused, nothing of it stays. The database refuses the reactivation without it.
+        if (next === "active" && (await hasReinstatement(db))) {
+          const rechecked = Array.isArray(body.recheckedRequirements) ? body.recheckedRequirements.filter((x): x is string => typeof x === "string").slice(0, 200) : [];
+          const hire = typeof body.newHireDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.newHireDate) ? body.newHireDate : null;   // an unusable date is "not entered": the database says so
+          await db.query("select ogevia_api.record_caregiver_reinstatement($1,$2,$3::date,$4::text[],$5)", [org, record, hire, rechecked, params[3]]);
         }
         return rows(db, "select * from ogevia_api.set_caregiver_employment_status($1,$2,$3,$4,$5,$6,$7)", params);
       });

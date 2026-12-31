@@ -407,6 +407,18 @@ select 'CPR/TB extension allows work ' || :'expect',
                  and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.stop_cpr_tb_extension')::oid, 'execute'), false) end, ''
  where :'mig' = '0180'
 union all
+select 'Caregiver reinstatement ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.caregiver_reinstatements') is null and to_regproc('ogevia_api.record_caregiver_reinstatement') is null
+                 and to_regproc('ogevia_api.get_caregiver_reinstatement') is null and to_regproc('ogevia.caregiver_reinstatement_guard') is null
+                 and not exists (select 1 from pg_trigger t where t.tgrelid = 'ogevia.caregiver_records'::regclass and t.tgname = 'caregiver_reinstatement_guard')
+                 and not exists (select 1 from information_schema.columns c where c.table_schema = 'ogevia' and c.table_name = 'document_types' and c.column_name = 'reinstatement_form')
+            else to_regclass('ogevia.caregiver_reinstatements') is not null
+                 and exists (select 1 from pg_trigger t where t.tgrelid = 'ogevia.caregiver_records'::regclass and t.tgname = 'caregiver_reinstatement_guard' and t.tgenabled = 'O')
+                 and exists (select 1 from information_schema.columns c where c.table_schema = 'ogevia' and c.table_name = 'document_types' and c.column_name = 'reinstatement_form')
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.record_caregiver_reinstatement')::oid, 'execute'), false)
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.get_caregiver_reinstatement')::oid, 'execute'), false) end, ''
+ where :'mig' = '0181'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

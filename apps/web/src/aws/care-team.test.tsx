@@ -93,7 +93,10 @@ function fakeApi(role: Role, extra: string[] = [], cpr: Record<string, unknown> 
         return json(201, { caregiver: { caregiverRecordId: "abababab-0000-4000-8000-000000000002", caregiverCode: "CG-99999999" } });
       case "GET /v1/caregiver-employment":
         return json(200, { employment: [] });
+      case "POST /v1/documents/requests":
+        return json(201, { documentId: "d0d0d0d0-0000-4000-8000-000000000001" });
       case `GET /v1/caregivers/${CG}/employment-status`:
+        if (separation) return json(200, { employment: { employmentStatus: "terminated", lastDayWorked: "2026-12-20", effectiveDate: "2026-12-20", reason: "Synthetic", separated: true, hasSignIn: true, activeAssignments: 0, pending: null, history: [], shifts: [], upcoming: [], reinstatement: separation } });
         return json(200, { employment: { employmentStatus: "active", lastDayWorked: null, effectiveDate: null, reason: null, separated: false, hasSignIn: true, activeAssignments: 2, pending: null, history: [],
           shifts: [], upcoming: [{ shiftId: "s1", startsAt: "2027-01-12T17:00:00Z", localDate: "2027-01-12", clientCode: "C-1", serviceName: "Personal care", needsCoverage: false }, { shiftId: "s2", startsAt: "2027-01-02T17:00:00Z", localDate: "2027-01-02", clientCode: "C-2", serviceName: "Personal care", needsCoverage: false }] } });
       case `POST /v1/caregivers/${CG}/employment-status`:
@@ -122,6 +125,9 @@ function fakeApi(role: Role, extra: string[] = [], cpr: Record<string, unknown> 
   return { calls, fetchImpl };
 }
 
+/** 0181: when set, the caregiver is terminated and this is what the server says they need before coming back. */
+let separation: Record<string, unknown> | null = null;
+afterEach(() => { separation = null; });
 function renderAt(path: string, role: Role, extra: string[] = [], cpr: Record<string, unknown> | null = null) {
   const api = fakeApi(role, extra, cpr);
   const auth = {
@@ -241,6 +247,50 @@ describe("Care Team", () => {
     expect(screen.getByTestId("employment-result")).toHaveTextContent("2 client assignments ended. Sign-in suspended.");
     expect(screen.getByTestId("employment-result")).toHaveTextContent("1 future shift now needs coverage");
     expect(api.calls.find((c) => c.method === "POST" && c.path === `/v1/caregivers/${CG}/employment-status`)!.body).toMatchObject({ employmentStatus: "resigned", lastDayWorked: "2027-01-05", effectiveDate: "2027-01-06", reason: "Gave notice (synthetic)" });
+  });
+
+  const FORM_TYPE = "f0f0f0f0-0000-4000-8000-000000000001";
+  const openEmployment = async () => {
+    const api = renderAt(`/care-team/${CG}`, "organization_owner");
+    const row = await screen.findByTestId("row-employment-status");
+    fireEvent.click(await within(row).findByRole("button", { name: /Manage employment status|Change status/ }));
+    return { api, form: await screen.findByRole("form", { name: "Reactivate caregiver" }) };
+  };
+
+  it("0181 within 30 days: Reactivate waits for the signed return-to-work form, and the upload starts from the same place", async () => {
+    separation = { kind: "return_to_work", separationStatus: "terminated", lastOfficialDay: "2026-12-20", daysSince: 11, withinDays: 30, returnBy: "2027-01-19", formName: "Return to work form",
+      documentTypeId: FORM_TYPE, documentId: null, formState: "missing", formUploadedAt: null, hireDate: "2026-01-05", recheck: [] };
+    const { api, form } = await openEmployment();
+    const box = screen.getByTestId("reinstatement");
+    expect(box).toHaveTextContent("Last official day 12/20/2026 (11 days ago). Within 30 days: the signed return-to-work form is needed before reactivating.");
+    expect(box).toHaveTextContent("After 01/19/2027 a new application is needed instead. The hire date stays.");
+    expect(screen.getByTestId("reinstatement-form-state")).toHaveTextContent("Return to work form: not uploaded yet.");
+    fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: "Rehired (synthetic)" } });
+    expect(within(form).getByRole("button", { name: "Reactivate / rehire" })).toBeDisabled();
+    expect(within(form).queryByLabelText(/New hire date/)).not.toBeInTheDocument();
+    fireEvent.click(within(box).getByRole("button", { name: "Upload the signed form" }));
+    await waitFor(() => expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/documents/requests")?.body).toMatchObject({ caregiverRecordId: CG, documentTypeId: FORM_TYPE }));
+  });
+
+  it("0181 after 30 days: the application is on file; Reactivate needs every item checked off again and a new hire date, and sends both", async () => {
+    separation = { kind: "reapplication", separationStatus: "terminated", lastOfficialDay: "2026-11-01", daysSince: 60, withinDays: 30, returnBy: "2026-12-01", formName: "Employment application",
+      documentTypeId: FORM_TYPE, documentId: "d0d0d0d0-0000-4000-8000-000000000001", formState: "uploaded", formUploadedAt: "2026-12-30T18:00:00Z", hireDate: "2026-01-05",
+      recheck: [{ key: "background", label: "Background check" }, { key: "cpr", label: "CPR" }] };
+    const { api, form } = await openEmployment();
+    expect(screen.getByTestId("reinstatement")).toHaveTextContent("More than 30 days: the caregiver reapplies.");
+    expect(screen.getByTestId("reinstatement-form-state")).toHaveTextContent("Employment application: ✓ uploaded 12/30/2026");
+    const go = within(form).getByRole("button", { name: "Reactivate / rehire" });
+    fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: "Reapplied (synthetic)" } });
+    expect(go).toBeDisabled();
+    fireEvent.click(within(form).getByLabelText("Background check"));
+    fireEvent.change(within(form).getByLabelText(/New hire date/), { target: { value: "2026-12-31" } });
+    expect(go).toBeDisabled();                                                                    // CPR not checked off yet
+    fireEvent.click(within(form).getByLabelText("CPR"));
+    expect(go).toBeEnabled();
+    expect(form).toHaveTextContent("Earlier hire date 01/05/2026 stays in the history. The new date starts the CPR and TB period again.");
+    fireEvent.click(go);
+    await waitFor(() => expect(api.calls.find((c) => c.method === "POST" && c.path === `/v1/caregivers/${CG}/employment-status`)?.body)
+      .toMatchObject({ employmentStatus: "active", reason: "Reapplied (synthetic)", newHireDate: "2026-12-31", recheckedRequirements: ["background", "cpr"] }));
   });
 
   it("caregivers have no Care Team or Services menu and the page sends them to Verify Visit", async () => {

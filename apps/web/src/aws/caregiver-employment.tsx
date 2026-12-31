@@ -14,12 +14,16 @@ import { InfoTip } from "./ui/info-tip";
 import { HelpLine } from "./ui/help-line";
 import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
 import { UnsavedNote } from "./unsaved-changes-ui";
+import { ReapplicationFields, ReinstatementForm } from "./caregiver-reinstatement";
+import { reinstatementReady, type Reinstatement } from "./caregiver-reinstatement-data";
 
 interface Shift { shiftId: string; startsAt: string; localDate: string; clientCode: string | null; serviceName: string | null; needsCoverage: boolean }
 interface Detail {
   employmentStatus: EmploymentStatus; lastDayWorked: string | null; effectiveDate: string | null; reason: string | null; separated: boolean; hasSignIn: boolean; activeAssignments: number;
   pending: { employmentStatus: EmploymentStatus; lastDayWorked: string | null; effectiveDate: string; reason: string } | null;
   shifts: Shift[]; upcoming: Shift[];
+  /** 0181: what a resigned or terminated caregiver needs before coming back; null when the rule does not apply. */
+  reinstatement?: Reinstatement | null;
   history: Array<{ at: string; kind: string; employmentStatus: EmploymentStatus; lastDayWorked: string | null; effectiveDate: string | null; reason: string; endedAssignments: number; coverageNeeded: number; by: string | null }>;
 }
 interface Result { applied: boolean; employmentStatus: EmploymentStatus; endedAssignments: number; signInStatus: string | null; coverageNeeded: number; coverageSkipped: number; effectiveDate: string }
@@ -68,21 +72,26 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Result | null>(null);
   const [key, setKey] = useState(() => newIdempotencyKey());
+  const [newHire, setNewHire] = useState("");
+  const [rechecked, setRechecked] = useState<string[]>([]);
+  const back = d.reinstatement ?? null;
+  const backReady = reinstatementReady(back, newHire, rechecked);
   const separated = d.separated && d.employmentStatus !== "active";
   const needsLastDay = status === "resigned" || status === "terminated";
   const afterLast = d.upcoming.filter((s) => !last || s.localDate > last);
   const reasonOk = reason.trim().length >= 3;
   const datesOk = (!needsLastDay || !!last) && (!last || !eff || last <= eff);
-  const dirty = reason !== "" || confirming;
+  const dirty = reason !== "" || confirming || newHire !== "" || rechecked.length > 0;
   useUnsavedChanges(dirty, EMPLOYMENT_FORM);
 
   async function submit(target: EmploymentStatus) {
     setBusy(true); setError(null);
     try {
       const r = await api.post<{ result: Result }>(`/v1/caregivers/${encodeURIComponent(caregiverRecordId)}/employment-status`,
-        { organizationId: activeOrganizationId, employmentStatus: target, reason: reason.trim(), lastDayWorked: target === "active" ? null : last || null, effectiveDate: target === "active" ? null : eff || null, expectedStatus: d.employmentStatus, expectedPending: d.pending?.employmentStatus ?? null }, { idempotencyKey: key });
-      setDone(r.result); setConfirming(false); setReason(""); setKey(newIdempotencyKey());
-      for (const k of ["aws-caregivers", "caregiver-readiness", "assignment-history", "people-facets", "aws-document-people", "caregiver-employment"]) await qc.invalidateQueries({ queryKey: [k] });
+        { organizationId: activeOrganizationId, employmentStatus: target, reason: reason.trim(), lastDayWorked: target === "active" ? null : last || null, effectiveDate: target === "active" ? null : eff || null, expectedStatus: d.employmentStatus, expectedPending: d.pending?.employmentStatus ?? null,
+          ...(target === "active" && back?.kind === "reapplication" ? { newHireDate: newHire || null, recheckedRequirements: rechecked } : {}) }, { idempotencyKey: key });
+      setDone(r.result); setConfirming(false); setReason(""); setNewHire(""); setRechecked([]); setKey(newIdempotencyKey());
+      for (const k of ["aws-caregivers", "caregiver-readiness", "assignment-history", "people-facets", "aws-document-people", "caregiver-employment", "aws-documents", "document-readiness"]) await qc.invalidateQueries({ queryKey: [k] });
       await onChanged();
     } catch (cause) { setError(saveFailed(cause)); setConfirming(false); } finally { setBusy(false); }
   }
@@ -107,11 +116,13 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
           <p className="text-xs">Shifts already marked as needing coverage stay that way; assign the same person again or choose someone else.</p>
         </div>
       ) : null}
+      {separated && back ? <ReinstatementForm caregiverRecordId={caregiverRecordId} r={back} onUploaded={onChanged} /> : null}
       {separated ? (
-        <form onSubmit={(e) => { e.preventDefault(); void submit("active"); }} className="space-y-2" aria-label="Reactivate caregiver">
+        <form onSubmit={(e) => { e.preventDefault(); if (backReady) void submit("active"); }} className="space-y-2" aria-label="Reactivate caregiver">
           <HelpLine>{EMPLOYMENT_LABEL[d.employmentStatus]}{d.effectiveDate ? ` since ${formatDateOnly(d.effectiveDate)}` : ""}. Reactivating or rehiring restores sign-in; the same approval for work as any caregiver applies, so readiness requirements must be met. Past visits, payroll and documents are unchanged.</HelpLine>
           <label className="block text-sm font-medium">Reason<input value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setKey(newIdempotencyKey()); }} className={inputClass} /></label>
-          <div className="flex flex-wrap items-center gap-2"><Button type="submit" disabled={busy || !reasonOk}>{busy ? "Saving..." : "Reactivate / rehire"}</Button><UnsavedNote show={dirty && !busy} /></div>
+          {back ? <ReapplicationFields r={back} newHireDate={newHire} onHireDate={(v) => { setNewHire(v); setKey(newIdempotencyKey()); }} rechecked={rechecked} onRechecked={(v) => { setRechecked(v); setKey(newIdempotencyKey()); }} inputClass={inputClass} /> : null}
+          <div className="flex flex-wrap items-center gap-2"><Button type="submit" disabled={busy || !reasonOk || !backReady}>{busy ? "Saving..." : "Reactivate / rehire"}</Button><UnsavedNote show={dirty && !busy} /></div>
         </form>
       ) : !d.pending ? (
         <form onSubmit={(e) => { e.preventDefault(); if (reasonOk && datesOk) setConfirming(true); }} className="space-y-2" aria-label="Change employment status">
