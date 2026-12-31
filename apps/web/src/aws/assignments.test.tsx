@@ -17,11 +17,11 @@ const SVC = "dddddddd-0000-4000-8000-000000000001";
 const ASG = "efefefef-0000-4000-8000-000000000001";
 type Call = { method: string; path: string; body: Record<string, unknown> | null };
 
-function fakeApi(opts: { covered: boolean }) {
+function fakeApi(opts: { covered: boolean; endsOn?: string | null }) {
   const calls: Call[] = [];
   const permissions = ["assignments.manage", "authorizations.read", "caregivers.manage", "clients.manage", "clients.names.manage", "clients.names.read", "visits.manage", "visits.read"];
   const assignment = { assignmentId: ASG, caregiverRecordId: CG, caregiverCode: "CG-1", caregiverName: "Synthetic Caregiver One", clientId: CLIENT, clientCode: "CL-1", clientName: "Synthetic Client Alpha",
-    serviceId: SVC, serviceCode: "PCS", serviceName: "Personal care", effectiveStart: "2026-10-01", effectiveEnd: null, state: "current", hasAuthorization: true };
+    serviceId: SVC, serviceCode: "PCS", serviceName: "Personal care", effectiveStart: "2026-10-01", effectiveEnd: opts.endsOn ?? null, state: "current", hasAuthorization: true };
   const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -79,7 +79,7 @@ function fakeApi(opts: { covered: boolean }) {
   return { calls, fetchImpl };
 }
 
-function renderAt(path: string, opts = { covered: true }) {
+function renderAt(path: string, opts: { covered: boolean; endsOn?: string | null } = { covered: true }) {
   const api = fakeApi(opts);
   const auth = {
     subscribe: vi.fn(() => () => {}),
@@ -139,19 +139,50 @@ describe("assignments", () => {
     expect(await screen.findByText(/Planned\. Access starts once the caregiver has signed in/)).toBeInTheDocument();
   });
 
-  it("caregiver page: ending an assignment needs a reason and reports that access stopped", async () => {
+  it("caregiver page: Unassign is its own visible action, needs a reason and reports that access stopped", async () => {
     const api = renderAt(`/care-team/${CG}?tab=assignments`);
     expect(await screen.findByRole("heading", { name: "Current assignments" })).toBeInTheDocument();   // mockup C5 title
     expect(await screen.findByRole("link", { name: "Synthetic Client Alpha" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "End" }));
-    expect(screen.getByRole("button", { name: "End assignment" })).toBeDisabled();   // nothing entered yet
-    fireEvent.change(screen.getByLabelText("Reason for ending"), { target: { value: "ab" } });
-    fireEvent.click(screen.getByRole("button", { name: "End assignment" }));
+    expect(screen.getByRole("button", { name: "Reassign" })).toBeInTheDocument();                       // both actions show without opening anything
+    fireEvent.click(screen.getByRole("button", { name: "Unassign" }));
+    const save = () => screen.getAllByRole("button", { name: "Unassign" }).at(-1)!;                     // the form's own button
+    expect(save()).toBeDisabled();   // nothing entered yet
+    fireEvent.change(screen.getByLabelText("Reason for unassigning"), { target: { value: "ab" } });
+    fireEvent.click(save());
     expect(await screen.findByRole("alert")).toHaveTextContent("Give a reason");   // two letters is not a reason
     fireEvent.change(screen.getByLabelText("Last day of work"), { target: { value: "2026-10-02" } });
-    fireEvent.change(screen.getByLabelText("Reason for ending"), { target: { value: "Schedule change" } });
-    fireEvent.click(screen.getByRole("button", { name: "End assignment" }));
-    expect(await screen.findByText("Changes saved. Assignment ended. Access has stopped.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reason for unassigning"), { target: { value: "Schedule change" } });
+    fireEvent.click(save());
+    expect(await screen.findByText("Changes saved. Unassigned. Access has stopped.")).toBeInTheDocument();
     expect(api.calls.find((c) => c.method === "POST" && c.path.endsWith("/end"))!.body).toMatchObject({ lastDay: "2026-10-02", reason: "Schedule change" });
+  });
+
+  it("caregiver page: Reassign moves the client to another caregiver in one step: the new one is assigned first, then this one is unassigned the day before", async () => {
+    const api = renderAt(`/care-team/${CG}?tab=assignments`);
+    expect(await screen.findByRole("link", { name: "Synthetic Client Alpha" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reassign" }));
+    const form = screen.getByRole("form", { name: "Reassign client" });
+    await within(form).findByRole("option", { name: /Synthetic Caregiver Two/ });
+    expect(within(form).queryByRole("option", { name: /Synthetic Caregiver One/ })).not.toBeInTheDocument();   // not to the same caregiver
+    fireEvent.change(within(form).getByLabelText("Caregiver who takes over"), { target: { value: CG_NO_LOGIN } });
+    fireEvent.change(within(form).getByLabelText("First day for the new caregiver"), { target: { value: "2026-11-10" } });
+    fireEvent.change(within(form).getByLabelText("Reason for reassigning"), { target: { value: "Client request" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Reassign" }));
+    expect(await screen.findByText(/Changes saved\. Reassigned from 11\/10\/2026\./)).toBeInTheDocument();
+    const posts = api.calls.filter((c) => c.method === "POST" && c.path.startsWith("/v1/assignments"));
+    expect(posts.map((c) => c.path)).toEqual(["/v1/assignments", `/v1/assignments/${ASG}/end`]);
+    expect(posts[0]!.body).toMatchObject({ caregiverRecordId: CG_NO_LOGIN, clientId: CLIENT, serviceId: SVC, effectiveStart: "2026-11-10", effectiveEnd: null });
+    expect(posts[1]!.body).toMatchObject({ lastDay: "2026-11-09", reason: "Client request" });
+  });
+
+  it("an assignment whose last day has come is no longer under Current assignments: it is under ended assignments, marked Ends today", async () => {
+    renderAt(`/care-team/${CG}?tab=assignments`, { covered: true, endsOn: "2026-10-05" });               // unassigned with a last day that is not in the future
+    expect(await screen.findByRole("heading", { name: "Current assignments" })).toBeInTheDocument();
+    const toggle = await screen.findByRole("button", { name: "Show ended assignments (1)" });
+    expect(screen.queryByRole("link", { name: "Synthetic Client Alpha" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Unassign" })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(await screen.findByRole("link", { name: "Synthetic Client Alpha" })).toBeInTheDocument();
+    expect(screen.getByText("Ends today")).toBeInTheDocument();
   });
 });

@@ -111,6 +111,10 @@ function useRefreshAssignments() {
 
 type Added = { covered: boolean; grantsAccess: boolean };
 
+/** Unassigned with today as the last day: the caregiver keeps access until the day ends, but the office has finished with it, so it leaves the current list (Owner, 2026-12-31). */
+const endsToday = (a: Assignment, today: string) => a.state === "current" && !!a.effectiveEnd && a.effectiveEnd <= today;
+const ENDS_TODAY_TEXT = "Unassigned. The caregiver keeps access until the end of today.";
+
 function AddAssignmentForm({ clientId, caregiverRecordId, onDone }: { clientId?: string | undefined; caregiverRecordId?: string | undefined; onDone: (added: Added) => void }) {
   const api = useAwsApi();
   const refresh = useRefreshAssignments();
@@ -207,7 +211,7 @@ function EndForm({ a, onDone }: { a: Assignment; onDone: (text: string) => void 
         { organizationId: activeOrganizationId, lastDay: upcoming ? null : last, reason: reason.trim() }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
       await refresh();
-      onDone(`Changes saved. ${r.outcome === "cancelled" ? "Assignment cancelled." : r.outcome === "ended" ? "Assignment ended. Access has stopped." : `Assignment ends after ${fmtDate(last)}.`}`);
+      onDone(`Changes saved. ${r.outcome === "cancelled" ? "Assignment cancelled." : r.outcome === "ended" ? "Unassigned. Access has stopped." : last <= today ? "Unassigned. The caregiver keeps access until the end of today; it is now under ended assignments." : `Unassigned after ${fmtDate(last)}. It stays in this list until then.`}`);
     } catch (cause) {
       setState({ busy: false, error: saveFailed(cause) });
     }
@@ -217,15 +221,87 @@ function EndForm({ a, onDone }: { a: Assignment; onDone: (text: string) => void 
       {upcoming ? <p className="text-sm text-slate-700 sm:col-span-2">This assignment has not started, so it will be cancelled.</p> : (
         <div><label htmlFor={`${id}-last`} className="block text-xs font-medium text-slate-600">Last day of work</label><input id={`${id}-last`} type="date" value={last} min={a.effectiveStart} onChange={(e) => { setLast(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
       )}
-      <div className={upcoming ? "sm:col-span-2" : ""}><label htmlFor={`${id}-reason`} className="block text-xs font-medium text-slate-600">Reason for ending</label><input id={`${id}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
+      <div className={upcoming ? "sm:col-span-2" : ""}><label htmlFor={`${id}-reason`} className="block text-xs font-medium text-slate-600">Reason for unassigning</label><input id={`${id}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : upcoming ? "Cancel assignment" : "End assignment"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : upcoming ? "Cancel assignment" : "Unassign"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
     </form>
   );
 }
 
+/** Reassign: the client and service move to another caregiver in one step. The new assignment is saved first, so the client is never left without one. */
+function ReassignForm({ a, onDone }: { a: Assignment; onDone: (text: string) => void }) {
+  const api = useAwsApi();
+  const refresh = useRefreshAssignments();
+  const today = useAgencyToday();
+  const { activeOrganizationId } = useOrganization();
+  const caregivers = useCaregivers();
+  const [pick, setPick] = useState("");
+  const [first, setFirst] = useState(today);
+  const [reason, setReason] = useState("");
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [assigned, setAssigned] = useState(false);   // the new assignment is saved; only the unassign is left to retry
+  const keys = useRef({ add: newIdempotencyKey(), end: newIdempotencyKey() });
+  const touch = () => { if (!assigned) keys.current = { add: newIdempotencyKey(), end: newIdempotencyKey() }; };
+  const id = `re-${a.assignmentId.slice(0, 8)}`;
+  const dirty = pick !== "" || reason !== "" || first !== today;
+  useUnsavedChanges(dirty, ASSIGN_FORM);
+  const others = (caregivers.data ?? []).filter((c) => c.status !== "inactive" && c.caregiverRecordId !== a.caregiverRecordId);
+  const upcoming = a.state === "upcoming";
+  async function submit() {
+    if (!pick) return setState({ busy: false, error: "Choose the caregiver who takes over." });
+    if (!first) return setState({ busy: false, error: "Enter the first day for the new caregiver." });
+    if (reason.trim().length < 3) return setState({ busy: false, error: "Give a reason." });
+    setState({ busy: true, error: null });
+    // The current caregiver's last day is the day before the new one starts (or the same day, when this assignment only started then).
+    const before = addDays(first, -1);
+    const last = before >= a.effectiveStart ? before : first;
+    try {
+      if (!assigned) {
+        await api.post("/v1/assignments", { organizationId: activeOrganizationId, caregiverRecordId: pick, clientId: a.clientId, serviceId: a.serviceId, effectiveStart: first, effectiveEnd: null }, { idempotencyKey: keys.current.add });
+        setAssigned(true);
+      }
+    } catch (cause) { return setState({ busy: false, error: saveFailed(cause) }); }
+    try {
+      await api.post(`/v1/assignments/${encodeURIComponent(a.assignmentId)}/end`, { organizationId: activeOrganizationId, lastDay: upcoming ? null : last, reason: reason.trim() }, { idempotencyKey: keys.current.end });
+      await refresh();
+      onDone(`Changes saved. Reassigned from ${fmtDate(first)}.${upcoming ? "" : last <= today ? " The earlier caregiver is under ended assignments." : ` The earlier caregiver stays until ${fmtDate(last)}.`}`);
+    } catch (cause) {
+      await refresh();
+      setState({ busy: false, error: `The new caregiver is assigned, but the earlier one was not unassigned. Choose Reassign again to finish. ${saveFailed(cause)}` });
+    }
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-2 grid gap-2 sm:grid-cols-2" aria-label="Reassign client">
+      <div className="sm:col-span-2">
+        <CaregiverPicker id={`${id}-who`} label="Caregiver who takes over" className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" value={pick} placeholder="Choose a caregiver"
+          onChange={(v) => { setPick(v); touch(); }} caregivers={others}
+          suffix={(c) => (!c.hasSignIn ? " — planned: no sign-in yet" : c.status === "onboarding" ? " — planned: still onboarding" : "")} />
+      </div>
+      <div><label htmlFor={`${id}-first`} className="block text-xs font-medium text-slate-600">First day for the new caregiver</label><input id={`${id}-first`} type="date" value={first} min={a.effectiveStart} disabled={assigned} onChange={(e) => { setFirst(e.target.value); touch(); }} className={inputClass} /></div>
+      <div><label htmlFor={`${id}-reason`} className="block text-xs font-medium text-slate-600">Reason for reassigning</label><input id={`${id}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); touch(); }} className={inputClass} /></div>
+      <p className="text-xs text-slate-600 sm:col-span-2">{a.serviceName} ({a.serviceCode}). Past visits, billing and payroll stay with the earlier caregiver. Shifts already scheduled are not moved: review them on the Schedule.</p>
+      {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Reassign"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
+    </form>
+  );
+}
+
+/** Unassign and Reassign as two visible, separate actions (Owner, 2026-12-31). The relationship keeps its own control. */
+function AssignmentActions({ a, mode, onMode }: { a: Assignment; mode: "end" | "reassign" | null; onMode: (m: "end" | "reassign" | null) => void }) {
+  const cls = "inline-flex min-h-[28px] items-center whitespace-nowrap rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-800 hover:bg-slate-50 [@media(pointer:coarse)]:min-h-[44px]";
+  const flip = (m: "end" | "reassign") => confirmLeave(() => onMode(mode === m ? null : m), ASSIGN_FORM);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <button type="button" className={cls} aria-expanded={mode === "reassign"} onClick={() => flip("reassign")}>{mode === "reassign" ? "Close" : "Reassign"}</button>
+      <button type="button" className={cls} aria-expanded={mode === "end"} onClick={() => flip("end")}>{mode === "end" ? "Close" : a.state === "upcoming" ? "Cancel" : "Unassign"}</button>
+    </span>
+  );
+}
+
 function AssignmentRow({ a, side, canManage, onDone }: { a: Assignment; side: "client" | "caregiver"; canManage: boolean; onDone?: (text: string) => void }) {
-  const [ending, setEnding] = useState(false);
+  const [mode, setMode] = useState<"end" | "reassign" | null>(null);
+  const today = useAgencyToday();
+  const closing = endsToday(a, today);
   const who = side === "client"
     ? (a.caregiverRecordId ? <Link className="underline" to={`/care-team/${a.caregiverRecordId}`}>{nameWithCode(a.caregiverName, a.caregiverCode, a.caregiverDuplicateName)}</Link> : "Caregiver record not found")
     : <><Link className="underline" to={`/clients/${a.clientId}`}>{nameWithCode(a.clientName, a.clientCode, a.duplicateName)}</Link><RecordOffice clientId={a.clientId} /></>;
@@ -239,20 +315,23 @@ function AssignmentRow({ a, side, canManage, onDone }: { a: Assignment; side: "c
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <p className="max-w-[16rem] truncate font-semibold text-slate-950">{who}</p>
         <span className="whitespace-nowrap text-sm text-slate-800">{a.serviceName} ({a.serviceCode}) · from {fmtDate(a.effectiveStart)}{a.effectiveEnd ? ` to ${fmtDate(a.effectiveEnd)}` : ""}</span>
-        <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${STATE_BADGE[a.state]}`}>{STATE_LABEL[a.state]}</span>
+        {closing
+          ? <span title={ENDS_TODAY_TEXT} className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${STATE_BADGE.ended}`}>Ends today<span className="sr-only">. {ENDS_TODAY_TEXT}</span></span>
+          : <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${STATE_BADGE[a.state]}`}>{STATE_LABEL[a.state]}</span>}
         {planned ? <span title={plannedText} className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900"><span aria-hidden="true">⚠ </span>No access yet<span className="sr-only">. {plannedText}</span></span> : null}
         {noAuth ? <span title={noAuthText} className="whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800"><span aria-hidden="true">⚠ </span>No authorization<span className="sr-only">. {noAuthText}</span></span> : null}
-        {a.state !== "ended" ? (
-          <details className="ml-auto text-sm open:basis-full">
-            <summary className="inline-flex min-h-[28px] cursor-pointer items-center whitespace-nowrap text-xs font-medium text-slate-800 underline [@media(pointer:coarse)]:min-h-[44px]">{canManage ? "Relationship and end" : "Relationship"}</summary>
-            <RelationshipField a={a} canManage={canManage} />
-            {canManage && !ending ? (
-              <button type="button" className="mt-2 inline-flex min-h-[44px] md:min-h-[32px] items-center text-sm font-medium text-slate-800 underline [@media(pointer:coarse)]:min-h-[44px]" onClick={() => setEnding(true)}>{a.state === "upcoming" ? "Cancel" : "End"}</button>
-            ) : null}
-            {ending ? <EndForm a={a} onDone={(t) => { setEnding(false); onDone?.(t); }} /> : null}
-          </details>
+        {a.state !== "ended" && !closing ? (
+          <span className="ml-auto inline-flex flex-wrap items-center gap-2">
+            {canManage ? <AssignmentActions a={a} mode={mode} onMode={setMode} /> : null}
+            <details className="text-sm">
+              <summary className="inline-flex min-h-[28px] cursor-pointer items-center whitespace-nowrap text-xs font-medium text-slate-800 underline [@media(pointer:coarse)]:min-h-[44px]">Relationship</summary>
+              <RelationshipField a={a} canManage={canManage} />
+            </details>
+          </span>
         ) : null}
       </div>
+      {mode === "end" ? <EndForm a={a} onDone={(t) => { setMode(null); onDone?.(t); }} /> : null}
+      {mode === "reassign" ? <ReassignForm a={a} onDone={(t) => { setMode(null); onDone?.(t); }} /> : null}
     </li>
   );
 }
@@ -266,9 +345,10 @@ export function AssignmentsCard({ clientId }: { clientId: string }) {
   const [added, setAdded] = useState<Added | null>(null);
   const [endedText, setEndedText] = useState<string | null>(null);
   const [showEnded, setShowEnded] = useState(false);
+  const today = useAgencyToday();
   const all = assignments.data ?? [];
-  const open = all.filter((a) => a.state !== "ended");
-  const ended = all.filter((a) => a.state === "ended");
+  const open = all.filter((a) => a.state !== "ended" && !endsToday(a, today));
+  const ended = all.filter((a) => a.state === "ended" || endsToday(a, today));
   return (
     <div>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -337,8 +417,8 @@ export function CurrentAssignments({ caregiverRecordId }: { caregiverRecordId: s
   const [endedText, setEndedText] = useState<string | null>(null);
   const [showEnded, setShowEnded] = useState(false);
   const all = assignments.data ?? [];
-  const open = all.filter((a) => a.state !== "ended");
-  const ended = all.filter((a) => a.state === "ended");
+  const open = all.filter((a) => a.state !== "ended" && !endsToday(a, today));
+  const ended = all.filter((a) => a.state === "ended" || endsToday(a, today));
   const mine = shifts.data?.filter((x) => x.caregiverRecordId === caregiverRecordId && stateOfShift(x) !== "cancelled") ?? null;
   const weekMinutes = mine?.filter((x) => x.localDate >= from && x.localDate <= weekEnd).reduce((n, x) => n + minutesOf(x), 0) ?? null;
   const showOffice = facets.ready && (facets.caregiverOffices.get(caregiverRecordId)?.length ?? 0) > 1;
@@ -408,7 +488,7 @@ export function CurrentAssignments({ caregiverRecordId }: { caregiverRecordId: s
 }
 
 function CaregiverAssignmentRow({ a, canManage, onDone, cells, chip }: { a: Assignment; canManage: boolean; onDone: (text: string) => void; cells: ReadonlyArray<readonly [string, ReactNode]>; chip: string }) {
-  const [ending, setEnding] = useState(false);
+  const [mode, setMode] = useState<"end" | "reassign" | null>(null);
   const noAuthText = "No current authorization covers this client and service. Add one or visits are refused.";
   const plannedText = "Planned: no access yet. It starts once the caregiver has signed in and is Approved or Active.";
   return (
@@ -419,12 +499,13 @@ function CaregiverAssignmentRow({ a, canManage, onDone, cells, chip }: { a: Assi
           {a.state === "upcoming" ? <span className={`${chip} ${STATE_BADGE.upcoming}`}>Starts {fmtDate(a.effectiveStart)}</span> : null}
           {a.grantsAccess === false ? <span title={plannedText} className={`${chip} bg-amber-100 text-amber-900`}><span aria-hidden="true">⚠ </span>No access yet<span className="sr-only">. {plannedText}</span></span> : null}
           {!a.hasAuthorization ? <span title={noAuthText} className={`${chip} bg-red-100 text-red-800`}><span aria-hidden="true">⚠ </span>No authorization<span className="sr-only">. {noAuthText}</span></span> : null}
+          {canManage ? <div className="mt-1"><AssignmentActions a={a} mode={mode} onMode={setMode} /></div> : null}
+          {mode === "end" ? <EndForm a={a} onDone={(t) => { setMode(null); onDone(t); }} /> : null}
+          {mode === "reassign" ? <ReassignForm a={a} onDone={(t) => { setMode(null); onDone(t); }} /> : null}
           <details className="text-xs">
-            <summary className="inline-flex min-h-[24px] cursor-pointer items-center text-og-sub underline [@media(pointer:coarse)]:min-h-[44px]">{canManage ? "Relationship and end" : "Relationship"}</summary>
+            <summary className="inline-flex min-h-[24px] cursor-pointer items-center text-og-sub underline [@media(pointer:coarse)]:min-h-[44px]">Relationship</summary>
             <p className="text-og-sub">From {fmtDate(a.effectiveStart)}{a.effectiveEnd ? ` to ${fmtDate(a.effectiveEnd)}` : ""}</p>
             <RelationshipField a={a} canManage={canManage} />
-            {canManage && !ending ? <button type="button" className="mt-1 inline-flex min-h-[44px] items-center text-sm font-medium text-slate-800 underline md:min-h-[32px]" onClick={() => setEnding(true)}>{a.state === "upcoming" ? "Cancel" : "End"}</button> : null}
-            {ending ? <EndForm a={a} onDone={(t) => { setEnding(false); onDone(t); }} /> : null}
           </details>
         </div>
       </th>
