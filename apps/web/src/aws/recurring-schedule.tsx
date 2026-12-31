@@ -4,6 +4,7 @@
 // for one occurrence. Every check runs on the server again; nothing is
 // shortened, moved or skipped unless the person explicitly chooses to skip the
 // listed dates.
+import { RecordOffice } from "./record-office";
 import { nameWithCode } from "./name-label";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
@@ -299,6 +300,7 @@ function SeriesItem({ s, today, onDone }: { s: SeriesRow; today: string; onDone:
   return (
     <li className="rounded-xl border border-slate-200 bg-og-card p-3 text-sm">
       <p className="font-semibold text-slate-950">{s.clientName ?? s.clientCode} · {s.serviceName}</p>
+      <RecordOffice code={s.clientCode} />
       <p className="text-slate-800">{patternText(s.weekdays, s.startTime, s.endTime)}{describePattern(s.pattern) ? ` · ${describePattern(s.pattern)}` : ""} · {s.caregiverName ?? "Open — no caregiver"}</p>
       <p className="text-xs text-slate-600">
         From {formatDateOnly(s.startsOn)}{s.endsOn ? ` to ${formatDateOnly(s.endsOn)}` : " (no end date)"} · scheduled through {formatDateOnly(s.generatedThrough)} · {s.upcomingOccurrences} upcoming

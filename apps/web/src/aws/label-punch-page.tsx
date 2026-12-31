@@ -1,6 +1,9 @@
 // Home label landing page (0124): a tap on an NFC sticker or a scan of its QR code opens /l#<token>. Opening it only PREVIEWS: the page asks the server what the person can do here.
 // A time is saved only when the person presses "Clock in" or "Clock out" (an explicit authenticated action with a retry key). A repeated scan, a reload or a second phone can
 // never turn an arrival into a checkout: the server decides from the preview, and the checkout is a separate, deliberate button.
+import { useServiceVerificationBackend } from "@/lib/sv-backend-supabase";
+import { EndByReminder, VisitHoursPanel } from "./visit-hours";
+import { useVisitHours } from "./visit-hours-data";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -104,6 +107,10 @@ export function LabelPunchPage() {
     queryFn: () => api.post<Preview>("/v1/label-punch/preview", { token }),
   });
   const p = preview.data;
+  // The same server figure as Verify Visit: for the visit being clocked out, and after it is saved.
+  const backend = useServiceVerificationBackend();
+  const hoursVisit = result?.outcome === "saved" && result.intent === "departure" ? result.visitId : p?.action === "departure" ? p.visit?.id : undefined;
+  const hours = useVisitHours(backend, result?.organizationId ?? p?.organizationId, hoursVisit ? { visitId: hoursVisit } : null, undefined, result?.outcome === "saved" ? "after" : "during");
   // The client's name for the caregiver, from the endpoint that already limits names to clients this caregiver is assigned to (first name and last initial).
   // No new server call shape; if it fails the code still shows.
   const nameQuery = useQuery({
@@ -146,6 +153,7 @@ export function LabelPunchPage() {
       {out && result.warning ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm" data-testid="timing-warning">{result.warning}</p> : null}
       {result.locationResult ? <p className="text-sm text-slate-700">{LOCATION_KEYS[result.locationResult as keyof typeof LOCATION_KEYS] ? t(LOCATION_KEYS[result.locationResult as keyof typeof LOCATION_KEYS]) : undefined}</p> : null}
       {!out ? <Button type="button" className="mt-3 min-h-12" onClick={() => navigate("/service-verification", { replace: true })}>{t("cg.visit.lp.goVisit")}</Button> : null}
+      {out && hours ? <div className="mt-3"><VisitHoursPanel hours={hours} /></div> : null}
       {out && result.signing === "sign_now" && result.visitId && result.organizationId && !signed
         ? <VisitSigning organizationId={result.organizationId} visitId={result.visitId} onDone={setSigned} /> : null}
       {out && result.signing === "direct_required" ? <p role="status" className="mt-3 rounded-xl bg-sky-50 p-3 text-sm font-semibold" data-testid="signature-pending">{t("cg.visit.lp.sigPending")}</p> : null}
@@ -171,6 +179,7 @@ export function LabelPunchPage() {
     {p.state === "ready" && p.action === "none" && p.reason !== "too_early" && p.reason !== "window_closed" ? <p role="status">{t("cg.visit.lp.noVisit")}</p> : null}
     {p.state === "ready" && p.action === "departure" && p.visit ? <>
       <p>{t("cg.visit.lp.clockedInAt", { time: time(p.visit.timeIn) })}</p>
+      {hours ? <div className="my-3 space-y-3"><EndByReminder hours={hours} /><VisitHoursPanel hours={hours} /></div> : null}
       {p.warning === "after_scheduled_end" ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm" data-testid="timing-warning">{p.message}</p> : null}
       {result?.outcome === "needs_confirmation"
         ? <><p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm">{result.message}</p>

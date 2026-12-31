@@ -1,4 +1,6 @@
 import { AFTER_END_MESSAGE, WINDOW_CLOSED_MESSAGE, endTimingMessage, startTimingMessage } from "@/lib/visit-timing";
+import { EndByReminder, VisitHoursPanel } from "@/aws/visit-hours";
+import { useVisitHours } from "@/aws/visit-hours-data";
 import { useI18n } from "@/i18n/core";
 import type { MessageKey } from "@/i18n/en";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -444,6 +446,12 @@ export function ServiceVerificationPage() {
   );
 
   const active = activeVisitQuery.data;
+  // One server figure for every step: before (chosen client and service), during (this visit), after (the ended visit).
+  const visitHours = useVisitHours(backend, activeOrganizationId,
+    phase === "select" && selectedClientId && selectedServiceId ? { clientId: selectedClientId, serviceId: selectedServiceId }
+    : phase === "active" && active ? { visitId: active.visit_id }
+    : (phase === "confirm" || phase === "success") && visitId ? { visitId } : null,
+    phase === "active" ? 60_000 : undefined, phase);
   const elapsedSeconds = active
     ? Math.max(0, (nowTick - new Date(active.time_in).getTime()) / 1000)
     : 0;
@@ -962,7 +970,12 @@ export function ServiceVerificationPage() {
                     </p>
                   ) : null}
 
-                  {selectedService ? (
+                  {visitHours ? (
+                    <div className="mt-3 space-y-3">
+                      <VisitHoursPanel hours={visitHours} />
+                      {!visitHours.canStart ? <p role="status" className="rounded-2xl bg-[#FFF0D2] p-4 text-center text-lg font-bold text-[#7A3B05]">{t("cg.visit.hours.callOffice")}</p> : null}
+                    </div>
+                  ) : selectedService ? (
                     <details className="mt-3" data-testid="caregiver-hours-details">
                     <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-indigo-700 underline underline-offset-2">{t("cg.visit.hours.summary")}</summary>
                     <div className="mt-2 grid grid-cols-3 gap-2 text-center">
@@ -1123,7 +1136,8 @@ export function ServiceVerificationPage() {
                   !selectedClient ||
                   !selectedService ||
                   saving ||
-                  (needsUnscheduledReason && !isUnscheduledReasonValid(unscheduledReason))
+                  (needsUnscheduledReason && !isUnscheduledReasonValid(unscheduledReason)) ||
+                  visitHours?.canStart === false
                 }
                 loading={saving}
                 onClick={startVisit}
@@ -1197,7 +1211,12 @@ export function ServiceVerificationPage() {
                 </span>
               </p>
 
-              {willExceed ? (
+              {visitHours ? (
+                <div className="space-y-3">
+                  <EndByReminder hours={visitHours} />
+                  <VisitHoursPanel hours={visitHours} />
+                </div>
+              ) : willExceed ? (
                 <div className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
                   <p>
@@ -1292,6 +1311,8 @@ export function ServiceVerificationPage() {
                   {formatDuration(endedVisit.workedMinutes)}
                 </dd>
               </dl>
+
+              {visitHours ? <VisitHoursPanel hours={visitHours} /> : null}
 
               {confirmationMode === "signature" ? (
                 <div className="space-y-4">
@@ -1515,7 +1536,9 @@ export function ServiceVerificationPage() {
                     : signatureKind === "verbal" ? t("cg.visit.done.visit") : t("cg.visit.done.signature")}
                 </h1>
                 <p className="mt-2 text-sm text-slate-500">
-                  {confirmationMode === "exception"
+                  {visitHours
+                    ? (confirmationMode === "exception" || (wave1 && result.status === "administrator_review") ? t("cg.visit.hours.officeReview") : null)
+                    : confirmationMode === "exception"
                     ? t("cg.visit.done.subNone")
                     : wave1 && result.status === "administrator_review"
                       ? t("cg.visit.done.subReview")
@@ -1539,6 +1562,7 @@ export function ServiceVerificationPage() {
                   </p>
                 ) : null}
               </div>
+              {visitHours ? <VisitHoursPanel hours={visitHours} /> : null}
               <StatusBadge
                 label={
                   result.status === "administrator_review"
@@ -1551,7 +1575,8 @@ export function ServiceVerificationPage() {
                     : "success"
                 }
               />
-              {result.outcome ? (
+              {/* With the server hours shown, the caregiver sees only those and whether the office will review: no billing figures, rules or reasons. */}
+              {visitHours ? null : result.outcome ? (
                 (() => {
                   const methodLabel = methodText(t, result.outcome.confirmation_method);
                   const clean = result.status === "signed";
