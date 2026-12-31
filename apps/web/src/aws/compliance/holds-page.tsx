@@ -1,4 +1,5 @@
 import { ReadinessOverridesReport } from "../readiness/readiness-override";
+import { nameInList, sharedNames } from "../name-label";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { Link } from "react-router-dom";
@@ -80,13 +81,13 @@ function ShiftRisks({ risks }: { risks: HoldShiftRisk[] }) {
   );
 }
 
-function HoldCard({ h }: { h: ComplianceHold }) {
+function HoldCard({ h, shared }: { h: ComplianceHold; shared: Set<string> }) {
   return (
     <Card>
       <article aria-label={`${h.caregiverName} on hold`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-950">
-            <Link className="underline" to={`/care-team/${h.caregiverRecordId}`}>{h.caregiverName}</Link>
+            <Link className="underline" to={`/care-team/${h.caregiverRecordId}`}>{nameInList(h.caregiverName, h.caregiverCode, shared)}</Link>
           </h2></div>
           <span className="text-xs text-slate-600">Since {formatDateTime(h.openedAt)}{h.automatic ? " · automatic" : ""}</span>
         </div>
@@ -196,7 +197,7 @@ export function ComplianceHoldsPage() {
             <p className="text-sm text-slate-800">{q.data.totals.holds} on hold · {q.data.totals.affectedShifts} shift{q.data.totals.affectedShifts === 1 ? "" : "s"} to cover · {q.data.totals.inProgressVisits} visit{q.data.totals.inProgressVisits === 1 ? "" : "s"} in progress</p>
             <ExportMenu basename="caregiver-holds" sheet="Caregiver holds" rows={q.data.holds.map((h) => ({ caregiver: h.caregiverName, code: h.caregiverCode, opened: h.openedAt, how: h.automatic ? "Automatic" : "Manual", reasons: h.reasons.map((r) => r.message).join("; "), shifts: h.affectedShifts.length, assignments: h.affectedAssignments.length, visits: h.inProgressVisits.length }))}
               columns={[["Caregiver", "caregiver"], ["Code", "code"], ["Hold opened", "opened"], ["Opened", "how"], ["Reasons", "reasons"], ["Shifts to cover", "shifts"], ["Assignments affected", "assignments"], ["Visits in progress", "visits"]]} />
-            {q.data.holds.map((h) => <HoldCard key={h.holdId} h={h} />)}
+            {q.data.holds.map((h) => <HoldCard key={h.holdId} h={h} shared={sharedNames(q.data.holds, (x) => x.caregiverRecordId, (x) => x.caregiverName)} />)}
             <ShiftRisks risks={q.data.shiftsAtRisk ?? []} />
           </>
         )
