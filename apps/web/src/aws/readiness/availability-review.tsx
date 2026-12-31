@@ -76,7 +76,7 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
         <section aria-label="Proposed hours"><div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Proposed</h4></div><Hours kind={row.kind} windows={p.proposed} unavailable={row.kind === "date" && p.proposed.length === 0} /></section>
       </div>
       <section aria-label="Affected shifts">
-        <div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Affected shifts</h4><InfoTip label="About Affected shifts">Booked shifts outside the proposed hours.</InfoTip></div>
+        <div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Affected shifts</h4><InfoTip label="About Affected shifts">Booked shifts outside the proposed hours. {APPROVAL_NOTE}</InfoTip></div>
         {p.affectedShifts.length === 0 ? <p className="text-sm text-slate-700">No booked shifts fall outside the proposed hours.</p> : (
           <>
             <p className="text-sm text-amber-950">{p.affectedShifts.length} booked shift{p.affectedShifts.length === 1 ? "" : "s"} would fall outside the proposed hours. They stay booked and are flagged for review.</p>
@@ -84,7 +84,6 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
           </>
         )}
       </section>
-      <p className="text-sm text-slate-700">{APPROVAL_NOTE}</p>
       {canDecide ? (
         <div className="space-y-2">
           <fieldset className="flex flex-wrap gap-x-5">

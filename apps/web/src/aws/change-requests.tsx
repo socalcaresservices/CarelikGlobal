@@ -13,6 +13,7 @@ import { AwsApiContext } from "./aws-workspace";
 import { useCaregivers } from "./care-team-admin";
 import { CaregiverPicker } from "./caregiver-picker";
 import { nameWithCode } from "./name-label";
+import { InfoTip } from "./ui/info-tip";
 import { saveFailed } from "./unsaved-changes";
 import { CHANGE_REQUESTS_KEY, KIND_LABEL, REQUEST_KINDS, STATUS_LABEL, needsClient, useChangeRequests, type ChangeRequest, type RequestKind } from "./change-requests-data";
 
@@ -61,7 +62,7 @@ export function CaregiverChangeRequests({ t, clients }: { t: T; clients: Readonl
   return (
     <section aria-label={t("cg.visit.req.title")} className="space-y-2 border-t border-slate-200 pt-3" data-testid="change-requests">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-950">{t("cg.visit.req.title")}</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-950">{t("cg.visit.req.title")}</h2><InfoTip label={t("cg.visit.req.title")}>{t("cg.visit.req.intro")}</InfoTip></div>
         <button type="button" className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800" aria-expanded={open} onClick={() => { setOpen((x) => !x); setState({ busy: false, error: null, done: null }); }}>
           {open ? t("cg.visit.req.close") : t("cg.visit.req.open")}
         </button>
@@ -69,7 +70,6 @@ export function CaregiverChangeRequests({ t, clients }: { t: T; clients: Readonl
       {state.done ? <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{state.done}</p> : null}
       {open ? (
         <form className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          <p className="text-sm text-slate-700">{t("cg.visit.req.intro")}</p>
           <label className="block text-sm font-medium text-slate-700">{t("cg.visit.req.kind")}
             <select className={field} value={kind} onChange={(e) => { setKind(e.target.value as RequestKind | ""); touch(); }}>
               <option value="">{t("cg.visit.req.kind.choose")}</option>

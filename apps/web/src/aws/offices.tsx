@@ -225,7 +225,7 @@ export function OfficesPage() {
             </tbody>
           </table>
         ) : null}
-        {available && offices.length > 0 ? <p className="flex items-center gap-1.5 border-t border-og-line px-3.5 py-2 text-[13px] text-og-sub md:px-[18px]">{counts ? <>About these counts<InfoTip label="About the office counts">Counts are active caregivers and active clients. A person in two offices counts in both.</InfoTip></> : "Counts include inactive records."}</p> : null}
+        {available && offices.length > 0 ? <p className="flex items-center gap-1.5 border-t border-og-line px-3.5 py-2 text-[13px] text-og-sub md:px-[18px]">About these counts<InfoTip label="About the office counts">{counts ? "Counts are active caregivers and active clients. A person in two offices counts in both." : "Counts include inactive records."}</InfoTip></p> : null}
       </section>
       <div className="grid items-start gap-3.5 lg:grid-cols-2">
         <AgencyDetails />

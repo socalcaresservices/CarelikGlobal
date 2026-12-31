@@ -176,7 +176,7 @@ describe("administrator: reviewing availability", () => {
     expect(within(proposed).getByText("10:00 AM – 12:00 PM")).toBeInTheDocument();
     expect(screen.getByText(/Reason: Second job/)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Affected shifts" })).toHaveTextContent("1 booked shift would fall outside the proposed hours. They stay booked and are flagged for review.");
-    expect(screen.getByText("Approving availability does not assign work or change booked shifts.")).toBeInTheDocument();
+    expect(screen.getByText(/Approving availability does not assign work or change booked shifts\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Decline" }));
     const decline = screen.getByRole("button", { name: "Save: decline" });
     expect(decline).toBeDisabled(); // a note is required

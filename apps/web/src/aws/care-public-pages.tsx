@@ -4,6 +4,7 @@ import { Button, Card } from "@carelik/ui";
 import { useLocation } from "react-router-dom";
 import type { AwsApiClient } from "@/lib/aws-api";
 import { formatClockTime, formatDateTime, formatWeekdayDateTime } from "@/lib/service-verification";
+import { InfoTip } from "./ui/info-tip";
 import { coverageSummary, isUrgentVisit, latestEnd, MAX_REQUEST_MESSAGE, orderVisits, requestTooLong, type FamilyVisit } from "./family-portal";
 
 type PortalService = { organizationName: string; clientCode: string; serviceId: string; serviceCode: string; serviceName: string; periodEnd: string };
@@ -123,7 +124,7 @@ export function PublicCareRequestPage({ api }: { api: AwsApiClient }) {
         </>
       ) : null}
       <Card>
-        <h2 className="text-lg font-semibold text-slate-950">Your requests</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold text-slate-950">Your requests</h2>{list.length > 0 ? <InfoTip label="About your requests">This page updates automatically. You can close it and reopen the same link later.</InfoTip> : null}</div>
         {submitted ? <p role="status" className="mt-2 text-sm font-medium text-emerald-700">Request received. The agency will select and confirm the caregiver.</p> : null}
         {requests.isLoading ? <p className="mt-2 text-sm text-slate-600">Checking your requests…</p> : null}
         {requests.isError ? <p role="alert" className="mt-2 text-sm text-red-700">Could not load your requests. This page will try again.</p> : null}
@@ -145,12 +146,10 @@ export function PublicCareRequestPage({ api }: { api: AwsApiClient }) {
             </li>
           ))}
         </ul>
-        {list.length > 0 ? <p className="mt-3 text-xs text-slate-500">This page updates automatically. You can close it and reopen the same link later.</p> : null}
       </Card>
       <div className="h-4" />
       <Card>
-        <h2 className="text-lg font-semibold text-slate-950">Request care</h2>
-        <p className="mt-1 text-sm text-slate-600">Submit the date and time you need care. The agency will select and confirm the caregiver.</p>
+        <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold text-slate-950">Request care</h2><InfoTip label="About requesting care">Submit the date and time you need care. The agency will select and confirm the caregiver.</InfoTip></div>
         <div className="mt-4 grid gap-3">
           <label className="text-sm">Service
             <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2">

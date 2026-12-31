@@ -224,9 +224,9 @@ export function BillingReviewPage() {
     const st = approvalStatus(r);
     const note = APPROVAL_STATUS_NOTE[st] && st !== "ready_for_review" && st !== "approved_for_billing" ? APPROVAL_STATUS_NOTE[st] : null;
     return (
-      <span className={compact ? "inline-flex items-center gap-1 whitespace-nowrap" : "inline-flex flex-col items-start gap-0.5"} title={compact && note ? note : undefined}>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap" title={compact && note ? note : undefined}>
         <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${APPROVAL_STATUS_CLASS[st]}`}>{APPROVAL_STATUS_LABEL[st]}</span>
-        {note ? <span className={compact ? "sr-only" : "text-[11px] text-slate-600"}>{note}</span> : null}
+        {note ? (compact ? <span className="sr-only">{note}</span> : <InfoTip label={`About ${APPROVAL_STATUS_LABEL[st]}`}>{note}</InfoTip>) : null}
       </span>
     );
   }

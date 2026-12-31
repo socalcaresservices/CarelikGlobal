@@ -113,7 +113,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
           <HelpLine><strong>{EMPLOYMENT_LABEL[d.pending.employmentStatus]}</strong> is scheduled for {formatDateOnly(d.pending.effectiveDate)}. Until then the caregiver can work and sign in. Shifts after the last day worked already need coverage.</HelpLine>
           <label className="block text-sm font-medium">Reason for cancelling the scheduled change<input value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setKey(newIdempotencyKey()); }} className={inputClass} /></label>
           <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="secondary" disabled={busy || !reasonOk} onClick={() => void submit("active")}>{busy ? "Saving..." : "Cancel the scheduled change"}</Button><UnsavedNote show={dirty && !busy} /></div>
-          <p className="text-xs">Shifts already marked as needing coverage stay that way; assign the same person again or choose someone else.</p>
+          <HelpLine>Shifts already marked as needing coverage stay that way; assign the same person again or choose someone else.</HelpLine>
         </div>
       ) : null}
       {separated && back ? <ReinstatementForm caregiverRecordId={caregiverRecordId} r={back} onUploaded={onChanged} /> : null}

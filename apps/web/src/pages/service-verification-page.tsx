@@ -12,7 +12,6 @@ import {
   CheckCircle2,
   Clock3,
   Hand,
-  LockKeyhole,
   PenLine,
   ShieldCheck,
 } from "lucide-react";
@@ -25,6 +24,7 @@ import { localizedFailure } from "@/lib/localized-failure";
 import { RecentVisits } from "@/components/recent-visits";
 import { useOrganization } from "@/providers/organization-provider";
 import { SignaturePad } from "@/components/signature-pad";
+import { InfoTip } from "@/aws/ui/info-tip";
 import {
   newIdempotencyKey,
   type ActiveVisit,
@@ -975,14 +975,14 @@ export function ServiceVerificationPage() {
 
               {(shiftsQuery.data?.length ?? 0) > 0 ? (
                 <div className="space-y-3">
-                  <label className="block text-sm font-semibold text-slate-700">
-                    {t("cg.visit.shift.label")}
+                  <div className="flex items-center gap-1.5">
+                    <label className="block text-sm font-semibold text-slate-700">
+                      {t("cg.visit.shift.label")}
+                    </label>
                     {(shiftsQuery.data?.length ?? 0) > 1 ? (
-                      <span className="mt-1 block text-xs font-normal text-slate-500">
-                        {t("cg.visit.shift.multi")}
-                      </span>
+                      <InfoTip label={t("cg.visit.shift.label")}>{t("cg.visit.shift.multi")}</InfoTip>
                     ) : null}
-                  </label>
+                  </div>
                   <div className="space-y-2">
                     {(shiftsQuery.data ?? []).map((shift) => (
                       <button
@@ -1013,14 +1013,12 @@ export function ServiceVerificationPage() {
 
               {selectedClient ? (<>
               <div className="rounded-2xl bg-slate-50 p-3 text-center">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <p className="flex items-center justify-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   {t("cg.visit.time.pacific")}
+                  <InfoTip label={t("cg.visit.time.pacific")}>{t("cg.visit.time.inNote")}</InfoTip>
                 </p>
                 <p className="mt-1 text-3xl font-semibold tabular-nums text-slate-950">
                   {formatClockTime(new Date(nowTick).toISOString())}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {t("cg.visit.time.inNote")}
                 </p>
               </div>
 
@@ -1071,16 +1069,14 @@ export function ServiceVerificationPage() {
               aria-labelledby="active-visit-heading"
             >
               <div className="flex items-center justify-between gap-3">
-                <div>
+                <div className="flex items-center gap-1.5">
                   <h1
                     id="active-visit-heading"
                     className="text-xl font-semibold text-slate-950"
                   >
                     {t("cg.visit.active.title")}
                   </h1>
-                  <p className="mt-1 text-sm text-slate-500">
-                    {t("cg.visit.active.locked")}
-                  </p>
+                  <InfoTip label={t("cg.visit.active.title")}><span>{t("cg.visit.active.locked")}</span> <span>{t("cg.visit.timeOutNote")}</span></InfoTip>
                 </div>
                 <span data-testid="visit-status" className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#DBEEFE] px-3 py-2 text-sm font-extrabold uppercase tracking-wide text-[#0B4A75]">
                   <span aria-hidden="true" className="h-3 w-3 animate-pulse rounded-full bg-[#0B4A75]" />{" "}
@@ -1165,9 +1161,6 @@ export function ServiceVerificationPage() {
               >
                 {t("cg.visit.dual.end")}
               </Button>
-              <p className="text-center text-xs text-slate-500">
-                {t("cg.visit.timeOutNote")}
-              </p>
             </section>
           ) : null}
 
@@ -1444,6 +1437,7 @@ export function ServiceVerificationPage() {
             >
               <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
               <div>
+                <div className="flex items-center justify-center gap-1.5">
                 <h1
                   id="visit-saved-heading"
                   className="text-xl font-semibold text-slate-950"
@@ -1453,6 +1447,8 @@ export function ServiceVerificationPage() {
                     ? t("cg.visit.done.review")
                     : signatureKind === "verbal" ? t("cg.visit.done.visit") : t("cg.visit.done.signature")}
                 </h1>
+                <InfoTip label={t("cg.help.about")}>{t("cg.visit.result.lock")}</InfoTip>
+                </div>
                 <p className="mt-2 text-sm text-slate-500">
                   {visitHours
                     ? (confirmationMode === "exception" || (wave1 && result.status === "administrator_review") ? t("cg.visit.hours.officeReview") : null)
@@ -1576,12 +1572,6 @@ export function ServiceVerificationPage() {
                 </dd>
               </dl>
               )}
-              <div className="flex items-start gap-3 rounded-2xl border border-slate-200 p-3 text-left text-xs text-slate-600">
-                <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0" />
-                <p>
-                  {t("cg.visit.result.lock")}
-                </p>
-              </div>
               <Button type="button" className="min-h-12 w-full" onClick={reset}>
                 {t("cg.visit.result.done")}
               </Button>

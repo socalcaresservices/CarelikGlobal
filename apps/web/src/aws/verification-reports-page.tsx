@@ -111,7 +111,7 @@ export function ExceptionsSection() {
   const { hasPermission } = useOrganization();
   const { available } = useHomeLabelsAvailable(hasPermission("visits.read"));
   if (!available) return null;
-  return <section aria-label="Open exceptions" className="space-y-2"><div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Open exceptions</h2></div><p className="text-sm text-slate-600">{REPORTS[0]!.hint}</p><ReportTable def={REPORTS[0]!} key="visit_exceptions" /></section>;
+  return <section aria-label="Open exceptions" className="space-y-2"><div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Open exceptions</h2><InfoTip label="About Open exceptions">{REPORTS[0]!.hint}</InfoTip></div><ReportTable def={REPORTS[0]!} key="visit_exceptions" /></section>;
 }
 
 export function VerificationReportsPage() {
@@ -128,8 +128,7 @@ export function VerificationReportsPage() {
     <div className="w-full space-y-3" data-org={activeOrganizationId ?? undefined}>
       <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Visits</h1></div>
       <VisitsEvvTabs active={tabForReport(report)} verificationOn />
-      {tabForReport(report) === null ? <p className="text-xs text-slate-600">Related report: {def.title}. Billing approval stays on the <Link to="/billing-review" className="underline">Billing</Link> screen.</p> : <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">{def.title}</h2><InfoTip label={`About ${def.title}`}>{"{def.description}"}</InfoTip></div>}
-      <p className="text-sm text-slate-600">{def.hint}</p>
+      {tabForReport(report) === null ? <p className="text-xs text-slate-600">Related report: {def.title}. Billing approval stays on the <Link to="/billing-review" className="underline">Billing</Link> screen. <InfoTip label={`About ${def.title}`}>{def.hint}</InfoTip></p> : <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">{def.title}</h2><InfoTip label={`About ${def.title}`}>{def.hint}</InfoTip></div>}
       {report === "label_inventory" ? <LabelInventory /> : <ReportTable def={def} key={def.key} />}
       {report === "unsigned_checkouts" ? <FamilySigningPanel /> : null}
     </div>
@@ -317,8 +316,7 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
     const decide = (approve: boolean) => run.mutate(async () => { await api.post(`/v1/punch-corrections/${requestId}/decide`, { organizationId: org, approve, note: text.trim(), locationDecision: approve ? "accepted" : "rejected" }, { idempotencyKey: newIdempotencyKey() }); setText(""); });
     return <div className="space-y-1">
       <label className="block">Decision note<input value={text} onChange={(e) => setText(e.target.value)} className={input} /></label>
-      <div className="flex gap-1"><Button type="button" disabled={run.isPending || text.trim().length < 3} onClick={() => decide(true)}>Approve</Button><Button type="button" disabled={run.isPending || text.trim().length < 3} onClick={() => decide(false)}>Reject</Button></div>
-      <p className="text-xs text-slate-600">Someone other than the person who asked must decide.</p>
+      <div className="flex items-center gap-1"><Button type="button" disabled={run.isPending || text.trim().length < 3} onClick={() => decide(true)}>Approve</Button><Button type="button" disabled={run.isPending || text.trim().length < 3} onClick={() => decide(false)}>Reject</Button><InfoTip label="About this decision">Someone other than the person who asked must decide.</InfoTip></div>
       {note ? <p role="alert" className="text-red-700">{note}</p> : null}
     </div>;
   }

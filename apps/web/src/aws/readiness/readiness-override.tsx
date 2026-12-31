@@ -107,8 +107,7 @@ export function ReadinessOverridesReport() {
   if (!q.available) return null;
   return (
     <section aria-label="Owner exceptions" data-testid="overrides-report" className="space-y-1">
-      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Owner exceptions</h2><InfoTip label="About Owner exceptions">Document issues that work was allowed to continue through, and earlier ones.</InfoTip></div>
-      <p className="text-xs text-slate-600">{newRules ? "Exceptions recorded earlier. They no longer allow new shifts: a CPR or TB hold is lifted only by a verified document." : "A document issue an administrator allowed work to continue through. The document is not fixed until it is verified again."}</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Owner exceptions</h2><InfoTip label="About Owner exceptions">Document issues that work was allowed to continue through, and earlier ones. {newRules ? "They no longer allow new shifts: a CPR or TB hold is lifted only by a verified document." : "The document is not fixed until it is verified again."}</InfoTip></div>
       {q.rows.length > 0 ? (
         <div className="flex flex-wrap gap-2 print:hidden" data-testid="overrides-export">
           <button type="button" className={rowButton} onClick={() => {

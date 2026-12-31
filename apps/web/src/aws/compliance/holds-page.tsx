@@ -126,7 +126,7 @@ function HoldCard({ h, shared }: { h: ComplianceHold; shared: Set<string> }) {
         </section>
 
         <section aria-label="Shifts to cover" className="mt-2">
-          <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shifts to cover ({h.affectedShifts.length})</h3></div>
+          <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shifts to cover ({h.affectedShifts.length})</h3><InfoTip>Nothing here was cancelled, moved or ended. Reassign or cancel a shift from the schedule; when the hold lifts, shifts you changed are not brought back.</InfoTip></div>
           {h.affectedShifts.length === 0 ? <p className="text-sm text-slate-600">No scheduled shifts are affected.</p> : (
             <ul className="divide-y divide-slate-100 text-sm">
               {h.affectedShifts.map((s) => (
@@ -149,7 +149,6 @@ function HoldCard({ h, shared }: { h: ComplianceHold; shared: Set<string> }) {
             </ul>
           </section>
         ) : null}
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-600">Nothing was cancelled or moved.<InfoTip>Nothing here was cancelled, moved or ended. Reassign or cancel a shift from the schedule; when the hold lifts, shifts you changed are not brought back.</InfoTip></p>
       </article>
     </Card>
   );

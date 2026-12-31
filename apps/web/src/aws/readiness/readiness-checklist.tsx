@@ -189,10 +189,9 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
       ) : null}
       {panel === "contact" ? (
         <form className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); void addAndSend(); }}>
-          <div><label htmlFor={`ct-email-${caregiverRecordId}`} className="block text-xs font-medium text-slate-700">Caregiver's own email</label>
+          <div><div className="flex items-center gap-1.5"><label htmlFor={`ct-email-${caregiverRecordId}`} className="block text-xs font-medium text-slate-700">Caregiver's own email</label><InfoTip label="About this email">{hasContact ? "This changes the contact address. The existing sign-in stays the same." : "The caregiver gets an email with a temporary password and sets their own at first sign-in."}</InfoTip></div>
             <input id={`ct-email-${caregiverRecordId}`} type="email" inputMode="email" autoComplete="off" value={f.email} maxLength={254} onChange={(e) => set("email")(e.target.value)} className={inputClass} /></div>
           <Button type="submit" disabled={state.busy}>{state.busy ? "Saving..." : hasContact ? "Save contact email" : "Save and send sign-in link"}</Button>
-          <p className="text-xs text-slate-600 sm:col-span-2">{hasContact ? "This changes the contact address. The existing sign-in stays the same." : "The caregiver gets an email with a temporary password and sets their own at first sign-in."}</p>
         </form>
       ) : null}
       {panel === "override" ? (
@@ -280,6 +279,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
   const items = r.items.filter((i) => i.requirement !== "signin" || i.state !== "met" || !!i.extra.override);
   const approvedText = r.approvalSource === "legacy_status" ? "Approved before this checklist existed" : `Approved ${r.approvedAt ? formatDateTime(r.approvedAt) : ""}${r.approvedByName ? ` by ${r.approvedByName}` : ""}`.trim();
   const approvedShort = r.approvalSource === "legacy_status" ? approvedText : [r.approvedAt ? reportDate(r.approvedAt) : "", r.approvedByName].filter(Boolean).join(", ");
+  const dueNote = !newRules && r.items.some((i) => (i.state === "pending" || i.state === "overdue") && i.kind === "flexible");
   return (
     <section aria-label="Readiness" data-testid="readiness-checklist" className="space-y-3.5">
       {reasons.length > 0 ? (
@@ -295,7 +295,7 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
         </div>
       ) : null}
       <div className={cardClass}>
-        <div className="flex items-center gap-1.5 border-b border-og-line px-[18px] py-[17px] max-[900px]:px-3.5"><h2 className="text-[15px] font-bold">Requirements</h2></div>
+        <div className="flex items-center gap-1.5 border-b border-og-line px-[18px] py-[17px] max-[900px]:px-3.5"><h2 className="text-[15px] font-bold">Requirements</h2>{dueNote ? <InfoTip label="About Requirements">{`CPR and TB are due ${r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.`}</InfoTip> : null}</div>
         <RecordTable label="Requirements" first="Requirement">
           {items.map((i) => <Row key={i.requirement} item={i} receipt={receipts.find((x) => x.requirement === i.requirement)} caregiverRecordId={caregiverRecordId} canManage={canManage} canCompliance={canCompliance} canExtend={newRules || canCompliance} newRules={newRules} hasContact={hasContact} blocked={blocked.has(i.requirement)} approvedForWork={isApproved}
             canOverride={hasPermission("caregivers.signin_override") && (!newRules || hasPermission("overrides.manage"))} backgroundClear={r.items.find((x) => x.requirement === "background")?.state === "met"} />)}
@@ -309,9 +309,6 @@ export function ReadinessChecklist({ caregiverRecordId, canManage, hasContact }:
         </RecordTable>
       </div>
       <ShiftExceptions caregiverRecordId={caregiverRecordId} enabled={hasPermission("overrides.manage")} />
-      {!newRules && r.items.some((i) => (i.state === "pending" || i.state === "overdue") && i.kind === "flexible") ? (
-        <p className="text-xs text-og-sub">{`CPR and TB are due ${r.graceDays} days after the hire date unless an administrator extends one. Before the due date they do not block approval or shifts.`}</p>
-      ) : null}
     </section>
   );
 }

@@ -94,7 +94,7 @@ export function ShiftOverride({ target, serviceId, preview, save: context, note,
         <div className="flex flex-wrap items-center gap-x-1.5">
           <h4 className="font-bold text-og-ink">Override</h4>
           <InfoTip label="About the override">For this shift only. The caregiver&apos;s status does not change. Your name, the time and the reason are saved. The shift and approval are saved together. Changing the time or caregiver ends the approval.</InfoTip>
-          {note ? <span className="text-xs text-slate-600">{note}</span> : null}
+          {note ? <InfoTip>{note}</InfoTip> : null}
           {details}
         </div>
         {allAllowed ? (

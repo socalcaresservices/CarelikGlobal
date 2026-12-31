@@ -136,7 +136,7 @@ function LocationForm({ path, current, currentCity, onDone }: { path: string; cu
     <label className="block text-sm">City (optional)<input list={cityListId} value={displayedCity} maxLength={100} onChange={(e) => { setCityEdited(true); setCity(e.target.value); }} className={inputClass} /><datalist id={cityListId}>{suggestion.data?.candidates?.map((candidate) => <option key={candidate} value={candidate} />)}</datalist></label>
     <Button type="submit" disabled={save.isPending || suggestion.isFetching || !dirty || !/^\d{5}$/.test(zip)}>Save location</Button>
     <UnsavedNote show={dirty && !save.isPending && !save.isError} className="sm:col-span-3" />
-    <p className="text-xs text-slate-600 sm:col-span-3">{suggestion.isFetching ? "Looking up the city…" : suggestion.isError ? "City lookup is unavailable. Enter the city manually." : "Select a suggested city or enter it manually."}</p>
+    {suggestion.isFetching || suggestion.isError ? <p className="text-xs text-slate-600 sm:col-span-3">{suggestion.isFetching ? "Looking up the city…" : "City lookup is unavailable. Enter the city manually."}</p> : <InfoTip label="About the city" className="sm:col-span-3">Select a suggested city or enter it manually.</InfoTip>}
     {save.isError ? <p role="alert">{saveFailed(save.error)}</p> : null}
 
   </form>;
@@ -156,7 +156,7 @@ export function MatchingLocation({ caregiverRecordId, clientId }: { caregiverRec
     {q.isError || status.isError ? <p role="alert">{actionError(q.error ?? status.error, "Location could not be loaded.")}</p> : null}
     {q.data ? <><Button type="button" variant="secondary" aria-expanded={editing} onClick={() => confirmLeave(() => { setEditing((v) => !v); setSaved(false); }, "location")}>{editing ? "Close location" : "Edit location"}</Button>
       {editing ? <LocationForm path={path} current={q.data.zip} currentCity={q.data.city ?? null} onDone={() => { setEditing(false); setSaved(true); void qc.invalidateQueries({ queryKey: ["matching-location"] }); void qc.invalidateQueries({ queryKey: ["location-data"] }); void qc.invalidateQueries({ queryKey: ["care-matches"] }); }} /> : null}</> : null}
-    <p className="text-xs text-slate-600">{status.data ? status.data.distanceDataLoaded ? "Approx. distance uses ZIP centres and is not a travel limit." : "Approx. distance unavailable. No distance dataset is loaded; a ZIP alone does not provide distance." : "Distance data has not been verified."}</p>
+    {status.data?.distanceDataLoaded ? <InfoTip label="About distance">Approx. distance uses ZIP centres and is not a travel limit.</InfoTip> : <p className="text-xs text-slate-600">{status.data ? "Approx. distance unavailable. No distance dataset is loaded; a ZIP alone does not provide distance." : "Distance data has not been verified."}</p>}
     {saved ? <p role="status">Location saved.</p> : null}
   </div></SummarySection>;
 }

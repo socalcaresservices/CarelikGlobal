@@ -43,7 +43,7 @@ export function SettingsHubPage() {
           <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-700">{g.title}</h2><InfoTip label={`About ${g.title}`}>Settings in this group.</InfoTip></div>
           <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
             {g.entries.map((e) => (
-              <li key={e.to}><Link to={e.to} className="block px-3 py-2 hover:bg-slate-50"><span className="text-sm font-medium text-og-ink">{e.label}</span><span className="block text-xs text-slate-600">{e.about}</span></Link></li>
+              <li key={e.to} className="flex items-center gap-1.5 pr-3 hover:bg-slate-50"><Link to={e.to} className="block min-w-0 flex-1 px-3 py-2 text-sm font-medium text-og-ink">{e.label}</Link><InfoTip label={`About ${e.label}`}>{e.about}</InfoTip></li>
             ))}
           </ul>
         </section>

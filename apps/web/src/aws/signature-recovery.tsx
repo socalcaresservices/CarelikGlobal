@@ -259,17 +259,16 @@ function RequestItem({ r, organizationId, canManage, workedMinutes, onDone, onEr
             </p>
           ) : canManage ? (
             <div className="space-y-2">
-              <p className="text-xs text-slate-600">
-                {r.outcome === "confirmed"
-                  ? `Accepting makes up to ${formatDuration(workedMinutes)} (less if the authorization has less left) eligible for billing approval. It does not approve or submit anything.`
-                  : "A reported problem cannot be accepted. Record that you reviewed it, then correct the visit or close it."}
-              </p>
+              {r.outcome === "confirmed" ? null : <p className="text-xs text-slate-600">A reported problem cannot be accepted. Record that you reviewed it, then correct the visit or close it.</p>}
               <label className="block text-sm font-medium text-slate-700">Reason (required)
                 <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} className={input} />
               </label>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {r.outcome === "confirmed" ? (
-                  <Button type="button" disabled={busy || reason.trim().length < 3} onClick={() => void post(`/v1/late-confirmations/${encodeURIComponent(r.lateConfirmationId!)}/review`, { outcome: "accepted", reason: reason.trim() }, "Confirmation accepted. The visit can now be approved for billing in Billing review.", "The review was not saved.")}>Accept confirmation</Button>
+                  <>
+                    <Button type="button" disabled={busy || reason.trim().length < 3} onClick={() => void post(`/v1/late-confirmations/${encodeURIComponent(r.lateConfirmationId!)}/review`, { outcome: "accepted", reason: reason.trim() }, "Confirmation accepted. The visit can now be approved for billing in Billing review.", "The review was not saved.")}>Accept confirmation</Button>
+                    <InfoTip label="About accepting">{`Accepting makes up to ${formatDuration(workedMinutes)} (less if the authorization has less left) eligible for billing approval. It does not approve or submit anything.`}</InfoTip>
+                  </>
                 ) : null}
                 <Button type="button" variant="secondary" disabled={busy || reason.trim().length < 3} onClick={() => void post(`/v1/late-confirmations/${encodeURIComponent(r.lateConfirmationId!)}/review`, { outcome: "rejected", reason: reason.trim() }, r.outcome === "confirmed" ? "Confirmation rejected. The visit needs review again." : "Reviewed. The visit needs review again.", "The review was not saved.")}>
                   {r.outcome === "confirmed" ? "Reject" : "Record as reviewed"}

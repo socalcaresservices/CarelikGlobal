@@ -14,6 +14,7 @@ import { readOnlyPreviewApi } from "./family-preview-api";
 import { ReviewAndSign } from "./family-sign";
 import { LanguageSwitch } from "@/i18n";
 import { useI18n } from "@/i18n/core";
+import { InfoTip } from "./ui/info-tip";
 import type { MessageKey } from "@/i18n/en";
 import { formatMinutes, latestEnd, MAX_REQUEST_HOURS, REQUEST_STEPS, familyRequestProgress, requestStepsDone, requestTooLong, toLocalInput, FILTERS, matchesFilter, type SignatureFilter } from "./family-portal";
 
@@ -149,7 +150,7 @@ function HelpScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) 
   const q = useQuery({ queryKey: ["family-home", clientId], retry: false, queryFn: () => api.get<{ home: { organizationName: string; contactPhone: string | null; contactEmail: string | null } }>(`/v1/family/clients/${clientId}/home`) });
   return (
     <Status q={q}>{q.data ? <div className="space-y-4">
-      <h1 className="text-2xl font-semibold text-violet-950">{t("help.title")}</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold text-violet-950">{t("help.title")}</h1><InfoTip>{t("help.note")}</InfoTip></div>
       <Card title={q.data.home.organizationName}>
         {q.data.home.contactPhone || q.data.home.contactEmail ? (
           <ul className="space-y-2 text-sm">
@@ -157,7 +158,6 @@ function HelpScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) 
             {q.data.home.contactEmail ? <li>{t("help.email")} <a className="inline-flex min-h-11 items-center break-all font-medium text-violet-800 underline" href={`mailto:${q.data.home.contactEmail}`}>{q.data.home.contactEmail}</a></li> : null}
           </ul>
         ) : <p className="text-sm text-slate-700">{t("help.none")}</p>}
-        <p className="mt-3 text-xs text-slate-600">{t("help.note")}</p>
       </Card>
     </div> : null}</Status>
   );
@@ -224,8 +224,9 @@ function ClientArea({ api, me }: { api: AwsApiClient; me: FamilyMe }) {
   );
 }
 
-const Card = ({ title, children, className }: { title?: string; children: ReactNode; className?: string }) => (
-  <section className={cn("rounded-2xl border border-violet-100 bg-white p-4 shadow-sm", className)}>{title ? <h2 className="mb-2 text-base font-semibold text-violet-900">{title}</h2> : null}{children}</section>
+/** `help` is an explanation kept behind an info icon next to the title. */
+const Card = ({ title, help, children, className }: { title?: string; help?: ReactNode; children: ReactNode; className?: string }) => (
+  <section className={cn("rounded-2xl border border-violet-100 bg-white p-4 shadow-sm", className)}>{title ? <div className="mb-2 flex items-center gap-1.5"><h2 className="text-base font-semibold text-violet-900">{title}</h2>{help ? <InfoTip>{help}</InfoTip> : null}</div> : null}{children}</section>
 );
 function Status({ q, children }: { q: { isPending: boolean; isError: boolean; refetch: () => unknown }; children: ReactNode }) {
   const { t } = useI18n();
@@ -255,7 +256,7 @@ function HomeScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) 
             <span className={cn("mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold", cls)}>{label}</span></div>); })()
           : <p className="text-sm text-slate-700">{t("home.noVisits")}</p>}
       </Card>
-      {q.data.hours ? <Card title={t("home.hours")}><HoursBar hours={q.data.hours} /></Card> : null}
+      {q.data.hours ? <Card title={t("home.hours")} help={t("hours.note")}><HoursBar hours={q.data.hours} /></Card> : null}
       <Card title={t("home.pending")}><p className="text-sm">{q.data.openRequests ? t("home.pendingCount", { n: q.data.openRequests }) : t("home.nothingWaiting")}</p></Card>
       <div className="grid grid-cols-2 gap-3">
         {([["request", "home.quickRequest", PlusCircle], ["schedule", "home.quickSchedule", CalendarDays], ["visits", "home.quickVisits", ClipboardList], ["notifications", "home.quickNotifications", Bell]] as const).map(([to, label, Icon]) => {
@@ -278,8 +279,7 @@ function HoursBar({ hours }: { hours: Hours[] }) {
         <div><dt>{t("hours.scheduled")}</dt><dd className="font-semibold">{formatMinutes(Number(h.scheduledReservedMinutes) + Number(h.underReviewMinutes))}</dd></div>
         <div><dt>{t("hours.used")}</dt><dd className="font-semibold">{formatMinutes(h.usedMinutes)}</dd></div>
         <div><dt>{t("hours.remaining")}</dt><dd className="font-semibold">{formatMinutes(h.remainingMinutes)}</dd></div></dl></div>);
-  })}
-    <p className="text-xs text-slate-600">{t("hours.note")}</p></div>;
+  })}</div>;
 }
 
 function ScheduleScreen({ api, clientId }: { api: AwsApiClient; clientId: string }) {
@@ -393,10 +393,9 @@ function VisitsScreen({ api, clientId }: { api: AwsApiClient; clientId: string }
         <ul className="space-y-2">{q.data.visits.filter((v) => matchesFilter(v.signatureState, filter)).map((v) => <li key={v.visitId}><Card><p className="font-medium">{v.serviceName}</p>
           <p className="text-sm text-slate-700">{when(v.timeIn)}{v.timeOut ? ` – ${hm(v.timeOut)}` : ""}{v.workedMinutes ? ` · ${formatMinutes(v.workedMinutes)}` : ""}</p>
           <p className="text-sm text-slate-700">{v.caregiverFirstName ? t("home.caregiver", { name: v.caregiverFirstName }) : ""}</p>
-          <span className="mt-2 inline-block rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-900">{words[v.confirmation] ?? v.confirmation}</span>
+          <span className="mt-2 inline-flex items-center gap-1.5"><span className="inline-block rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-900">{words[v.confirmation] ?? v.confirmation}</span>{v.confirmation === "awaiting_confirmation" && !(v.canSign && v.signatureState === "needs_signature") ? <InfoTip>{t("visits.linkNote")}</InfoTip> : null}</span>
           {v.canSign && v.signatureState === "needs_signature" ? <button type="button" onClick={() => navigate(`/portal/${clientId}/visits/${v.visitId}/sign`)} className="mt-2 block min-h-11 rounded-lg bg-violet-800 px-4 font-semibold text-white">{t("visits.reviewSign")}</button> : null}
-          {v.signatureState === "reported" ? <p className="mt-2 text-xs text-slate-600">{t("visits.reported")}</p> : null}
-          {v.confirmation === "awaiting_confirmation" && !(v.canSign && v.signatureState === "needs_signature") ? <p className="mt-2 text-xs text-slate-600">{t("visits.linkNote")}</p> : null}</Card></li>)}</ul>)}</Status>
+          {v.signatureState === "reported" ? <p className="mt-2 text-xs text-slate-600">{t("visits.reported")}</p> : null}</Card></li>)}</ul>)}</Status>
     </div>
   );
 }
@@ -410,7 +409,7 @@ function NotificationsScreen({ api, clientId }: { api: AwsApiClient; clientId: s
   const mark = useMutation({ mutationFn: () => api.post(`/v1/family/clients/${clientId}/notifications/read`, {}), onSuccess: () => void cache.invalidateQueries({ queryKey: ["family-notes", clientId] }) });
   const text: Record<string, string> = { reviewing: t("notifications.reviewing"), finding: t("notifications.finding"), confirmed: t("notifications.confirmed"), declined: t("notifications.declined"), cancelled: t("notifications.cancelled"), closed: t("notifications.closed") };
   return (
-    <div className="space-y-3"><div className="flex items-center justify-between"><h1 className="text-xl font-semibold">{t("notifications.title")}</h1>
+    <div className="space-y-3"><div className="flex items-center justify-between"><div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">{t("notifications.title")}</h1><InfoTip>{t("notifications.note")}</InfoTip></div>
       <button type="button" onClick={() => mark.mutate()} disabled={preview || mark.isPending || !q.data?.notifications.some((n) => n.unread)} className="min-h-11 rounded-lg px-3 text-sm underline disabled:opacity-40">{t("notifications.markRead")}</button></div>
       {sig.data?.canSign && sig.data.awaiting > 0 ? <Card className="border-amber-300 bg-amber-50"><p className="text-sm font-semibold">{t("alert.awaiting", { n: sig.data.awaiting })}</p>
         <NavLink to={`/portal/${clientId}/visits?show=needs`} className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-violet-800 px-4 font-semibold text-white">{t("visits.reviewSign")}</NavLink></Card> : null}
@@ -418,7 +417,6 @@ function NotificationsScreen({ api, clientId }: { api: AwsApiClient; clientId: s
         <ul className="space-y-2">{q.data.notifications.map((n) => <li key={`${n.requestId}:${n.stage}`}><Card className={n.unread ? "border-teal-300" : ""}>
           <p className="text-sm"><strong>{n.serviceName}</strong> {t("notifications.on", { service: "", when: when(n.startsAt) }).trim()} {text[n.stage] ?? ""}</p>{n.reason ? <p className="mt-1 text-sm text-slate-700">{t("notifications.reason", { reason: n.reason })}</p> : null}
           <p className="mt-1 text-xs text-slate-600">{when(n.changedAt)}{n.unread ? ` · ${t("notifications.new")}` : ""}</p></Card></li>)}</ul>)}</Status>
-      <p className="text-xs text-slate-600">{t("notifications.note")}</p>
     </div>
   );
 }
@@ -430,8 +428,7 @@ function AccessScreen({ me, clientId }: { me: FamilyMe; clientId: string }) {
   return (
     <div className="space-y-3"><h1 className="text-xl font-semibold">{t("access.title")}</h1>
       <Card title={t("access.signedInAs")}><p className="text-sm">{me.representative!.displayName}</p><p className="text-sm text-slate-700">{me.representative!.organizationName}</p></Card>
-      <Card title={t("access.youCanSee")}><ul className="space-y-1 text-sm">{me.clients.map((c) => <li key={c.clientId} className="flex items-center gap-2"><ShieldCheck size={16} aria-hidden className="text-teal-700" /><span>{c.firstName}{c.clientId === clientId ? t("access.viewing") : ""}{c.relationship ? t("access.youAre", { relationship: rel(c.relationship, c.relationshipOther) }) : ""}{c.canViewHours ? t("access.hoursShown") : ""}{c.canSign ? t("access.maySign") : ""}</span></li>)}</ul>
-        <p className="mt-3 text-xs text-slate-600">{t("access.note")}</p></Card>
+      <Card title={t("access.youCanSee")} help={t("access.note")}><ul className="space-y-1 text-sm">{me.clients.map((c) => <li key={c.clientId} className="flex items-center gap-2"><ShieldCheck size={16} aria-hidden className="text-teal-700" /><span>{c.firstName}{c.clientId === clientId ? t("access.viewing") : ""}{c.relationship ? t("access.youAre", { relationship: rel(c.relationship, c.relationshipOther) }) : ""}{c.canViewHours ? t("access.hoursShown") : ""}{c.canSign ? t("access.maySign") : ""}</span></li>)}</ul></Card>
       {signOut ? <button type="button" onClick={() => void signOut()} className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 font-semibold">{t("common.signOut")}</button> : null}
     </div>
   );
@@ -457,7 +454,7 @@ function ProfileScreen({ me }: { me: FamilyMe }) {
   return (
     <div className="space-y-3"><h1 className="text-xl font-semibold">{t("profile.title")}</h1>
       <Card title={t("access.signedInAs")}><p className="text-sm">{me.representative!.displayName}</p><p className="text-sm text-slate-700">{me.representative!.organizationName}</p></Card>
-      {usePreview() ? null : <Card title={t("profile.language")}><LanguageSwitch /><p className="mt-2 text-xs text-slate-600">{t("profile.languageNote")}</p></Card>}
+      {usePreview() ? null : <Card title={t("profile.language")} help={t("profile.languageNote")}><LanguageSwitch /></Card>}
       {signOut ? <button type="button" onClick={() => void signOut()} className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 font-semibold">{t("common.signOut")}</button> : null}
     </div>
   );

@@ -221,9 +221,8 @@ export function RecordsHistoryPage() {
       {kind === "caregivers" ? <HelpLine>To reactivate or rehire a caregiver, open the caregiver and use Manage employment status.</HelpLine> : null}
       {can && chosen.length > 0 ? (
         <div className="space-y-2 rounded-lg border border-slate-300 bg-slate-50 p-3">
-          <label className="block text-sm font-medium" htmlFor="restore-reason">Reason for restoring</label>
+          <div className="flex items-center gap-1.5"><label className="block text-sm font-medium" htmlFor="restore-reason">Reason for restoring</label><InfoTip label="About restoring">{kind === "shifts" ? "A restored shift returns to the schedule still cancelled; nothing is re-booked or re-reserved." : "A restored authorization counts again for scheduling and hours."}</InfoTip></div>
           <input id="restore-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className={inputClass} />
-          <p className="text-sm text-slate-700">{kind === "shifts" ? "A restored shift returns to the schedule still cancelled; nothing is re-booked or re-reserved." : "A restored authorization counts again for scheduling and hours."}</p>
           <Button type="button" disabled={busy || reason.trim().length < 3} onClick={() => void restore()}>{busy ? "Restoring…" : `Restore ${chosen.length}`}</Button>
         </div>
       ) : null}

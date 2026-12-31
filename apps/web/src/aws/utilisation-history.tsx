@@ -7,6 +7,7 @@ import { Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { hoursLabel, useAwsApi, type UtilisationRow } from "./aws-workspace";
 import { ExportMenu } from "./export-menu";
+import { InfoTip } from "./ui/info-tip";
 import { monthFigures, monthList, percent, pointsChange, type HistoryRow } from "./utilisation-history-model";
 
 const RANGES = [{ n: 1, label: "Last month" }, { n: 3, label: "Last 3 months" }, { n: 6, label: "Last 6 months" }, { n: 12, label: "Last 12 months" }] as const;
@@ -85,7 +86,7 @@ export function UtilisationHistory({ currentMonth, office }: { currentMonth: str
           Completed months shown: authorized <strong>{hoursLabel(closedAuthorized)}</strong>, billable-eligible <strong>{hoursLabel(closedBillable)}</strong>, unused <strong>{hoursLabel(closedUnused)}</strong>{closedAuthorized > 0 ? ` (${percent(closedBillable / closedAuthorized)} utilised)` : ""}.
         </p>
       ) : null}
-      <p className="text-xs text-og-sub" data-testid="history-cause">Why hours went unused (staffing shortage, cancellations, client choice): <strong>Reason not recorded</strong>. No cause is stored against unused hours yet, so none is shown or assumed. Unused hours are not confirmed lost revenue.</p>
+      <p className="flex flex-wrap items-center gap-1.5 text-xs text-og-sub" data-testid="history-cause"><span>Why hours went unused (staffing shortage, cancellations, client choice): <strong>Reason not recorded</strong>.</span><InfoTip label="About unused hours">No cause is stored against unused hours yet, so none is shown or assumed. Unused hours are not confirmed lost revenue.</InfoTip></p>
       <details className="text-xs text-og-sub">
         <summary className="min-h-[44px] cursor-pointer font-semibold text-og-ink md:min-h-[28px]">What these figures mean</summary>
         <ul className="list-disc space-y-0.5 pl-5">

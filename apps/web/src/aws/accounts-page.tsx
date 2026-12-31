@@ -175,7 +175,7 @@ export function AccountsPage() {
                   <p className="text-sm text-slate-700"><span className="text-xs text-slate-500 md:hidden">Role: </span>{roleLabel(a.role)}</p>
                   <div className="mt-1 md:mt-0">
                     <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${status ? ACCOUNT_STATUS_BADGE[status] : "bg-slate-100 text-slate-800"}`}>Sign-in: {status ? ACCOUNT_STATUS_LABEL[status] : a.accountStatus}</span>
-                    {status && ACCOUNT_STATUS_HELP[status] ? <p className="mt-0.5 text-xs text-slate-600">{ACCOUNT_STATUS_HELP[status]}</p> : null}
+                    {status && ACCOUNT_STATUS_HELP[status] ? <InfoTip label={`About ${ACCOUNT_STATUS_LABEL[status]}`} className="ml-1">{ACCOUNT_STATUS_HELP[status]}</InfoTip> : null}
                   </div>
                   <div className="mt-1 text-xs text-slate-700 md:mt-0">
                     {a.workStatus ? (

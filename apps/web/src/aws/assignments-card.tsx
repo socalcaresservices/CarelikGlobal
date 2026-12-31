@@ -279,7 +279,7 @@ function ReassignForm({ a, onDone }: { a: Assignment; onDone: (text: string) => 
       </div>
       <div><label htmlFor={`${id}-first`} className="block text-xs font-medium text-slate-600">First day for the new caregiver</label><input id={`${id}-first`} type="date" value={first} min={a.effectiveStart} disabled={assigned} onChange={(e) => { setFirst(e.target.value); touch(); }} className={inputClass} /></div>
       <div><label htmlFor={`${id}-reason`} className="block text-xs font-medium text-slate-600">Reason for reassigning</label><input id={`${id}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); touch(); }} className={inputClass} /></div>
-      <p className="text-xs text-slate-600 sm:col-span-2">{a.serviceName} ({a.serviceCode}). Past visits, billing and payroll stay with the earlier caregiver. Shifts already scheduled are not moved: review them on the Schedule.</p>
+      <p className="flex items-center gap-1.5 text-xs text-slate-600 sm:col-span-2">{a.serviceName} ({a.serviceCode})<InfoTip label="About reassigning">Past visits, billing and payroll stay with the earlier caregiver. Shifts already scheduled are not moved: review them on the Schedule.</InfoTip></p>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Reassign"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
     </form>
