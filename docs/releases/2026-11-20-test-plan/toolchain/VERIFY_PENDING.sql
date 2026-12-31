@@ -457,6 +457,13 @@ select 'Shift swap (one function, app may run it) ' || :'expect',
                  and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.swap_shift_caregivers')::oid, 'execute'), false) end, ''
  where :'mig' = '0186'
 union all
+select 'Preview counts a shared caregiver (two helpers, app may not run them) ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia.caregiver_busy') is null and to_regproc('ogevia.hour_limit_detail_in_scope') is null
+            else to_regproc('ogevia.caregiver_busy') is not null and to_regproc('ogevia.caregiver_minutes_between') is not null
+                 and to_regproc('ogevia.hour_limit_detail_in_scope') is not null and to_regproc('ogevia.caregiver_hour_load_in_scope') is not null
+                 and not coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia.caregiver_busy')::oid, 'execute'), true) end, ''
+ where :'mig' = '0187'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

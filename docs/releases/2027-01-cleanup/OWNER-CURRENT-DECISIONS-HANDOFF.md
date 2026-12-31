@@ -153,3 +153,12 @@ Built as migration `0181_caregiver_reinstatement` (pending, not applied anywhere
 **D6 month wording, 12/31/2026 (Session 2):** a month was shown as a number (like 2026-12) in eight places on screens. All now read in words. Web wording only, no migration; not on TEST.
 
 **Tracker counts after this entry:** PASS 72 | BUILT 8 | PARTIAL 4 (B8 and G11 moved from PARTIAL to BUILT; neither is PASS, because their latest parts are not yet on TEST).
+
+**Owner, direct to Session 2, 12/31/2026 (evening):**
+- "Include month wording": the TEST release is `1fab7a0f` (app commit `b284e5c1`). Full local gate and GitHub checks passed on it.
+- "turn the caregiver change-requests switch on for TEST": passed to the old lead verbatim for its TEST steps (`assignmentRequests`, stage9f). Session 2 turns nothing on.
+- "start the G5 preview fix once the gate passes", "then build the I7 load test after G5".
+
+**G5 preview warnings, 12/31/2026 (Session 2):** pending migration `0187_preview_shared_caregiver` + rollback, registered in the TEST ledger tooling (needs 0185; it does not need the swap, 0186). With office limits on, the recurring-shift preview, the readiness check and caregiver matching used to count only the shifts the person's offices can see, so a caregiver shared with another office looked free or under their hour limit until the save refused them. They now count every office and answer only "already booked" or "over the limit". No table, column or row changes. Tests: the gap is shown before the migration and closed after it; nothing from the other office is in the answer; infra database suite 2,064 and API database suite 402 pass. Not applied anywhere; not in TEST release `1fab7a0f`.
+
+**Post-deploy check, 12/31/2026:** `TEST_POST_DEPLOY_CHECK.sh` section 3c now also probes the three change-request routes and the swap route (404 while off, 401 when the switch is named in `OGEVIA_SWITCHES_ON`). This is in the branch after `1fab7a0f`, not in that release's copy of the script.

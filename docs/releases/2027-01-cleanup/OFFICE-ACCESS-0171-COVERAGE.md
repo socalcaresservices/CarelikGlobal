@@ -20,7 +20,7 @@ Status: implemented and tested locally. NOT applied, NOT deployed. The route lis
 - Emails, SMS, cover alerts, daily digests and other background jobs are not office-filtered.
 - Staff names and profiles, and office on-call and notification settings, are not row-scoped.
 - A row whose client, shift and caregiver are all empty stays visible to limited staff.
-- Preview warnings (hours, overlap, matching) are computed inside the person's offices and can miss a shared caregiver's other-office shifts. Writes check everything.
+- Preview warnings (hours, overlap, matching) are computed inside the person's offices and can miss a shared caregiver's other-office shifts. Writes check everything. Closed by pending migration 0187 (12/31/2026, not applied anywhere): the previews count every office through helpers that answer only yes/no or minutes.
 - Messages returned by refused writes were not checked for other-office wording.
 - The leak sweep used another office's client, caregiver and shift only; visits, billing, documents, care requests and reports were not proven with other-office data.
 - A caregiver shared by two offices can be edited by someone with edit on either.

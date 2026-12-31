@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # READ-ONLY check of the TEST deployment of the integrated release (no write call of any kind: aws describe/get/list, curl GET/POST with an empty body and NO token, psql select).
 #   bash TEST_POST_DEPLOY_CHECK.sh <release-commit-sha> [off|on]        (default: off = the serviceDelivery switch is OFF)
-# The January switches (cprTbReceived, officeAccess, officeProfile, shiftExceptions) must answer 404 unless named in OGEVIA_SWITCHES_ON (comma list; other names are ignored here).
+# The January switches (cprTbReceived, officeAccess, officeProfile, shiftExceptions, assignmentRequests, shiftSwap) must answer 404 unless named in OGEVIA_SWITCHES_ON (comma list; other names are ignored here).
 # Prints PASS/FAIL per check and ends with  POST-DEPLOY CHECK OK  or  POST-DEPLOY CHECK FAILED (n).
 set -uo pipefail
 set +x +H
@@ -64,6 +64,10 @@ shiftExceptions POST:/v1/shift-exceptions/$ZERO/revoke
 shiftExceptions GET:/v1/shift-override
 shiftExceptions POST:/v1/shift-override/preview
 shiftExceptions POST:/v1/shift-override
+assignmentRequests GET:/v1/assignment-change-requests
+assignmentRequests POST:/v1/assignment-change-requests
+assignmentRequests POST:/v1/assignment-change-requests/$ZERO/decision
+shiftSwap POST:/v1/shift-swaps
 ROUTES
 echo "--- 4. web: the served build is this release and built for TEST"
 SITE="$(out Ogevia-prod-WebHosting WebOrigin)"
@@ -76,6 +80,6 @@ else no "the served index.html has no main script"; fi
 curl -fsS --max-time 30 -o /dev/null "$SITE/config.json" && ok "config.json is served" || no "config.json is not served"
 echo "--- 5. database (read-only): ledger and target"
 L="$(bash "$TC/TEST_DB_SESSION.sh" psql -X -At -c "select current_database(), count(*), max(version), count(*) filter (where version between '0145' and '0164') from ogevia_meta.schema_migrations" 2>&1)" || L=""
-[[ "$L" == ogevia_sv_test\|*\|0164\|20 || "$L" == ogevia_sv_test\|*\|0167\|20 || "$L" == ogevia_sv_test\|*\|0168\|20 || "$L" == ogevia_sv_test\|*\|0169\|20 || "$L" == ogevia_sv_test\|*\|017[0-9]\|20 || "$L" == ogevia_sv_test\|*\|0180\|20 || "$L" == ogevia_sv_test\|*\|0181\|20 || "$L" == ogevia_sv_test\|*\|0182\|20 || "$L" == ogevia_sv_test\|*\|0183\|20 || "$L" == ogevia_sv_test\|*\|0184\|20 || "$L" == ogevia_sv_test\|*\|0185\|20 || "$L" == ogevia_sv_test\|*\|0186\|20 ]] && ok "ogevia_sv_test, ledger last 0164, 0167, 0168 or 0169 (with 0165-0169 applied), or 0170 to 0186, twenty rows for 0145-0164 ($L)" || no "unexpected ledger result: $L"
+[[ "$L" == ogevia_sv_test\|*\|0164\|20 || "$L" == ogevia_sv_test\|*\|0167\|20 || "$L" == ogevia_sv_test\|*\|0168\|20 || "$L" == ogevia_sv_test\|*\|0169\|20 || "$L" == ogevia_sv_test\|*\|017[0-9]\|20 || "$L" == ogevia_sv_test\|*\|0180\|20 || "$L" == ogevia_sv_test\|*\|0181\|20 || "$L" == ogevia_sv_test\|*\|0182\|20 || "$L" == ogevia_sv_test\|*\|0183\|20 || "$L" == ogevia_sv_test\|*\|0184\|20 || "$L" == ogevia_sv_test\|*\|0185\|20 || "$L" == ogevia_sv_test\|*\|0186\|20 || "$L" == ogevia_sv_test\|*\|0187\|20 ]] && ok "ogevia_sv_test, ledger last 0164, 0167, 0168 or 0169 (with 0165-0169 applied), or 0170 to 0187, twenty rows for 0145-0164 ($L)" || no "unexpected ledger result: $L"
 echo
 if [[ "$bad" == 0 ]]; then echo "POST-DEPLOY CHECK OK (release $COMMIT, serviceDelivery $STATE)"; else echo "POST-DEPLOY CHECK FAILED ($bad)"; exit 1; fi
