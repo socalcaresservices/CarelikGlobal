@@ -80,3 +80,4 @@ Clarifies the existing EOR requirement (`hire_type` / `scheduling_mode`, migrati
 
 None recorded that stop work. The Owner still has to confirm the E3 list of blocks (row E3, BLOCKED).
 
+**Owner, direct to the lead, 2026-12-31:** "approved to apply". Read by the lead as: apply `0178` and `0179` to **TEST** as built (the start block covers Direct Hire too). Not Production. Steps: `docs/releases/2027-01-verify-visit/TEST-RUN-0178-0179.md`. Not applied yet.

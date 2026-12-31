@@ -375,6 +375,26 @@ select 'client has one office ' || :'expect',
             else to_regproc('ogevia.client_one_office_guard') is not null and to_regproc('ogevia.client_keeps_office_guard') is not null and exists (select 1 from pg_trigger where tgname = 'client_only_office_default' and tgrelid = to_regclass('ogevia.clients')) end, ''
  where :'mig' = '0177'
 union all
+select 'caregiver visit hours ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia_api.get_visit_hours') is null and to_regproc('ogevia.visit_start_hours_guard') is null and to_regproc('ogevia.visit_over_limit_flag') is null
+                 and not exists (select 1 from pg_trigger where tgname in ('visit_start_hours', 'visit_over_limit') and tgrelid = to_regclass('ogevia.service_visits'))
+                 and not exists (select 1 from pg_constraint where conname = 'visit_exceptions_kind_check' and position('over_limit' in pg_get_constraintdef(oid)) > 0)
+            else to_regproc('ogevia_api.get_visit_hours') is not null and to_regproc('ogevia.visit_start_hours_guard') is not null and to_regproc('ogevia.visit_over_limit_flag') is not null
+                 and (select count(*) from pg_trigger where tgname in ('visit_start_hours', 'visit_over_limit') and tgrelid = to_regclass('ogevia.service_visits') and tgenabled <> 'D') = 2
+                 and exists (select 1 from pg_constraint where conname = 'visit_exceptions_kind_check' and position('over_limit' in pg_get_constraintdef(oid)) > 0)
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.get_visit_hours')::oid, 'execute'), false) end, ''
+ where :'mig' = '0178'
+union all
+select 'schedule-free EOR visits ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia.is_schedule_free') is null and to_regproc('ogevia_api.is_schedule_free') is null and to_regproc('ogevia.visit_skips_review') is null
+                 and not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('ogevia', 'ogevia_api')
+                                  and p.proname in ('start_service_visit', 'confirm_service_visit', 'visit_review_reasons') and (position('is_schedule_free' in p.prosrc) > 0 or position('visit_skips_review' in p.prosrc) > 0))
+            else to_regproc('ogevia.is_schedule_free') is not null and to_regproc('ogevia_api.is_schedule_free') is not null and to_regproc('ogevia.visit_skips_review') is not null
+                 and (select count(distinct p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('ogevia', 'ogevia_api')
+                        and p.proname in ('start_service_visit', 'confirm_service_visit', 'visit_review_reasons') and (position('is_schedule_free' in p.prosrc) > 0 or position('visit_skips_review' in p.prosrc) > 0)) = 3
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.is_schedule_free')::oid, 'execute'), false) end, ''
+ where :'mig' = '0179'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';
