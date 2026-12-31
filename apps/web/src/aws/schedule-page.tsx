@@ -569,7 +569,9 @@ function SchedulePageBody() {
   const [view, setView] = useState<CalendarView>("week");
   const [from, setFrom] = useState(atDate ?? today);
   const [onlyOpen, setOnlyOpen] = useState(params.get("coverage") === "1");
-  const [filters, setFilters] = useState<ShiftFilters>({ ...ACTIVE_FILTERS, client: params.get("client") ?? "" });
+  const [filters, setFilters] = useState<ShiftFilters>({ ...ACTIVE_FILTERS, client: params.get("client") ?? "", ...(params.get("client") ? { show: "all" as const } : {}) });
+  // One client's calendar is the record of the services delivered to them, so choosing a client shows finished visits too; Show can still narrow it.
+  const chooseFilters = (next: ShiftFilters) => setFilters(next.client && next.client !== filters.client && next.show === "active" ? { ...next, show: "all" } : next);
   const [adding, setAdding] = useState(false);
   const [addMode, setAddMode] = useState<"one" | "repeat">("one");
   const canAdd = hasPermission("shifts.manage");
@@ -710,7 +712,7 @@ function SchedulePageBody() {
         <Button type="button" variant="secondary" className="min-h-11 md:min-h-8 md:py-0" onClick={() => setFrom(stepAnchor(view, from, 1))}>Next {unit} →</Button>
         <label className="flex min-h-11 items-center gap-1.5 text-sm text-slate-800 md:min-h-8"><input type="checkbox" className="h-4 w-4" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Needs coverage only</label>
         {!coverageOnly ? <ScheduleColorPicker /> : null}
-        <FilterBar shifts={shifts.data ?? []} filters={filters} onChange={setFilters} hidden={hiddenInHistory} />
+        <FilterBar shifts={shifts.data ?? []} filters={filters} onChange={chooseFilters} hidden={hiddenInHistory} />
         {canManage ? (
           <details className="relative">
             <summary className="inline-flex min-h-11 cursor-pointer items-center px-1 text-sm font-medium text-og-link underline underline-offset-2 md:min-h-8">More</summary>

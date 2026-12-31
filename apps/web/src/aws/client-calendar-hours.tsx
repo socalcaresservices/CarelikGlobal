@@ -1,4 +1,4 @@
-// Client calendar hours line (tracker C2.5): for ONE client and the month on screen, the authorized, delivered (verified), scheduled/reserved and available hours from the same server read the Planned
+// Client calendar hours line (tracker C2.5): for ONE client and the month on screen, the authorized, delivered (verified), billable, scheduled/reserved and available hours from the same server read the Planned
 // usage page uses (GET /v1/utilisation). Delivered and Available are NOT worked-per-visit figures and are never netted against each other; "Available" is the authorized time still remaining, not a target.
 // Shown only where the feature is on and only when a client is chosen; a failed read says so instead of showing zeros.
 import { useQuery } from "@tanstack/react-query";
@@ -28,7 +28,7 @@ export function ClientCalendarHours({ clientId, month }: { clientId: string; mon
     <div data-testid="client-calendar-hours" className="space-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800">
       {rows.map((r) => (
         <p key={`${r.serviceId}-${r.authorizationLineageId ?? ""}`} data-testid="client-calendar-hours-row">
-          <strong>{r.serviceName}</strong> · Authorized <strong>{formatDuration(r.authorizedMinutes)}</strong> · Delivered (verified) <strong>{formatDuration(r.verifiedDeliveredMinutes)}</strong> · Scheduled / reserved <strong>{formatDuration(r.scheduledAheadMinutes)}</strong> · Available <strong>{formatDuration(r.hoursLeftMinutes)}</strong>
+          <strong>{r.serviceName}</strong> · Authorized <strong>{formatDuration(r.authorizedMinutes)}</strong> · Delivered (verified) <strong>{formatDuration(r.verifiedDeliveredMinutes)}</strong> · Billable <strong>{formatDuration(r.billableMinutes)}</strong> · Scheduled / reserved <strong>{formatDuration(r.scheduledAheadMinutes)}</strong> · Available <strong>{formatDuration(r.hoursLeftMinutes)}</strong>
           {r.hasPlannedTarget ? <> · Planned target <strong>{formatDuration(r.plannedMinutes)}</strong></> : null}
         </p>
       ))}

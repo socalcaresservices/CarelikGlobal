@@ -167,6 +167,12 @@ describe("Scheduling page", () => {
     expect(api.calls.find((c) => c.path === `/v1/shifts/${CANCELLED}/makeup`)!.body).toMatchObject({ organizationId: ORG, startTime: "09:00", endTime: "10:00", caregiverRecordId: CG1 });
   });
 
+  it("one client's calendar shows finished shifts without a visit to History", async () => {
+    renderAt(`/schedule?client=${CLIENT}`);
+    expect(await screen.findByText(/Synthetic Caregiver One/)).toBeInTheDocument();
+    expect(screen.queryByTestId("history-hint")).not.toBeInTheDocument();
+  });
+
   it("shows each caregiver's week against their limit and saves a limit with a reason", async () => {
     const api = renderAt("/schedule");
     fireEvent.click(await screen.findByRole("button", { name: "Hours and limits" }));

@@ -124,7 +124,7 @@ export function SchedulingOverview() {
 
 export function FilterBar({ shifts, filters, onChange, hidden = 0 }: { shifts: Shift[]; filters: ShiftFilters; onChange: (f: ShiftFilters) => void; hidden?: number }) {
   const [open, setOpen] = useState(false);
-  const active = [filters.caregiver, filters.client, filters.service, filters.state].filter(Boolean).length + (filters.show === "active" ? 0 : 1);
+  const active = [filters.caregiver, filters.client, filters.service, filters.state].filter(Boolean).length + (filters.show === (filters.client ? "all" : "active") ? 0 : 1);   // with one client chosen, showing everything is the starting point, not a filter
   const o = open ? filterOptions(shifts) : null;
   const sel = (label: string, key: "caregiver" | "client" | "service" | "state", opts: Array<[string, string]>, extra?: Array<[string, string]>) => (
     <label className="text-xs font-medium text-slate-600">{label}

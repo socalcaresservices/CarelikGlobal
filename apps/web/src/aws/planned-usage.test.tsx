@@ -136,7 +136,7 @@ describe("Client calendar hours line (schedule, one client, month or list view)"
     const { calls } = renderAws("/schedule?client=c1", ["shifts.manage", "visits.read"], { ...sched, "GET /v1/utilisation": () => json(200, { settings: SETTINGS, rows: [row()] }) }, "manager");
     fireEvent.click(await screen.findByRole("button", { name: "List" }, { timeout: 15000 }));
     const line = await screen.findByTestId("client-calendar-hours-row", {}, { timeout: 15000 });
-    expect(line).toHaveTextContent(/Respite · Authorized 100 hr · Delivered \(verified\) 20 hr · Scheduled \/ reserved 10 hr · Available 80 hr · Planned target 50 hr/);
+    expect(line).toHaveTextContent(/Respite · Authorized 100 hr · Delivered \(verified\) 20 hr · Billable 20 hr · Scheduled \/ reserved 10 hr · Available 80 hr · Planned target 50 hr/);
     expect(calls.find((c) => c.path === "/v1/utilisation" && c.query.get("clientId"))!.query.get("clientId")).toBe("c1");
   }, 40000);
   it("a failed read says so instead of showing zeros; no client chosen means no line", async () => {
