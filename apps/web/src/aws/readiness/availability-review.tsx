@@ -1,4 +1,5 @@
 import { useUnsavedChanges } from "../unsaved-changes";
+import { nameInList, sharedNames } from "../name-label";
 import { UnsavedNote } from "../unsaved-changes-ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -126,6 +127,7 @@ export function AvailabilityReview({ caregiverRecordId, focusRequestId }: { care
   useEffect(() => { if (focused) focusRef.current?.scrollIntoView?.({ block: "center" }); }, [focused]);
   if (!hasPermission("availability.read")) return null;
   const rows = (q.data ?? []).filter((r) => !caregiverRecordId || r.caregiverRecordId === caregiverRecordId);
+  const shared = sharedNames(q.data ?? [], (r) => r.caregiverRecordId, (r) => r.caregiverName);
   return (
     <SummarySection title="Availability requests" help="The caregiver's requests to change available hours." defaultOpen={rows.length > 0}
       status={q.data ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${rows.length > 0 ? "bg-amber-100 text-amber-950" : "bg-slate-100 text-slate-800"}`}>{rows.length > 0 ? `${rows.length} pending` : "None pending"}</span> : undefined}>
@@ -137,7 +139,7 @@ export function AvailabilityReview({ caregiverRecordId, focusRequestId }: { care
           <li key={r.requestId} ref={r.requestId === focusRequestId ? focusRef : undefined} data-testid={r.requestId === focusRequestId ? "focused-request" : undefined}
             className={`rounded-md border px-2 py-1.5 ${r.requestId === focusRequestId ? "border-teal-700 ring-2 ring-teal-700" : "border-slate-200"}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium text-slate-900">{r.caregiverName}</p>
+              <p className="text-sm font-medium text-slate-900">{nameInList(r.caregiverName, r.caregiverCode, shared)}</p>
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${REQUEST_STATUS_BADGE[r.status] ?? ""}`}>{REQUEST_STATUS_LABEL[r.status] ?? r.status}</span>
             </div>
             <p className="mt-1 text-sm text-slate-700">{r.kind === "weekly" ? "Weekly hours" : "Specific date"} · from {formatDateOnly(r.effectiveFrom)}{r.kind === "weekly" && r.effectiveUntil ? ` to ${formatDateOnly(r.effectiveUntil)}` : ""}</p>

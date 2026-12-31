@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { nameInList, sharedNames } from "../name-label";
 import { useState } from "react";
 import { Button } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
@@ -58,6 +59,7 @@ export function MatchingPanel({ requestId, onOffer, offering }: { requestId: str
   if (q.isError || !q.data) return <p role="alert" className="text-sm text-red-700">{actionError(q.error, "Matches could not be loaded.")}</p>;
   const eligible = q.data.candidates.filter((c) => c.eligibility === "eligible");
   const others = q.data.candidates.filter((c) => c.eligibility !== "eligible");
+  const shared = sharedNames(q.data.candidates, (c) => c.caregiverRecordId, (c) => c.name);
   return (
     <div className="space-y-3">
       {q.data.note ? <p className="text-xs text-slate-600">{q.data.note}</p> : null}
@@ -67,7 +69,7 @@ export function MatchingPanel({ requestId, onOffer, offering }: { requestId: str
           <li key={c.caregiverRecordId} className="rounded-md border border-slate-200 px-2 py-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-medium text-slate-900">{c.name}</p>
+                <p className="text-sm font-medium text-slate-900">{nameInList(c.name, c.caregiverCode, shared)}</p>
                 <p className="text-xs text-slate-600">{ELIGIBILITY_LABEL.eligible}{c.assignedToClient ? " · Already assigned to this client" : ""} · {scoreLabel(c.score)}</p>
                 {c.warnings.map((w) => <p key={w.check + w.message} className="text-xs text-amber-900">Will be required after readiness checks are activated: {w.message}</p>)}
               </div>
@@ -86,7 +88,7 @@ export function MatchingPanel({ requestId, onOffer, offering }: { requestId: str
           <ul className="mt-2 space-y-2">
             {others.map((c) => (
               <li key={c.caregiverRecordId} className="text-sm">
-                <p className="font-medium text-slate-900">{c.name} · {ELIGIBILITY_LABEL[c.eligibility]}{c.coverage.total > 1 ? ` · ${c.coverage.covered} of ${c.coverage.total} dates covered` : ""}</p>
+                <p className="font-medium text-slate-900">{nameInList(c.name, c.caregiverCode, shared)} · {ELIGIBILITY_LABEL[c.eligibility]}{c.coverage.total > 1 ? ` · ${c.coverage.covered} of ${c.coverage.total} dates covered` : ""}</p>
                 <ul className="text-xs text-slate-700">{c.blockedChecks.map((b) => <li key={b.check}>{b.message}{c.coverage.total > 1 ? ` (${b.occurrences} of ${c.coverage.total} dates)` : ""}</li>)}</ul>
                 {c.blockedChecks.length > 0 && c.blockedChecks.every((b) => b.check === "availability") ? (
                   <div className="mt-1 space-y-1">
