@@ -57,6 +57,11 @@ describe("0177: a client has one office", () => {
     await set(w.ownerA, single, north);
     expect(await offices(single)).toEqual([north]);
   });
+  it("the earlier office stays in the client's assignment history after the change", async () => {
+    const events = await asActor(db, w.ownerA.sub, async (c) => (await c.query("select * from ogevia_api.list_assignment_history($1,'client',$2,50)", [w.orgA, single])).rows as any[]);
+    expect(events.length).toBeGreaterThan(1);
+    expect(events[0]).toMatchObject({ action: "client.offices_set", before_state: { offices: [south], primary: south }, after_state: { offices: [north], primary: north } });   // Owner, 2026-12-31: one office at a time; a move replaces the current office and keeps the earlier one in history
+  });
   it("two saves at once leave one office", async () => {
     const fresh = (await freshClient(db, w, w.caregiverA1, 60)).client;
     const results = await Promise.allSettled([set(w.ownerA, fresh, north), set(w.ownerA, fresh, south)]);

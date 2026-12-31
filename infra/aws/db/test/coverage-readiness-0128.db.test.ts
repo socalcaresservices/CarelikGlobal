@@ -122,7 +122,7 @@ describe("what the office sees, and who may see it", () => {
     expect(mine.length).toBeGreaterThan(0);
     expect(mine[0]).toMatchObject({ code: "address_incomplete", severity: "blocking", target: "client" });
     expect(mine[0].title).toMatch(/city or ZIP/); expect(mine[0].fix).toMatch(/service address/); expect(mine[0].client_code).toBeTruthy();
-    expect(JSON.stringify(rows)).not.toMatch(/Winchester|92596/);
+    expect(JSON.stringify(rows).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "")).not.toMatch(/Winchester|92596/);   // record ids are random and can contain the ZIP digits; the address is what must not appear
     expect(rows.findIndex((r) => r.severity === "blocking")).toBeLessThanOrEqual(rows.findIndex((r) => r.severity === "warning") === -1 ? 999 : rows.findIndex((r) => r.severity === "warning"));
   });
   it("a caregiver and another agency are refused; only the owner changes the report settings", async () => {
