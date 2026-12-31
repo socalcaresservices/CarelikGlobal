@@ -1,7 +1,7 @@
 // 0180: an extended CPR/TB date allows work until that date, "Stop extension" blocks again, and the background check is untouched. SYNTHETIC data only.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { asActor, createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const read = (dir: string) => readFileSync(new URL(`../pending/${dir}/0180_cpr_tb_extension_allows_work${dir === "rollback" ? ".down" : ""}.sql`, import.meta.url), "utf8");
@@ -46,6 +46,17 @@ describe("an extension allows work until its date", () => {
     await extend(w.ownerA, await day(10));   // it can be extended again
     expect(await blocks()).not.toContain("cpr");
     expect((await q("select count(*)::int n from ogevia.audit_events where action = 'caregiver.cpr_tb_extension_stopped' and organization_id = $1", [w.orgA]))[0].n).toBe(1);
+  });
+  it("lets management assign a client once both dates are extended, and not before", async () => {
+    const f = await freshClient(db, w, w.caregiverA2, 600);
+    const assign = () => call(w.ownerA, "select * from ogevia_api.create_assignment($1,$2,$3,$4,$5::date,null,null)", [w.orgA, record, f.client, f.service, today]);
+    const today = await day(0);
+    await stop(w.ownerA);
+    await expect(assign()).rejects.toMatchObject({ code: "OGR30" });
+    await extend(w.ownerA, await day(20));
+    await call(w.ownerA, "select ogevia_api.extend_cpr_tb_due_date($1,$2,'tb',$3::date,'Synthetic extension')", [w.orgA, record, await day(10)]);
+    await call(w.ownerA, "select ogevia_api.approve_caregiver_service($1,$2,$3,$4::date,null,'Synthetic approval')", [w.orgA, record, f.service, today]).catch(() => undefined);
+    await expect(assign()).resolves.toHaveLength(1);
   });
   it("leaves the background check blocking", async () => {
     await call(w.ownerA, "select ogevia_api.verify_background_check($1,$2,'not_approved','Synthetic result',null)", [w.orgA, record]);

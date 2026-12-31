@@ -24,6 +24,17 @@ revoke all on ogevia.caregiver_cpr_tb_extension_stops from public;
 grant select on table ogevia.caregiver_cpr_tb_extension_stops to ogevia_readonly;
 create policy readonly_select on ogevia.caregiver_cpr_tb_extension_stops for select to ogevia_readonly using (true);
 
+-- 0171 scopes the tables that exist when it runs; this later table carries a caregiver, so it takes the same two policies here.
+do $scope$
+begin
+  if to_regprocedure('ogevia.scope_on()') is null then return; end if;
+  alter table ogevia.caregiver_cpr_tb_extension_stops force row level security;
+  create policy office_owner_all on ogevia.caregiver_cpr_tb_extension_stops for all to ogevia_owner using (true) with check (true);
+  create policy office_scope on ogevia.caregiver_cpr_tb_extension_stops as restrictive for select to ogevia_owner
+    using (not ogevia.scope_on() or organization_id = any ((select ogevia.scope_open_orgs())::uuid[]) or (caregiver_record_id = any ((select ogevia.scope_caregivers())::uuid[])));
+end;
+$scope$;
+
 -- The last day the extension in force covers, or null when none is in force (never extended, or stopped since).
 create function ogevia.cpr_tb_extended_to(p_organization_id uuid, p_caregiver_record_id uuid, p_requirement text) returns date
 language sql stable set search_path = ogevia, pg_temp as $$

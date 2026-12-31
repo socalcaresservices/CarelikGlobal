@@ -118,19 +118,21 @@ describe("CPR and TB (D2), with the enforcement switch off", () => {
     expect([await canExtend(w.managerA), await canExtend(w.ownerA)]).toEqual([false, true]);
     await call(w.ownerA, "select ogevia_api.set_override_delegation($1,'cpr_tb_extension','manager',true,'Synthetic: managers extend')", [w.orgA]);
   });
-  it("no extension lifts the block, the Owner's included; only verification does; a Scheduler cannot extend", async () => {
+  // Owner, 2026-12-31 (0180) replaces the 2026-12-28 rule: an extension in force allows work until its date.
+  it("an extension allows work until its date, not past it; verification allows any date; a Scheduler cannot extend", async () => {
     const rec = await newHire("Extended");
     expect(await outcome(extend(rec, "cpr", 40, w.schedulerA))).toBe("refused:OGA03");
     expect(await outcome(received(rec, "cpr", w.schedulerA))).toBe("refused:OGA03");
-    await extend(rec, "cpr", 40); await extend(rec, "tb", 40);
     await expectPgError(schedule(rec, "09:00", "10:00", await add(10)), "OGR30", /CPR/);
+    await extend(rec, "cpr", 40); await extend(rec, "tb", 40);
+    expect(await outcome(schedule(rec, "09:00", "10:00", await add(10)))).toBe("allowed");
+    await expectPgError(schedule(rec, "09:00", "10:00", await add(45)), "OGR30", /CPR/);
     await extend(rec, "cpr", 50, w.ownerA); await extend(rec, "tb", 50, w.ownerA);
     expect((await q("select count(*)::int n from ogevia.caregiver_cpr_tb_extensions where caregiver_record_id=$1", [rec]))[0].n).toBe(4);
-    await expectPgError(schedule(rec, "09:00", "10:00", await add(10)), "OGR30", /CPR/);
     await evaluate(rec);
-    expect(await openHold(rec)).toBe(1);
+    expect(await openHold(rec)).toBe(0);
     await documentFor(rec, cpr, "verified", -1, 300); await documentFor(rec, tb, "verified", -1, 300);
-    expect(await outcome(schedule(rec, "09:00", "10:00", await add(10)))).toBe("allowed");
+    expect(await outcome(schedule(rec, "09:00", "10:00", await add(60)))).toBe("allowed");
   });
   it("a caregiver-and-document override cannot be recorded: it is not a one-shift exception", async () => {
     const rec = await newHire("Override");
@@ -189,7 +191,7 @@ describe("background check (D3, D8)", () => {
     await call(w.managerA, "select ogevia_api.mark_cpr_tb_received($1,$2,'cpr')", [w.orgA, rec]);
     await agrees("cpr", true, "received");                 // received is not verified
     await call(w.ownerA, "select ogevia_api.extend_cpr_tb_due_date($1,$2,'tb',$3::date,'Synthetic Owner extension')", [w.orgA, rec, await add(40)]);
-    await agrees("tb", true, null);                        // an extension moves the date only
+    await agrees("tb", false, null);                       // 0180: an extension in force allows work
     expect((await item("background")).blocksShifts).toBe(false);   // approved
   });
   it("the list's on-hold answer is the checklist's answer, and says nothing to a role that may not see it", async () => {
