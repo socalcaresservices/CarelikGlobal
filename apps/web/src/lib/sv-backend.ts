@@ -368,6 +368,8 @@ export interface MissingScheduledVisit {
 export interface VisitHours {
   phase: "before" | "after"; month: string; serviceName: string | null; serviceCode: string | null;
   authorizedMinutes: number; usedMinutes: number; availableMinutes: number; canStart: boolean; endBy: string | null; remind: boolean;
+  /** An EOR Flexible caregiver: no shift and no reason needed (0179). */
+  scheduleFree?: boolean;
 }
 export type VisitHoursFor = { clientId: string; serviceId: string } | { visitId: string };
 

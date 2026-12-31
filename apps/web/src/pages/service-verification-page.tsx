@@ -591,7 +591,7 @@ export function ServiceVerificationPage() {
   // A visit with no scheduled shift is provisional and needs a reason. The server decides whether a shift matches;
   // the field shows when nothing is scheduled for this client, or when the server asked for a reason.
   const needsUnscheduledReason =
-    wave1 && !selectedShiftId && (!selectedClient?.next_scheduled_starts_at || serverWantsReason);
+    wave1 && !visitHours?.scheduleFree && !selectedShiftId && (!selectedClient?.next_scheduled_starts_at || serverWantsReason);
 
   function chooseClient(clientId: string) {
     // Tapping the card that is already selected (for example the one chosen for you when only one visit is scheduled) must not reset the service, shift or reason.

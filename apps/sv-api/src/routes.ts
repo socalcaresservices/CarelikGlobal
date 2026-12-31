@@ -321,6 +321,11 @@ async function refuseIfSetChanged(db: Queryable, org: string, record: string, fa
     throw new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
 }
 const changedElsewhere = () => new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
+/** 0179: whether the signed-in caregiver visits without a shift or a reason. False until the database has the rule. */
+async function scheduleFree(db: Queryable, org: string): Promise<boolean> {
+  if ((await first(db, "select to_regprocedure('ogevia_api.is_schedule_free(uuid)') is not null as ok", [])).ok !== true) return false;
+  return (await first(db, "select ogevia_api.is_schedule_free($1) as ok", [org])).ok === true;
+}
 /** The optional list a screen says it started from; absent means an older screen, accepted as before. */
 function expectedList(value: unknown, name: string): string[] | null {
   if (value === undefined || value === null) return null;
@@ -2941,7 +2946,7 @@ export const ROUTES: Record<string, Route> = {
         : wanted.clientId && wanted.serviceId ? [uuid(wanted.clientId, "clientId"), uuid(wanted.serviceId, "serviceId"), null] : null;
       const hours = by ? await tx(async (db) => {
         const there = (await first(db, "select to_regprocedure('ogevia_api.get_visit_hours(uuid,uuid,uuid,uuid)') is not null as ok", [])).ok === true;
-        return there ? (await first(db, "select ogevia_api.get_visit_hours($1,$2,$3,$4) as h", [org, ...by])).h : null;
+        return there ? { ...(await first(db, "select ogevia_api.get_visit_hours($1,$2,$3,$4) as h", [org, ...by])).h, scheduleFree: await scheduleFree(db, org) } : null;
       }) : undefined;
       return { visit: visit ? { ...visit, leftToRecordMinutes: balance?.leftToRecordMinutes ?? null } : null, ...(hours !== undefined ? { hours } : {}) };
     },
@@ -5758,8 +5763,9 @@ export const ROUTES: Record<string, Route> = {
       const body = parseBody(event.body, event.isBase64Encoded);
       const key = idempotencyKey(event.headers);
       const a = punchFields(body);
-      const reason = text(body.unscheduledReason, "unscheduledReason", 500, { required: true })!;
-      return tx(async (db) => (await first(db, "select ogevia_api.record_unscheduled_manual_start($1,$2,$3,$4,$5,$6,$7,$8) as r", [
+      // 0179: an EOR Flexible caregiver gives no reason; everyone else still must. The database holds the same rule.
+      const reason = text(body.unscheduledReason, "unscheduledReason", 500);
+      return tx(async (db) => !reason && !(await scheduleFree(db, uuid(body.organizationId, "organizationId"))) ? (() => { throw new ApiError(400, "bad_request", "unscheduledReason is required"); })() : (await first(db, "select ogevia_api.record_unscheduled_manual_start($1,$2,$3,$4,$5,$6,$7,$8) as r", [
         uuid(body.organizationId, "organizationId"), uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"), reason, a.lat, a.lng, a.acc, key])).r);
     },
   },

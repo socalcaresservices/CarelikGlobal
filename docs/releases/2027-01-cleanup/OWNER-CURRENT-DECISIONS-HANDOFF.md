@@ -74,6 +74,8 @@ Clarifies the existing EOR requirement (`hire_type` / `scheduling_mode`, migrati
 
 **Open when relayed (now answered above):** whether the blocked End attempt time is recorded as office evidence; whether "over 8 hours" is the workday total or one visit; whether the no-sign-out rule also applies at 40 hours or the authorization; which caregivers are "eligible" (assumed `eor` with `flexible`). Item 6 also has to be reconciled with "never erase time worked".
 
+**Owner, direct to the lead, 2026-12-31:** "apply" the three new EOR rules: visit any time with no scheduled shift; skip the typed reason and routine office review; stay within the same 8, 40 and authorized hours. Built on the branch as `0179` (eligible = `eor` with `flexible`; over-limit visits still go to the office; Direct Hire's reason and review unchanged). Not on TEST or production. Applying `0178`/`0179` anywhere needs the Owner's approval. Still undecided: whether the `0178` start block also applies to Direct Hire (it does as built).
+
 ## Open questions
 
 None recorded that stop work. The Owner still has to confirm the E3 list of blocks (row E3, BLOCKED).
