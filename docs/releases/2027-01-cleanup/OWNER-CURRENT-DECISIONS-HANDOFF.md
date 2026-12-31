@@ -162,3 +162,17 @@ Built as migration `0181_caregiver_reinstatement` (pending, not applied anywhere
 **G5 preview warnings, 12/31/2026 (Session 2):** pending migration `0187_preview_shared_caregiver` + rollback, registered in the TEST ledger tooling (needs 0185; it does not need the swap, 0186). With office limits on, the recurring-shift preview, the readiness check and caregiver matching used to count only the shifts the person's offices can see, so a caregiver shared with another office looked free or under their hour limit until the save refused them. They now count every office and answer only "already booked" or "over the limit". No table, column or row changes. Tests: the gap is shown before the migration and closed after it; nothing from the other office is in the answer; infra database suite 2,064 and API database suite 402 pass. Not applied anywhere; not in TEST release `1fab7a0f`.
 
 **Post-deploy check, 12/31/2026:** `TEST_POST_DEPLOY_CHECK.sh` section 3c now also probes the three change-request routes and the swap route (404 while off, 401 when the switch is named in `OGEVIA_SWITCHES_ON`). This is in the branch after `1fab7a0f`, not in that release's copy of the script.
+
+**I7 load test, 12/31/2026 (Session 2):** `infra/aws/db/test/list-scale-i7.db.test.ts`. Synthetic data, local database, two weeks of shifts; it times the server's query for each long list, as the API runs it. Not the browser, not TEST.
+
+| List | 70 caregivers / 60 clients | 320 caregivers / 250 clients |
+|---|---|---|
+| Caregivers | 0.2 s | 1.0 s |
+| Clients | under 0.1 s | 0.1 s |
+| Schedule, one month | 0.4 s | 2.4 s (4,480 shifts) |
+| Readiness, every caregiver | 1.4 s | 6.7 s |
+| Office limits ON, Manager limited to one office: caregivers | 9.2 s | 80 s |
+| Same person: caregivers on hold | 4.3 s | 49 s |
+| Same person: readiness | 9.6 s | 84 s |
+
+The Owner and anyone who sees every office are not slowed by office limits. Cause of the limited-Manager times (read from the 0171 code, not yet proven by a fix): each per-caregiver check inside those lists works out the person's office scope again. Paging would not fix that. Not built: working the scope out once per request; paging.
