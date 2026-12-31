@@ -1,5 +1,6 @@
 
 import { Link, useSearchParams } from "react-router-dom";
+import { monthWords } from "./recurring-format";
 import { formatDateOnly } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { hoursLabel } from "./aws-workspace";
@@ -15,7 +16,7 @@ export function RatesReviewPage() {
   const rows = q.data ?? [];
   return (
     <div className="space-y-4">
-      <PageHeader title="Authorizations without a rate" lead={`Add the hourly rate so ${month} dollar values include these hours.`} />
+      <PageHeader title="Authorizations without a rate" lead={`Add the hourly rate so ${monthWords(month)} dollar values include these hours.`} />
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">{(q.error as Error).message}</p> : null}
       {q.data && rows.length === 0 ? <p className="rounded-og border border-og-line bg-og-card p-3 text-sm text-og-sub">Every authorization for this month has a rate.</p> : null}

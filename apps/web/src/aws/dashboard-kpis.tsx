@@ -1,5 +1,6 @@
 // KPI cards with their definitions and a link to the rows behind each figure. Figures come from the per-client rows (same source as the Client utilisation table).
 import { useMemo } from "react";
+import { monthWords } from "./recurring-format";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useWorkforceScope } from "./workforce-scope";
@@ -44,7 +45,7 @@ export function HoursKpis({ rows, currentRows, months, current, scopeLine, faile
   const multi = months.length > 1;
   return (
     <section aria-label="Hours for the selected scope" className="space-y-1">
-      <p className="text-xs text-og-sub" data-testid="kpi-scope">Scope: {scopeLine}.{failedMonths.length > 0 ? ` ${failedMonths.join(", ")} could not be loaded, so the totals are unavailable.` : ""}</p>
+      <p className="text-xs text-og-sub" data-testid="kpi-scope">Scope: {scopeLine}.{failedMonths.length > 0 ? ` ${failedMonths.map(monthWords).join(", ")} could not be loaded, so the totals are unavailable.` : ""}</p>
       {blockReason ? <p className="text-sm text-red-700" data-testid="kpi-blocked">{blockReason}</p> : null}
       <ul className="grid grid-cols-2 gap-1.5 md:grid-cols-4" data-testid="kpi-hours">
         <Card id="authorized" label="Authorized" value={d(t.authorized)} unavailable={bad} def="Authorized time in force in the selected months, summed over every authorization. Not a forecast." to={`/reporting?${q}&rows=authorized`} />

@@ -2,6 +2,7 @@
 // The rows it receives are ALREADY scoped, the same rows the KPI cards add up, so the table's totals always equal the cards.
 // Selecting a row opens a Review Scheduling Opportunity panel with a link to that client's calendar. Nothing here calls, messages or schedules anyone.
 import { ClientCaregiverFinder } from "./client-caregiver-finder";
+import { monthWords } from "./recurring-format";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Card } from "@carelik/ui";
@@ -75,7 +76,7 @@ export function ClientUtilisation({ rows, scopeLine, exportName, failedMonths, l
       </div>
       {loading ? <p className="text-sm text-og-sub">Loading clients…</p> : null}
       {blockReason ? <p data-testid="client-util-blocked" className="text-sm text-red-700">{blockReason} No rows are shown and the export is switched off.</p> : null}
-      {failedMonths.length > 0 ? <p data-testid="client-util-failed" className="text-sm text-red-700">Client utilisation could not be loaded for {failedMonths.join(", ")}. The totals are unavailable, not zero, and the export is switched off.</p> : null}
+      {failedMonths.length > 0 ? <p data-testid="client-util-failed" className="text-sm text-red-700">Client utilisation could not be loaded for {failedMonths.map(monthWords).join(", ")}. The totals are unavailable, not zero, and the export is switched off.</p> : null}
       {!loading && failedMonths.length === 0 && !blockReason && shown.length === 0 ? <p className="text-sm text-og-sub" data-testid="client-util-empty">No clients match.</p> : null}
       {failedMonths.length === 0 && !blockReason && shown.length > 0 ? (
         <div className="relative max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Client utilisation (scrolls sideways on small screens)">

@@ -971,7 +971,7 @@ describe("ServiceVerificationReportsPage", () => {
     });
 
     const calendar = await screen.findByRole("grid", {
-      name: /Service hours for Jamie Smith in 2026-08/,
+      name: /Service hours for Jamie Smith in August 2026/,
     });
     expect(await within(calendar).findByText("Personal Care")).toBeInTheDocument();
     expect(within(calendar).getByText("1 hr 45 min")).toBeInTheDocument();

@@ -60,6 +60,8 @@ export const OUTCOME_LABEL: Record<Occurrence["outcome"], string> = {
   onboarding_incomplete: "Caregiver's onboarding is not complete",
 };
 export const monthLabel = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+/** "2026-12" (or a date in that month) as "December 2026". A month is never shown to a person as a number. */
+export const monthWords = (m: string) => (/^\d{4}-\d{2}/.test(m) ? monthLabel(`${m.slice(0, 7)}-01`) : m);
 export const hhmm = (t: string) => t.slice(0, 5);
 
 export interface MonthSummary {

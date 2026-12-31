@@ -1,5 +1,6 @@
 import { HoursBreakdown } from "@/components/hours-breakdown";
 import { useHeaderOffice, useHeaderOfficeOnly } from "@/aws/office-access-data";
+import { monthWords } from "@/aws/recurring-format";
 import { MissingScheduledVisits } from "@/components/missing-scheduled-visits";
 import { ExceptionsSection } from "@/aws/verification-reports-page";
 import { VisitsEvvBar } from "@/aws/visits-evv-tabs";
@@ -2165,7 +2166,7 @@ export function ServiceVerificationReportsPage() {
               <div className="mt-2 overflow-x-auto print:mt-1 print:overflow-visible">
                 <div
                   role="grid"
-                  aria-label={`Service hours for ${selectedClientName ?? "selected client"} in ${reportMonth}`}
+                  aria-label={`Service hours for ${selectedClientName ?? "selected client"} in ${monthWords(reportMonth)}`}
                   className="min-w-[760px] print:min-w-0"
                 >
                   <div

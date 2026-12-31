@@ -1,6 +1,7 @@
 // Authorization Worklist and dashboard (0125). One list of every client service whose authorization needs attention, with authorized, used, scheduled and remaining hours for a chosen
 // month; filter by client, office, program, status and date; export CSV or Excel; print. Read only: nothing here changes an authorization or an hour.
 import { useHeaderOfficeOnly } from "./office-access-data";
+import { monthWords } from "./recurring-format";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -51,10 +52,10 @@ export function AuthorizationWorklistPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Authorization Worklist</h1></div>
         <div className="flex flex-wrap gap-2">
-          <ExportMenu basename="authorization-worklist" sheet="Authorizations" columns={WORKLIST_COLUMNS} rows={rows} notes={[`Month: ${month || "all"}`]} />
+          <ExportMenu basename="authorization-worklist" sheet="Authorizations" columns={WORKLIST_COLUMNS} rows={rows} notes={[`Month: ${month ? monthWords(month) : "all"}`]} />
         </div>
       </div>
-      <h1 className="hidden print:block text-xl font-semibold">Authorization Worklist{month ? ` — ${month}` : ""}</h1>
+      <h1 className="hidden print:block text-xl font-semibold">Authorization Worklist{month ? ` — ${monthWords(month)}` : ""}</h1>
 
       <section aria-label="Authorization dashboard" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {WORKLIST_STATUSES.map(([s, label]) => (

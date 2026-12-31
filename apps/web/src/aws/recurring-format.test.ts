@@ -25,3 +25,12 @@ describe("summarizeOccurrences", () => {
     expect(patternText([1, 3, 5], "09:00:00", "11:00:00")).toBe("Every Mon, Wed, Fri · 9:00 AM–11:00 AM");
   });
 });
+
+describe("monthWords", () => {
+  it("shows a month in words, from a month or from a date in it, and leaves other text alone", async () => {
+    const { monthWords } = await import("./recurring-format");
+    expect(monthWords("2026-12")).toBe("December 2026");
+    expect(monthWords("2026-01-31")).toBe("January 2026");
+    expect(monthWords("all")).toBe("all");
+  });
+});
