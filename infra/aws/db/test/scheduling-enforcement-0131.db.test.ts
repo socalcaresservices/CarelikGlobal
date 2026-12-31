@@ -127,7 +127,7 @@ describe("the one-shift availability override", () => {
     const d3 = await nextDay();
     await authorize(w.ownerA, recA1, d3, "21:00", "23:00");
     await admin("update ogevia.staff_documents set closed_at = now() where caregiver_record_id = $1 and closed_at is null", [recA1]);
-    await expectPgError(createShift(w.managerA, d3, "21:00", "23:00", recA1), "OGR30", /CPR missing\./);
+    await expectPgError(createShift(w.managerA, d3, "21:00", "23:00", recA1), "OGR30", /CPR not uploaded\./);
     await docsCurrent(recA1, w.caregiverA1);
     // enforced work-hour limit (2 hours a day, blocking): a 3 hour shift inside approved hours is refused, and an override cannot lift it
     await call(w.ownerA, "select ogevia_api.set_hour_limit($1,$2,120,null,'block','Synthetic stricter limit')", [w.orgA, recA1]);

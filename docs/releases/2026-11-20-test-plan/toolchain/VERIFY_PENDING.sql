@@ -437,6 +437,12 @@ select 'Assignment change requests ' || :'expect',
                  and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.decide_assignment_change_request')::oid, 'execute'), false) end, ''
  where :'mig' = '0183'
 union all
+select 'Status words (readiness wording) ' || :'expect',
+       case when :'expect' = 'absent' then position(' not uploaded.' in pg_get_functiondef('ogevia.readiness_message(text,text)'::regprocedure)) = 0
+            else position(' not uploaded.' in pg_get_functiondef('ogevia.readiness_message(text,text)'::regprocedure)) > 0
+                 and position('Background check not cleared.' in pg_get_functiondef('ogevia.readiness_message(text,text)'::regprocedure)) > 0 end, ''
+ where :'mig' = '0184'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';
