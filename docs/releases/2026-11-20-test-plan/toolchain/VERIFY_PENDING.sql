@@ -446,9 +446,9 @@ union all
 select 'Cover alert eligibility (availability and office) ' || :'expect',
        case when :'expect' = 'absent' then to_regproc('ogevia.cover_alert_gate') is null
             else to_regproc('ogevia.cover_alert_gate') is not null
-                 and position('cover_alert_gate(' in pg_get_functiondef('ogevia.cover_notify(uuid,uuid,uuid,uuid,boolean)'::regprocedure)) > 0
-                 and position('cover_alert_gate(' in pg_get_functiondef('ogevia.coverage_check(uuid,uuid)'::regprocedure)) > 0
-                 and position('office_eligibility_issue' in pg_get_functiondef('ogevia.cover_in_audience(uuid,ogevia.shifts,uuid)'::regprocedure)) > 0 end, ''
+                 and coalesce(position('cover_alert_gate(' in pg_get_functiondef(to_regprocedure('ogevia.cover_notify(uuid,uuid,uuid,uuid,boolean)'))) > 0, false)
+                 and coalesce(position('cover_alert_gate(' in pg_get_functiondef(to_regprocedure('ogevia.coverage_check(uuid,uuid)'))) > 0, false)
+                 and coalesce(position('office_eligibility_issue' in pg_get_functiondef(to_regprocedure('ogevia.cover_in_audience(uuid,ogevia.shifts,uuid)'))) > 0, false) end, ''
  where :'mig' = '0185'
 union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
