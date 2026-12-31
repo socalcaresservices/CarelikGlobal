@@ -137,6 +137,9 @@ describe("0181 rollback", () => {
     expect((await A("select count(*)::int n from information_schema.columns where table_schema = 'ogevia' and table_name = 'document_types' and column_name = 'reinstatement_form'"))[0].n).toBe(0);
     expect(await outcome(emp(w.ownerA, id, "active", null, null))).toBe("allowed");                             // as before 0181
     await runSql(readFileSync(new URL("0181_caregiver_reinstatement.sql", PENDING), "utf8"));
+    const again = await newCaregiver("Again");
+    await emp(w.ownerA, again, "terminated", today, today);
+    expect((await state(again)).formName).toBe("Return to work form");                                         // the kept type is marked again the first time it is needed
     expect((await A("select count(*)::int n from ogevia.document_types where organization_id = $1 and reinstatement_form is not null and is_active", [w.orgA]))[0].n).toBe(2);
   });
 });

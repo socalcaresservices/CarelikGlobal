@@ -1,4 +1,4 @@
--- 0181 (PENDING: infra/aws/db/pending) | CLASS: TABLE (new, append-only) + COLUMN (nullable) + FUNCTION + TRIGGER + ADDITIVE DATA (at most two document type rows per agency).
+-- 0181 (PENDING: infra/aws/db/pending) | CLASS: TABLE (new, append-only) + COLUMN (nullable) + FUNCTION + TRIGGER. Writes no row when applied.
 -- Needs 0166 (employment status). No existing caregiver, document or approval row is changed.
 -- Owner, 2026-12-31: a caregiver who RESIGNED or was TERMINATED comes back under one of two rules, counted from the last official day (last day worked):
 --   * within 30 days: the signed return-to-work form is uploaded first. The hire date stays.
@@ -53,8 +53,8 @@ begin
 end;
 $scope$;
 
--- The two document types, by purpose. A type the agency already named the same way is marked instead of duplicated. Idempotent; called for every agency below and
--- again whenever a reinstatement is looked at, so an agency created later has them too.
+-- The two document types, by purpose. A type the agency already named the same way is marked instead of duplicated. Idempotent; called whenever a reinstatement is looked at,
+-- so every agency has them the first time they are needed.
 create function ogevia.ensure_reinstatement_document_types(p_organization_id uuid)
 returns integer language plpgsql volatile security definer set search_path = ogevia, pg_temp as $$
 declare
@@ -82,9 +82,8 @@ end;
 $$;
 revoke all on function ogevia.ensure_reinstatement_document_types(uuid) from public;
 
-do $$ declare o record; begin
-  for o in select id from ogevia.organizations loop perform ogevia.ensure_reinstatement_document_types(o.id); end loop;
-end $$;
+-- Not run for every agency here: applying a migration writes no row and no audit event (January rule I1/I2/I8). The types are made the first time a
+-- reinstatement is looked at, by the person looking, with the audit event.
 
 -- What a returning caregiver needs, or null when the rule does not apply (not inactive, or not resigned/terminated). Used by the screen and by the record below.
 create function ogevia.caregiver_reinstatement_state(p_organization_id uuid, p_caregiver_record_id uuid)
