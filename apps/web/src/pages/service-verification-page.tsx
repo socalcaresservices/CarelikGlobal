@@ -927,7 +927,7 @@ export function ServiceVerificationPage() {
                       ))}
                     </dd>
                   </dl>
-                  {!selectedClient.next_scheduled_starts_at ? (
+                  {!selectedClient.next_scheduled_starts_at && !scheduleFree ? (
                     <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
                       {t("cg.visit.notOnSchedule")}
                     </p>
