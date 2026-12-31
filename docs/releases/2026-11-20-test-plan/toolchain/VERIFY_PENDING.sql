@@ -395,6 +395,18 @@ select 'schedule-free EOR visits ' || :'expect',
                  and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.is_schedule_free')::oid, 'execute'), false) end, ''
  where :'mig' = '0179'
 union all
+select 'CPR/TB extension allows work ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.caregiver_cpr_tb_extension_stops') is null and to_regproc('ogevia.cpr_tb_extended_to') is null and to_regproc('ogevia_api.stop_cpr_tb_extension') is null
+                 and not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'ogevia'
+                                  and p.proname in ('readiness_checks_before_0173', 'compliance_blockers', 'compliance_grace_for', 'caregiver_readiness')
+                                  and (position('cpr_tb_extended_to' in p.prosrc) > 0 or position('cpr_tb_extension_stops' in p.prosrc) > 0))
+            else to_regclass('ogevia.caregiver_cpr_tb_extension_stops') is not null and to_regproc('ogevia.cpr_tb_extended_to') is not null and to_regproc('ogevia_api.stop_cpr_tb_extension') is not null
+                 and (select count(distinct p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'ogevia'
+                        and p.proname in ('readiness_checks_before_0173', 'compliance_blockers', 'compliance_grace_for', 'caregiver_readiness')
+                        and (position('cpr_tb_extended_to' in p.prosrc) > 0 or position('cpr_tb_extension_stops' in p.prosrc) > 0)) = 4
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.stop_cpr_tb_extension')::oid, 'execute'), false) end, ''
+ where :'mig' = '0180'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

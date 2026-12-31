@@ -12,24 +12,25 @@ const KEY = "expired:11111111-0000-4000-8000-000000000001:2026-11-26";
 const item = (requirement: string, label: string, kind: string, state: string, detail: string, over: Record<string, unknown> = {}) =>
   ({ requirement, label, kind, state, detail, dueDate: null, metOn: null, actorName: null, blocksShifts: false, nextAction: "none", extra: {}, ...over });
 const override = { id: OV, issueKey: KEY, issueStatus: "expired", validUntil: "2026-11-26", approvedAt: "2026-11-27T18:30:00Z", approvedByName: "Olivia Owner", reason: "Renewal booked for Friday" };
-const readiness = (approved: boolean) => ({
+const readiness = (approved: boolean, extendedTo: string | null = null) => ({
   caregiverRecordId: CG, caregiverCode: "CG-NEW00001", status: "approved", approved: true, approvedAt: "2026-11-20T18:00:00Z", approvedByName: "Olivia Owner", approvalSource: "approval", met: 4, total: 5, waitingOn: [], canApprove: false,
   hireDate: "2026-11-01", graceDays: 30, cprTbDueDate: "2026-12-01", enforcementActive: true,
   items: [item("background", "Background check", "hard", "met", "Verified", { metOn: "2026-11-20" }), item("training", "Required training", "hard", "met", "Done", { metOn: "2026-11-20" }), item("signin", "App sign-in", "hard", "met", "Signed in"),
-    item("cpr", "CPR certificate", "flexible", "problem", "Expired", { blocksShifts: !approved, nextAction: "upload", extra: { issueStatus: "expired", issueKey: KEY, issueLabel: "Expired Doc", validUntil: "2026-11-26", ...(approved ? { override } : {}) } }),
+    item("cpr", "CPR certificate", "flexible", "problem", "Expired", { blocksShifts: !approved && !extendedTo, nextAction: "upload", extra: { extendedTo, issueStatus: "expired", issueKey: KEY, issueLabel: "Expired Doc", validUntil: "2026-11-26", ...(approved ? { override } : {}) } }),
     item("tb", "TB clearance", "flexible", "met", "Verified", { metOn: "2026-11-20", extra: { issueStatus: "ok", issueKey: null, issueLabel: null, validUntil: "2027-11-01" } })],
 });
 const caregiver = { caregiverRecordId: CG, caregiverCode: "CG-NEW00001", firstName: "Synthetic", lastName: "Reed", preferredName: null, status: "active", workStatus: "approved", readinessMet: 4, readinessTotal: 5, signedIn: true, hasContact: true,
   hasSignIn: true, signInStatus: "active", activeAssignments: 1, plannedAssignments: 0, openVisits: 0, invitationEmail: null, invitedAt: null, invitationLastSentAt: null, invitationSendCount: null, firstSignedInAt: null };
 const ADMIN = ["caregivers.manage", "visits.manage", "visits.read", "staff.read", "clients.names.read", "readiness.read", "readiness.manage", "caregivers.compliance.manage", "documents.read", "overrides.manage"];
 const MANAGER = ["caregivers.manage", "visits.manage", "visits.read", "staff.read", "clients.names.read", "readiness.read"];
-function setup(perms = ADMIN, role = "organization_owner", opts: { api?: boolean; startApproved?: boolean } = {}) {
+function setup(perms = ADMIN, role = "organization_owner", opts: { api?: boolean; startApproved?: boolean; extendedTo?: string } = {}) {
   const state = { approved: !!opts.startApproved, posts: [] as { path: string; body: any; key: string | null }[] };
   const list = () => [{ id: OV, caregiverRecordId: CG, caregiverCode: "CG-NEW00001", caregiverName: "Synthetic Reed", requirement: "cpr", issueStatus: "expired", issueLabel: "Expired Doc", validUntil: "2026-11-26", reason: override.reason,
     approvedByName: "Olivia Owner", approvedAt: override.approvedAt, active: state.approved, revokedAt: state.approved ? null : "2026-11-28T10:00:00Z", revokedByName: state.approved ? null : "Olivia Owner", revokeReason: state.approved ? null : "Renewal did not happen", stillApplies: state.approved }];
   const handlers: Record<string, Handler> = {
     "GET /v1/caregivers": () => json(200, { caregivers: [caregiver] }),
-    [`GET /v1/caregivers/${CG}/readiness`]: () => json(200, { readiness: readiness(state.approved) }),
+    [`GET /v1/caregivers/${CG}/readiness`]: () => json(200, { readiness: readiness(state.approved, opts.extendedTo ?? null) }),
+    [`POST /v1/caregivers/${CG}/cpr-tb/extend`]: () => json(200, { readiness: readiness(state.approved) }),
     "GET /v1/staff": () => json(200, { staff: [] }),
     [`POST /v1/caregivers/${CG}/readiness-override`]: ({ body }) => { state.posts.push({ path: "approve", body, key: null }); state.approved = true; return json(201, { override: { id: OV, active: true } }); },
     [`GET /v1/caregivers/${CG}/shift-exceptions`]: () => json(200, { shiftExceptions: { history: [], eligible: [{ shiftId: SHIFT, date: "2026-12-05", start: "09:00", end: "10:00", clientCode: "CL-SYN1", serviceName: "Respite", currentCaregiverName: null, covers: [{ check: "cpr", code: "expired", message: "CPR: expired." }] }] } }),
@@ -48,30 +49,25 @@ describe("CPR | Expired Doc | Blocked | Approve", () => {
     expect(within(row).getByTestId("issue-label")).toHaveTextContent("Expired Doc");
     expect(within(row).getByText("Blocks shifts")).toHaveAttribute("data-tone", "bad");
     expect(within(row).queryByText("Owner exception")).not.toBeInTheDocument();
-    await waitFor(() => expect(within(row).getByRole("button", { name: "Allow one shift" })).toBeInTheDocument());
+    expect(within(row).queryByRole("button", { name: "Allow one shift" })).not.toBeInTheDocument();   // no longer given (Owner, 2026-12-31)
     expect(screen.queryByRole("button", { name: /Allow shifts/ })).not.toBeInTheDocument();   // no caregiver-wide exception
     expect(within(row).queryByRole("button", { name: "Details" })).not.toBeInTheDocument();
     expect(row).toHaveTextContent("Expired");
   });
 
-  it("the Owner chooses ONE shift, sees what it covers, must give a reason; the shift, the blocks shown and a retry key go to the server", async () => {
-    const { state, calls } = setup();
+  it("an extension in force shows its date without a block, and Stop extension needs a reason and goes to the extend route", async () => {
+    const { calls } = setup(ADMIN.concat("caregivers.compliance.extend"), "organization_owner", { extendedTo: "2027-01-09" });
     const row = await cprRow();
-    fireEvent.click(await within(row).findByRole("button", { name: "Allow one shift" }));
-    const dlg = await screen.findByRole("dialog", { name: "Owner exception for one shift" });
-    fireEvent.click(within(dlg).getByRole("button", { name: "Allow this one shift" }));
-    expect(within(dlg).getByRole("alert")).toHaveTextContent("Choose the shift");
-    fireEvent.change(within(dlg).getByLabelText("Shift"), { target: { value: SHIFT } });
-    expect(within(dlg).getByTestId("shift-exception-covers")).toHaveTextContent("CPR: expired.");
-    expect(dlg).toHaveTextContent("Nothing is marked verified or approved");
-    fireEvent.click(within(dlg).getByRole("button", { name: "Allow this one shift" }));
-    expect(within(dlg).getByRole("alert")).toHaveTextContent("Write the reason");
-    expect(state.posts).toHaveLength(0);
-    fireEvent.change(within(dlg).getByLabelText("Reason (required)"), { target: { value: "Synthetic: no other caregiver" } });
-    fireEvent.click(within(dlg).getByRole("button", { name: "Allow this one shift" }));
-    await waitFor(() => expect(within(dlg).getByRole("status")).toHaveTextContent("Recorded for that one shift"));
-    expect(state.posts).toEqual([{ path: "shift", body: { organizationId: expect.any(String), shiftId: SHIFT, reason: "Synthetic: no other caregiver", covers: ["cpr:expired"] }, key: null }]);
-    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/shift-exceptions"))!.key).toBeTruthy();
+    expect(row).toHaveTextContent("Extended to 01/09/2027");
+    expect(within(row).queryByText("Blocks shifts")).not.toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "Stop extension" }));
+    const form = within(row).getByRole("form", { name: "Stop extension" });
+    fireEvent.click(within(form).getByRole("button", { name: "Stop extension" }));
+    expect(within(row).getByRole("alert")).toHaveTextContent("Give a reason");
+    fireEvent.change(within(form).getByLabelText("Reason (required)"), { target: { value: "Synthetic: class missed" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Stop extension" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/cpr-tb/extend"))).toBeTruthy());
+    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/cpr-tb/extend"))!.body).toMatchObject({ requirement: "cpr", stop: true, reason: "Synthetic: class missed" });
   });
 
   it("an Administrator is offered no exception and the Owner-only read is never made", async () => {

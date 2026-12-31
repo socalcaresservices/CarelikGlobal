@@ -81,3 +81,6 @@ Clarifies the existing EOR requirement (`hire_type` / `scheduling_mode`, migrati
 None recorded that stop work. The Owner still has to confirm the E3 list of blocks (row E3, BLOCKED).
 
 **Owner, direct to the lead, 2026-12-31:** "approved to apply". Read by the lead as: apply `0178` and `0179` to **TEST** as built (the start block covers Direct Hire too). Not Production. Steps: `docs/releases/2027-01-verify-visit/TEST-RUN-0178-0179.md`. Applied to TEST 2026-12-31 (see TEST-RUN-0178-0179.md).
+
+**Owner, direct to the lead, 2026-12-31:** "remove the allow one shift. management will assign shift or stop the extend if they need to block, blocks are not an effective way", with a TEST screenshot of an extended CPR/TB date still reading "Blocks shifts". Read by the lead as: an active CPR/TB extension allows work until its date; "Stop extension" blocks again; "Allow one shift" is removed; the background check is unchanged. This replaces the 2026-12-28 rule that an extension lifts no block (D2) and the one-shift exception for new cases (E4, E5). Built as `0180`. Not on TEST or production.
+

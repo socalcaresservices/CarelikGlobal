@@ -2606,6 +2606,15 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const key = idempotencyKey(event.headers);
+      // 0180: the same route stops an extension ("stop": true), so no new API route is added.
+      if (body.stop === true) return {
+        readiness: await tx(async (db) => {
+          if ((await first(db, "select to_regprocedure('ogevia_api.stop_cpr_tb_extension(uuid,uuid,text,text,uuid)') is not null as ok", [])).ok !== true) throw new ApiError(409, "conflict", "Stopping an extension is not available yet.");
+          return (await first(db, "select ogevia_api.stop_cpr_tb_extension($1,$2,$3,$4,$5) as r", [
+            uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),
+            oneOf(body.requirement, "requirement", ["cpr", "tb"] as const), text(body.reason, "reason", 500, { required: true }), key])).r;
+        }),
+      };
       return {
         readiness: await tx(async (db) => (await first(db, "select ogevia_api.extend_cpr_tb_due_date($1,$2,$3,$4::date,$5,$6) as r", [
           uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),

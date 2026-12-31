@@ -22,6 +22,8 @@ export interface ReadinessItem {
     override?: boolean | ReadinessOverride;
     /** CPR/TB (0123): the exact document issue (status, document version, expiry) an administrator could override, its short label and the expiry date. */
     issueStatus?: string; issueKey?: string | null; issueLabel?: string | null; validUntil?: string | null; canExtend?: boolean;
+    /** CPR/TB (0180): the last day an extension in force covers; null when none is. */
+    extendedTo?: string | null;
   };
 }
 /** An administrator's override of ONE document issue for one caregiver (0123). The document keeps its status; this only records who lifted the scheduling block, when and why. */

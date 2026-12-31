@@ -14,8 +14,7 @@ import { NoRestriction, RecordRow, RecordTable, StatusChip, cardClass, linkButto
 import { useSchedulingHold } from "./readiness-holds";
 import { chipFor, dateLine } from "./readiness-chip";
 import { OverrideDetails } from "./readiness-override";
-import { ShiftExceptionDialog, ShiftExceptions } from "./shift-exception";
-import { useShiftExceptions } from "./shift-exception-data";
+import { ShiftExceptions } from "./shift-exception";
 import { useReadinessOverrides } from "./readiness-overrides-data";
 import { InfoTip } from "../ui/info-tip";
 import { HelpLine } from "../ui/help-line";
@@ -40,7 +39,7 @@ function useRefreshReadiness() {
 const extraDetail = (i: ReadinessItem, chip: string) => (i.state !== "met" && i.detail && !["not uploaded", "not recorded", chip.toLowerCase()].includes(i.detail.toLowerCase()) ? i.detail : null);
 const Small = ({ children }: { children: ReactNode }) => <p className="text-xs font-normal text-og-sub">{children}</p>;
 
-type Panel = null | "verify" | "training" | "contact" | "extend" | "override" | "details" | "view";
+type Panel = null | "verify" | "training" | "contact" | "extend" | "override" | "details" | "view" | "stop";
 
 function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = false, newRules = false, hasContact, canOverride = false, backgroundClear = false, blocked = false, approvedForWork = false, receipt }: {
   receipt?: Receipt | undefined; item: ReadinessItem; caregiverRecordId: string; canManage: boolean; canCompliance: boolean; canExtend?: boolean; newRules?: boolean; hasContact: boolean; canOverride?: boolean; backgroundClear?: boolean; blocked?: boolean; approvedForWork?: boolean;
@@ -49,10 +48,8 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   const refresh = useRefreshReadiness();
   const { activeOrganizationId, hasPermission } = useOrganization();
   const [panel, setPanel] = useState<Panel>(null);
-  const [excepting, setExcepting] = useState(false);
   const isDoc = item.requirement === "cpr" || item.requirement === "tb";
   const overrides = useReadinessOverrides(caregiverRecordId, isDoc && canCompliance);   // available only where the release switch is on
-  const exceptions = useShiftExceptions(caregiverRecordId, isDoc && hasPermission("overrides.manage"));   // the Owner only, and only where its switch is on
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const [f, setF] = useState(EMPTY);
   const key = useRef(newIdempotencyKey());
@@ -109,13 +106,15 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
     if (canExtend && item.extra.canExtend !== false && (!item.extra.issueStatus || extendable.includes(item.extra.issueStatus))) actions.push(<button key="x" type="button" className={btn} aria-expanded={panel === "extend"} onClick={() => toggle("extend")}>Extend</button>);
   }
 
+  // 0180: the server names the last day an extension in force covers. Stopping it is how management blocks again.
+  const extendedTo = typeof item.extra.extendedTo === "string" ? item.extra.extendedTo : null;
+  if (isDoc && item.state !== "met" && extendedTo && canExtend && item.extra.canExtend !== false) actions.push(<button key="stop" type="button" className={btn} aria-expanded={panel === "stop"} onClick={() => toggle("stop")}>Stop extension</button>);
+
   // 0123: a document issue that blocks offers the Owner exception; once allowed the row reads Expired Doc, Owner exception, with Details.
   const issue = isDoc && item.extra.issueKey ? item.extra.issueLabel ?? "Document issue" : null;
   const ovr = item.extra.override && typeof item.extra.override === "object" ? item.extra.override : null;
-  // 0173: the Owner's exception names ONE shift. No exception covers a caregiver as a whole.
-  if (isDoc && item.state !== "met" && item.blocksShifts && exceptions.available) actions.push(<button key="shift" type="button" className={btn} onClick={() => setExcepting(true)}>Allow one shift</button>);
   if (issue && ovr) actions.unshift(<button key="details" type="button" className={btn} aria-expanded={panel === "details"} onClick={() => toggle("details")}>Details</button>);
-  // Approving a document happens where the document is reviewed; it is not the date extension and not the shift exception.
+  // Approving a document happens where the document is reviewed; it is not the date extension.
   if (isDoc && waiver === "awaiting_review" && hasPermission("documents.manage")) actions.unshift(<Link key="review" to="/documents" className={btn}>Review document</Link>);
   const chip = chipFor(item);
   const received = waiver === "received" ? receipt : undefined;
@@ -143,6 +142,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   );
   // The server says what blocks. A server with 0170 sends extra.waiver and decides blocking itself; without it the agency's old switch still applies.
   const effect = blocked ? <><StatusChip tone="bad">Blocks shifts</StatusChip>{waiver === "extended" ? <Small>Extending the date does not lift the block</Small> : null}</>
+    : isDoc && item.state !== "met" && extendedTo ? <><NoRestriction /><Small>Extended to {reportDate(extendedTo)}</Small></>
     : waiver === "extended" ? <><NoRestriction /><Small>Date extended; the document is not verified</Small></>
     : !("waiver" in item.extra) && item.state === "overdue" ? <><NoRestriction /><Small>Flagged only; the agency has not switched enforcement on</Small></>
     : !approvedForWork && item.state !== "met" && (signin || item.requirement === "training") ? <span className="text-[13px] text-og-sub">Needed for work approval</span>
@@ -150,10 +150,9 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   return (
     <RecordRow requirement={item.requirement} name={name} status={status} date={date} effect={effect}
       action={actions.length > 0 ? <div className="flex flex-wrap gap-x-3">{actions}</div> : null}
-      panel={panel || excepting || state.error || state.done ? <>
+      panel={panel || state.error || state.done ? <>
       {panel === "view" ? <p className="text-sm text-og-ink">{item.detail ?? "Verified"}{item.metOn ? ` on ${reportDate(item.metOn)}` : ""}{item.actorName ? ` by ${item.actorName}` : ""}. There is no override for the background check.</p> : null}
       {panel === "details" && ovr ? <OverrideDetails caregiverRecordId={caregiverRecordId} item={item} canRevoke={canCompliance && overrides.available} releases={!newRules} /> : null}
-      {excepting ? <ShiftExceptionDialog caregiverRecordId={caregiverRecordId} eligible={exceptions.eligible} onClose={() => setExcepting(false)} /> : null}
       {panel === "verify" ? (
         <form className="mt-2 grid gap-2 sm:grid-cols-[auto_1fr_auto] sm:items-end" onSubmit={(e) => {
           e.preventDefault();
@@ -215,11 +214,22 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
           if (!f.date) return setState({ busy: false, error: "Choose the new due date.", done: null });
           if (f.reason.trim().length < 3) return setState({ busy: false, error: "Give a reason for the extension.", done: null });
           void run(() => api.post(`${base}/cpr-tb/extend`, { organizationId: activeOrganizationId, requirement: item.requirement, newDueDate: f.date, reason: f.reason.trim() }, { idempotencyKey: key.current }),
-            newRules ? "Due date extended. New shifts stay blocked until the document is verified." : "Due date extended. The change is in the audit history.", "Not extended.");
+            "Due date extended.", "Not extended.");
         }}>
           <div><label htmlFor={`ex-date-${item.requirement}`} className="block text-xs font-medium text-slate-700">New due date</label><input id={`ex-date-${item.requirement}`} type="date" value={f.date} min={item.dueDate ?? undefined} onChange={(e) => set("date")(e.target.value)} className={inputClass} /></div>
           <div><label htmlFor={`ex-reason-${item.requirement}`} className="block text-xs font-medium text-slate-700">Reason (required)</label><input id={`ex-reason-${item.requirement}`} value={f.reason} maxLength={500} onChange={(e) => set("reason")(e.target.value)} className={inputClass} /></div>
           <Button type="submit" disabled={state.busy}>{state.busy ? "Saving..." : "Extend"}</Button>
+        </form>
+      ) : null}
+      {panel === "stop" ? (
+        <form className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end" aria-label="Stop extension" onSubmit={(e) => {
+          e.preventDefault();
+          if (f.reason.trim().length < 3) return setState({ busy: false, error: "Give a reason.", done: null });
+          void run(() => api.post(`${base}/cpr-tb/extend`, { organizationId: activeOrganizationId, requirement: item.requirement, stop: true, reason: f.reason.trim() }, { idempotencyKey: key.current }),
+            "Extension stopped. New shifts are blocked until the document is verified or the date is extended.", "Not stopped.");
+        }}>
+          <div><label htmlFor={`stop-reason-${item.requirement}`} className="block text-xs font-medium text-slate-700">Reason (required)</label><input id={`stop-reason-${item.requirement}`} value={f.reason} maxLength={500} onChange={(e) => set("reason")(e.target.value)} className={inputClass} /></div>
+          <Button type="submit" disabled={state.busy}>{state.busy ? "Saving..." : "Stop extension"}</Button>
         </form>
       ) : null}
       <UnsavedNote show={dirty && !state.busy} />
