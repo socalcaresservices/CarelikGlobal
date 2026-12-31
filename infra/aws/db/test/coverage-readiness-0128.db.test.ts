@@ -23,6 +23,8 @@ beforeAll(async () => {
   await admin("update ogevia.organizations set slug = 'socal-care-services' where id = $1", [w.orgA]);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await run(readFileSync(new URL(f, PENDING), "utf8"));
   office = await q(w.ownerA, "select ogevia_api.create_office($1,'Temecula Office',null) as id", [w.orgA]).then((r) => r[0].id);
+  // 0185: an automatic alert reaches only a caregiver whose approved availability covers the shift, so both are available all day, every day
+  for (const code of ["CG-A1", "CG-A2"]) await q(w.ownerA, "select ogevia_api.set_availability_direct($1,$2,'weekly',$3::jsonb,$4::date,null,'Synthetic')", [w.orgA, rec[code], JSON.stringify([0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start_local: "00:00", end_local: "24:00" }))), today]);
   for (const code of ["CG-A1", "CG-A2"]) await q(w.managerA, "select ogevia_api.set_person_offices($1,'caregiver',$2,$3,'{}'::uuid[])", [w.orgA, rec[code], office]);
   await q(w.ownerA, "select ogevia_api.set_cover_notification_settings($1,true,true,false,48,25,'office','Open shift in {city} | {date} | {time}','Synthetic test')", [w.orgA]);
 }, 240_000);

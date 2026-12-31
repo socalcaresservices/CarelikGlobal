@@ -137,7 +137,7 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("PINS OK");
     const p = good();
     expect(p.applicationCommit.startsWith("315a5841")).toBe(true);
-    expect(p.pendingMigrations).toMatchObject({ count: 81, first: "0103", last: "0184", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
+    expect(p.pendingMigrations).toMatchObject({ count: 82, first: "0103", last: "0185", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
     for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155", "0156", "0157", "0158", "0159", "0160"]) {
       expect(p.pendingMigrations.files[v].upSha256).toMatch(/^[0-9a-f]{64}$/); expect(p.pendingMigrations.files[v].downSha256).toMatch(/^[0-9a-f]{64}$/);
     }

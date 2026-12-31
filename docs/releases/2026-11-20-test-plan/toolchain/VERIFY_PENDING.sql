@@ -443,6 +443,14 @@ select 'Status words (readiness wording) ' || :'expect',
                  and position('Background check not cleared.' in pg_get_functiondef('ogevia.readiness_message(text,text)'::regprocedure)) > 0 end, ''
  where :'mig' = '0184'
 union all
+select 'Cover alert eligibility (availability and office) ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia.cover_alert_gate') is null
+            else to_regproc('ogevia.cover_alert_gate') is not null
+                 and position('cover_alert_gate(' in pg_get_functiondef('ogevia.cover_notify(uuid,uuid,uuid,uuid,boolean)'::regprocedure)) > 0
+                 and position('cover_alert_gate(' in pg_get_functiondef('ogevia.coverage_check(uuid,uuid)'::regprocedure)) > 0
+                 and position('office_eligibility_issue' in pg_get_functiondef('ogevia.cover_in_audience(uuid,ogevia.shifts,uuid)'::regprocedure)) > 0 end, ''
+ where :'mig' = '0185'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';
