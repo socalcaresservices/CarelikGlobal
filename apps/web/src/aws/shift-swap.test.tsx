@@ -68,6 +68,6 @@ describe("Swap caregivers (0186)", () => {
     ["r2", "r3", "r1"].forEach((rec, i) => fireEvent.change(pickers[i]!, { target: { value: rec } }));
     fireEvent.change(within(form).getByLabelText("Reason"), { target: { value: "Synthetic: triangle" } });
     fireEvent.click(within(form).getByRole("button", { name: "Swap caregivers" }));
-    await waitFor(() => expect(within(form).getByRole("alert")).toHaveTextContent(/already has a shift/), { timeout: 15000 });
+    await waitFor(() => expect(within(form).getByRole("alert")).toHaveTextContent(/Not saved\. Nothing was changed\. One of the caregivers cannot take their new shift: This caregiver already has a shift/), { timeout: 15000 });
   }, 30000);
 });

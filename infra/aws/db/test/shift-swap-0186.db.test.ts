@@ -130,6 +130,13 @@ describe("0186: swapping caregivers between shifts", () => {
     await code(swap(w.ownerA, [[s1, cg.none], [s2, cg.none]]), "OGC09");
     expect([await on(s1), await on(s2)]).toEqual([cg.n, cg.s]);
   });
+  it("a caregiver without the service approval is refused inside a swap too, and nothing changes", async () => {
+    const d = await sameDay(); const s1 = await shift(cN, cg.n, d); const s2 = await shift(cS, cg.s, d);
+    for (const a of await q("select id from ogevia.caregiver_service_approvals where caregiver_record_id = $1 and revoked_at is null", [cg.none])) await call(w.ownerA, "select ogevia_api.revoke_caregiver_service($1,$2,'Synthetic revocation',$3::date)", [w.orgA, a.id, today]);
+    try { await code(swap(w.ownerA, [[s1, cg.none], [s2, cg.n]]), "OGR30"); }
+    finally { await call(w.ownerA, "select ogevia_api.approve_caregiver_service($1,$2,$3,$4::date,null,'Synthetic approval')", [w.orgA, cg.none, service, today]); }
+    expect([await on(s1), await on(s2)]).toEqual([cg.n, cg.s]);
+  });
   it("needs two to eight shifts, a reason, and each shift once; a caregiver and another agency are refused", async () => {
     const d = await sameDay(); const s1 = await shift(cN, cg.n, d); const s2 = await shift(cS, cg.s, d);
     await code(swap(w.ownerA, [[s1, cg.s]]), "OGV22");

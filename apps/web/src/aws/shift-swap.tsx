@@ -52,7 +52,8 @@ export function ShiftSwapForm({ first, onClose, onDone }: { first: Shift; onClos
       await api.post("/v1/shift-swaps", { organizationId: activeOrganizationId, moves: rows, reason: reason.trim() });
       onDone(`Caregivers swapped on ${rows.length} shifts.`);
     } catch (cause) {
-      setState({ busy: false, error: schedulingRefusal(cause, "Not saved. Nothing was changed. Check the details and try again.") });
+      const why = schedulingRefusal(cause, "Check the details and try again.");
+      setState({ busy: false, error: `Not saved. Nothing was changed. One of the caregivers cannot take their new shift: ${why}` });
     }
   }
   return (

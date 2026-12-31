@@ -117,7 +117,8 @@ describe("every assignment path refuses a caregiver without the approval, with b
   it("every function that puts a caregiver on a shift or a standing assignment is one reviewed here", async () => {
     const writers = (await q(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('ogevia','ogevia_api') and p.prokind = 'f'
       and (p.prosrc ~* 'insert into ogevia\\.(shifts|caregiver_assignments)\\M' or p.prosrc ~* 'update ogevia\\.shifts\\s+set[^;]*caregiver_(user_|record_)id') order by 1`)).map((r) => r.proname);
-    expect(writers).toEqual(["assign_care_request", "confirm_shift_pickup", "create_assignment", "decide_series_dates", "save_shift_with_override", "series_materialize", "unscoped_assign_shift_caregiver", "unscoped_create_shift"]);
+    expect(writers).toEqual(["assign_care_request", "confirm_shift_pickup", "create_assignment", "decide_series_dates", "save_shift_with_override", "series_materialize", "swap_shift_caregivers", "unscoped_assign_shift_caregiver", "unscoped_create_shift"]);
+    // 0186 swap_shift_caregivers only RELEASES a caregiver itself (sets the shift to no caregiver); every placement goes through assign_shift_caregiver and the shift gate.
     // 0176 save_shift_with_override (Owner only, inside one transaction) records the one-shift approvals first and then writes through the shift gate, which still applies.
     // 0171 renamed the last two behind office-checking wrappers; only the wrappers may be callable by the application.
     expect(await q(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('ogevia','ogevia_api') and p.proname in ('unscoped_assign_shift_caregiver','unscoped_create_shift') and has_function_privilege('ogevia_app', p.oid, 'execute')`)).toEqual([]);
