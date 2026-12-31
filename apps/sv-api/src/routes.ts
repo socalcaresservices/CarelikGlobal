@@ -2956,7 +2956,11 @@ export const ROUTES: Record<string, Route> = {
     mutating: false,
     handle: async ({ event, tx }) => {
       const org = orgParam(event);
-      return { clients: await tx((db) => rows(db, "select a.*, ogevia_api.caregiver_visible_client_name($1,a.client_id, 'client') as client_name from ogevia_api.list_assigned_visit_clients($1) a", [org])) };
+      return { clients: await tx(async (db) => {
+        const clients = await rows(db, "select a.*, ogevia_api.caregiver_visible_client_name($1,a.client_id, 'client') as client_name from ogevia_api.list_assigned_visit_clients($1) a", [org]);
+        // 0179: an EOR Flexible caregiver is not asked for a reason, so the screen must not say one is needed.
+        return (await scheduleFree(db, org)) ? clients.map((c) => ({ ...(c as object), scheduleFree: true })) : clients;
+      }) };
     },
   },
 

@@ -20,6 +20,8 @@ export interface AssignedClient {
   active_service_count: number;
   /** Service of that same shift (AWS 0017). Absent on backends without it. */
   next_scheduled_service_id?: string | null;
+  /** 0179: this caregiver needs no shift and no reason. */
+  schedule_free?: boolean;
   /** The shift itself (AWS 0149). Lets Start Service use the verified punch path. Absent before 0149 and on other backends. */
   next_scheduled_shift_id?: string | null;
   /** First name + last initial for a client this caregiver is assigned to or scheduled with (AWS 0091; computed on the server). Absent before 0091. */
