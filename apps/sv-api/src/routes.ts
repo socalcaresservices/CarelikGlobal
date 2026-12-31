@@ -2042,6 +2042,22 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0186: swap caregivers between two to eight scheduled shifts in one action (a trade, a triangle, or a move onto an open shift). All of it saves or none does.
+  "POST /v1/shift-swaps": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      if (!Array.isArray(body.moves) || body.moves.length < 2 || body.moves.length > 8) throw new ApiError(400, "bad_request", "A swap takes 2 to 8 shifts.");
+      const moves = body.moves.map((m) => {
+        const move = (m ?? {}) as Record<string, unknown>;
+        return { shiftId: uuid(move.shiftId, "shiftId"), caregiverRecordId: uuid(move.caregiverRecordId, "caregiverRecordId") };
+      });
+      const reason = text(body.reason, "reason", 500, { required: true });
+      return { swap: await tx(async (db) => (await first(db, "select ogevia_api.swap_shift_caregivers($1,$2::jsonb,$3) as j", [org, JSON.stringify(moves), reason])).j) };
+    },
+  },
+
   "POST /v1/shifts/{shiftId}/cancel": {
     mutating: true,
     handle: async ({ event, tx }) => {

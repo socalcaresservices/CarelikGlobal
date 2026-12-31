@@ -11,7 +11,7 @@ import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
 import { newApp } from "./helpers.js";
 
 const TC = fileURLToPath(new URL("../../../docs/releases/2026-11-20-test-plan/toolchain/", import.meta.url));
-const STAGES = { cprTbReceived: ["stage9b", 1], officeAccess: ["stage9c", 4], officeProfile: ["stage9d", 6], shiftExceptions: ["stage9e", 6], assignmentRequests: ["stage9f", 3] } as const;
+const STAGES = { cprTbReceived: ["stage9b", 1], officeAccess: ["stage9c", 4], officeProfile: ["stage9d", 6], shiftExceptions: ["stage9e", 6], assignmentRequests: ["stage9f", 3], shiftSwap: ["stage9g", 1] } as const;
 type Switch = keyof typeof STAGES;
 const SWITCHES = Object.keys(STAGES) as Switch[];
 type T = { Resources: Record<string, any>; [k: string]: any };

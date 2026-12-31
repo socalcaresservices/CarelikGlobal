@@ -451,6 +451,12 @@ select 'Cover alert eligibility (availability and office) ' || :'expect',
                  and coalesce(position('office_eligibility_issue' in pg_get_functiondef(to_regprocedure('ogevia.cover_in_audience(uuid,ogevia.shifts,uuid)'))) > 0, false) end, ''
  where :'mig' = '0185'
 union all
+select 'Shift swap (one function, app may run it) ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia_api.swap_shift_caregivers') is null
+            else to_regproc('ogevia_api.swap_shift_caregivers') is not null
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.swap_shift_caregivers')::oid, 'execute'), false) end, ''
+ where :'mig' = '0186'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

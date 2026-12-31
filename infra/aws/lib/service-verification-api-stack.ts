@@ -101,7 +101,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "parentPortalOffice" | "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery" | "cprTbReceived" | "officeAccess" | "officeProfile" | "shiftExceptions" | "assignmentRequests";
+  readonly feature?: "parentPortalOffice" | "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "shiftSwap" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery" | "cprTbReceived" | "officeAccess" | "officeProfile" | "shiftExceptions" | "assignmentRequests";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -304,6 +304,8 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.GET, path: "/v1/assignment-change-requests", feature: "assignmentRequests" },
   { method: apigw.HttpMethod.POST, path: "/v1/assignment-change-requests", feature: "assignmentRequests" },
   { method: apigw.HttpMethod.POST, path: "/v1/assignment-change-requests/{requestId}/decision", feature: "assignmentRequests" },
+  // 0186: swap caregivers between scheduled shifts. One route, Owner approval 2026-12-31. OFF unless features.shiftSwap (needs migration 0186).
+  { method: apigw.HttpMethod.POST, path: "/v1/shift-swaps", feature: "shiftSwap" },
   { method: apigw.HttpMethod.GET, path: "/v1/document-types" },
   { method: apigw.HttpMethod.POST, path: "/v1/document-types" },
   { method: apigw.HttpMethod.POST, path: "/v1/document-reminder-days" },

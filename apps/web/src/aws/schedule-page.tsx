@@ -40,6 +40,8 @@ import { isSwitchedOff } from "./home-labels-data";
 import { ACTIVE_FILTERS, applyFilters, DISPLAY_BADGE, DISPLAY_LABEL, hasFilters, isHistoryShift, isMonthly, monthTotals, stateOfShift, stepAnchor, viewRange, type CalendarView, type ShiftFilters } from "./schedule-model";
 import { FilterBar, MonthGrid, ReplacementSuggestions, ViewTabs } from "./schedule-views";
 import { Drawer } from "./ui/drawer";
+import { ShiftSwapForm } from "./shift-swap";
+import { useShiftSwapAvailable } from "./shift-swap-data";
 import { AdjustedTimesChip } from "./visit-adjustments";
 import { AdjustmentsProvider, useAdjustedVisit, useVisitAdjustments } from "./visit-adjustments-data";
 import { InfoTip } from "./ui/info-tip";
@@ -228,9 +230,9 @@ function AddShiftForm({ onDone, initialClientId = "" }: { onDone: (text: string)
   );
 }
 
-type Action = "callout" | "assign" | "cancel" | "history" | "reschedule" | "makeup" | null;
+type Action = "callout" | "assign" | "cancel" | "history" | "reschedule" | "makeup" | "swap" | null;
 
-function ShiftActions({ s, action, onClose, onDone }: { s: Shift; action: Exclude<Action, null | "reschedule" | "makeup">; onClose: () => void; onDone: (text: string) => void }) {
+function ShiftActions({ s, action, onClose, onDone }: { s: Shift; action: Exclude<Action, null | "reschedule" | "makeup" | "swap">; onClose: () => void; onDone: (text: string) => void }) {
   const api = useAwsApi();
   const refresh = useRefreshSchedule();
   const { activeOrganizationId, hasPermission } = useOrganization();
@@ -325,13 +327,15 @@ const COLS = 6;
 
 /** One shift: desktop = a row of a compact table, phone = a compact row that opens. One primary action inline; the rest are in "More actions". */
 const ACTION_TITLE: Record<Exclude<Action, null>, string> = {
-  assign: "Assign caregiver", callout: "Record call-out", cancel: "Cancel shift", reschedule: "Change time", makeup: "Schedule make-up", history: "Shift history",
+  assign: "Assign caregiver", callout: "Record call-out", cancel: "Cancel shift", reschedule: "Change time", makeup: "Schedule make-up", history: "Shift history", swap: "Swap caregivers",
 };
 
 function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false, withDate = true, hybrid = false }: { s: Shift; canManage: boolean; onDone: (text: string) => void; highlight?: boolean; autoAssign?: boolean; withDate?: boolean; hybrid?: boolean }) {
   const [action, setAction] = useState<Action>(null);
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
+  const refreshSchedule = useRefreshSchedule();
+  const swapAvailable = useShiftSwapAvailable(canManage);   // the action appears only where the shiftSwap switch is on
   const notifyAvailable = useNotificationCenter(canManage).available;   // the action appears only where the notifications switch is on
   const [notifying, setNotifying] = useState(false);
   const overrides = useSigninOverrides(canManage);
@@ -359,6 +363,7 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
   const primary: MenuItem | null = editable ? (s.coverageState === "needs_coverage" ? { label: "Assign", action: "assign" } : { label: "Record call-out", action: "callout" }) : null;
   const items: MenuItem[] = [
     ...(editable && s.coverageState === "covered" ? [{ label: "Change caregiver", action: "assign" as const }] : []),
+    ...(editable && swapAvailable ? [{ label: "Swap caregivers", action: "swap" as const }] : []),
     ...(editable ? [{ label: s.seriesId ? "Change this date only" : "Change time", action: "reschedule" as const }] : []),
     ...(editable ? [{ label: s.seriesId ? "Cancel this date" : "Cancel shift", action: "cancel" as const, danger: true }] : []),
     ...(canManage && !s.makeupForShiftId && (s.coverageState === "cancelled" || s.coverageState === "completed") ? [{ label: "Schedule make-up", action: "makeup" as const }] : []),
@@ -423,6 +428,8 @@ function ShiftRow({ s, canManage, onDone, highlight = false, autoAssign = false,
     <RescheduleForm shiftId={s.shiftId} localDate={s.localDate} startsAt={s.startsAt} endsAt={s.endsAt} caregiverRecordId={s.caregiverRecordId ?? null} serviceId={s.serviceId ?? null} clientId={s.clientId} clientLabel={s.clientName ? clientText : undefined} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} />
   ) : action === "makeup" ? (
     <MakeupForm shiftId={s.shiftId} caregiverRecordId={s.caregiverRecordId} defaultDate={s.localDate} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} />
+  ) : action === "swap" ? (
+    <ShiftSwapForm first={s} onClose={() => setAction(null)} onDone={async (t) => { await refreshSchedule(); setAction(null); onDone(t); }} />
   ) : action ? <ShiftActions s={s} action={action} onClose={() => setAction(null)} onDone={(t) => { setAction(null); onDone(t); }} /> : null;
   const tone = highlight ? "bg-sky-50 outline outline-2 outline-slate-900" : "";
   // The shift's change forms open in the side drawer (full screen on a phone) so the list does not move under the person's hands.
