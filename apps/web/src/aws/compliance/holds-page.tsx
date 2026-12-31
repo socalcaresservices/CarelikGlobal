@@ -87,7 +87,6 @@ function HoldCard({ h }: { h: ComplianceHold }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-950">
             <Link className="underline" to={`/care-team/${h.caregiverRecordId}`}>{h.caregiverName}</Link>
-            <span className="ml-2 text-xs font-normal text-slate-600">{h.caregiverCode}</span>
           </h2></div>
           <span className="text-xs text-slate-600">Since {formatDateTime(h.openedAt)}{h.automatic ? " · automatic" : ""}</span>
         </div>
