@@ -33,4 +33,4 @@ Full gate passed (database 2,023 infra, 387 sv-api; unit suites; lint, typecheck
 EOR Flexible caregivers: no reason asked, no routine review; over 8 / 40 / authorization still goes to the office. Others unchanged. Tests: eor-schedule-free-0179, visit-hours (API). Not covered: starting by QR/NFC label without a shift.
 
 ## TEST apply prepared 2026-12-31
-The TEST tools accept `0178`/`0179` (object checks and both rollbacks tested: verify-pending-0178-0179). Steps and pre-check: `TEST-RUN-0178-0179.md`, `PRECHECK_0178.sql`. Not applied yet.
+The TEST tools accept `0178`/`0179` (object checks and both rollbacks tested: verify-pending-0178-0179). Steps and pre-check: `TEST-RUN-0178-0179.md`, `PRECHECK_0178.sql`. Applied to TEST 2026-12-31 (see TEST-RUN-0178-0179.md).
