@@ -562,6 +562,12 @@ export const ROUTES: Record<string, Route> = {
         // The first successful call after the temporary password was changed marks first sign-in (0025).
         await db.query("select ogevia_api.note_my_sign_in()");
         const memberships = await rows(db, "select * from ogevia_api.get_my_context()", []);
+        // 0182: a caregiver's own hire type, so the screen can land Direct Hire on My Schedule and EOR on My clients. Read only when the function exists.
+        if ((await first(db, "select to_regprocedure('ogevia_api.my_hire_type(uuid)') is not null as ok", [])).ok === true) {
+          for (const m of memberships as Array<Record<string, unknown>>) {
+            if (m.role === "caregiver") m.hireType = (await first(db, "select ogevia_api.my_hire_type($1) as hire_type", [m.organizationId])).hire_type ?? null;
+          }
+        }
         const [profile] = await rows(db, "select display_name from ogevia_api.get_my_profile()", []);
         // Staff invitations waiting for this person's acceptance (0087). Read only when the function exists, so this route keeps working on a database that has not applied 0087.
         const hasInvitations = ((await db.query("select to_regprocedure('ogevia_api.list_my_staff_invitations()') is not null as ok")).rows[0] as { ok: boolean }).ok;

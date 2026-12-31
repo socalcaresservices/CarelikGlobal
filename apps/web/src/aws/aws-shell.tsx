@@ -636,10 +636,11 @@ export function AwsShell({ children }: PropsWithChildren) {
 /** Report screens are wide tables: they use the available content area (to 1760 px) instead of the 1240 px column every other page keeps. */
 const WIDE_REPORT_PATHS = ["/verification", "/service-verification/reports"];
 
-/** Caregivers land on My Schedule (today first); everyone else on Home. */
+/** Direct Hire caregivers land on My Schedule and every EOR caregiver on My clients (Owner, 2026-12-31); everyone else on Home. */
 export function AwsLanding({ home }: { home: React.ReactNode }) {
-  const { role, hasPermission } = useOrganization();
-  if (role === "caregiver") return <Navigate to="/service-verification" replace />;   // owner decision 2026-12-31: a caregiver lands on My clients
+  const { role, hasPermission, activeOrganization } = useOrganization();
+  // A caregiver whose hire type is not set (or a server before 0182) lands on My clients, as before.
+  if (role === "caregiver") return <Navigate to={(activeOrganization as { hireType?: string | null } | null)?.hireType === "direct_hire" ? "/my-shifts" : "/service-verification"} replace />;
   if (hasPermission("visits.read")) return <>{home}</>;
   return <p className="text-sm text-slate-600">Your role has no Service Verification screens.</p>;
 }

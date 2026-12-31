@@ -37,6 +37,8 @@ export interface AwsMembership {
   organizationTimezone: string;
   role: string;
   permissions: string[];
+  /** 0182: the signed-in caregiver's own hire type ('direct_hire' | 'eor'); absent for other roles, when not set, or on a server before 0182. */
+  hireType?: string | null;
 }
 
 /** A staff invitation waiting for this person to accept it (0087). It grants nothing until accepted. */

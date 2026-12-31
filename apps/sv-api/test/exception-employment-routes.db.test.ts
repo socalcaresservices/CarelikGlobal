@@ -144,4 +144,15 @@ describe("exception management and employment over HTTP", () => {
       expect((await call("POST /v1/authorizations/{authorizationId}/restore", w.ownerA, { path: { authorizationId: auth }, body: body({ reason: "Synthetic: it was right" }) })).status).toBe(200);
     }
   });
+
+  it("0182: the sign-in profile tells a caregiver their own hire type, and nobody else's", async () => {
+    const mine = async (a: Actor) => (await call("GET /v1/me", a)).body.memberships.find((m: any) => m.organizationId === (a === w.caregiverB1 ? w.orgB : w.orgA));
+    const set = (a: Actor, v: string | null) => db.admin.query("update ogevia.caregiver_records set hire_type = $2 where linked_user_id = $1", [a.userId, v]);
+    await set(w.caregiverA1, "eor"); await set(w.caregiverB1, "direct_hire");
+    expect((await mine(w.caregiverA1)).hireType).toBe("eor");
+    expect((await mine(w.caregiverB1)).hireType).toBe("direct_hire");                       // each caregiver gets their own, never another person's or another agency's
+    await set(w.caregiverA1, null);
+    expect((await mine(w.caregiverA1)).hireType).toBeNull();                                // not set: the screen keeps My clients
+    expect("hireType" in (await mine(w.ownerA))).toBe(false);                               // office roles are not given one
+  });
 });

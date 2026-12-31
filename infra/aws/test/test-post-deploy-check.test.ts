@@ -92,7 +92,7 @@ describe("TEST_POST_DEPLOY_CHECK.sh", () => {
 
 describe("TEST_POST_DEPLOY_CHECK.sh: January cleanup (0170-0177)", () => {
   it("accepts a ledger that ends at 0170 to 0177 and expects the January switches to answer 404", () => {
-    for (const db of ["ogevia_sv_test|169|0170|20", "ogevia_sv_test|176|0177|20", "ogevia_sv_test|178|0179|20", "ogevia_sv_test|179|0180|20", "ogevia_sv_test|180|0181|20"]) {
+    for (const db of ["ogevia_sv_test|169|0170|20", "ogevia_sv_test|176|0177|20", "ogevia_sv_test|178|0179|20", "ogevia_sv_test|179|0180|20", "ogevia_sv_test|180|0181|20", "ogevia_sv_test|181|0182|20"]) {
       const s = setup({ db });
       try { const r = s.run(COMMIT, "off"); expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("officeAccess GET /v1/office-access: 404"); expect(r.stdout).not.toContain("unexpected ledger result"); } finally { rmSync(s.dir, { recursive: true, force: true }); }
     }

@@ -419,6 +419,12 @@ select 'Caregiver reinstatement ' || :'expect',
                  and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.get_caregiver_reinstatement')::oid, 'execute'), false) end, ''
  where :'mig' = '0181'
 union all
+select 'Caregiver own hire type ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure('ogevia_api.my_hire_type(uuid)') is null
+            else coalesce(has_function_privilege('ogevia_app', to_regprocedure('ogevia_api.my_hire_type(uuid)')::oid, 'execute'), false)
+                 and not coalesce(has_function_privilege('public', to_regprocedure('ogevia_api.my_hire_type(uuid)')::oid, 'execute'), true) end, ''
+ where :'mig' = '0182'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';
