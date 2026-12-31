@@ -176,3 +176,12 @@ Built as migration `0181_caregiver_reinstatement` (pending, not applied anywhere
 | Same person: readiness | 9.6 s | 84 s |
 
 The Owner and anyone who sees every office are not slowed by office limits. Cause of the limited-Manager times (read from the 0171 code, not yet proven by a fix): each per-caregiver check inside those lists works out the person's office scope again. Paging would not fix that. Not built: working the scope out once per request; paging.
+
+**TEST release 1fab7a0f, 12/31/2026 (relayed by the old lead from the Owner's CloudShell output; not seen by Session 2):** code deployed (POST-DEPLOY CHECK OK); 0181, 0182, 0183, 0184 and 0185 applied (ledger 184 rows, last 0185); `assignmentRequests` switch on (POST-DEPLOY CHECK OK). 0186 and `shiftSwap` not included. Production unchanged.
+
+**Relayed by the old lead, 12/31/2026 (typed by the Owner in the lead's session, not in Session 2):**
+- "all tests passed" for five TEST checks on 1fab7a0f: core pages load; reactivate/rehire a caregiver (0181); caregiver landing on a phone (0182); assignment change request and office decision (0183); month shown in words (D6). Synthetic records; no screenshots.
+- "Approve 0187 on demo" (TEST only). The lead reports the Owner started the 0187 block from `164ac7be` before that commit's checks had finished.
+- "Keep I7 in January".
+
+**Dated test fixed, 12/31/2026 (Session 2):** `apps/web/src/pages/schedule-page.test.tsx` had an authorization fixture ending 2026-12-31 and began failing on GitHub at the year end (the only failure on `164ac7be`: 2,134 other web tests, 2,064 infra database and 402 API database tests passed). The fixture period no longer depends on today's date. The test's checks are unchanged.

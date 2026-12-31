@@ -110,8 +110,8 @@ function mockSchedulingTables(
   authorizations: unknown[] = [{
     id: AUTHORIZATION_ID,
     service_id: SERVICE_ID,
-    period_start: "2026-01-01",
-    period_end: "2026-12-31",
+    period_start: "2000-01-01",
+    period_end: "2099-12-31",
     services: { code: "PCS", name: "Personal Care" }
   }]
 ) {
