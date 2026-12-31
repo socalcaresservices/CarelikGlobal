@@ -69,21 +69,21 @@ export function useProfileEdit(caregiverRecordId: string, saved: SavedProfile, e
     invalid: !first.trim() || !last.trim() ? "Enter the caregiver's first and last name." : null,
   });
   if (email.trim().toLowerCase() !== saved.email.toLowerCase()) changes.push({
-    label: "Contact email", path: `${base}/contact`, keyed: true, done: ["email"], body: { ...org, email: email.trim() },
+    label: "Contact email", path: `${base}/contact`, keyed: true, done: ["email"], body: { ...org, email: email.trim(), expectedEmail: saved.email || null },
     invalid: !email.trim() ? "To remove the contact email, use Clear contact email." : !EMAIL.test(email.trim()) ? "Enter a valid email address." : null,
   });
   if (hireType !== saved.hireType || mode !== saved.mode) changes.push({
     label: "Hire type and scheduling", path: `${base}/employment`, keyed: true, done: ["hireType", "mode"], body: { ...org, hireType: hireType || null, schedulingMode: mode, expectedHireType: saved.hireType || null, expectedSchedulingMode: saved.mode },
   });
   if (hireDate !== saved.hireDate) changes.push({
-    label: "Hire date", path: `${base}/hire-date`, keyed: true, done: ["hireDate", "reason"], body: { ...org, hireDate, reason: reason.trim() },
+    label: "Hire date", path: `${base}/hire-date`, keyed: true, done: ["hireDate", "reason"], body: { ...org, hireDate, reason: reason.trim(), expectedHireDate: saved.hireDate || null },
     invalid: !hireDate ? "Choose the hire date." : reason.trim().length < 3 ? "Give a reason for the hire date." : null,
   });
   if (saved.officeIds && primary && !same(secondary, saved.officeIds.slice(1))) changes.push({
     label: "Additional offices", path: `${base}/offices`, done: ["officesAdded", "officesRemoved"], body: { ...org, primaryOfficeId: primary, secondaryOfficeIds: secondary, expectedOfficeIds: saved.officeIds },
   });
   if (zip !== saved.zip || city.trim() !== saved.city) changes.push({
-    label: "Home location", path: `${base}/zip`, done: ["zip", "city"], body: { ...org, zip, city: city.trim() || null },
+    label: "Home location", path: `${base}/zip`, done: ["zip", "city"], body: { ...org, zip, city: city.trim() || null, expectedZip: saved.zip || null, expectedCity: saved.city || null },
     invalid: !/^\d{5}$/.test(zip) ? "Enter a 5-digit ZIP code." : null,
   });
   if (saved.counties && !same(counties, saved.counties)) changes.push({
@@ -93,7 +93,7 @@ export function useProfileEdit(caregiverRecordId: string, saved: SavedProfile, e
     const radiusMiles = radius.trim() === "" ? null : Number(radius);
     const nextCoverage = coverage === "approved_areas" && saved.travel.coverage === null ? null : coverage;
     if (radiusMiles !== saved.travel.radiusMiles || nextCoverage !== saved.travel.coverage) changes.push({
-      label: "Travel preference", path: `${base}/travel-preference`, done: ["radius", "coverage"], body: { ...org, radiusMiles, coverage: nextCoverage },
+      label: "Travel preference", path: `${base}/travel-preference`, done: ["radius", "coverage"], body: { ...org, radiusMiles, coverage: nextCoverage, expectedRadiusMiles: saved.travel.radiusMiles, expectedCoverage: saved.travel.coverage },
       invalid: radiusMiles !== null && !(Number.isInteger(radiusMiles) && radiusMiles >= 0 && radiusMiles <= 200) ? "Enter a travel radius from 0 to 200 miles." : null,
     });
   }

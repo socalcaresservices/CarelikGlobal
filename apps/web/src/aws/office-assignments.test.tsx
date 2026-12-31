@@ -193,7 +193,7 @@ describe("travel preference (mockup C1)", () => {
     expect(posts).toEqual([]);
     fireEvent.change(screen.getByLabelText("Travel radius (miles)"), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/travel-preference`, body: { organizationId: ORG, radiusMiles: 30, coverage: null } }));
+    await waitFor(() => expect(posts).toContainEqual({ path: `/v1/caregivers/${CG1}/travel-preference`, body: { organizationId: ORG, radiusMiles: 30, coverage: null, expectedRadiusMiles: null, expectedCoverage: null } }));
     cleanup();
     await profile({ radiusMiles: 30, coverage: null, agencyDefaultRadiusMiles: 40 }, CG1, ["visits.manage", "visits.read"]);
     expect(screen.queryByRole("button", { name: "Edit profile" })).not.toBeInTheDocument();

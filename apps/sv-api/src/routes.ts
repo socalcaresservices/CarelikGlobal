@@ -321,6 +321,21 @@ async function refuseIfSetChanged(db: Queryable, org: string, record: string, fa
     throw new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
 }
 const changedElsewhere = () => new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
+/**
+ * B8 by value, for the parts of a caregiver profile that have no version of their own (contact email, hire date, home location,
+ * travel preference): the screen sends what it started from; the save is refused when what is stored is neither that nor already
+ * what is being saved (a retry of a save that worked). Nothing is sent by older screens, and then nothing is checked.
+ */
+async function refuseIfValueChanged<T>(db: Queryable, record: string, read: () => Promise<T | undefined>, expected: T, saving: T, same: (a: T, b: T) => boolean) {
+  await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${record}`]);
+  // The comparison is a read the caller may not be allowed to make (or that an older database does not have). Such a read must not
+  // stop a save the caller IS allowed to make, so it is tried apart and, if it fails, the save goes on under its own checks as before.
+  let now: T | undefined;
+  await db.query("savepoint b8_read");
+  try { now = await read(); await db.query("release savepoint b8_read"); } catch { await db.query("rollback to savepoint b8_read"); return; }
+  if (now !== undefined && !same(now, expected) && !same(now, saving)) throw changedElsewhere();
+}
+const sameText = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 /** 0179: whether the signed-in caregiver visits without a shift or a reason. False until the database has the rule. */
 async function scheduleFree(db: Queryable, org: string): Promise<boolean> {
   if ((await first(db, "select to_regprocedure('ogevia_api.is_schedule_free(uuid)') is not null as ok", [])).ok !== true) return false;
@@ -2672,10 +2687,18 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const key = idempotencyKey(event.headers);
+      const org = uuid(body.organizationId, "organizationId");
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const email = text(body.email, "email", 254);
+      const checked = "expectedEmail" in body;
+      const expected = checked ? text(body.expectedEmail, "expectedEmail", 254) : null;
       return {
-        contact: await tx(async (db) => (await first(db, "select ogevia_api.set_caregiver_contact($1,$2,$3,$4,$5) as c", [
-          uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),
-          text(body.email, "email", 254), text(body.phone, "phone", 30), key])).c),
+        contact: await tx(async (db) => {
+          if (checked) await refuseIfValueChanged<string | null>(db, record,
+            async () => ((await rows(db, "select * from ogevia_api.get_caregiver_signin_summary($1, $2)", [org, record]))[0] as { contactEmail?: string | null } | undefined)?.contactEmail ?? null,
+            expected, email, sameText);
+          return (await first(db, "select ogevia_api.set_caregiver_contact($1,$2,$3,$4,$5) as c", [org, record, email, text(body.phone, "phone", 30), key])).c;
+        }),
       };
     },
   },
@@ -2709,10 +2732,19 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const key = idempotencyKey(event.headers);
+      const org = uuid(body.organizationId, "organizationId");
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const hireDate = date(body.hireDate, "hireDate");
+      const checked = "expectedHireDate" in body;
+      const expected = checked && body.expectedHireDate ? date(body.expectedHireDate, "expectedHireDate") : null;
+      const day = (v: string | null | undefined) => (v ?? "").slice(0, 10);
       return {
-        compliance: await tx(async (db) => (await first(db, "select ogevia_api.set_caregiver_hire_date($1,$2,$3::date,$4,$5) as c", [
-          uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), date(body.hireDate, "hireDate"),
-          text(body.reason, "reason", 500, { required: true }), key])).c),
+        compliance: await tx(async (db) => {
+          if (checked) await refuseIfValueChanged<string | null>(db, record,
+            async () => ((await first(db, "select ogevia_api.get_caregiver_readiness($1,$2) as r", [org, record])).r as { hireDate?: string | null } | null)?.hireDate ?? null,
+            expected, hireDate, (a, b) => day(a) === day(b));
+          return (await first(db, "select ogevia_api.set_caregiver_hire_date($1,$2,$3::date,$4,$5) as c", [org, record, hireDate, text(body.reason, "reason", 500, { required: true }), key])).c;
+        }),
       };
     },
   },
@@ -4932,7 +4964,15 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const args = [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), travelRadius(body.radiusMiles), text(body.coverage, "coverage", 30)];
-      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_caregiver_travel_preference($1,$2,$3,$4) as r", args)).r) };
+      type Travel = { radiusMiles: number | null; coverage: string | null };
+      const checked = "expectedRadiusMiles" in body || "expectedCoverage" in body;
+      const expected: Travel = { radiusMiles: travelRadius(body.expectedRadiusMiles), coverage: text(body.expectedCoverage, "expectedCoverage", 30) };
+      return { status: await tx(async (db) => {
+        if (checked) await refuseIfValueChanged<Travel>(db, args[1] as string,
+          async () => { const r = (await first(db, "select ogevia_api.get_caregiver_travel_preference($1,$2) as r", [args[0], args[1]])).r as Partial<Travel> | null; return r ? { radiusMiles: r.radiusMiles ?? null, coverage: r.coverage ?? null } : undefined; },
+          expected, { radiusMiles: args[2] as number | null, coverage: args[3] as string | null }, (a, b) => a.radiusMiles === b.radiusMiles && (a.coverage ?? null) === (b.coverage ?? null));
+        return (await first(db, "select ogevia_api.set_caregiver_travel_preference($1,$2,$3,$4) as r", args)).r;
+      }) };
     },
   },
   "GET /v1/caregivers/{caregiverRecordId}/cpr-tb/receipts": {
@@ -5345,11 +5385,18 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const args = [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), text(body.zip, "zip", 5, { required: true })];
-      if (body.city === undefined) {
-        await tx((db) => db.query("select ogevia_api.set_caregiver_zip($1,$2,$3)", args));
-      } else {
-        await tx((db) => db.query("select ogevia_api.set_caregiver_zip($1,$2,$3,$4)", [...args, text(body.city, "city", 100)]));
-      }
+      type Home = { zip: string | null; city: string | null };
+      const checked = "expectedZip" in body;
+      const expected: Home = { zip: text(body.expectedZip, "expectedZip", 5), city: text(body.expectedCity, "expectedCity", 100) };
+      const city = body.city === undefined ? undefined : text(body.city, "city", 100);
+      await tx(async (db) => {
+        if (checked) await refuseIfValueChanged<Home>(db, args[1] as string,
+          async () => { const l = (await first(db, "select ogevia_api.get_matching_zip($1,$2,'caregiver') as location", [args[0], args[1]])).location as Partial<Home> | null; return { zip: l?.zip ?? null, city: l?.city ?? null }; },
+          // a save that sends no city leaves the city as it is, so only the ZIP is compared then
+          expected, { zip: args[2] as string, city: city ?? null }, (a, b) => (a.zip ?? "") === (b.zip ?? "") && (city === undefined || sameText(a.city, b.city)));
+        if (city === undefined) await db.query("select ogevia_api.set_caregiver_zip($1,$2,$3)", args);
+        else await db.query("select ogevia_api.set_caregiver_zip($1,$2,$3,$4)", [...args, city]);
+      });
       return { saved: true };
     },
   },
