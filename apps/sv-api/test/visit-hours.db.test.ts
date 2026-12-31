@@ -1,4 +1,5 @@
 // 0178 through the real handler: GET /v1/visits/active carries the caregiver's hours when asked, and nothing on a database without the function. SYNTHETIC data only.
+import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
@@ -38,5 +39,14 @@ describe("visit hours over HTTP", () => {
     expect((await call(w.caregiverA1, {})).body).toEqual({ visit: null });
     expect((await call(w.caregiverA2, ask)).status).toBeGreaterThanOrEqual(403);
     expect((await call(w.caregiverA1, { visitId: "nope" })).status).toBe(400);
+    // 0179: a reason is asked of everyone but an EOR Flexible caregiver
+    const startWith = async () => (await h(event("POST /v1/visit-punch/unscheduled", { sub: w.caregiverA1.sub, key: randomUUID(), body: { organizationId: w.orgA, clientId: f.client, serviceId: f.service, intent: "arrival", latitude: 34.05, longitude: -118.24, accuracyM: 12 } })));
+    expect(r.body.hours.scheduleFree).toBe(false);
+    expect((await startWith()).statusCode).toBe(400);
+    await db.admin.query("update ogevia.caregiver_records set hire_type = 'eor', scheduling_mode = 'flexible' where linked_user_id = $1", [w.caregiverA1.userId]);
+    expect((await call(w.caregiverA1, ask)).body.hours.scheduleFree).toBe(true);
+    const started = await startWith();
+    expect(started.statusCode, started.body).toBe(200);
+    expect(JSON.parse(started.body)).toMatchObject({ outcome: "saved" });
   });
 });

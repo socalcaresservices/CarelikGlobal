@@ -590,8 +590,9 @@ export function ServiceVerificationPage() {
   const wave1 = !!backend.wave1;
   // A visit with no scheduled shift is provisional and needs a reason. The server decides whether a shift matches;
   // the field shows when nothing is scheduled for this client, or when the server asked for a reason.
+  const scheduleFree = !!visitHours?.scheduleFree || !!clientsQuery.data?.some((c) => c.schedule_free);
   const needsUnscheduledReason =
-    wave1 && !selectedShiftId && (!selectedClient?.next_scheduled_starts_at || serverWantsReason);
+    wave1 && !scheduleFree && !selectedShiftId && (!selectedClient?.next_scheduled_starts_at || serverWantsReason);
 
   function chooseClient(clientId: string) {
     // Tapping the card that is already selected (for example the one chosen for you when only one visit is scheduled) must not reset the service, shift or reason.
@@ -871,9 +872,11 @@ export function ServiceVerificationPage() {
                       </button>
                       {showUnscheduled ? (
                         <div className="mt-2 space-y-2" data-testid="unscheduled-path">
-                          <p className="rounded-2xl bg-amber-50 p-3 text-xs text-amber-900">
-                            <span className="font-semibold">{t("cg.visit.list.provisional.label")}</span> {t("cg.visit.list.provisional.body")}
-                          </p>
+                          {scheduleFree ? null : (
+                            <p className="rounded-2xl bg-amber-50 p-3 text-xs text-amber-900">
+                              <span className="font-semibold">{t("cg.visit.list.provisional.label")}</span> {t("cg.visit.list.provisional.body")}
+                            </p>
+                          )}
                           <ClientChoiceList
                             t={t}
                             heading={t("cg.visit.list.unscheduled")}
@@ -924,7 +927,7 @@ export function ServiceVerificationPage() {
                       ))}
                     </dd>
                   </dl>
-                  {!selectedClient.next_scheduled_starts_at ? (
+                  {!selectedClient.next_scheduled_starts_at && !scheduleFree ? (
                     <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
                       {t("cg.visit.notOnSchedule")}
                     </p>

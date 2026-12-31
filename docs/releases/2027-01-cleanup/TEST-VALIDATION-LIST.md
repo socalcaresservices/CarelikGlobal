@@ -111,3 +111,19 @@ People, Office access limits, Turn limits on. Give the test Manager and Schedule
 | 57 | F4 | People, click a Manager or Administrator | Read the panel | "Approve background checks" and "Extend CPR/TB dates" show Allowed or Not allowed | |
 
 H8 is line 13. Screen labels are as on `4aec2d41`; part D was run locally by Session 2 on synthetic data, not on TEST. About 35 minutes.
+
+## E. Verify Visit, EOR and latest fixes (after `0178` and `0179` are on TEST)
+
+Also needed: a test EOR caregiver on Flexible scheduling with no shift, and a test Direct Hire caregiver.
+
+| # | Rows | Do this | It passes when | Yes/No |
+|---|---|---|---|---|
+| 58 | Verify Visit | As a test caregiver, open Verify Visit and choose the client; start, then end | Authorized, Used and Available show before and after; after ending, Used goes up by the visit and the three add up | |
+| 59 | Verify Visit | Give a test caregiver 8 worked hours today (test records), then try to start another visit | Refused with "Call the office"; no 8 or 40 hour limit is named | |
+| 60 | Verify Visit | End a visit that runs past 8 hours | The real end time is kept; the office sees "Over limit" | |
+| 61 | EOR | As the EOR Flexible caregiver with no shift, start and end a visit | No reason is asked and no routine review | |
+| 62 | EOR | As the Direct Hire caregiver with no shift, start a visit | A reason is still asked and the office reviews it | |
+| 63 | B8 | Open one caregiver's hire type in two tabs; save in the first, then in the second | The second says someone else changed the record; nothing is overwritten | |
+| 64 | D6 | Open Readiness for a record with an expired CPR or TB | It reads "Overdue" | |
+| 65 | G11 | With All offices chosen, open a recurring series and an entered outage record | Each shows its office | |
+
