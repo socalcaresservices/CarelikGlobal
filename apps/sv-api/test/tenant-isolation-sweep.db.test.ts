@@ -354,6 +354,7 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "userIds") return [ids.userId];
   if (name === "covers") return ["cpr"];   // 0173: the checks a one-shift exception names
   if (name === "expected" && route === "POST /v1/shift-override") return ["hours:daily_hour_limit"];   // 0176: the blocks the Owner was shown
+  if (name === "replacementCaregiverRecordId") return ids.caregiverRecordId;   // 0183: the office's decision may name a replacement caregiver
   if (name === "exceptionIds") return [randomUUID()];
   if (name === "shiftIds") return [randomUUID()];   // 0167: the shift bulk actions take a list; an id of another agency is skipped   // 0165: bulk close takes a list; an id of another agency (or none) is skipped, never closed
   if (name === "intervals") return [{ startsAt: new Date(Date.now() + 86_400_000).toISOString(), endsAt: new Date(Date.now() + 90_000_000).toISOString() }];
@@ -550,7 +551,8 @@ describe("role sweep inside org A: a caregiver, a scheduler and a manager are re
 
   it("caregiver A2: every GET answer is the stranger's answer (nothing) except her own scoped data, and none shows another caregiver's visit, shift, record, approval, authorization, document, hold or name", async () => {
     const OWN_SCOPE = ["GET /v1/appearance", "GET /v1/attention", "GET /v1/branding", "GET /v1/clients/assigned", "GET /v1/document-types", "GET /v1/experience-tags", "GET /v1/experience/me",
-      "GET /v1/my-pickup-decisions", "GET /v1/care-reports", "GET /v1/operational-overrides", "GET /v1/my-sms", "GET /v1/notification-center", "GET /v1/notification-preferences", "GET /v1/notification-settings", "GET /v1/notifications", "GET /v1/work-hour-policy"];
+      "GET /v1/my-pickup-decisions", "GET /v1/care-reports", "GET /v1/operational-overrides", "GET /v1/my-sms", "GET /v1/notification-center", "GET /v1/notification-preferences", "GET /v1/notification-settings", "GET /v1/notifications", "GET /v1/work-hour-policy",
+      "GET /v1/assignment-change-requests"];       // 0183: her own requests only (none here)
     const o = ids;
     const forbidden: Record<string, string> = { [o.visitId!]: "A1's signed visit", [o.lateVisitId!]: "A1's second visit", [o.caregiverRecordId!]: "A1's Care Team record", [o.userId!]: "A1's user id",
       [o.assignmentId!]: "A1's assignment", [o.confirmationRequestId!]: "A3's confirmation request", [o.billingApprovalId!]: "billing approval", [o.adjustmentId!]: "rounding adjustment",

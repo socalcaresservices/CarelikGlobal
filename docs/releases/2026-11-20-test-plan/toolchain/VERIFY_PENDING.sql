@@ -425,6 +425,18 @@ select 'Caregiver own hire type ' || :'expect',
                  and not coalesce(has_function_privilege('public', to_regprocedure('ogevia_api.my_hire_type(uuid)')::oid, 'execute'), true) end, ''
  where :'mig' = '0182'
 union all
+select 'Assignment change requests ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.assignment_change_requests') is null and to_regproc('ogevia_api.submit_assignment_change_request') is null
+                 and to_regproc('ogevia_api.list_assignment_change_requests') is null and to_regproc('ogevia_api.decide_assignment_change_request') is null
+                 and to_regproc('ogevia_api.reply_assignment_change_request') is null
+            else to_regclass('ogevia.assignment_change_requests') is not null
+                 and (select c.relrowsecurity from pg_class c where c.oid = to_regclass('ogevia.assignment_change_requests'))
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.submit_assignment_change_request')::oid, 'execute'), false)
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.reply_assignment_change_request')::oid, 'execute'), false)
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.list_assignment_change_requests')::oid, 'execute'), false)
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.decide_assignment_change_request')::oid, 'execute'), false) end, ''
+ where :'mig' = '0183'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

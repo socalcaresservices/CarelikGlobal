@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { OfficeChangeRequests } from "./change-requests";
 import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@carelik/ui";
@@ -245,6 +246,7 @@ export function ActionNeededPage() {
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">The list could not be loaded. Check your connection, then <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>Retry</button>.</p> : null}
       {backupReminder ? <BackupReminderLine text={backupReminder} /> : null}
+      <OfficeChangeRequests />
       <nav aria-label="Action needed views" className="flex flex-wrap gap-1.5 text-sm" data-testid="tier-tabs">
         {[{ key: "", label: "All" }, ...TIERS.map((t) => ({ key: t.key, label: t.label }))].map((t) => {
           const active = (tierDef?.key ?? "") === t.key && !group;

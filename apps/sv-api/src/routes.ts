@@ -341,6 +341,13 @@ async function refuseIfValueChanged<T>(db: Queryable, record: string, read: () =
 }
 const sameText = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 /** 0179: whether the signed-in caregiver visits without a shift or a reason. False until the database has the rule. */
+/** 0182: a caregiver's own hire type on each of their own memberships, so the screen can land Direct Hire on My Schedule and EOR on My clients. Read only when the function exists. */
+async function addOwnHireType(db: Queryable, memberships: Array<Record<string, unknown>>): Promise<void> {
+  if ((await first(db, "select to_regprocedure('ogevia_api.my_hire_type(uuid)') is not null as ok", [])).ok !== true) return;
+  for (const m of memberships) {
+    if (m.role === "caregiver") m.hireType = (await first(db, "select ogevia_api.my_hire_type($1) as hire_type", [m.organizationId])).hire_type ?? null;
+  }
+}
 async function scheduleFree(db: Queryable, org: string): Promise<boolean> {
   if ((await first(db, "select to_regprocedure('ogevia_api.is_schedule_free(uuid)') is not null as ok", [])).ok !== true) return false;
   return (await first(db, "select ogevia_api.is_schedule_free($1) as ok", [org])).ok === true;
@@ -562,12 +569,7 @@ export const ROUTES: Record<string, Route> = {
         // The first successful call after the temporary password was changed marks first sign-in (0025).
         await db.query("select ogevia_api.note_my_sign_in()");
         const memberships = await rows(db, "select * from ogevia_api.get_my_context()", []);
-        // 0182: a caregiver's own hire type, so the screen can land Direct Hire on My Schedule and EOR on My clients. Read only when the function exists.
-        if ((await first(db, "select to_regprocedure('ogevia_api.my_hire_type(uuid)') is not null as ok", [])).ok === true) {
-          for (const m of memberships as Array<Record<string, unknown>>) {
-            if (m.role === "caregiver") m.hireType = (await first(db, "select ogevia_api.my_hire_type($1) as hire_type", [m.organizationId])).hire_type ?? null;
-          }
-        }
+        await addOwnHireType(db, memberships as Array<Record<string, unknown>>);
         const [profile] = await rows(db, "select display_name from ogevia_api.get_my_profile()", []);
         // Staff invitations waiting for this person's acceptance (0087). Read only when the function exists, so this route keeps working on a database that has not applied 0087.
         const hasInvitations = ((await db.query("select to_regprocedure('ogevia_api.list_my_staff_invitations()') is not null as ok")).rows[0] as { ok: boolean }).ok;
@@ -2266,6 +2268,58 @@ export const ROUTES: Record<string, Route> = {
       const outcome = await tx(async (db) =>
         ((await db.query("select ogevia_api.end_assignment($1, $2, $3, $4, $5) as outcome", [org, assignment, end, reason, key])).rows[0] as { outcome: string }).outcome);
       return { outcome };
+    },
+  },
+
+  // Assignment change requests (0183). A request changes nothing by itself: the office uses Unassign / Reassign / Assign and marks it completed.
+  // One list for two readers: the office sees the requests it may see; a caregiver sees only their own, without the office-only fields.
+  "GET /v1/assignment-change-requests": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      return tx(async (db) => {
+        // A database that has not applied 0183 answers with an empty list and no data.
+        if ((await first(db, "select to_regprocedure('ogevia_api.list_assignment_change_requests(uuid)') is not null as ok", [])).ok !== true) return { available: false, office: false, requests: [] };
+        const j = (await first(db, "select ogevia_api.list_assignment_change_requests($1) as j", [org])).j as { office: boolean; requests: Array<Record<string, unknown>> };
+        const requests = j.office ? flagDuplicates(j.requests, await duplicateNames(db, org, { clients: true, caregivers: true }), { client: true, caregiver: true }) : j.requests;
+        return { available: true, office: j.office, requests };
+      });
+    },
+  },
+
+  // The caregiver sends a request, or (with requestId) answers the office's question on their own request.
+  "POST /v1/assignment-change-requests": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      const org = uuid(body.organizationId, "organizationId");
+      if (body.requestId !== undefined && body.requestId !== null) {
+        const request = uuid(body.requestId, "requestId");
+        const reply = text(body.reply, "reply", 500, { required: true });
+        return { request: await tx(async (db) => (await first(db, "select ogevia_api.reply_assignment_change_request($1,$2,$3) as j", [org, request, reply])).j) };
+      }
+      const kind = oneOf(body.kind, "kind", ["remove_client", "reassignment", "additional_client", "temporary_change", "compatibility_concern", "safety_concern", "other"] as const);
+      const client = optionalUuid(body.clientId, "clientId");
+      const date = optionalDate(body.effectiveDate, "effectiveDate");
+      const reason = text(body.reason, "reason", 500, { required: true });
+      const comments = text(body.confidentialComments, "confidentialComments", 1000);
+      return { request: await tx(async (db) => (await first(db, "select ogevia_api.submit_assignment_change_request($1,$2,$3,$4,$5,$6,$7) as j", [org, kind, client, date, reason, comments, key])).j) };
+    },
+  },
+
+  "POST /v1/assignment-change-requests/{requestId}/decision": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const request = uuid(p(event).requestId, "requestId");
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const action = oneOf(body.action, "action", ["review", "clarify", "approve", "decline", "complete"] as const);
+      const note = text(body.note, "note", 500);
+      const replacement = optionalUuid(body.replacementCaregiverRecordId, "replacementCaregiverRecordId");
+      const date = optionalDate(body.effectiveDate, "effectiveDate");
+      const expected = body.expectedStatus === undefined || body.expectedStatus === null ? null : oneOf(body.expectedStatus, "expectedStatus", ["pending", "under_review", "approved", "declined", "completed"] as const);
+      return { request: await tx(async (db) => (await first(db, "select ogevia_api.decide_assignment_change_request($1,$2,$3,$4,$5,$6,$7) as j", [org, request, action, note, replacement, date, expected])).j) };
     },
   },
 

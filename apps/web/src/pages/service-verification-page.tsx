@@ -1,5 +1,6 @@
 import { AFTER_END_MESSAGE, WINDOW_CLOSED_MESSAGE, endTimingMessage, startTimingMessage } from "@/lib/visit-timing";
 import { EndByReminder, VisitHoursPanel } from "@/aws/visit-hours";
+import { CaregiverChangeRequests } from "@/aws/change-requests";
 import { useVisitHours } from "@/aws/visit-hours-data";
 import { useI18n } from "@/i18n/core";
 import type { MessageKey } from "@/i18n/en";
@@ -799,6 +800,7 @@ export function ServiceVerificationPage() {
               {!selectedClient && (clientsQuery.data?.length ?? 0) > 0 ? (
                 <ClientChoiceList t={t} label={t("cg.visit.myClients")} clients={[...scheduledToday, ...notScheduledToday]} onChoose={chooseClient} />
               ) : null}
+              {!selectedClient && clientsQuery.isSuccess ? <CaregiverChangeRequests t={t} clients={clientsQuery.data} /> : null}
 
               {selectedClient ? (
                 <div

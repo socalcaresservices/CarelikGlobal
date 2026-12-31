@@ -38,6 +38,7 @@ export const SWITCHED_PATHS: readonly RegExp[] = [
   /^\/v1\/caregivers\/[^/]+\/readiness-override$/, /^\/v1\/readiness-overrides(\/[^/]+\/revoke)?$/,
   /^\/v1\/caregivers\/[^/]+\/cpr-tb\/received$/,
   /^\/v1\/caregivers\/[^/]+\/shift-exceptions$/, /^\/v1\/shift-exceptions\/[^/]+\/revoke$/, /^\/v1\/shift-override(\/preview)?$/,   // 0173 (shiftExceptions switch)
+  /^\/v1\/assignment-change-requests(\/[^/]+\/decision)?$/,   // 0183 (assignmentRequests switch)
   /^\/v1\/office-profile$/, /^\/v1\/services\/[^/]+\/offices$/, /^\/v1\/caregivers\/[^/]+\/(travel-preference|cpr-tb\/receipts)$/,   // 0172 (officeProfile switch)
   /^\/v1\/office-branding$/, /^\/v1\/operations-readiness$/, /^\/v1\/offices\/[^/]+\/branding$/,
   /^\/v1\/staff\/duplicates$/, /^\/v1\/staff\/merge-preview$/, /^\/v1\/staff-merges(\/[^/]+\/undo)?$/, /^\/v1\/staff\/[^/]+\/merge$/, /^\/v1\/imports(\/[^/]+(\/rollback)?)?$/,
