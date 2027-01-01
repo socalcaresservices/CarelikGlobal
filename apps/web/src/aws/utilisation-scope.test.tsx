@@ -6,7 +6,12 @@ import { clientRows } from "./client-utilisation-model";
 import { kpiTotals } from "./dashboard-kpi-model";
 import { DEFAULT_SCOPE, MULTIPLE, UNASSIGNED, applyScope, programKey, rangeMonths, scopeFromParams, scopeText, scopeToParams, type Scope, type ScopeContext, type TaggedRow } from "./utilisation-scope";
 
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+// The Utilisation tab takes "this month" from the real date in the agency's time zone, and the fixtures below treat 2026-12 as the current month.
+// Pin only the clock's Date to mid-December 2026 (noon in Los Angeles), so the suite does not change with the calendar (it failed from 2027-01-01).
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-12-15T20:00:00Z"));
+
+afterEach(() => cleanup());
 const r = (o: Partial<TaggedRow>): TaggedRow => ({ month: "2026-12", clientId: "c1", clientCode: "K1", clientName: "Client One", serviceId: "s1", serviceCode: "PC", serviceName: "Personal care", authorizationLineageId: "a1", authorizationVersion: 1, periodStart: "2026-12-01", periodEnd: "2026-12-31", authorizedMinutes: 6000, workedMinutes: 3200, confirmedMinutes: 3000, billableMinutes: 3000, humanApprovedMinutes: 0, reservedMinutes: 600, remainingMinutes: 2400, ...o } as TaggedRow);
 const ctx = (o: Partial<ScopeContext> = {}): ScopeContext => ({ clientCounty: new Map([["c1", "Orange"], ["c2", "Los Angeles"]]), clientPrimaryOffice: new Map([["c1", "o1"]]), clientStatus: new Map([["c1", "active"], ["c2", "discharged"]]), program: null, ...o });
 const sc = (o: Partial<Scope>): Scope => ({ ...DEFAULT_SCOPE, ...o });
@@ -109,9 +114,6 @@ describe("Utilisation tab", () => {
   }, 60000);
   it("Currently available (this month) and Historical unused (completed months) are separate; neither is the sum", async () => {
     const left = (m: string) => [r({ month: m, periodStart: `${m}-01`, remainingMinutes: m === "2026-12" ? 600 : 1800, hoursLeftMinutes: m === "2026-12" ? 600 : 1800 })];
-    // "This month" in these figures is December 2026: pin the date (only Date, so timers still run) or the test fails once the month changes.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-15T20:00:00Z"));
     renderAws("/?tab=utilisation&range=3", ["visits.read"], { ...quiet, "GET /v1/reports/monthly-chain": ({ url }) => json(200, { rows: left(url.searchParams.get("monthStart")!.slice(0, 7)) }) });
     await waitFor(() => expect(screen.getByTestId("kpi-unused")).toHaveTextContent("90 hr"), { timeout: 20000 });
     expect(screen.getByTestId("kpi-available")).toHaveTextContent("10 hr");
