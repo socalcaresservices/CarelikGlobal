@@ -11,7 +11,7 @@ import { useReceipts, type Receipt } from "../office-profile-data";
 import { WORK_STATUS_LABEL } from "../care-team-admin";
 import { OVERRIDE_BADGE_TEXT, type ReadinessItem } from "./readiness-data";
 import { NoRestriction, RecordRow, RecordTable, StatusChip, cardClass, linkButton, rowButton } from "../profile-ui";
-import { useSchedulingHold } from "./readiness-holds";
+import { useRequirementNames, useSchedulingHold } from "./readiness-holds";
 import { chipFor, dateLine } from "./readiness-chip";
 import { OverrideDetails } from "./readiness-override";
 import { ShiftExceptions } from "./shift-exception";
@@ -49,6 +49,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   const { activeOrganizationId, hasPermission } = useOrganization();
   const [panel, setPanel] = useState<Panel>(null);
   const isDoc = item.requirement === "cpr" || item.requirement === "tb";
+  const requirementNames = useRequirementNames(isDoc);
   const overrides = useReadinessOverrides(caregiverRecordId, isDoc && canCompliance);   // available only where the release switch is on
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const [f, setF] = useState(EMPTY);
@@ -118,7 +119,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   if (isDoc && waiver === "awaiting_review" && hasPermission("documents.manage")) actions.unshift(<Link key="review" to={`/care-team/${caregiverRecordId}?tab=documents`} className={btn}>Review document</Link>);
   const chip = chipFor(item);
   const received = waiver === "received" ? receipt : undefined;
-  const name = isDoc ? (item.requirement === "cpr" ? "CPR" : "TB") : item.label;
+  const name = isDoc ? requirementNames[item.requirement]! : item.label;
   const detail = extraDetail(item, chip.label);
   const signin = item.requirement === "signin";
   const status = (

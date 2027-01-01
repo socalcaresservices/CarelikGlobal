@@ -122,6 +122,13 @@ describe("Readiness: work approval and agency setup are not mixed with schedulin
     expect(document.body).not.toHaveTextContent(/Eligible to schedule/i);
   });
 
+  it("CPR and TB read as the agency's own document names, in the row and in the hold sentence", async () => {
+    const r = approved({}, [item("cpr", "CPR certificate", "flexible", "problem", "Expired", { blocksShifts: true, nextAction: "upload" }), item("tb", "TB clearance", "flexible", "met", "Verified", { metOn: "2026-11-20" })]);
+    at("readiness", { ...base(r), "GET /v1/document-requirements": () => json(200, { setup: { requirements: [{ requirement: "cpr", documentTypeId: "type-cpr", documentTypeName: "CPR/FIRST AID" }, { requirement: "tb", documentTypeId: "type-tb", documentTypeName: "TB TEST" }] } }) });
+    await waitFor(() => expect(screen.getByTestId("scheduling-hold")).toHaveTextContent("CPR/FIRST AID expired."));
+    expect(within(screen.getByTestId("readiness-checklist")).getByText("TB TEST")).toBeInTheDocument();
+  });
+
   it("an independent hold from the server's compliance read (here the background check) is shown with its actual reason next to Approved, and the unset CPR/TB type is not listed as a hold", async () => {
     const r = approved({}, [item("background", "Background check", "hard", "unmet", "Not approved", { nextAction: "verify" }), item("training", "Required training", "hard", "met", "Done", { nextAction: "reopen" }), item("signin", "App sign-in", "hard", "met", "Signed in"),
       item("cpr", "CPR certificate", "flexible", "problem", "Document type not set up", { nextAction: "upload" }), item("tb", "TB clearance", "flexible", "problem", "Document type not set up", { nextAction: "upload" })]);
