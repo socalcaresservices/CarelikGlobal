@@ -21,6 +21,22 @@ VITE_SUPABASE_ANON_KEY = "sb_publishable_ChZMVbL6XTaE78wJ2ft6bg_9JCGIRUV"
 directory = "apps/netlify-functions/functions"
 node_bundler = "esbuild"
 
+# www.ogevia.com (and ogevia.com) only forward to the app on AWS (Owner decision, 01/01/2027).
+# These rules name the public address, so deploy previews and the netlify.app address are not affected.
+# They must stay ABOVE the catch-all below: the first matching rule wins. 302 (temporary) on purpose,
+# so the address can later serve a public page without browsers remembering the old forward.
+[[redirects]]
+from = "https://www.ogevia.com/*"
+to = "https://app.ogevia.com/:splat"
+status = 302
+force = true
+
+[[redirects]]
+from = "https://ogevia.com/*"
+to = "https://app.ogevia.com/:splat"
+status = 302
+force = true
+
 [[redirects]]
 from = "/*"
 to = "/index.html"

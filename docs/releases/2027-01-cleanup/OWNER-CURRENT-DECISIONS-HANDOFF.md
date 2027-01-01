@@ -263,3 +263,10 @@ Item 9, checked 01/01/2027 UTC from the public sites (no sign-in, no data read):
 Item 10, Session 2's reading (inferred, not confirmed by the Owner or the old lead): every caregiver needs a verified background check and an approval for each service they work, such as Respite, entered in Production on the caregiver's Readiness. Session 2 cannot see Production and does not know how many are entered. Anyone missing one appears on the Caregiver holds page or is refused at assignment.
 
 **Owner, direct to Session 2, 01/01/2027 UTC:** "Build the button" (after seeing the picture): the "Manage shifts" text link on Schedule becomes a button beside Add shift named "Cancel or archive old shifts". It opens the same panel; no rule, route or server code changes. Web only; not on TEST or Production. And: "Keep it about snap shots for now": the snapshot `ogevia-prd-january-202701010429` is kept; nothing is removed.
+
+**Owner, direct to Session 2, 01/01/2027 UTC:** "yes, redirect www.ogevia.com to app.ogevia.com", then "Add redirect to repo". Done by Session 2 with the Owner's approval:
+- A redirect-only deploy was published to the Netlify project `carelikglobal` (the site behind `www.ogevia.com`). Checked from outside: `/`, `/schedule` and a link with a query all answer 302 to the same path on `app.ogevia.com`, which loads. AWS Production and `app.ogevia.com` were not touched.
+- `netlify.toml` now carries the same rule for `www.ogevia.com` and `ogevia.com`, so a build from the repository keeps the forward. Not verified by a Netlify build: none has run since 10/14/2026.
+- To undo in Netlify: project `carelikglobal`, Deploys, the deploy of 10/14/2026, Publish deploy.
+- The old site's three payment functions no longer answer on `www`. The current app does not use them.
+- The Owner stated there is no real client data in the old Supabase database and the subject is closed. The "Ogevia Candidate Hiring Demo" project is left alone (the deploy-preview settings in `netlify.toml` still point to it). The Owner may delete the paused "Carelik" project; nothing here needs it.
