@@ -1,10 +1,15 @@
 -- READ-ONLY production pre-flight for the January release (migrations 0170-0185, 0187, 0188; 0186 held). Names of database objects and counts only: no row data.
 -- Run it days before the release and again on the night:   bash PRD_READONLY_SQL.sh PRD_JANUARY_PREFLIGHT.sql
 -- 1. The ledger must read 168 rows, last 0169, before the release.
--- 2. TABLES the release changes that ogevia_owner (the role the migrations run as) does not own. EXPECT NO ROWS. Any row here makes its migration stop with
---    "must be owner of table" (nothing is changed when that happens, but the release cannot continue): report it before the release night.
+-- 2. TABLES the release changes that ogevia_owner (the role the migrations run as) does not own. A row here makes its migration stop with "must be owner of table"
+--    (nothing is changed when that happens) UNLESS the table is one the tool hands over. Found on production 01/01/2027: ogevia.client_qr_cards and
+--    ogevia.missing_visit_reason_labels, both owned by the admin login. PRD_PENDING_LEDGER.sh hands exactly these two to ogevia_owner inside 0171's own transaction
+--    when OGEVIA_ALIGN_TABLE_OWNER=tables is set. ANY OTHER TABLE in this list: stop and report it before the release night.
 -- 3. FUNCTIONS the release changes that ogevia_owner does not own. Rows here are EXPECTED and handled: PRD_PENDING_LEDGER.sh hands each one to ogevia_owner inside
 --    the migration's own transaction when OGEVIA_ALIGN_OWNER=functions is set (the same step as every release since 0145).
+-- 4. For the two tables of point 2: who owns each, and whether the hand-over will go through. "hand-over will proceed" means the present owner can act as
+--    ogevia_owner, so its own functions keep reading the table under 0171's row rules. "hand-over will STOP ..." means the tool refuses and changes nothing.
+-- 5. Functions of that owner that use either table (information: these are the ones the check in point 4 protects, for example QR check-in and visit start).
 -- The two lists are derived from the migrations themselves and kept true by infra/aws/db/test/prd-january-objects.db.test.ts.
 begin read only;
 select 'ledger (rows/last)' as check, count(*)::text || '/' || max(version) as value from ogevia_meta.schema_migrations
@@ -63,4 +68,15 @@ select 'function to be handed to ogevia_owner by the migration step' as finding,
     'ogevia_api.set_shift_location_override', 'ogevia_api.set_worker_requirement_rule', 'ogevia_api.start_onboarding', 'ogevia_api.system_coverage_digest_claim', 'ogevia_api.update_caregiver',
     'ogevia_api.update_client', 'ogevia_api.verify_background_check'
  ) order by 2;
+select n.nspname || '.' || c.relname as table_to_hand_over, c.relowner::regrole::text as owner, o.rolsuper as owner_is_superuser, o.rolbypassrls as owner_skips_row_rules,
+       pg_has_role(c.relowner, 'ogevia_owner'::regrole, 'USAGE') as owner_acts_as_ogevia_owner,
+       case when o.rolsuper or o.rolbypassrls or pg_has_role(c.relowner, 'ogevia_owner'::regrole, 'USAGE') then 'hand-over will proceed'
+            when exists (select 1 from pg_proc p join pg_namespace pn on pn.oid = p.pronamespace where pn.nspname in ('ogevia', 'ogevia_api') and p.proowner = c.relowner and p.prosrc ~ ('\m' || c.relname || '\M'))
+            then 'hand-over will STOP: the owner has functions that use the table and cannot act as ogevia_owner' else 'hand-over will proceed' end as verdict
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_roles o on o.oid = c.relowner
+ where c.relkind = 'r' and n.nspname = 'ogevia' and c.relname = any (string_to_array('client_qr_cards missing_visit_reason_labels', ' ')) and c.relowner <> 'ogevia_owner'::regrole order by 1;
+select c.relname as table_used, pn.nspname || '.' || p.proname as function_of_the_table_owner, p.prosecdef as runs_as_its_owner
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_proc p on p.proowner = c.relowner join pg_namespace pn on pn.oid = p.pronamespace
+ where c.relkind = 'r' and n.nspname = 'ogevia' and c.relname = any (string_to_array('client_qr_cards missing_visit_reason_labels', ' ')) and c.relowner <> 'ogevia_owner'::regrole
+   and pn.nspname in ('ogevia', 'ogevia_api') and p.prosrc ~ ('\m' || c.relname || '\M') order by 1, 2;
 rollback;

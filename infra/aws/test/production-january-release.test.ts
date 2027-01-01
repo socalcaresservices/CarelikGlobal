@@ -31,7 +31,7 @@ describe("PRODUCTION_JANUARY_RELEASE.sh", () => {
   });
   it("the migrations step needs the snapshot, hands functions over inside each transaction, and stops at the first migration that is not applied and verified", () => {
     const s = step("migrations");
-    for (const needle of ["snap;", "OGEVIA_ALIGN_OWNER=functions", "PRD_PENDING_LEDGER.sh apply $m", 'grep -q "^VERIFIED $m after apply\\.$"', "exit 2", "PRD_PENDING_LEDGER.sh verify 0188", "FROM"]) expect(s, needle).toContain(needle);
+    for (const needle of ["snap;", "export OGEVIA_ALIGN_OWNER=functions OGEVIA_ALIGN_TABLE_OWNER=tables", "PRD_PENDING_LEDGER.sh apply $m", 'grep -q "^VERIFIED $m after apply\\.$"', "exit 2", "PRD_PENDING_LEDGER.sh verify 0188", "FROM"]) expect(s, needle).toContain(needle);
     expect(ledger).toContain('echo "VERIFIED $MIG after apply."');
   });
   it("the code step runs only the reviewed January change set, after 0188 verifies, with the snapshot, the TEST code hash and the live route count", () => {

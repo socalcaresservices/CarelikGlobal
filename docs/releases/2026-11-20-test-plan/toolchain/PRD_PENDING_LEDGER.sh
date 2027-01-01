@@ -222,12 +222,51 @@ case "$MODE" in
       echo "OWNER ALIGNMENT (explicit owner decision): any of $ALIGN_FN not owned by ogevia_owner -> owner ogevia_owner, in the same transaction as $MIG"
       PRE+=(-c "do \$\$ declare r record; begin for r in select p.oid::regprocedure as sig, p.proowner::regrole::text as prev from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname || '.' || p.proname = any (string_to_array('$ALIGN_FN', ' ')) and p.proowner::regrole::text <> 'ogevia_owner' loop raise notice 'ownership of % aligned to ogevia_owner (was %)', r.sig, r.prev; execute format('alter function %s owner to ogevia_owner', r.sig); end loop; end \$\$")
     fi
+    # Production-only difference (found 2027-01-01 by PRD_JANUARY_PREFLIGHT.sql): two tables 0171 changes were created by hand under the admin login, so ogevia_owner cannot add
+    # its row rules to them ("must be owner of table"). With OGEVIA_ALIGN_TABLE_OWNER=tables (an explicit owner decision, same pattern as the functions above) the migration first
+    # hands ONLY the listed tables that ogevia_owner does not own to ogevia_owner, INSIDE the same transaction: if the migration fails, the ownership change rolls back with it.
+    # Guard: a table is handed over only if its present owner can act as ogevia_owner (superuser, BYPASSRLS, or a member of ogevia_owner), or owns no function that uses the table.
+    # Otherwise the run stops and nothing changes: such a function would lose sight of the table once ogevia_owner owns it. The previous owner is then given every right on the
+    # table back (by the new owner), so it can do on the table what it could before. Each table handed over is printed as a NOTICE (name, previous owner).
+    case "$MIG" in
+      0171) ALIGN_TBL="ogevia.client_qr_cards ogevia.missing_visit_reason_labels";;
+      *) ALIGN_TBL="";;
+    esac
+    # TBL-HANDOVER-SQL-BEGIN
+    TBL_HANDOVER_SQL='do $t$ declare r record; f text; begin
+  for r in select c.oid::regclass::text as tbl, c.relname, c.relowner, c.relowner::regrole::text as prev,
+                  (o.rolsuper or o.rolbypassrls or pg_has_role(c.relowner, $r$ogevia_owner$r$, $r$USAGE$r$)) as acts_as_owner
+             from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_roles o on o.oid = c.relowner
+            where c.relkind = $r$r$r$ and n.nspname || $r$.$r$ || c.relname = any (string_to_array($r$__TABLES__$r$, $r$ $r$)) and c.relowner <> $r$ogevia_owner$r$::regrole order by 1 loop
+    if not r.acts_as_owner then
+      select string_agg(p.oid::regprocedure::text, $r$, $r$ order by 1) into f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname in ($r$ogevia$r$, $r$ogevia_api$r$) and p.proowner = r.relowner and p.prosrc ~ ($r$\m$r$ || r.relname || $r$\M$r$);
+      if f is not null then raise exception $r$table % is NOT handed over: its owner % cannot act as ogevia_owner and owns functions that use the table (%). Nothing was changed.$r$, r.tbl, r.prev, f; end if;
+    end if;
+    execute format($r$alter table %s owner to ogevia_owner$r$, r.tbl);
+    perform set_config($r$ogevia.handed_tables$r$, concat_ws($r$ $r$, nullif(current_setting($r$ogevia.handed_tables$r$, true), $r$$r$), r.tbl || $r$=$r$ || r.prev), true);
+    raise notice $r$ownership of table % aligned to ogevia_owner (was %)$r$, r.tbl, r.prev;
+  end loop; end $t$'
+    # TBL-HANDOVER-SQL-END
+    # TBL-GRANT-SQL-BEGIN
+    TBL_GRANT_SQL='do $t$ declare e text; begin
+  foreach e in array string_to_array(coalesce(current_setting($r$ogevia.handed_tables$r$, true), $r$$r$), $r$ $r$) loop
+    if e = $r$$r$ then continue; end if;
+    execute format($r$grant all on table %s to %I$r$, split_part(e, $r$=$r$, 1), split_part(e, $r$=$r$, 2));
+    raise notice $r$previous owner % keeps every right on table %$r$, split_part(e, $r$=$r$, 2), split_part(e, $r$=$r$, 1);
+  end loop; end $t$'
+    # TBL-GRANT-SQL-END
+    POSTROLE=()
+    if [[ -n "$ALIGN_TBL" && "${OGEVIA_ALIGN_TABLE_OWNER:-}" == tables ]]; then
+      echo "TABLE OWNER ALIGNMENT (explicit owner decision): any of $ALIGN_TBL not owned by ogevia_owner -> owner ogevia_owner, in the same transaction as $MIG; the previous owner keeps every right on the table"
+      PRE+=(-c "${TBL_HANDOVER_SQL//__TABLES__/$ALIGN_TBL}"); POSTROLE=(-c "$TBL_GRANT_SQL")
+    fi
     set +e
     psql -X --no-password -v ON_ERROR_STOP=1 -1 \
       -c "select pg_advisory_xact_lock($LOCK)" \
       -c "do \$\$ begin if exists (select 1 from ogevia_meta.schema_migrations where version = '$MIG') then raise exception 'Migration already recorded; do not reapply'; end if; end \$\$" \
       ${PRE[@]+"${PRE[@]}"} \
-      -c "set local role ogevia_owner" -f "$UP" -c "reset role" \
+      -c "set local role ogevia_owner" ${POSTROLE[@]+"${POSTROLE[@]}"} -f "$UP" -c "reset role" \
       -c "insert into ogevia_meta.schema_migrations(version,name,checksum) values ('$MIG','$STEM.sql','$UP_SHA')" 2>&1 | sed -E 's#postgres://[^ ]*#postgres://<redacted>#g'
     rc=${PIPESTATUS[0]}; set -e
     [[ "$rc" == 0 ]] || stop "apply failed; the transaction rolled back, nothing changed"
@@ -240,8 +279,24 @@ case "$MODE" in
   rollback)
     [[ "$NEWER" == 0 ]] || stop "a newer migration is applied; roll back newest first"
     ROW="$(Q "select count(*) from ogevia_meta.schema_migrations where version = '$MIG' and name = '$STEM.sql' and checksum = '$UP_SHA'")"; [[ "$ROW" == 1 ]] || stop "$MIG not recorded with this checkout's checksum"
+    # Optional, 0171 only: OGEVIA_RESTORE_TABLE_OWNER=<role> gives the two tables 0171's apply handed to ogevia_owner back to that role, in the same transaction as the rollback.
+    # Not needed for safety (the hand-over guard already proved the previous owner loses nothing); it exists to return to the exact earlier ownership on purpose.
+    # TBL-RESTORE-SQL-BEGIN
+    TBL_RESTORE_SQL='do $t$ declare r record; begin
+  for r in select c.oid::regclass::text as tbl from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            where c.relkind = $r$r$r$ and n.nspname || $r$.$r$ || c.relname = any (string_to_array($r$__TABLES__$r$, $r$ $r$)) and c.relowner = $r$ogevia_owner$r$::regrole order by 1 loop
+    execute format($r$alter table %s owner to %I$r$, r.tbl, $r$__ROLE__$r$);
+    raise notice $r$ownership of table % returned to %$r$, r.tbl, $r$__ROLE__$r$;
+  end loop; end $t$'
+    # TBL-RESTORE-SQL-END
+    RESTORE=()
+    if [[ "$MIG" == 0171 && -n "${OGEVIA_RESTORE_TABLE_OWNER:-}" ]]; then
+      [[ "$OGEVIA_RESTORE_TABLE_OWNER" =~ ^[a-z_][a-z0-9_]{0,62}$ && "$OGEVIA_RESTORE_TABLE_OWNER" != ogevia_owner ]] || stop "OGEVIA_RESTORE_TABLE_OWNER must be a plain role name other than ogevia_owner"
+      R="${TBL_RESTORE_SQL//__TABLES__/ogevia.client_qr_cards ogevia.missing_visit_reason_labels}"; RESTORE=(-c "${R//__ROLE__/$OGEVIA_RESTORE_TABLE_OWNER}")
+      echo "TABLE OWNER RESTORE (explicit owner decision): ogevia.client_qr_cards and ogevia.missing_visit_reason_labels -> owner $OGEVIA_RESTORE_TABLE_OWNER, in the same transaction as the rollback"
+    fi
     set +e
-    psql -X --no-password -v ON_ERROR_STOP=1 -1 -c "select pg_advisory_xact_lock($LOCK)" -c "set local role ogevia_owner" -f "$DOWN" -c "reset role" -c "delete from ogevia_meta.schema_migrations where version = '$MIG'" 2>&1 | sed -E 's#postgres://[^ ]*#postgres://<redacted>#g'
+    psql -X --no-password -v ON_ERROR_STOP=1 -1 -c "select pg_advisory_xact_lock($LOCK)" -c "set local role ogevia_owner" -f "$DOWN" -c "reset role" ${RESTORE[@]+"${RESTORE[@]}"} -c "delete from ogevia_meta.schema_migrations where version = '$MIG'" 2>&1 | sed -E 's#postgres://[^ ]*#postgres://<redacted>#g'
     rc=${PIPESTATUS[0]}; set -e; [[ "$rc" == 0 ]] || stop "rollback failed; the transaction rolled back, nothing changed"
     echo "ROLLED BACK $MIG and removed its ledger row, in one transaction." ;;
 esac

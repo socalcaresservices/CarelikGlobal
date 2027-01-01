@@ -67,12 +67,23 @@ describe("production preparation for the January migrations", () => {
   });
   it("the pre-flight finds a table or function that ogevia_owner does not own, and is silent when it owns them all", async () => {
     const clean = await readOnly("PRD_JANUARY_PREFLIGHT.sql");
-    expect(clean[1]).toEqual([]); expect(clean[2]).toEqual([]);
-    await db.admin.query("alter table ogevia.shifts owner to postgres"); await db.admin.query("alter function ogevia_api.office_begin_read(uuid) owner to postgres");
+    expect(clean[1]).toEqual([]); expect(clean[2]).toEqual([]); expect(clean[3]).toEqual([]); expect(clean[4]).toEqual([]);
+    // A role that cannot act as ogevia_owner owns one of the two hand-over tables and a function that reads it: the pre-flight says the hand-over will stop, and names the function.
+    const loner = `prd_pre_loner_${process.pid}`;
+    await db.admin.query(`create role ${loner} nologin; grant usage on schema ogevia to ${loner}; alter table ogevia.client_qr_cards owner to ${loner}`);
+    await db.admin.query(`create function ogevia.pre_loner_reads_cards() returns bigint language sql security definer as $f$ select count(*) from ogevia.client_qr_cards $f$; alter function ogevia.pre_loner_reads_cards() owner to ${loner}`);
+    await db.admin.query("alter table ogevia.shifts owner to postgres"); await db.admin.query("alter table ogevia.missing_visit_reason_labels owner to postgres"); await db.admin.query("alter function ogevia_api.office_begin_read(uuid) owner to postgres");
     try {
       const found = await readOnly("PRD_JANUARY_PREFLIGHT.sql");
-      expect(found[1]!.map((r) => r.object)).toEqual(["ogevia.shifts"]); expect(found[2]!.map((r) => r.object)).toEqual(["ogevia_api.office_begin_read"]);
-    } finally { await db.admin.query("alter table ogevia.shifts owner to ogevia_owner"); await db.admin.query("alter function ogevia_api.office_begin_read(uuid) owner to ogevia_owner"); }
+      expect(found[1]!.map((r) => r.object)).toEqual(["ogevia.client_qr_cards", "ogevia.missing_visit_reason_labels", "ogevia.shifts"]); expect(found[2]!.map((r) => r.object)).toEqual(["ogevia_api.office_begin_read"]);
+      expect(found[3]!.map((r) => [r.table_to_hand_over, r.owner, r.verdict])).toEqual([
+        ["ogevia.client_qr_cards", loner, "hand-over will STOP: the owner has functions that use the table and cannot act as ogevia_owner"],
+        ["ogevia.missing_visit_reason_labels", "postgres", "hand-over will proceed"]]);
+      expect(found[4]!.map((r) => [r.table_used, r.function_of_the_table_owner, r.runs_as_its_owner])).toEqual([["client_qr_cards", "ogevia.pre_loner_reads_cards", true]]);
+    } finally {
+      await db.admin.query("drop function ogevia.pre_loner_reads_cards(); alter table ogevia.client_qr_cards owner to ogevia_owner; alter table ogevia.missing_visit_reason_labels owner to ogevia_owner");
+      await db.admin.query(`revoke usage on schema ogevia from ${loner}; drop role ${loner}`);
+      await db.admin.query("alter table ogevia.shifts owner to ogevia_owner"); await db.admin.query("alter function ogevia_api.office_begin_read(uuid) owner to ogevia_owner"); }
   });
   it("the record counts are numbers only and count a client without an office", async () => {
     const [records, g10] = await readOnly("PRD_JANUARY_COUNTS.sql");

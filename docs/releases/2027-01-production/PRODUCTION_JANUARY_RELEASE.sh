@@ -53,7 +53,9 @@ hash)    # read-only: the hash of the Handler code that is live on TEST (the acc
 routes)  # read-only: the live production route count (415 expected before this release; 435 after)
   R=$(live_routes); echo "live production routes: $R"; echo "now run:  export OGEVIA_EXPECT_ROUTES=$R";;
 migrations)   # CHANGES PRODUCTION. One migration per run, each in one transaction with its ledger row. Resume after a stop with FROM=<migration>.
-  at_rel; snap; export OGEVIA_ALIGN_OWNER=functions; mkdir -p /tmp/prdwork
+  # OGEVIA_ALIGN_TABLE_OWNER=tables acts in 0171 only: it hands ogevia.client_qr_cards and ogevia.missing_visit_reason_labels (owned by the admin login in production) to
+  # ogevia_owner inside 0171's own transaction, and gives the previous owner every right on them back. Approved by the Owner as part of the GO (PRODUCTION_PLAN.md).
+  at_rel; snap; export OGEVIA_ALIGN_OWNER=functions OGEVIA_ALIGN_TABLE_OWNER=tables; mkdir -p /tmp/prdwork
   for m in $MIGS; do
     [[ -z "${FROM:-}" || ! "$m" < "$FROM" ]] || continue
     bash $TC/PRD_PENDING_LEDGER.sh apply $m 2>&1 | tee /tmp/prdwork/january-apply-$m.log || true   # the check on the next line decides; a failed apply rolled its transaction back

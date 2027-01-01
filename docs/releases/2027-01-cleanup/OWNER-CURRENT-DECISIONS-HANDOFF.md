@@ -223,3 +223,12 @@ Tests: every list read by six kinds of person is identical before the migration,
 Decisions it leaves with the Owner: the production GO; the five switches going on together (cprTbReceived, officeAccess, officeProfile, shiftExceptions, assignmentRequests: 20 routes); the merge to `main`. Office limits stay OFF at the release.
 
 Found while preparing: in Production, functions older than the releases are not owned by the role migrations run as. The January migrations change 136 such functions (81 in 0171 alone), many from inside do-blocks. The hand-over lists are derived by applying each migration to a copy, and the whole release (18 applies, then 18 rollbacks) is rehearsed locally under that ownership (`prd-january-objects`, `prd-january-ownership`). Not known until the read-only pre-flight runs on Production: whether the 98 tables the release changes are all owned by that role there.
+
+**Relayed by the lead, 01/01/2027 UTC (typed by the Owner in the lead's session, not in Session 2's; recorded as relayed):**
+- "all clients are temecula office for now" (G10: the Owner sets each client's office in the app; no script and no Production data change is requested).
+- "i nwill extend them on the 1st, lets move on, i will not schdule any onr in the next 24 hrs, do not use this to hold back go live" (CPR/TB records: not a go-live blocker).
+
+**Production pre-flight, relayed by the lead, 01/01/2027 UTC.** The Owner ran `PRD_JANUARY_PREFLIGHT.sql` on Production (read-only) at `e46e6468`: ledger 168/0169, no January migration recorded. Two tables the release changes are owned by `ogevia_admin`: `ogevia.client_qr_cards`, `ogevia.missing_visit_reason_labels`. 0171 would have been refused on them.
+
+**Fix prepared by Session 2 (PREPARED, NOT RUN; nothing on Production):** `PRD_PENDING_LEDGER.sh` hands exactly these two tables to `ogevia_owner` inside 0171's own transaction when `OGEVIA_ALIGN_TABLE_OWNER=tables` is set (the wrapper sets it), gives the previous owner every right on them back, and refuses, changing nothing, if that owner cannot act as `ogevia_owner` while owning functions that use the table. The pre-flight now prints the verdict per table in advance. Rehearsed under that ownership: refusal without the hand-over, 18 applies, 18 rollbacks, optional restore of the earlier owner. **New decision for the Owner, part of the GO:** the owner of those two tables changes in Production.
+
