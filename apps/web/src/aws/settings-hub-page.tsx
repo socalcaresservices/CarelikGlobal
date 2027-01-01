@@ -23,6 +23,7 @@ export function SettingsHubPage() {
     { title: "People and access", entries: [
       { to: "/settings/staff-types", label: "Staff types", about: "The types of staff and caregivers the agency uses.", show: hasPermission("staff.read") },
       { to: "/settings/roles", label: "Roles and permissions", about: "What each role may see and do.", show: hasPermission("staff.read") },
+      { to: "/accounts", label: "Sign-in accounts", about: "Turn a person's sign-in on or off.", show: hasPermission("accounts.manage") },
     ] },
     { title: "Scheduling and visits", entries: [
       { to: "/settings/visit-rules", label: "Visit rules", about: "How far worked time may differ from the scheduled shift before a visit goes to review.", show: canOrg },

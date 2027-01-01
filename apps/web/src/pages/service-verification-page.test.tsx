@@ -222,6 +222,17 @@ describe("ServiceVerificationPage v3", () => {
     expect(screen.queryByRole("list", { name: "My clients" })).not.toBeInTheDocument();
   });
 
+  it("warns on the start screen when it is too early for the scheduled shift, in agency time", async () => {
+    mockRpcImplementation();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-08-24T18:00:00.000Z"));   // 11:00 AM Pacific, shift at 2:30 PM
+    try {
+      renderPage();
+      fireEvent.click(await screen.findByRole("button", { name: /Client C-104/ }));
+      await screen.findByRole("group", { name: "Visit details" });
+      expect(await screen.findByTestId("timing-warning")).toHaveTextContent("You're early. Your shift starts at 2:30 PM.");
+    } finally { clock.mockRestore(); }
+  });
+
   it("shows client, service, date and scheduled times, then starts exactly that client-service pair", async () => {
     mockRpcImplementation();
     renderPage();

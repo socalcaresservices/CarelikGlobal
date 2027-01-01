@@ -535,6 +535,22 @@ export function AwsShell({ children }: PropsWithChildren) {
                 <span className={cn(collapsed && "sr-only")}>{ct("cg.shell.nav.appearance")}</span>
               </Link>
             ) : null}
+            {/* Every settings page this person may open, including those that are not tabs (audit 2027-01, U1). */}
+            {staff ? (
+              <Link
+                to="/settings"
+                aria-current={location.pathname === "/settings" ? "page" : undefined}
+                onClick={() => isMobile && setDrawerOpen(false)}
+                onMouseEnter={(e) => showTip("All settings", e.currentTarget)}
+                onFocus={(e) => showTip("All settings", e.currentTarget)}
+                onMouseLeave={() => setTip(null)}
+                onBlur={() => setTip(null)}
+                className={cn(itemClass(location.pathname === "/settings"), "min-h-[44px] md:min-h-[30px] py-0.5 text-[13px]")}
+              >
+                <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className={cn(collapsed && "sr-only")}>All settings</span>
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={() => confirmLeave(() => void signOut())}

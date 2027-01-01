@@ -156,6 +156,8 @@ describe("sidebar: expanded", () => {
     expect(screen.getByText("person@example.test")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Profile" }).getAttribute("href")).toBe("/profile");
     expect(screen.getByRole("link", { name: "Appearance" }).getAttribute("href")).toBe("/settings/appearance");
+    // In the menu footer and on the offices page itself: both reach the settings pages that are not tabs.
+    for (const a of screen.getAllByRole("link", { name: "All settings" })) expect(a.getAttribute("href")).toBe("/settings");
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 
@@ -172,6 +174,7 @@ describe("sidebar: expanded", () => {
     expect(Object.keys(hrefs(nav)).sort()).toEqual(["Availability", "My Schedule", "My documents", "Verify Visit"]);
     expect(within(nav).getAllByTestId("nav-section").map((e) => e.querySelector("button")?.textContent)).toEqual(["My Work"]);
     expect(screen.queryByRole("link", { name: "Appearance" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "All settings" })).toBeNull();
     expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument();
   });
 

@@ -16,7 +16,7 @@ export function VisitsEvvTabs({ active, verificationOn, needsActionCount }: { ac
     { key: "corrections", label: "Corrections & audit", to: "/verification?report=corrections_audit", show: verificationOn },
   ];
   return (
-    <nav aria-label="Visits and EVV" className="space-y-2 print:hidden" data-testid="visits-evv-tabs">
+    <nav aria-label="Visit views" className="space-y-2 print:hidden" data-testid="visits-evv-tabs">
       <div className="flex flex-wrap gap-2">
         {tabs.filter((t) => t.show).map((t) => (
           <Link key={t.key} to={t.to} aria-current={t.key === active ? "page" : undefined}

@@ -482,7 +482,7 @@ function BillingTimePanel({ pending, tz, onChange }: { pending: ApprovePending; 
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-slate-600">Scheduled</dt>
         <dd data-testid="scheduled-time">{r.scheduledStartsAt ? `${clockText(r.scheduledStartsAt, tz)} – ${clockText(r.scheduledEndsAt, tz)} · ${formatDuration(r.scheduledMinutes ?? 0)}` : "Not scheduled"}</dd>
-        <dt className="text-slate-600">Actual (EVV)</dt>
+        <dt className="text-slate-600">Actual</dt>
         <dd data-testid="evv-time">{r.timeIn ? `${clockText(r.timeIn, tz)} – ${clockText(r.timeOut, tz)} · ${formatDuration(r.workedMinutes ?? 0)} worked` : `${formatDuration(r.workedMinutes ?? 0)} worked`}</dd>
         <dt className="text-slate-600">Eligible</dt>
         <dd>{formatDuration(eligible)}</dd>

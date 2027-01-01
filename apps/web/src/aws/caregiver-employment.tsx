@@ -149,7 +149,7 @@ function EmploymentPanel({ caregiverRecordId, d, onChanged }: { caregiverRecordI
                 <li>{d.hasSignIn ? "App sign-in will be suspended." : "There is no app sign-in yet (nothing to suspend); the caregiver cannot be invited or scheduled."}</li>
                 <li>{afterLast.length} future shift{afterLast.length === 1 ? "" : "s"} after the last day worked will be marked as needing coverage{afterLast.length ? ":" : "."}
                   {afterLast.length ? <ul className="list-none pl-0">{afterLast.slice(0, 5).map((s) => <li key={s.shiftId}>{formatDateTime(s.startsAt)} · {s.clientCode ?? "client"} · {s.serviceName ?? "service"}</li>)}{afterLast.length > 5 ? <li>and {afterLast.length - 5} more</li> : null}</ul> : null}</li>
-                <li>Kept: worked hours, visits and EVV records, payroll, billing, documents and the audit trail. Compliance reminders stop. Nothing is deleted.</li>
+                <li>Kept: worked hours, visit records, payroll, billing, documents and the audit trail. Compliance reminders stop. Nothing is deleted.</li>
               </ul>
               <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy} onClick={() => void submit(status)}>{busy ? "Saving..." : "Confirm"}</Button><Button type="button" variant="secondary" onClick={() => setConfirming(false)}>Back</Button></div>
             </div>
