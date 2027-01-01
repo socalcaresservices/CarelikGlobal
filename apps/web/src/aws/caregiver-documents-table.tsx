@@ -101,7 +101,7 @@ export function CaregiverDocumentsTable({ caregiverRecordId, onReadiness }: { ca
     const received = item && (item.extra as { waiver?: string | null }).waiver === "received";
     const verified = d?.latestReviewStatus === "verified" ? whoWhen(d.reviewedByName, d.reviewedAt) : item?.state === "met" ? whoWhen(item.actorName, null) : null;
     return {
-      id: r.requirement, testId: `doc-${r.requirement}`, name: d?.documentTypeName ?? DOC_LABEL[r.requirement], doc: d,
+      id: r.requirement, testId: `doc-${r.requirement}`, name: d?.documentTypeName ?? type?.name ?? DOC_LABEL[r.requirement], doc: d,
       status: item && !setup ? chip(item) : <StatusChip tone={fallbackTone}>{label}</StatusChip>,
       date: received ? "Set after upload" : item ? dateLine(item) || "No date recorded" : r.validUntil && s.ok ? `Valid through ${reportDate(r.validUntil)}` : "No date recorded",
       verified, unverified: d?.latestVersionId || received ? "Not verified yet" : "Not received",
