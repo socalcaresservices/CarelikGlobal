@@ -3,6 +3,10 @@
 Status: **PREPARED, NOT RUN.** Nothing is on TEST or Production. PR 201. Website files only: no database, API, route or switch change.
 Run in AWS CloudShell (Oregon), one tab. Type confirmation words; never paste them. Stop at any FAIL or STOP and send the output.
 
+## Also goes out with this publish (merged to `main` by PR 199, not part of PR 201)
+A named shift clean-up button beside Add shift on the Schedule, and updated status words on the Documents page. Web files only.
+The local browser screens below were taken before PR 199 was merged in.
+
 ## What is already checked (development and local copy, synthetic data)
 - `pnpm test`, `typecheck`, `lint`, `build` pass. Database and API suites run in the GitHub `postgres` check: confirm it is green before step 1.
 - Local copy (screens in `evidence/`): a caregiver missing both documents uploads and approves CPR and TB on the Documents tab, and each block clears at once
