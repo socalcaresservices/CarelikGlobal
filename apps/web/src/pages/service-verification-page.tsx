@@ -317,6 +317,10 @@ export function ServiceVerificationPage() {
   // ambiguous network failure) reuse it so the server applies it once; any
   // change to what is being submitted gets a new key.
   const startKey = useRef(newIdempotencyKey());
+  // A new step starts at its top. The steps share one long page: without this, End visit (tapped near the bottom) leaves the caregiver at the bottom of the
+  // confirmation, past the times the client is asked to check. Declared before the error effect, so an error still wins.
+  const topRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { topRef.current?.scrollIntoView?.({ block: "start" }); }, [phase]);
   // The error banner sits at the top of the page but the Start button is far below it on a phone: bring a new error into view so a refused start is never silent.
   const errorRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [error]);
@@ -735,7 +739,7 @@ export function ServiceVerificationPage() {
           : "Ready";
 
   return (
-    <div className="mx-auto max-w-md pb-20">
+    <div ref={topRef} className="mx-auto max-w-md pb-20">
 
       <Card className="overflow-hidden rounded-3xl border-slate-200 p-3 shadow-sm sm:p-3">
         <div className="space-y-4">

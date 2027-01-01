@@ -507,6 +507,23 @@ describe("ServiceVerificationPage v3", () => {
     expect(screen.getByText("2 hr")).toBeInTheDocument();
   });
 
+  it("opens the confirmation at its top, not where End visit left the screen", async () => {
+    const seen: Array<{ element: Element; options: unknown }> = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, options?: unknown) { seen.push({ element: this, options }); };
+    try {
+      mockRpcImplementation({
+        get_active_service_visit_v3: { data: [activeVisit], error: null },
+        end_service_visit: { data: [{ visit_id: VISIT_ID, worked_minutes: 120, time_in: "2026-08-24T21:30:00.000Z", time_out: "2026-08-24T23:30:00.000Z" }], error: null },
+      });
+      const { container } = renderPage();
+      await screen.findByRole("button", { name: /End visit/ });
+      seen.length = 0;
+      await openConfirmation();
+      expect(seen).toContainEqual({ element: container.firstElementChild, options: { block: "start" } });
+    } finally { Element.prototype.scrollIntoView = original; }
+  });
+
   it("ends with a server timestamp and captures a client signature", async () => {
     mockRpcImplementation({
       get_active_service_visit_v3: { data: [activeVisit], error: null },
