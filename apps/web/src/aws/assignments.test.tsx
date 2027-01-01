@@ -8,6 +8,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAwsApiClient } from "@/lib/aws-api";
 import { AwsRoutes } from "./aws-root";
 
+// The assignment forms compare entered days with today's date, and the fixtures below use fixed days (a future last day of 2027-06-30, a past last day of 2026-10-05).
+// Pin only the clock's Date to mid-December 2026 (noon in Los Angeles), so the suite does not change with the calendar.
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-12-15T20:00:00Z"));
+
 
 const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
 const CLIENT = "cccccccc-0000-4000-8000-000000000001";
