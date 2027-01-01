@@ -215,12 +215,13 @@ Priority: **Now** (must do now), **Before sale** (before commercialization), **A
   - **Nobody has signed in since 2026-10-08.**
   - **Seven server functions are active.** Three accept calls without a sign-in: `process-events`, `submit-document-upload`, and one named `twilio-test`.
   - A second project, `Carelik`, is paused. A third, `Ogevia Candidate Hiring Demo`, is active.
-- **Not determined:** whether the 9 clients and 12 caregivers are real people or test entries (I did not open the records); whether `process-events` has its shared secret set; whether the payment webhook is still registered with the payment provider.
-- **Impact:** an unused system is still online with sign-in accounts, what may be real client and caregiver records, and a test function open to the internet. The public site still shows the old pricing page.
-- **Recommendation:** (1) confirm whether the records are real; (2) if anything is needed, export it; (3) replace `www.ogevia.com` with a simple page (C4); (4) pause the `CarelikGlobal` project and remove the three open functions, starting with `twilio-test`; (5) then delete the legacy code (A4).
+- **Owner, 2027-01-01:** three names in the old project are real people and are also in the live product; every other name is test data that is not needed. Nothing needs to be exported before shutdown.
+- **Not determined:** whether `process-events` has its shared secret set; whether the payment webhook is still registered with the payment provider.
+- **Impact:** an unused system is still online with sign-in accounts, records of three real people, and a test function open to the internet. The public site still shows the old pricing page.
+- **Recommendation:** (1) replace `www.ogevia.com` with a simple page (C4); (2) pause the `CarelikGlobal` project and remove the three open functions, starting with `twilio-test`; (3) then delete the legacy code (A4). Each step needs the Owner's go-ahead.
 - **Justification:** nobody has used it for almost three months, and it sits outside every control reviewed in this report.
 - **Implications:** `www.ogevia.com` needs its replacement page first, or the public site goes dark.
-- **If left unchanged:** possible real records stay exposed to whatever weakness the old system has, with nobody watching it, and you keep paying for it.
+- **If left unchanged:** the three real records stay exposed to whatever weakness the old system has, with nobody watching it, and you keep paying for it.
 - **Trade-offs:** the old application can no longer be opened; a paused project can be restored.
 - **Dependencies:** C4 (replacement public page) before the pause.
 - **Risk:** pausing before the public page is replaced takes `www.ogevia.com` down. Production (`app.ogevia.com`) does not use this system.
@@ -831,4 +832,4 @@ Ogevia is ready when all of these are true and evidenced on TEST:
 
 1. **Section 6:** confirm the 12 outstanding items are the ones you had in mind, and bulk-close the December leftovers.
 2. **S1, decided 2027-01-01:** family links end with the client, per client. Already in code; one TEST check needed. Open point: whether a terminated client's old link should stay dead if the client is reactivated (recommended).
-3. **S3:** are the 9 clients and 12 caregivers in the old Supabase project real people or test entries, and may it be paused once `www.ogevia.com` has a replacement page?
+3. **S3:** go-ahead to pause the old Supabase project once `www.ogevia.com` has a replacement page. The Owner confirmed on 2027-01-01 that nothing in it needs to be kept.
