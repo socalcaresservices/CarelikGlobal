@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, renderAws } from "./test-support";
+import { agencyMonth } from "./agency-clock";
 import { clientRows } from "./client-utilisation-model";
 import { kpiTotals } from "./dashboard-kpi-model";
 import { DEFAULT_SCOPE, MULTIPLE, UNASSIGNED, applyScope, programKey, rangeMonths, scopeFromParams, scopeText, scopeToParams, type Scope, type ScopeContext, type TaggedRow } from "./utilisation-scope";
@@ -113,7 +114,9 @@ describe("Utilisation tab", () => {
     expect((await screen.findAllByText("Unavailable", {}, { timeout: 20000 })).length).toBeGreaterThan(0);
   }, 60000);
   it("Currently available (this month) and Historical unused (completed months) are separate; neither is the sum", async () => {
-    const left = (m: string) => [r({ month: m, periodStart: `${m}-01`, remainingMinutes: m === "2026-12" ? 600 : 1800, hoursLeftMinutes: m === "2026-12" ? 600 : 1800 })];
+    // "This month" is the agency's real current month (the harness agency has no time zone, so the app's default applies). A fixed month here broke when the calendar moved on.
+    const now = agencyMonth("America/Los_Angeles");
+    const left = (m: string) => [r({ month: m, periodStart: `${m}-01`, remainingMinutes: m === now ? 600 : 1800, hoursLeftMinutes: m === now ? 600 : 1800 })];
     renderAws("/?tab=utilisation&range=3", ["visits.read"], { ...quiet, "GET /v1/reports/monthly-chain": ({ url }) => json(200, { rows: left(url.searchParams.get("monthStart")!.slice(0, 7)) }) });
     await waitFor(() => expect(screen.getByTestId("kpi-unused")).toHaveTextContent("90 hr"), { timeout: 20000 });
     expect(screen.getByTestId("kpi-available")).toHaveTextContent("10 hr");
