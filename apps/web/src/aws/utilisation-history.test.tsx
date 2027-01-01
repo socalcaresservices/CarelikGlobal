@@ -1,8 +1,13 @@
 // Utilisation by month: definitions, calendar order, equal-period comparison, failure and zero-data handling, role gating. SYNTHETIC data only.
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, renderAws } from "./test-support";
 import { monthFigures, monthList, percent, pointsChange, type HistoryRow } from "./utilisation-history-model";
+
+// The Dashboard section counts months back from the real date in the agency's time zone, and the fixtures below use fixed 2026 months
+// (e.g. "months before 2026-06 fail to load"). Pin only the clock's Date to mid-December 2026 (noon in Los Angeles), so the suite does not change with the calendar.
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-12-15T20:00:00Z"));
 
 afterEach(() => cleanup());
 const row = (over: Record<string, unknown>) => ({ serviceId: "s1", serviceCode: "PC", serviceName: "Personal care", clientCount: 1, authorizedMinutes: 6000, scheduledMinutes: 0, reservedMinutes: 0, workedMinutes: 0, billableMinutes: 0, reviewMinutes: 0, approvedMinutes: 0, remainingMinutes: 0, hoursLeftMinutes: 0, ...over }) as never;
