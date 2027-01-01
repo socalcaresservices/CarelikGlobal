@@ -338,14 +338,15 @@ DM_ROUTES = [
 ]
 
 
-def dm_delta(live, test, expected_routes=None):
-    """LIVE with the TEST Handler code and exactly the DM_ROUTES copied from TEST (their integration/authorizer references must already exist in LIVE)."""
+def dm_delta(live, test, expected_routes=None, routes=None, label='data management'):
+    """LIVE with the TEST Handler code and exactly the reviewed routes (DM_ROUTES unless given) copied from TEST (their integration/authorizer references must already exist in LIVE)."""
+    DM_ROUTES = globals()['DM_ROUTES'] if routes is None else routes
     new, key = patch_template(live, test, expected_routes)
     lk = set(route_keys(live))
-    assert not (set(DM_ROUTES) & lk), 'a data management route already exists in production; inspect before retrying'
+    assert not (set(DM_ROUTES) & lk), 'a %s route already exists in production; inspect before retrying' % label
     added = {k: v for k, v in test['Resources'].items() if v['Type'] == 'AWS::ApiGatewayV2::Route' and v['Properties']['RouteKey'] in set(DM_ROUTES)}
     got = sorted(v['Properties']['RouteKey'] for v in added.values())
-    assert got == sorted(DM_ROUTES), 'the TEST template does not hold exactly the %d reviewed data management routes' % len(DM_ROUTES)
+    assert got == sorted(DM_ROUTES), 'the TEST template does not hold exactly the %d reviewed %s routes' % (len(DM_ROUTES), label)
     assert not (set(added) & set(live['Resources'])), 'a route resource id already exists in production; inspect before retrying'
     ids = set(live['Resources'])
     def refs(x):
@@ -363,7 +364,8 @@ def dm_delta(live, test, expected_routes=None):
     return new, key
 
 
-def check_dm_changes(d):
+def check_dm_changes(d, routes=None):
+    DM_ROUTES = globals()['DM_ROUTES'] if routes is None else routes
     assert d['Status'] == 'CREATE_COMPLETE' and d['ExecutionStatus'] == 'AVAILABLE'
     adds, mods = 0, []
     for ch in d['Changes']:
@@ -382,6 +384,41 @@ def check_dm_changes(d):
                 assert typ in ('AWS::Lambda::Permission', 'AWS::ApiGatewayV2::Integration', 'AWS::Events::Rule') or (typ, rid) == SNS_DEPENDENT, 'unreviewed modified resource: %s %s' % (typ, rid)
     assert adds == len(DM_ROUTES), 'the change set must add exactly %d routes' % len(DM_ROUTES)
     assert len(mods) == 1, 'expected exactly one modified Handler'
+
+
+# January release (migrations 0170-0185, 0187, 0188; 0186 and its shiftSwap route are HELD): ONE reviewed change set = the TEST-accepted Handler code + exactly these
+# 20 API routes, which are the routes of the five switches cprTbReceived (1), officeAccess (4), officeProfile (6), shiftExceptions (6) and assignmentRequests (3).
+# No variable, IAM or other resource changes. Office limits are a database setting per agency (OFF by default, 0171): adding the officeAccess routes turns nothing on.
+JAN_ROUTES = [
+    'POST /v1/caregivers/{caregiverRecordId}/cpr-tb/received',
+    'GET /v1/office-access',
+    'POST /v1/office-access/grants',
+    'POST /v1/office-access/enforcement',
+    'GET /v1/office-access/history',
+    'GET /v1/office-profile',
+    'POST /v1/office-profile',
+    'POST /v1/services/{serviceId}/offices',
+    'GET /v1/caregivers/{caregiverRecordId}/travel-preference',
+    'POST /v1/caregivers/{caregiverRecordId}/travel-preference',
+    'GET /v1/caregivers/{caregiverRecordId}/cpr-tb/receipts',
+    'GET /v1/caregivers/{caregiverRecordId}/shift-exceptions',
+    'POST /v1/caregivers/{caregiverRecordId}/shift-exceptions',
+    'POST /v1/shift-exceptions/{exceptionId}/revoke',
+    'GET /v1/shift-override',
+    'POST /v1/shift-override/preview',
+    'POST /v1/shift-override',
+    'GET /v1/assignment-change-requests',
+    'POST /v1/assignment-change-requests',
+    'POST /v1/assignment-change-requests/{requestId}/decision',
+]
+JAN_HELD = ['POST /v1/shift-swaps']
+
+
+def jan_delta(live, test, expected_routes=None):
+    """The datamanagement shape with the January routes. The held shift-swap route must not be live on TEST or production: it would mean the release is not the approved one."""
+    for t, where in ((live, 'production'), (test, 'TEST')):
+        assert not (set(JAN_HELD) & set(route_keys(t))), 'the held shift-swap route exists on %s; this release does not include it' % where
+    return dm_delta(live, test, expected_routes, JAN_ROUTES, 'January')
 
 
 SD_ACCESS_MODES = ('management', 'all')
@@ -467,6 +504,12 @@ if __name__ == '__main__':
         print('PASS: the production template changes the Handler Code (asset key %s) and adds exactly the %d reviewed data management routes; nothing else' % (key, len(DM_ROUTES)))
     elif cmd == 'dm-changes':
         check_dm_changes(rd(sys.argv[2])); print('PASS: the change set adds exactly the %d reviewed routes and updates only the Handler Code' % len(DM_ROUTES))
+    elif cmd == 'jan-deploy':
+        new, key = jan_delta(rd(sys.argv[2]), rd(sys.argv[3]), int(sys.argv[5]) if len(sys.argv) > 5 else None)
+        pathlib.Path(sys.argv[4]).write_text(json.dumps(new, indent=2) + '\n')
+        print('PASS: the production template changes the Handler Code (asset key %s) and adds exactly the %d reviewed January routes; nothing else' % (key, len(JAN_ROUTES)))
+    elif cmd == 'jan-changes':
+        check_dm_changes(rd(sys.argv[2]), JAN_ROUTES); print('PASS: the change set adds exactly the %d reviewed routes and updates only the Handler Code' % len(JAN_ROUTES))
     elif cmd == 'sd-access':
         new = sd_access_delta(rd(sys.argv[2]), sys.argv[3], int(sys.argv[5]) if len(sys.argv) > 5 else None)
         pathlib.Path(sys.argv[4]).write_text(json.dumps(new, indent=2) + '\n')

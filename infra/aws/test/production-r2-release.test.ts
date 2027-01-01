@@ -350,6 +350,68 @@ it("the shell script's datamanagement step: attests 0167, typed words each way, 
   expect(r.status).not.toBe(0);
 });
 
+// ---- the january step (0170-0185, 0187, 0188; 0186 held): TEST Handler code + EXACTLY 20 reviewed routes, one change set ----
+const cdkJanRoutes = [...FAMILY.matchAll(/method: apigw\.HttpMethod\.([A-Z]+), path: "([^"]+)", feature: "(cprTbReceived|officeAccess|officeProfile|shiftExceptions|assignmentRequests)"/g)].map((m) => `${m[1]} ${m[2]}`);
+function jan(mutate?: (test: any, live: any) => void, expected = "1", routes: string[] = cdkJanRoutes) {
+  const live: any = tpl("old.zip"); const test: any = tpl("new.zip", "prod", "ogevia_sv_test");
+  routes.forEach((k, i) => { test.Resources[`JanRoute${i}`] = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: k, Target: { "Fn::Join": ["", ["integrations/", { Ref: "Integ1" }]] } } }; });
+  test.Resources.Integ1 = live.Resources.Integ1 = { Type: "AWS::ApiGatewayV2::Integration", Properties: {} };
+  mutate?.(test, live);
+  const d = mkdtempSync(join(tmpdir(), "r2jan-"));
+  for (const [n, x] of Object.entries({ live, test })) writeFileSync(join(d, `${n}.json`), JSON.stringify(x));
+  const r = py(["jan-deploy", join(d, "live.json"), join(d, "test.json"), join(d, "out.json"), expected]);
+  const out = r.status === 0 ? JSON.parse(readFileSync(join(d, "out.json"), "utf8")) : null; rmSync(d, { recursive: true, force: true }); return { r, out };
+}
+it("the plan's 20 January routes are exactly the CDK routes of the five January switches, and the held shift-swap route is not one of them (drift guard)", () => {
+  expect(cdkJanRoutes).toHaveLength(20);
+  const src = readFileSync(plan, "utf8");
+  const listed = [...src.slice(src.indexOf("JAN_ROUTES = [")).split("]\n")[0]!.matchAll(/'((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)].map((m) => m[1]);
+  expect([...listed].sort()).toEqual([...cdkJanRoutes].sort());
+  expect(listed).not.toContain("POST /v1/shift-swaps");
+  expect(src).toContain("JAN_HELD = ['POST /v1/shift-swaps']");
+  expect([...FAMILY.matchAll(/path: "([^"]+)", feature: "shiftSwap"/g)].map((m) => m[1])).toEqual(["/v1/shift-swaps"]);
+});
+it("jan-deploy puts the TEST Handler code on live and adds exactly the 20 routes; no variable or other resource changes", () => {
+  const { r, out } = jan(); expect(r.status, r.stderr).toBe(0);
+  expect(out.Resources.Handler886CB40B.Properties.Code.S3Key).toBe("new.zip");
+  expect(out.Resources.Handler886CB40B.Properties.Environment).toEqual(tpl("x").Resources.Handler886CB40B.Properties.Environment);
+  expect(Object.keys(out.Resources)).toHaveLength(Object.keys(tpl("x").Resources).length + 1 + 20);
+});
+it("jan-deploy refuses: a missing route, a wrong live count, a route already live, a dangling reference, and the held shift-swap route on TEST or production", () => {
+  expect(jan(undefined, "1", cdkJanRoutes.slice(1)).r.stderr).toContain("not hold exactly the 20");
+  expect(jan((_t, live) => { live.Resources.Old = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: cdkJanRoutes[0] } }; }, "2").r.stderr).toContain("already exists");
+  expect(jan(undefined, "9").r.stderr).toContain("route count");
+  expect(jan((_t, live) => { delete live.Resources.Integ1; }).r.stderr).toContain("do not exist in production");
+  const swap = { Type: "AWS::ApiGatewayV2::Route", Properties: { RouteKey: "POST /v1/shift-swaps" } };
+  expect(jan((test) => { test.Resources.Swap = swap; }).r.stderr).toContain("held shift-swap route exists on TEST");
+  expect(jan((_t, live) => { live.Resources.Swap = swap; }, "2").r.stderr).toContain("held shift-swap route exists on production");
+});
+it("jan-changes accepts exactly 20 added routes and a Handler Code-only modification, and nothing else", () => {
+  const d = mkdtempSync(join(tmpdir(), "r2jancs-"));
+  try {
+    const add = (i: number) => ({ ResourceChange: { LogicalResourceId: `JanRoute${i}`, ResourceType: "AWS::ApiGatewayV2::Route", Action: "Add" } });
+    const handler = { ResourceChange: { LogicalResourceId: "Handler886CB40B", ResourceType: "AWS::Lambda::Function", Action: "Modify", Replacement: "False", Scope: ["Properties"], Details: [{ Target: { Attribute: "Properties", Name: "Code" } }] } };
+    const adds = Array.from({ length: 20 }, (_, i) => add(i));
+    const run = (changes: unknown[]) => { writeFileSync(join(d, "cs.json"), JSON.stringify({ Status: "CREATE_COMPLETE", ExecutionStatus: "AVAILABLE", Changes: changes })); return py(["jan-changes", join(d, "cs.json")]); };
+    expect(run([...adds, handler]).status).toBe(0);
+    expect(run(adds).status).not.toBe(0);
+    expect(run([...adds.slice(1), handler]).status).not.toBe(0);
+    expect(run([...adds, add(20), handler]).status).not.toBe(0);
+    expect(run([...adds, { ResourceChange: { ...handler.ResourceChange, Details: [{ Target: { Attribute: "Properties", Name: "Environment" } }] } }]).status).not.toBe(0);
+    expect(run([...adds, handler, { ResourceChange: { LogicalResourceId: "IdentityPolicyX", ResourceType: "AWS::IAM::ManagedPolicy", Action: "Modify", Replacement: "False" } }]).status).not.toBe(0);
+    expect(run([...adds, handler, { ResourceChange: { ...add(0).ResourceChange, LogicalResourceId: "Gone", Action: "Remove" } }]).status).not.toBe(0);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+it("the shell script's january step: attests 0188, typed words each way, deletes an out-of-shape change set, checks the held route is absent, rollback restores the saved template", () => {
+  const s = readFileSync(sh, "utf8");
+  for (const needle of ["DEPLOY-PRODUCTION-JANUARY", "ROLLBACK-PRODUCTION-JANUARY", "OGEVIA_LEDGER_ATTESTED:-}\" == 0188", "jan-deploy", "jan-changes", "january-rollback.template.json", "OGEVIA_EXPECT_ROUTES + 20", "the held shift-swap route answers on production", "Office limits stay OFF"]) expect(s, needle).toContain(needle);
+  const block = s.slice(s.indexOf("\njanuary)\n"), s.indexOf("\nservicedelivery)\n"));
+  for (const guard of ["snapshot_gate; priv_check", "the live template changed since the capture", "the change set is outside the reviewed shape", "the TEST stack changed during the production step"]) expect(block, guard).toContain(guard);
+  expect(block).not.toMatch(/datamanagement|DATA-MANAGEMENT/);
+  const r = spawnSync("bash", [sh, "january"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
+  expect(r.status).not.toBe(0);
+});
+
 // ---- the sdaccess step: change ONLY SERVICE_DELIVERY_ACCESS from owner to management or all ----
 function sdAccess(mode: string, mutate?: (live: any) => void, expected = String(cdkSdRoutes.length + 1)) {
   const live: any = tpl("old.zip");

@@ -207,3 +207,19 @@ Tests: every list read by six kinds of person is identical before the migration,
 **Owner, direct to Session 2, 01/01/2027 UTC:** "Approve 0188 on TEST".
 
 **Relayed by the old lead, 01/01/2027 UTC (typed in the lead's session, not in Session 2):** on the two manual TEST checks for 0187 and 0188 the Owner typed "skip them for now, keep moving", then "theyare accepted". Recorded here as relayed: accepted on TEST without a manual test run; the evidence is the automated tests and the verified apply. The lead also asked Session 2 to build the Production release preparation (runbook, rollback, read-only G1 office list, G10 client offices) because its machine's disk is full. Session 2 has not started that: it is a change of assignment and waits for the Owner's own word.
+
+**Owner, direct to Session 2, 01/01/2027 UTC:** asked "Should I build the Production release preparation (documents and read-only checks only)?": "Build Production prep".
+
+**Production release preparation (Session 2, 01/01/2027 UTC). PREPARED, NOT RUN. Nothing was run against Production and nothing was deployed.**
+
+| Piece | Where | What it is |
+|---|---|---|
+| Runbook | `docs/releases/2027-01-production/PRODUCTION_PLAN.md` | Steps, typed words, expected output, acceptance list, rollback, checklist section E |
+| Wrapper | `docs/releases/2027-01-production/PRODUCTION_JANUARY_RELEASE.sh` | One script, one step per run, over the existing tools |
+| Migrations | `PRD_PENDING_LEDGER.sh` (extended) | 0170-0185, 0187, 0188. 0186 is refused by name and stepped over by the order check |
+| API | `production-r2-release.sh january` / `rollback-january` (new steps in the existing script) | TEST-accepted Handler code + exactly 20 reviewed routes; refuses if the shift-swap route exists on TEST or Production |
+| Read-only checks | `PRD_JANUARY_PREFLIGHT.sql`, `PRD_JANUARY_COUNTS.sql`, `PRD_G1_OFFICE_GAIN_LOSS.sql`, `PRD_G10_CLIENT_OFFICES.sql`, run through `PRD_READONLY_SQL.sh` | Ledger and ownership; I1/I2 counts before and after; G1 list; G10 list (client codes, never client names) |
+
+Decisions it leaves with the Owner: the production GO; the five switches going on together (cprTbReceived, officeAccess, officeProfile, shiftExceptions, assignmentRequests: 20 routes); the merge to `main`. Office limits stay OFF at the release.
+
+Found while preparing: in Production, functions older than the releases are not owned by the role migrations run as. The January migrations change 136 such functions (81 in 0171 alone), many from inside do-blocks. The hand-over lists are derived by applying each migration to a copy, and the whole release (18 applies, then 18 rollbacks) is rehearsed locally under that ownership (`prd-january-objects`, `prd-january-ownership`). Not known until the read-only pre-flight runs on Production: whether the 98 tables the release changes are all owned by that role there.

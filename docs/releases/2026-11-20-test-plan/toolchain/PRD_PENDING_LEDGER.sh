@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# PRODUCTION database (ogevia_prd): Release 2, Parent Portal and Release 3 migrations 0113-0169, ONE migration per run, each in ONE transaction with its ledger row.
+# PRODUCTION database (ogevia_prd): Release 2, Parent Portal and Release 3 migrations 0113-0169 and the January release 0170-0188 (0186 held), ONE migration per run, each in ONE transaction with its ledger row.
 # Counterpart of TEST_PENDING_LEDGER.sh with production guards. NOT YET RUN ANYWHERE. Nothing here is authorised to execute until the owner records the release GO
 # (CLAUDE.md section 0; docs/TESTING_AND_RELEASE_PROCESS.md; completed release checklist). Each run opens a temporary production access window (admin host gets the
 # application security group, restored on exit), opens a tunnel, and runs ONE mode:
 #
-#   PRD_PENDING_LEDGER.sh probe    <0113..0169>   read-only: ledger, prerequisites, strict numeric order, target absent
+#   PRD_PENDING_LEDGER.sh probe    <0113..0188>   read-only: ledger, prerequisites, strict numeric order, target absent
 #   PRD_PENDING_LEDGER.sh apply    <migration>    needs OGEVIA_DEPLOY_APPROVAL=<owner GO reference> + OGEVIA_PRD_SNAPSHOT=<manual snapshot id of ogevia-prod-postgres, available, < 24 h>
 #                                                 + you TYPE  PRODUCTION-APPLY-<migration>
 #   PRD_PENDING_LEDGER.sh verify   <migration>    read-only: ledger row with this checkout's checksum + VERIFY_PENDING.sql all true
-#   PRD_PENDING_LEDGER.sh rollback <migration>    needs OGEVIA_DEPLOY_APPROVAL; only the NEWEST applied of 0113-0169; you TYPE  PRODUCTION-ROLLBACK-<migration>
+#   PRD_PENDING_LEDGER.sh rollback <migration>    needs OGEVIA_DEPLOY_APPROVAL; only the NEWEST applied of 0113-0188; you TYPE  PRODUCTION-ROLLBACK-<migration>
 #
 # Guards: account 300094796789; instance ogevia-prod-postgres at the reviewed host, private, deletion-protected; admin host has exactly its one group before the window;
 # database must be ogevia_prd; apply requires every lower migration 0113..N-1 already recorded (no gaps, no skipping); the migration file and its rollback must exist.
@@ -20,7 +20,7 @@ export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2 AWS_PAGER='' AWS_CLI_AU
 A() { aws --cli-connect-timeout 5 --cli-read-timeout 60 "$@"; }
 stop() { echo "STOP: $*" >&2; exit 2; }
 MODE="${1:-}"; MIG="${2:-}"
-case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113..0169>";; esac
+case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113..0188>";; esac
 case "$MIG" in
   0113) STEM=0113_notifications; NEED="0091 0110 0111";;
   0114) STEM=0114_office_branding; NEED="0113";;
@@ -79,7 +79,27 @@ case "$MIG" in
   0167) STEM=0167_data_management; NEED="0166";;
   0168) STEM=0168_billing_review_adjustments; NEED="0167";;
   0169) STEM=0169_records_history_archived_by; NEED="0168";;
-  *) stop "migration must be one of 0113 to 0169";;
+  # January release (0170-0185, 0187, 0188). 0186 (shift swap) is HELD: not approved for production, so it has no entry here and the order check below steps over it.
+  0170) STEM=0170_cpr_tb_background_blocks; NEED="0169";;
+  0171) STEM=0171_office_access; NEED="0170";;
+  0172) STEM=0172_office_profile; NEED="0171";;
+  0173) STEM=0173_one_shift_exception; NEED="0172";;
+  0174) STEM=0174_override_rules; NEED="0173";;
+  0175) STEM=0175_office_gaps; NEED="0174";;
+  0176) STEM=0176_shift_override_save; NEED="0175";;
+  0177) STEM=0177_client_one_office; NEED="0176";;
+  0178) STEM=0178_caregiver_visit_hours; NEED="0177";;
+  0179) STEM=0179_eor_schedule_free; NEED="0178";;
+  0180) STEM=0180_cpr_tb_extension_allows_work; NEED="0179";;
+  0181) STEM=0181_caregiver_reinstatement; NEED="0180";;
+  0182) STEM=0182_my_hire_type; NEED="0181";;
+  0183) STEM=0183_assignment_change_requests; NEED="0182";;
+  0184) STEM=0184_status_words; NEED="0183";;
+  0185) STEM=0185_cover_eligibility; NEED="0184";;
+  0187) STEM=0187_preview_shared_caregiver; NEED="0185";;
+  0188) STEM=0188_office_scope_once; NEED="0185";;
+  0186) stop "0186 (shift swap) is held: it is not approved for production and is not part of this release";;
+  *) stop "migration must be one of 0113 to 0188 (0186 is held)";;
 esac
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${REPO:-$(cd "$HERE/../../../.." && pwd)}"
@@ -136,7 +156,8 @@ Q() { psql -X -At --no-password -v ON_ERROR_STOP=1 -c "$1" 2>&1 | sed -E 's#post
 LEDGER="$(Q 'select count(*)||'"'"'/'"'"'||max(version) from ogevia_meta.schema_migrations')"
 HAS_ROW="$(Q "select count(*) from ogevia_meta.schema_migrations where version = '$MIG'")"
 MISSING=""; for v in $NEED; do n="$(Q "select count(*) from ogevia_meta.schema_migrations where version = '$v'")"; [[ "$n" == 1 ]] || MISSING="$MISSING $v"; done
-GAPS=""; for n in $(seq 113 $((10#${MIG:2} - 1))); do v="0$n"; c="$(Q "select count(*) from ogevia_meta.schema_migrations where version = '$v'")"; [[ "$c" == 1 ]] || GAPS="$GAPS $v"; done
+HELD=" 0186 "   # held migrations are stepped over by the order check: they are not part of any approved production release
+GAPS=""; for n in $(seq 113 $((10#${MIG:2} - 1))); do v="0$n"; [[ "$HELD" == *" $v "* ]] && continue; c="$(Q "select count(*) from ogevia_meta.schema_migrations where version = '$v'")"; [[ "$c" == 1 ]] || GAPS="$GAPS $v"; done
 NEWER="$(Q "select count(*) from ogevia_meta.schema_migrations where version > '$MIG'")"
 echo "database: ogevia_prd   ledger (rows/last): $LEDGER   $MIG rows: $HAS_ROW   prerequisites missing:${MISSING:- none}   lower migrations missing:${GAPS:- none}   newer applied: $NEWER"
 verify_sql() { local out rows bad; out="$(psql -X -At --no-password -F '|' -v ON_ERROR_STOP=1 -v mig="$MIG" -v expect="$1" -f "$VERIFY" 2>&1)" || { echo "$out" | sed -E 's#postgres://[^ ]*#postgres://<redacted>#g'; return 1; }
@@ -179,6 +200,22 @@ case "$MODE" in
       0167) ALIGN_FN="ogevia_api.list_shifts ogevia.client_authorizations_guard_update";;
       0168) ALIGN_FN="ogevia_api.void_billing_approval ogevia.billing_approvals_rounding_guard";;
       0169) ALIGN_FN="ogevia_api.list_records_history";;
+      # 0170-0188: every function that existed before the migration and that it replaces, renames, drops or re-grants (0171, 0187 and 0188 do so from inside do-blocks, so the
+      # lists are derived by applying each migration to a copy and comparing, and kept true by infra/aws/db/test/prd-january-objects.db.test.ts; the apply itself is rehearsed under
+      # production-like ownership in prd-january-ownership.db.test.ts). Functions the January migrations themselves created are already owned by ogevia_owner and are skipped below.
+      0170) ALIGN_FN="ogevia.assert_legal_ready_for_visit ogevia.can_override ogevia.caregiver_readiness ogevia.compliance_blockers ogevia.compliance_commit_guard ogevia.compliance_evaluate ogevia.readiness_checks ogevia.start_service_visit ogevia.visit_continuity_flag_writer ogevia_api.approve_readiness_override ogevia_api.approve_signin_override ogevia_api.create_assignment ogevia_api.extend_cpr_tb_due_date ogevia_api.get_readiness_status ogevia_api.set_override_delegation ogevia_api.set_worker_requirement_rule ogevia_api.verify_background_check";;
+      0171) ALIGN_FN="ogevia.has_permission ogevia_api.approve_caregiver_for_work ogevia_api.assign_shift_caregiver ogevia_api.cancel_shift ogevia_api.clear_caregiver_contact_email ogevia_api.client_closure_impact ogevia_api.close_client_service ogevia_api.create_caregiver ogevia_api.create_client ogevia_api.create_client_authorization ogevia_api.create_shift ogevia_api.create_shift_series ogevia_api.ensure_client_document ogevia_api.get_caregiver_compliance ogevia_api.get_caregiver_email_status ogevia_api.get_caregiver_employment ogevia_api.get_caregiver_experience ogevia_api.get_caregiver_readiness ogevia_api.get_caregiver_signin_summary ogevia_api.get_client_experience_requirements ogevia_api.get_client_issue_history ogevia_api.get_client_readiness ogevia_api.get_client_service_location ogevia_api.get_expected_locations ogevia_api.get_matching_zip ogevia_api.get_my_context ogevia_api.get_onboarding ogevia_api.list_assignment_history ogevia_api.list_caregiver_employment ogevia_api.list_caregiver_service_approvals ogevia_api.list_caregivers ogevia_api.list_caregivers_on_hold ogevia_api.list_client_audit ogevia_api.list_client_authorizations ogevia_api.list_client_directory ogevia_api.list_client_documents ogevia_api.list_client_offices ogevia_api.list_client_service_addresses ogevia_api.list_clients ogevia_api.list_cover_office_audiences ogevia_api.list_coverage_reports ogevia_api.list_cpr_tb_extensions ogevia_api.list_family_access ogevia_api.list_office_branding ogevia_api.list_offices ogevia_api.list_onboarding_overview ogevia_api.list_people_facets ogevia_api.list_service_location_history ogevia_api.list_service_locations ogevia_api.list_shift_coverage ogevia_api.list_shifts ogevia_api.list_staff ogevia_api.notify_cover_shift ogevia_api.open_client_service_hold ogevia_api.record_onboarding_item ogevia_api.record_shift_callout ogevia_api.reschedule_shift ogevia_api.review_caregiver_experience ogevia_api.save_service_location ogevia_api.schedule_makeup_shift ogevia_api.set_caregiver_color ogevia_api.set_caregiver_contact ogevia_api.set_caregiver_employment ogevia_api.set_caregiver_employment_status ogevia_api.set_caregiver_hire_date ogevia_api.set_caregiver_service_counties ogevia_api.set_caregiver_status ogevia_api.set_caregiver_zip ogevia_api.set_client_experience_requirements ogevia_api.set_client_legal_name ogevia_api.set_client_office ogevia_api.set_client_preparation ogevia_api.set_client_service_county ogevia_api.set_client_service_location ogevia_api.set_client_service_zip ogevia_api.set_client_status ogevia_api.set_person_offices ogevia_api.set_shift_location_override ogevia_api.start_onboarding ogevia_api.update_caregiver ogevia_api.update_client";;
+      0173) ALIGN_FN="ogevia.compliance_commit_guard ogevia.readiness_checks";;
+      0174) ALIGN_FN="ogevia.client_requirements_commit_guard ogevia.override_active ogevia.readiness_checks_before_0173 ogevia.shifts_work_hours_guard ogevia_api.create_assignment ogevia_api.record_operational_override";;
+      0175) ALIGN_FN="ogevia.availability_request_notify ogevia.cc_notify ogevia.cover_tell_office ogevia_api.system_coverage_digest_claim";;
+      0176) ALIGN_FN="ogevia.readiness_checks ogevia.shifts_end_one_shift_exception";;
+      0177) ALIGN_FN="ogevia.unscoped_list_offices ogevia_api.get_utilisation_overview ogevia_api.list_authorization_worklist";;
+      0179) ALIGN_FN="ogevia.start_service_visit ogevia.visit_review_reasons ogevia_api.confirm_service_visit";;
+      0180) ALIGN_FN="ogevia.caregiver_readiness ogevia.compliance_blockers ogevia.compliance_grace_for ogevia.readiness_checks_before_0173";;
+      0184) ALIGN_FN="ogevia.readiness_message";;
+      0185) ALIGN_FN="ogevia.cover_in_audience ogevia.cover_notify ogevia.coverage_check";;
+      0187) ALIGN_FN="ogevia.caregiver_hour_load ogevia.hour_limit_detail ogevia.readiness_checks_before_0173 ogevia.series_evaluate ogevia_api.match_caregivers";;
+      0188) ALIGN_FN="ogevia.scope_caregivers ogevia.scope_clients ogevia.scope_offices ogevia.scope_open_orgs ogevia_api.office_begin_read";;
       *) ALIGN_FN="";;
     esac
     if [[ -n "$ALIGN_FN" && "${OGEVIA_ALIGN_OWNER:-}" == functions ]]; then
