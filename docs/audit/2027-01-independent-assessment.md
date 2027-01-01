@@ -40,7 +40,7 @@ Effort is given in working weeks for one development stream at this project's re
 `apps/web/src/main.tsx` chooses between two builds:
 
 - **AWS build** (`apps/web/src/aws`, about 274 files, 32,000 lines; API in `apps/sv-api`). This is what Production runs.
-- **Legacy Supabase build** (`apps/web/src/pages` and `components`, 109 files, about 39,000 lines; `supabase/` with 162 migrations; `apps/netlify-functions`). It is still the default build in `netlify.toml`. Whether it is still live anywhere is UNKNOWN.
+- **Legacy Supabase build** (`apps/web/src/pages` and `components`, 109 files, about 39,000 lines; `supabase/` with 162 migrations; `apps/netlify-functions`). It is still the default build in `netlify.toml`, and it is still live at `www.ogevia.com` (finding S3).
 
 ### 3.2 Routes and navigation (AWS build)
 
@@ -173,21 +173,25 @@ Priority: **Now** (must do now), **Before sale** (before commercialization), **A
 
 ### 5.2 Security, access and data
 
-#### S1. The family link never expires and its working token is stored (Confirmed defect, VERIFIED)
-- **Where:** `infra/aws/db/pending/migrations/0135_family_portal.sql:17-24,56`; `infra/aws/lib/public-routes.ts:14`.
-- **Current behavior:** one unauthenticated link per client shows the agency name, the client's first name and 14 days of schedule with the caregiver's first name, and lets the holder create or cancel care requests. It has no expiry. The raw token is stored so staff can show it again, while the approved security statement in `public-routes.ts` says "the raw token is never stored". Actions taken through the link write no audit record.
-- **Impact:** a forwarded link exposes a client's schedule indefinitely, and a database backup contains working links.
-- **Recommendation:** make the signed-in family portal the standard and keep the token link only as a short-lived invitation (for example 30 days, renewable by staff); store only the hash and regenerate a link when staff ask to see it; audit link actions; correct the security statement.
-- **Justification:** you already built the stronger mechanism. Keeping the weaker one as a permanent second route doubles the surface for no operational gain.
-- **Implications:** existing families need a new link or an account once.
-- **If left unchanged:** a schedule disclosure from a leaked link, with a written approval on file that rests on an untrue statement.
-- **Trade-offs:** staff lose "show the same link again"; families lose a link that works forever.
-- **Dependencies:** the family portal switch (U4).
-- **Risk:** touches family access only; no scheduling or billing data changes.
-- **Effort and cost:** 1 week.
-- **Priority:** Before sale. This reverses an Owner decision of 2026-12-05 (store the token so it can be shown again), so it needs your decision.
-- **Acceptance criteria:** no working token is readable in the database; an expired link is refused; link actions appear in the audit report.
-- **TEST validation:** open an old link after expiry; replace a link; confirm the audit entries.
+#### S1. Family links: the Owner's rule is already in code; two gaps remain (Confirmed defect for the gaps, VERIFIED)
+- **Owner decision, 2027-01-01:** "Family links should expire once we term the client or inactivate the client. If family has more than 1 client then only for the termed client."
+- **Where:** `infra/aws/db/migrations/0011_care_requests_availability.sql:190-198` (link lookup requires the client to be active); `infra/aws/db/pending/migrations/0140_family_representatives.sql:196-199,223-225` (signed-in family access is checked per client); `0135_family_portal.sql:17-24,56`; `infra/aws/lib/public-routes.ts:14`.
+- **Current behavior:** both kinds of family access already stop working when the client is not active, and the check is per client, so a family with two clients loses only the ended one. This matches the decision. It has not been seen working on TEST by me.
+- **What does not yet match:**
+  1. Access is blocked, not ended. If the client is made active again, the old link works again without staff doing anything.
+  2. The working link is stored so staff can show it again, while the written security statement in `public-routes.ts` says "the raw token is never stored".
+  3. Requests made or cancelled through a link write no audit record.
+- **Recommendation:** when a client is terminated or discharged, end the link permanently (a new one is issued if the client returns); when a client is only made inactive, keep today's pause. Correct the security statement to say the link is stored, or store only the hash. Audit link actions.
+- **Justification:** a terminated client's family should not regain access silently months later; a paused client returning next week should not need a new link.
+- **Implications:** no change for active clients. Families of a returning terminated client are sent a new link.
+- **If left unchanged:** the rule holds in practice. The risk is a reactivated record quietly restoring an old link, and a security statement on file that is not accurate.
+- **Trade-offs:** staff issue a new link when a terminated client returns.
+- **Dependencies:** none.
+- **Risk:** family access only; no scheduling or billing data changes.
+- **Effort and cost:** 0.5 week.
+- **Priority:** Before sale. The rule itself needs one TEST check now.
+- **Acceptance criteria:** ending a client stops that client's link and portal access at once; the family's other client still works; reactivating a terminated client does not revive the old link; link actions appear in the audit report.
+- **TEST validation:** a family with two clients; end one; open both links and the portal.
 
 #### S2. Office-level access is off in Production and is not usable if turned on (Confirmed gap, INFERRED from the route map)
 - **Where:** `apps/sv-api/src/office-access.ts:86-117,161-200`; `0171_office_access.sql`.
@@ -203,18 +207,26 @@ Priority: **Now** (must do now), **Before sale** (before commercialization), **A
 - **Acceptance criteria:** an office-limited scheduler completes every daily workflow for their office and is refused on another office's records.
 - **TEST validation:** the G-series office checks in `TEST-VALIDATION-LIST.md`, run with limits on.
 
-#### S3. The legacy Supabase and Netlify path may still be live (Architectural risk; code VERIFIED, live state UNKNOWN)
-- **Where:** `netlify.toml:7-23`; `supabase/functions/process-events/index.ts:258-264`; `apps/netlify-functions/functions/stripe-webhook.ts`.
-- **Current behavior:** the default build is still the Supabase application. Five Supabase functions use the all-access service key. One of them skips its shared-secret check when the secret is not set. No secret is committed.
-- **Impact:** if the old project still holds client or caregiver data and is reachable, it is a second copy of protected information outside every control reviewed here.
-- **Recommendation:** check four things outside the repository: is the Netlify site still publishing; is the Supabase project active and does it hold real data; do any old hostnames still resolve; is the Stripe webhook still registered. If the data is no longer needed, export it, pause the project, and then delete the legacy code.
-- **Justification:** an hour of checking settles the largest unknown in this audit.
-- **If left unchanged:** an unmonitored system with real data and a function that may accept unauthenticated calls.
-- **Trade-offs:** the marketing and pricing pages live in the legacy build and need a replacement first (C4).
-- **Risk:** pausing the wrong project would take down whatever still uses it; confirm what `www.ogevia.com` serves first.
-- **Effort and cost:** 1 hour to check; 1 week to remove the legacy code afterwards (A4). Pausing Supabase and Netlify may reduce recurring cost (amount UNKNOWN).
-- **Priority:** Now (the check).
-- **Acceptance criteria:** a written answer to each of the four questions; the legacy project paused or its purpose documented.
+#### S3. The legacy Supabase and Netlify system is still live (Confirmed, VERIFIED by read-only checks on 2027-01-01)
+- **Where:** `netlify.toml:7-23`; `supabase/functions/process-events/index.ts:258-264`; Netlify site `carelikglobal`; Supabase project `CarelikGlobal`.
+- **What the checks found (counts and settings only; no client or caregiver record was read):**
+  - **`www.ogevia.com` is served by Netlify** from the old Supabase application, last published 2026-10-14. Three payment functions are live with it (checkout, billing portal, payment webhook).
+  - **The Supabase project `CarelikGlobal` is active.** It holds 22 sign-in accounts, 3 organizations, 9 clients, 12 caregiver records, 10 authorizations, 5 shifts, 353 audit entries and 6 stored files. It holds 0 visits.
+  - **Nobody has signed in since 2026-10-08.**
+  - **Seven server functions are active.** Three accept calls without a sign-in: `process-events`, `submit-document-upload`, and one named `twilio-test`.
+  - A second project, `Carelik`, is paused. A third, `Ogevia Candidate Hiring Demo`, is active.
+- **Not determined:** whether the 9 clients and 12 caregivers are real people or test entries (I did not open the records); whether `process-events` has its shared secret set; whether the payment webhook is still registered with the payment provider.
+- **Impact:** an unused system is still online with sign-in accounts, what may be real client and caregiver records, and a test function open to the internet. The public site still shows the old pricing page.
+- **Recommendation:** (1) confirm whether the records are real; (2) if anything is needed, export it; (3) replace `www.ogevia.com` with a simple page (C4); (4) pause the `CarelikGlobal` project and remove the three open functions, starting with `twilio-test`; (5) then delete the legacy code (A4).
+- **Justification:** nobody has used it for almost three months, and it sits outside every control reviewed in this report.
+- **Implications:** `www.ogevia.com` needs its replacement page first, or the public site goes dark.
+- **If left unchanged:** possible real records stay exposed to whatever weakness the old system has, with nobody watching it, and you keep paying for it.
+- **Trade-offs:** the old application can no longer be opened; a paused project can be restored.
+- **Dependencies:** C4 (replacement public page) before the pause.
+- **Risk:** pausing before the public page is replaced takes `www.ogevia.com` down. Production (`app.ogevia.com`) does not use this system.
+- **Effort and cost:** half a day for steps 1, 2 and 4; pausing should reduce the Supabase and Netlify charges (amounts not visible to me).
+- **Priority:** Now.
+- **Acceptance criteria:** the project is paused or its purpose is written down; no function accepts unauthenticated calls; `www.ogevia.com` shows the new page.
 
 #### S4. All agencies and anonymous visitors share one small capacity limit (Architectural risk, VERIFIED in code; live quotas UNKNOWN)
 - **Where:** `infra/aws/lib/service-verification-api-stack.ts:1042` (20 requests per second, burst 50, whole platform); `:1159` (concurrency recorded as 10); `web-hosting-stack.ts:191` (firewall deferred).
@@ -314,7 +326,7 @@ Priority: **Now** (must do now), **Before sale** (before commercialization), **A
 - **Justification:** intake is the first thing a new agency does; it should show what is missing.
 - **If left unchanged:** new staff miss steps, and families are given two different kinds of access.
 - **Trade-offs:** one of QR card or sticker goes away.
-- **Dependencies:** S1.
+- **Dependencies:** none.
 - **Risk:** existing printed QR cards must keep working or be replaced; check how many exist before retiring.
 - **Effort and cost:** 2 weeks.
 - **Priority:** Before sale.
@@ -431,7 +443,7 @@ Priority: **Now** (must do now), **Before sale** (before commercialization), **A
 
 #### A4. About 39,000 lines of retired application remain in the repository (Architectural risk, VERIFIED)
 - **Where:** `apps/web/src/pages`, `components`, `routes`, `App.tsx`, `supabase/`, `apps/netlify-functions`.
-- **Recommendation:** after S3 confirms the legacy system is off and C4 replaces the marketing page, delete the legacy tree (git keeps the history).
+- **Recommendation:** after the legacy project is paused (S3) and C4 replaces the marketing page, delete the legacy tree (git keeps the history).
 - **Justification:** it doubles the code every search and every new contributor must read, and it keeps two AWS pages importing a file named for Supabase.
 - **Trade-offs:** the legacy platform pages (organizations, plans, feature flags) disappear as reference; their designs can be read from history.
 - **Risk:** none to Production, which does not load it.
@@ -576,7 +588,7 @@ Your eight-line office menu (decided 2026-12-30) stays. What changes is what sit
 | Setup | `/settings` | People and access; Agency, offices and branding; Services; Rules (visit rules, rounding, action-needed, reminders); Business compliance; Outage backup | Lands on the hub; `/accounts` retires; nothing is unreachable |
 
 **Caregiver (phone):** My Schedule, Verify Visit, Availability, My documents. Unchanged.
-**Family:** the signed-in portal; the token link becomes a time-limited invitation.
+**Family:** the signed-in portal and the per-client link, both ending with the client.
 
 Every retired address redirects, so bookmarks keep working.
 
@@ -587,7 +599,7 @@ Every retired address redirects, so bookmarks keep working.
 | Release | R1 Production not rebuildable from `main` | Commit real switches; test against live routes | A deploy can no longer remove live routes | Low; configuration only | Now |
 | Release | R3 `main` unprotected; 42 open PRs | Protect `main`; close superseded PRs | Stops accidental merges | None | Now |
 | Release | R5 Eleven status documents | One status file; archive the rest | No more reopened decisions | None | Now |
-| Security | S3 Legacy system may be live | Check four things; pause if unused | Closes the largest unknown | Confirm what the public site uses first | Now |
+| Security | S3 Legacy system is live and unused since October | Replace the public page, then pause it | Removes an unwatched copy of records | Replace `www.ogevia.com` first | Now |
 | Security | S7 "EVV" wording | Remove | Removes an unsupported claim | None | Now |
 | UX | U1 Ten unreachable pages | Setup opens the settings hub | Every page reachable | None | Now |
 | Caregiver | U9 Start button overlapped; mixed time zones; possible schedule contradiction | Fix the display; reproduce the contradiction on TEST | The most-used screen is reliable | Display only unless the contradiction is real | Now |
@@ -595,7 +607,7 @@ Every retired address redirects, so bookmarks keep working.
 | Release | R2 Schema in "pending" with second runner | One folder, one runner | One-command database build | Medium; verify by schema comparison | Before sale |
 | Release | R4 Bespoke release scripts | One parameterised script | Routine releases | Rehearse twice on TEST | Before sale |
 | Release | R3 No browser tests | 6 to 8 automated journeys | Safe consolidation | CI a few minutes longer | Before sale |
-| Security | S1 Permanent family link | Expiring invitation; hash only | Ends indefinite exposure | Families re-issue once; reverses a prior decision | Before sale |
+| Security | S1 Family link ends with the client (already in code); stored link and missing audit remain | End permanently on termination; fix the statement; audit | Matches the Owner rule fully | Family access only | Before sale |
 | Security | S4 Shared capacity, no firewall | Firewall, separate public throttle | One agency cannot starve another | Recurring AWS fee | Before sale |
 | Security | S5 Reads not audited | Audit record views | Answers "who looked" | More audit rows | Before sale |
 | Security | S6 TEST and Production share instance | Separate TEST instance; restore drill | Passes due diligence | Recurring database cost | Before sale |
@@ -625,7 +637,7 @@ Ranked by business value and user impact, weighed against risk and effort.
 | # | Change | Finding | Value | Risk | Effort (weeks) |
 |---|---|---|---|---|---|
 | 1 | Commit Production's real switches; test against live routes | R1 | Prevents an outage | Low | 1 |
-| 2 | Confirm the legacy Supabase and Netlify systems are off | S3 | Closes a privacy unknown | Low | under 0.1 |
+| 2 | Replace the public page, then pause the legacy Supabase project and its open functions | S3, C4 | Removes an unwatched live system | Low | 0.5 |
 | 3 | Protect `main`; close superseded pull requests; one status file | R3, R5 | Stops drift and rework | None | 1 |
 | 4 | Make every settings page reachable; remove "EVV" wording; fix the caregiver visit screen defects | U1, S7, U9 | Visible fixes on the most-used screens | None | 1.1 |
 | 5 | One migration folder and runner | R2 | Recovery and onboarding | Medium | 1.5 |
@@ -636,7 +648,7 @@ Ranked by business value and user impact, weighed against risk and effort.
 | 10 | One reports hub; one Visits workspace; one calendar; Schedule and Dashboard show the work first | U3, U10 | Clarity | Low | 3 |
 | 11 | Agency provisioning script and operator scripts | C1 | Enables a second customer | Medium | 1.5 |
 | 12 | Import authorizations and recurring schedules | C2 | Onboarding success | Medium | 2 |
-| 13 | Expiring family invitation; hash-only storage | S1 | Privacy | Low | 1 |
+| 13 | Family link ends for good on termination; audit link actions; correct the statement | S1 | Privacy | Low | 0.5 |
 | 14 | Client page in four tabs with a checklist | U4 | Intake speed | Low | 2 |
 | 15 | One caregiver headline status; one label glossary | U5, U6 | Coherence | Low | 2.5 |
 | 16 | Agency export, restore drill, alarms, error reports, support link | C3 | Contract readiness | Low | 2 |
@@ -690,7 +702,7 @@ Total: about 36 working weeks of effort if done one after another. Run as two ov
 
 ### The 10 highest-impact actions, in execution order
 
-1. Check whether the legacy Supabase and Netlify systems are live (S3). One hour.
+1. Replace the public page, then pause the legacy Supabase project and remove its open functions (S3). Half a day.
 2. Commit Production's and TEST's real switches and test them against the live routes (R1).
 3. Protect `main`, close superseded pull requests, and write the single status file (R3, R5).
 4. Make every settings page reachable, remove "EVV" wording, and fix the caregiver visit screen defects (U1, S7, U9).
@@ -757,13 +769,13 @@ Ogevia is ready when all of these are true and evidenced on TEST:
 6. With 20,000 synthetic visits, every list loads in under 3 seconds and no report truncates silently.
 7. A month of clean visits is approved in one confirmed action, marked as billed, and matched by a payroll hours export.
 8. A whole-agency export is produced; a restore has been rehearsed and timed; a forced error reaches the operator's inbox.
-9. No working family link is stored; expired links are refused; record views and link actions are audited.
-10. The legacy system is confirmed off; no public page or screen claims EVV, a free trial or payroll integration.
+9. Ending a client ends that client's family access and no other; record views and link actions are audited.
+10. The legacy system is paused; no public page or screen claims EVV, a free trial or payroll integration.
 11. The automated browser journeys pass on every change, and `main` refuses direct pushes.
 12. SoCal Care Services has run at least one full month of real visits through Production from schedule to approved billing, with the exceptions reviewed.
 
 ## 13. Open items that need the Owner
 
 1. **The 16 outstanding items** (section 6).
-2. **Decision on S1:** replace the permanent family link with an expiring invitation. This reverses your decision of 2026-12-05.
-3. **The four legacy checks in S3,** which need access to Netlify, Supabase, DNS and Stripe.
+2. **S1, decided 2027-01-01:** family links end with the client, per client. Already in code; one TEST check needed. Open point: whether a terminated client's old link should stay dead if the client is reactivated (recommended).
+3. **S3:** are the 9 clients and 12 caregivers in the old Supabase project real people or test entries, and may it be paused once `www.ogevia.com` has a replacement page?
