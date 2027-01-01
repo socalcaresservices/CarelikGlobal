@@ -185,3 +185,19 @@ The Owner and anyone who sees every office are not slowed by office limits. Caus
 - "Keep I7 in January".
 
 **Dated test fixed, 12/31/2026 (Session 2):** `apps/web/src/pages/schedule-page.test.tsx` had an authorization fixture ending 2026-12-31 and began failing on GitHub at the year end (the only failure on `164ac7be`: 2,134 other web tests, 2,064 infra database and 402 API database tests passed). The fixture period no longer depends on today's date. The test's checks are unchanged.
+
+**Owner, direct to Session 2, 12/31/2026 (late):** asked "Build the fix for the slow lists under office limits now?": "Build the speed fix".
+
+**Office scope speed fix (Session 2):** pending migration `0188_office_scope_once` + rollback, registered in the TEST ledger tooling (needs 0185). Profiling the slow caregiver list showed the four 0171 scope functions being run again for every inner statement (the caregiver scope 911 times for one list of 70). `ogevia_api.office_begin_read` now works the four answers out once and keeps them for the transaction; the functions return the kept answer while the signed-in person and the chosen office are unchanged, and otherwise calculate as before. No table, column or row changes; who sees what is unchanged.
+
+| Manager limited to one office, limits on | Before | After |
+|---|---|---|
+| Caregivers, 70 / 60 | 9.2 s | 0.4 s |
+| Caregivers on hold, 70 / 60 | 4.3 s | 0.3 s |
+| Readiness, 70 / 60 | 9.6 s | 0.9 s |
+| Caregivers, 320 / 250 | 80 s | 2.7 s |
+| Readiness, 320 / 250 | 84 s | 5.0 s |
+
+Tests: every list read by six kinds of person is identical before the migration, after it, after rollback and after applying again; choosing another office mid-read drops the kept answer; the application role cannot run the helpers. Infra database suite 2,074 pass. Local, synthetic, database time only. Not applied anywhere. Still open for I7: readiness is about 6 s for everyone at 320 caregivers; paging is not built.
+
+**Year-end test fixes (Session 2):** two older tests assumed dates and failed at the year end (`schedule-page.test.tsx` fixture period; `caregiver-visit-hours-0178` fixture clock at a month boundary). Both are fixture changes only. Gate passed on `35dba99e` after them.
