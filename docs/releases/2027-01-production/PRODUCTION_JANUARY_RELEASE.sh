@@ -32,7 +32,9 @@ setup)   # changes nothing in production: tools and the release checkout under /
   cd /tmp/cg && git fetch -q origin && git checkout -q "$REL" && test "$(git rev-parse HEAD)" = "$REL" && test -z "$(git status --porcelain --untracked-files=no)" && echo "checked out $REL"
   git merge-base --is-ancestor "$REL" origin/main || { echo "STOP: $REL is not on main. Production is released only from a commit merged to main."; exit 2; }
   pnpm install --frozen-lockfile --store-dir /tmp/prdwork/store >/tmp/prdwork/install.log 2>&1 || { echo "STOP: pnpm install failed; see /tmp/prdwork/install.log"; exit 2; }
-  PIN=$(grep -o 'PROPOSED_INTEGRATED_PINS_[0-9a-f]\{8\}\.json' infra/aws/test/release-pins.test.ts | head -1)
+  # the CURRENT pin is the one the pin test names INTEGRATED (the file also lists older, superseded pins, so "the first one in the file" is wrong)
+  PIN=$(grep -o '^const INTEGRATED = "PROPOSED_INTEGRATED_PINS_[0-9a-f]\{8\}\.json"' infra/aws/test/release-pins.test.ts | grep -o 'PROPOSED_INTEGRATED_PINS_[0-9a-f]\{8\}\.json')
+  [[ -n "$PIN" && -f "docs/releases/2026-12-21-service-delivery-utilisation/$PIN" ]] || { echo "STOP: could not read the current pin from release-pins.test.ts"; exit 2; }
   git fetch -q origin claude/youthful-cori-1jojcw 2>/dev/null || true   # the pinned application commit lives on the release branch
   python3 -I docs/releases/2026-12-21-service-delivery-utilisation/integrated_pins.py check --pins "docs/releases/2026-12-21-service-delivery-utilisation/$PIN"
   for m in $MIGS; do test -f infra/aws/db/pending/migrations/${m}_*.sql; done

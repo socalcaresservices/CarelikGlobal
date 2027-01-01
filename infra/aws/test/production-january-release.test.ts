@@ -55,4 +55,13 @@ describe("PRODUCTION_JANUARY_RELEASE.sh", () => {
     for (const needle of ["NOT RUN", "Office limits stay OFF", "0186", "DEPLOY-PRODUCTION-JANUARY", "PUBLISH-PRODUCTION-WEB", "PRODUCTION-APPLY-0170"]) expect(plan, needle).toContain(needle);
     expect(plan).not.toMatch(/EVV compliant|HIPAA compliant/i);
   });
+  it("setup checks the CURRENT pin (the one the pin test names INTEGRATED), not an older one listed in the same file", () => {
+    // Found 01/01/2027 after the merge: the step took the first pin name in release-pins.test.ts, which is a superseded one, and would have stopped with PINS DO NOT MATCH.
+    const line = sh.split("\n").find((l) => l.trimStart().startsWith("PIN=$("))!;
+    const r = spawnSync("bash", ["-c", `${line.trim()}; echo "$PIN"`], { cwd: root, encoding: "utf8" });
+    const current = readFileSync(join(root, "infra/aws/test/release-pins.test.ts"), "utf8").match(/^const INTEGRATED = "(PROPOSED_INTEGRATED_PINS_[0-9a-f]{8}\.json)"/m)![1]!;
+    expect(r.stdout.trim()).toBe(current);
+    expect(existsSync(join(root, "docs/releases/2026-12-21-service-delivery-utilisation", current))).toBe(true);
+    expect(sh).toContain('echo "STOP: could not read the current pin from release-pins.test.ts"');
+  });
 });
