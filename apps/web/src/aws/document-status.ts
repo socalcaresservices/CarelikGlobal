@@ -104,9 +104,10 @@ export function matchesFilter(d: StaffDocument, f: DocumentFilter): boolean {
 export function documentStatusLabel(d: StaffDocument): { label: string; tone: "red" | "amber" | "neutral" } {
   const n = d.daysUntil;
   switch (d.displayStatus) {
-    case "expired": return { label: n !== null && n < 0 ? `Expired ${plural(-n, "day")} ago` : "Expired", tone: "red" };
+    // D6: the rules sheet's words. A past expiry reads "Overdue" and an approaching one "Due soon"; the exact date stays in the details line.
+    case "expired": return { label: n !== null && n < 0 ? `Overdue ${plural(-n, "day")}` : "Overdue", tone: "red" };
     case "overdue": return { label: n !== null && n < 0 ? `Overdue ${plural(-n, "day")}` : "Overdue", tone: "red" };
-    case "expiring": return { label: n === null ? "Expiring soon" : n === 0 ? "Expires today" : `Expires in ${plural(n, "day")}`, tone: "amber" };
+    case "expiring": return { label: n === null ? "Due soon" : n === 0 ? "Due today" : `Due in ${plural(n, "day")}`, tone: "amber" };
     case "rejected": return { label: "Rejected, replace", tone: "amber" };
     case "awaiting_review": return { label: "Awaiting review", tone: "neutral" };
     case "verified": return { label: "Current", tone: "neutral" };

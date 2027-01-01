@@ -580,6 +580,7 @@ function SchedulePageBody() {
   // One client's calendar is the record of the services delivered to them, so choosing a client shows finished visits too; Show can still narrow it.
   const chooseFilters = (next: ShiftFilters) => setFilters(next.client && next.client !== filters.client && next.show === "active" ? { ...next, show: "all" } : next);
   const [adding, setAdding] = useState(false);
+  const [cleaning, setCleaning] = useState(false);   // the cancel-or-archive panel, opened from the heading
   const [addMode, setAddMode] = useState<"one" | "repeat">("one");
   const canAdd = hasPermission("shifts.manage");
   useEffect(() => { if (params.get("add") === "1" && canAdd) setAdding(true); }, [params, canAdd]);
@@ -641,7 +642,12 @@ function SchedulePageBody() {
     <div className="max-w-5xl space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Schedule</h1><InfoTip label="About Schedule" title="Schedule">Pick a day, week or month. Items that need action are in one list above the calendar. Add shift opens a side panel; repeating shifts and hours and limits are under More.</InfoTip></div>
-        {canManage ? <Button type="button" className="min-h-11" onClick={() => { setAdding(true); setAddMode("one"); setNotice(null); }} aria-haspopup="dialog">Add shift</Button> : null}
+        {canManage ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="secondary" className="min-h-11" aria-expanded={cleaning} aria-controls="shift-cleanup" onClick={() => setCleaning((o) => !o)}>Cancel or archive old shifts</Button>
+            <Button type="button" className="min-h-11" onClick={() => { setAdding(true); setAddMode("one"); setNotice(null); }} aria-haspopup="dialog">Add shift</Button>
+          </div>
+        ) : null}
       </div>
       {coverage.data && coverage.data.summary.blocking > 0 ? (
         <p role="alert" data-testid="coverage-banner" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">
@@ -661,7 +667,7 @@ function SchedulePageBody() {
       </Drawer>
       {notice ? <p role="status" className="text-sm text-emerald-800">{notice}</p> : null}
       <RejectedDates items={rejectedDates} />
-      {canManage ? <ShiftCleanup shifts={shifts.data ?? []} onDone={showNotice} /> : null}
+      {canManage ? <ShiftCleanup shifts={shifts.data ?? []} onDone={showNotice} open={cleaning} onClose={() => setCleaning(false)} /> : null}
       <details open={exceptionCount > 0 || exceptionsUnavailable} className="rounded-lg border border-amber-300 bg-amber-50/60" data-testid="exceptions-panel">
         <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-3 text-sm font-semibold text-og-ink">
           <span aria-hidden="true">{exceptionsUnavailable ? "!" : exceptionCount > 0 ? "▲" : "✓"}</span>

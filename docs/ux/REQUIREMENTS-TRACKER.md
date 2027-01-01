@@ -662,7 +662,7 @@ Branch `claude/cleanup-usability`, draft PR #174 (stacked on PR #173). IMPLEMENT
 | Requirement | Status | Evidence |
 |---|---|---|
 | CL-1 Action Needed is a top-level menu entry, with view tabs (All, Urgent, Upcoming, Historical backlog, Later); deadlines and notification settings are in Settings | IMPLEMENTED, not deployed | `nav.test.tsx`, `action-needed-page.test.tsx` |
-| CL-2 Schedule: permanent "Manage shifts" with date range, client, caregiver, service, status and past/upcoming filters; past shifts: service did not occur / entered in error, no punch created | IMPLEMENTED, not deployed | `records-management.test.tsx` |
+| CL-2 Schedule: permanent "Manage shifts" with date range, client, caregiver, service, status and past/upcoming filters; past shifts: service did not occur / entered in error, no punch created | IMPLEMENTED, not deployed | `records-management.test.tsx` Owner, 01/01/2027: the link is now a button beside Add shift named "Cancel or archive old shifts"; same panel (`records-management.test.tsx`, not deployed) |
 | CL-3 Care requests: family link moved to the client profile, alert recipients as a tooltip, alerts on closed requests labelled and clearable (never hidden) | IMPLEMENTED, not deployed; the "8 alerts vs none needing action" cause is NOT confirmed (query output not received) | `care-links.test.tsx` |
 | CL-4 Coverage readiness shows only current problems or an all-clear; daily report and email in Settings | IMPLEMENTED, not deployed | `coverage-readiness-page.test.tsx` |
 | CL-5 One Export menu on Visits & EVV and report pages; family signature reminders in Settings | IMPLEMENTED, not deployed | `verification-reports-page.test.tsx`, `family-signing-panel.test.tsx` |
