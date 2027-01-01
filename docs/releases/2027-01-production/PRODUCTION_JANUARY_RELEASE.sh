@@ -40,7 +40,7 @@ setup)   # changes nothing in production: tools and the release checkout under /
   for m in $MIGS; do test -f infra/aws/db/pending/migrations/${m}_*.sql; done
   echo "JANUARY-SETUP-DONE (pin $PIN; expect PINS OK above)";;
 audit)      at_rel; bash $TC/PRD_READONLY_SQL.sh PRD_OWNERSHIP_AUDIT.sql;;       # read-only: every object ogevia_owner does not own
-preflight)  at_rel; bash $TC/PRD_READONLY_SQL.sh PRD_JANUARY_PREFLIGHT.sql;;     # read-only: ledger 168/0169 before; NO table row; function rows are handled by the migrations step
+preflight)  at_rel; bash $TC/PRD_READONLY_SQL.sh PRD_JANUARY_PREFLIGHT.sql;;     # read-only: ledger 168/0169 before; only the two hand-over tables; function rows are handled by the migrations step
 counts)     at_rel; bash $TC/PRD_READONLY_SQL.sh PRD_JANUARY_COUNTS.sql;;        # read-only, numbers only: run BEFORE migrations and AGAIN after; keep both outputs
 g10)        at_rel; bash $TC/PRD_READONLY_SQL.sh PRD_G10_CLIENT_OFFICES.sql;;    # read-only, PRIVATE output (client codes, caregiver names)
 g1)         at_rel; bash $TC/PRD_READONLY_SQL.sh PRD_G1_OFFICE_GAIN_LOSS.sql;;   # read-only, PRIVATE output (staff names); run AFTER migrations, BEFORE office limits are turned on
@@ -58,6 +58,14 @@ migrations)   # CHANGES PRODUCTION. One migration per run, each in one transacti
   # OGEVIA_ALIGN_TABLE_OWNER=tables acts in 0171 only: it hands ogevia.client_qr_cards and ogevia.missing_visit_reason_labels (owned by the admin login in production) to
   # ogevia_owner inside 0171's own transaction, and gives the previous owner every right on them back. Approved by the Owner as part of the GO (PRODUCTION_PLAN.md).
   at_rel; snap; export OGEVIA_ALIGN_OWNER=functions OGEVIA_ALIGN_TABLE_OWNER=tables; mkdir -p /tmp/prdwork
+  # BATCH=1 (Owner's choice): type ONE word for the whole reviewed list instead of one per migration. Each migration still runs in its own transaction, is verified, and the
+  # run stops at the first that fails. Without BATCH=1 the tool asks for a word per migration, as on the release night.
+  if [[ "${BATCH:-}" == 1 ]]; then
+    FIRST="${FROM:-${MIGS%% *}}"; WORD="PRODUCTION-APPLY-$FIRST-TO-${MIGS##* }"
+    echo "THIS CHANGES THE PRODUCTION DATABASE: $(for m in $MIGS; do [[ "$m" < "$FIRST" ]] || printf '%s ' "$m"; done)(one transaction each, verified after each, stops at the first failure)."
+    printf 'Type exactly  %s  to continue: ' "$WORD"; read -r GOT < /dev/tty; [[ "$GOT" == "$WORD" ]] || { echo "STOP: confirmation not given"; exit 2; }
+    export OGEVIA_BATCH_CONFIRMED="$WORD"
+  fi
   for m in $MIGS; do
     [[ -z "${FROM:-}" || ! "$m" < "$FROM" ]] || continue
     bash $TC/PRD_PENDING_LEDGER.sh apply $m 2>&1 | tee /tmp/prdwork/january-apply-$m.log || true   # the check on the next line decides; a failed apply rolled its transaction back

@@ -60,9 +60,11 @@ Owner, typed in Session 2 after checking app.ogevia.com: "i see it, all 4passed"
 
 - Old API code with the new database between the migration and code steps was inferred safe, not proven; no problem was reported during the window.
 
-## Follow-ups found during the release (not done; none blocks the release)
+## Follow-ups found during the release (all four DONE afterwards, at the Owner's request "fix the four follow-ups from the release"; tooling only, nothing run on Production)
 
 1. The migrations step prints the "Type exactly ..." prompt before the snapshot and access-window lines, which invites typing slips. Cause: the wrapper pipes the tool through `tee`.
 2. `PRD_JANUARY_PREFLIGHT.sql` still labels the two handed-over tables "(expect no rows)".
 3. The website tool's prompt says "every switch stays OFF", which was not true for this release.
 4. The Owner asked whether the typed confirmations can be automated. Declined for this release (it is a safeguard); a single confirmation per reviewed batch can be proposed separately.
+
+What was done for each: (1) the migration tool sends its prompt down the same stream as its other lines when it is piped, so the prompt appears last; (2) the label now reads "expect only the two the tool hands over"; (3) the website prompt now says the step turns no route on or off; (4) opt-in `BATCH=1` on the wrapper's `migrations` step: the Owner types one word naming the range, and the tool accepts it for APPLY only, for migrations inside that range. Each migration still runs in its own transaction, is verified, and the run stops at the first failure. Without `BATCH=1` nothing changes.
