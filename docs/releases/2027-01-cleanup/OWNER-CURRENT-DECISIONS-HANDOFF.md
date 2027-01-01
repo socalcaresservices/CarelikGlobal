@@ -232,3 +232,9 @@ Found while preparing: in Production, functions older than the releases are not 
 
 **Fix prepared by Session 2 (PREPARED, NOT RUN; nothing on Production):** `PRD_PENDING_LEDGER.sh` hands exactly these two tables to `ogevia_owner` inside 0171's own transaction when `OGEVIA_ALIGN_TABLE_OWNER=tables` is set (the wrapper sets it), gives the previous owner every right on them back, and refuses, changing nothing, if that owner cannot act as `ogevia_owner` while owning functions that use the table. The pre-flight now prints the verdict per table in advance. Rehearsed under that ownership: refusal without the hand-over, 18 applies, 18 rollbacks, optional restore of the earlier owner. **New decision for the Owner, part of the GO:** the owner of those two tables changes in Production.
 
+**Owner, direct to Session 2, 01/01/2027 UTC:** "ask the lead to merge the release branch to main"; "yes, take over as my single session"; and "go" to the Production release as listed (18 migrations after a snapshot; two tables change owner inside 0171; API code accepted on TEST plus 20 routes with the five features on together and office limits off; website from `489c3a1f`).
+
+**January release RELEASED to Production, 01/01/2027 UTC.** Run by the Owner in CloudShell from `489c3a1f`. Ledger 186/0188; 435 routes; record counts unchanged (audit events 715 to 725); shift swap held (404); office limits OFF. Full record: `docs/releases/2027-01-production/RELEASE_RECORD.md`. Owner acceptance in the app is recorded separately when the Owner reports it.
+
+**Owner, direct to Session 2, 01/01/2027 UTC, after the Production release:** "i see it, all 4passed" (the four acceptance checks in the Production app).
+

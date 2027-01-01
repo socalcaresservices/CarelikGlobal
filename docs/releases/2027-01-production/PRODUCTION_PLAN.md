@@ -1,6 +1,6 @@
 # Production plan: the January release (migrations 0170-0185, 0187, 0188)
 
-Status: PREPARED. NOT RUN. Production is untouched. Nothing here has been run against Production by anyone.
+Status: **RUN on 01/01/2027 UTC by the Owner, from `489c3a1f`.** Results: `RELEASE_RECORD.md`. This plan was written as PREPARED, NOT RUN; the steps below are kept as they were run.
 Needs, in this order: the Owner's production GO (including the five switches and the two-table ownership change below), the merge of the release branch to `main` (Owner says "merge it"), then the Owner runs the steps in CloudShell.
 
 Prepared by Session 2 on 01/01/2027 (UTC) at the Owner's instruction "Build Production prep". Tooling tests pass locally; no step has been exercised against AWS.
