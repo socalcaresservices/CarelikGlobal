@@ -27,7 +27,10 @@ beforeAll(async () => {
   w = await seedWorld(db, 1780);
   // These cases age visits back by up to 500 minutes and expect them on today's local date. Soon after the agency's midnight that is yesterday, so the
   // agency clock is put in the afternoon or evening (the fixture's own zone control; no application code or assertion changes).
-  await pinOrgLocalClock(db, w.orgA, { hourWindow: [12, 22], monthSafe: false, targetHour: 17 });
+  // A month-safe afternoon is used when one exists: on the evening of a month's last day the agency's date and the database's own date are in different
+  // months, and the cases that compare against the database's date then file minutes in the wrong month (seen 01/01/2027 00:04 UTC). When none exists
+  // (around midday UTC on a last day) the two dates agree, and the earlier choice is kept.
+  await pinOrgLocalClock(db, w.orgA, { hourWindow: [12, 22], monthSafe: true, targetHour: 17 }).catch(() => pinOrgLocalClock(db, w.orgA, { hourWindow: [12, 22], monthSafe: false, targetHour: 17 }));
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
   await db.admin.query("insert into ogevia.organization_work_hour_policies (organization_id, version, mode, max_daily_minutes, max_weekly_minutes, effective_from, basis) values ($1, 99, 'block', 480, 2400, now() - interval '30 days', 'Synthetic 8 and 40 hour policy')", [w.orgA]);
 }, 240_000);
