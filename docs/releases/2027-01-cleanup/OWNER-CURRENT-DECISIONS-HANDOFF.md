@@ -240,3 +240,24 @@ Found while preparing: in Production, functions older than the releases are not 
 
 
 **Owner, direct to Session 2, 01/01/2027 UTC:** "fix the four follow-ups from the release" (done, PR 198, merged by the Owner) and "yes, update the tracker with tonight's Production evidence" (tracker rows B8, D6, E2, G1, G5, G9, G10, G11, I1, I2, I7, I8 carry a dated Production note; I8 moved from BUILT to PASS; no other status changed).
+
+**Owner, direct to Session 2, 01/01/2027 UTC, after the release:** "i approve all your recommendation" on ten listed decisions, and three notes of their own. Recorded:
+
+| # | Decision | Result |
+|---|---|---|
+| 1 | Agency Documents page status words follow the rules sheet | Changed in the web app (D6); not on TEST or Production |
+| 2 | Close G10 on the Production result | G10 PASS |
+| 3 | Accept the matching Production counts for I2 | I2 PASS |
+| 4 | A clearer place for "Manage shifts", picture first | Picture shown to the Owner; not built until the Owner approves it |
+| 5 | Server paging (I7) | Deferred until near 60 to 70 caregivers |
+| 6 | Shift swap (0186) | Parked; not approved for TEST or Production |
+| 7 | Cover request to one chosen caregiver | Dropped for now |
+| 8 | The old lead's draft PR 195 (pre-release blocked check) | Closed unmerged by Session 2 |
+| 9 | Check whether the old Supabase screens can be reached | Checked, see below |
+| 10 | Find out what "Background approvals and Respite approvals" means | Looked, see below |
+
+Owner's own notes: office limits stay off until the Owner reads the gain and loss list; the Owner compares one month's billing totals with a figure from before the release; the database snapshot `ogevia-prd-january-202701010429` is to be removed "if not needed" (Session 2's advice: still the only restore point for the 18 migrations, keep it about two weeks; removing it is the Owner's CloudShell step).
+
+Item 9, checked 01/01/2027 UTC from the public sites (no sign-in, no data read): `app.ogevia.com` and `demo.ogevia.com` are built with the Cognito provider only and contain no Supabase address, so the old screens cannot load there. `www.ogevia.com` is served by Netlify and is still the old build with a Supabase address in it. It talks to the old Supabase database, not the AWS Production database, so it cannot get around the January rules on AWS records. NOT KNOWN to Session 2: whether anyone can still sign in there and whether that database still holds real records.
+
+Item 10, Session 2's reading (inferred, not confirmed by the Owner or the old lead): every caregiver needs a verified background check and an approval for each service they work, such as Respite, entered in Production on the caregiver's Readiness. Session 2 cannot see Production and does not know how many are entered. Anyone missing one appears on the Caregiver holds page or is refused at assignment.
