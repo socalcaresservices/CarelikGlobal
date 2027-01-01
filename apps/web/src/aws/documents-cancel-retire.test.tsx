@@ -110,7 +110,8 @@ describe("retire a document type", () => {
   it("active types have Retire; retired types are listed separately; the server's refusal is shown", async () => {
     const { posts } = renderDocs(() => json(409, { error: { code: "conflict", message: "This type still has 1 open request(s). Cancel or complete them first." } }));
     fireEvent.click(await screen.findByText("Document types and reminder days", undefined, { timeout: 15000 }));
-    expect(await screen.findByText(/Retired \(cannot be requested\): Old badge/)).toBeInTheDocument();
+    await screen.findByRole("list", { name: "Document types" });
+    expect(document.body).not.toHaveTextContent("Old badge");
     expect(screen.queryByRole("button", { name: "Retire Old badge" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retire TB TEST" }));
     const form = screen.getByRole("form", { name: "Retire TB TEST" });

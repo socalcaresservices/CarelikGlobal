@@ -122,6 +122,13 @@ describe("Readiness: work approval and agency setup are not mixed with schedulin
     expect(document.body).not.toHaveTextContent(/Eligible to schedule/i);
   });
 
+  it("CPR and TB read as the agency's own document names, in the row and in the hold sentence", async () => {
+    const r = approved({}, [item("cpr", "CPR certificate", "flexible", "problem", "Expired", { blocksShifts: true, nextAction: "upload" }), item("tb", "TB clearance", "flexible", "met", "Verified", { metOn: "2026-11-20" })]);
+    at("readiness", { ...base(r), "GET /v1/document-requirements": () => json(200, { setup: { requirements: [{ requirement: "cpr", documentTypeId: "type-cpr", documentTypeName: "CPR/FIRST AID" }, { requirement: "tb", documentTypeId: "type-tb", documentTypeName: "TB TEST" }] } }) });
+    await waitFor(() => expect(screen.getByTestId("scheduling-hold")).toHaveTextContent("CPR/FIRST AID expired."));
+    expect(within(screen.getByTestId("readiness-checklist")).getByText("TB TEST")).toBeInTheDocument();
+  });
+
   it("an independent hold from the server's compliance read (here the background check) is shown with its actual reason next to Approved, and the unset CPR/TB type is not listed as a hold", async () => {
     const r = approved({}, [item("background", "Background check", "hard", "unmet", "Not approved", { nextAction: "verify" }), item("training", "Required training", "hard", "met", "Done", { nextAction: "reopen" }), item("signin", "App sign-in", "hard", "met", "Signed in"),
       item("cpr", "CPR certificate", "flexible", "problem", "Document type not set up", { nextAction: "upload" }), item("tb", "TB clearance", "flexible", "problem", "Document type not set up", { nextAction: "upload" })]);
@@ -179,6 +186,18 @@ describe("Documents and Assignments", () => {
     expect(within(cpr).getByText("Document type not set up")).toBeInTheDocument();
     await waitFor(() => expect(cpr).toHaveTextContent(/Due/));
     expect(within(cpr).getByRole("link", { name: "Open documents" })).toHaveAttribute("href", "/documents");
+  });
+
+  it("Documents uploads a required record that was never requested, on the same tab: one Save creates the record and stores the file", async () => {
+    const { calls } = at("documents", { ...base(),
+      "GET /v1/document-readiness": () => json(200, { readiness: { requirements: [{ requirement: "cpr", status: "missing", validUntil: null }, { requirement: "tb", status: "missing", validUntil: null }] } }),
+      "GET /v1/document-requirements": () => json(200, { setup: { requirements: [{ requirement: "cpr", documentTypeId: "type-cpr" }, { requirement: "tb", documentTypeId: "type-tb" }] } }),
+      "GET /v1/document-types": () => json(200, { types: [{ documentTypeId: "type-cpr", name: "CPR card", requiresExpiry: false }, { documentTypeId: "type-tb", name: "TB test", requiresExpiry: false }] }),
+    }, [...ADMIN, "documents.manage"]);
+    const cpr = await screen.findByTestId("doc-cpr");
+    fireEvent.click(await within(cpr).findByRole("button", { name: "Upload" }));
+    expect(within(cpr).getByLabelText(/CPR card/)).toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/v1/documents/requests")).toBe(false);
   });
 
   it("the Schedule colour is one optional row under Scheduling preferences, not on Overview", async () => {

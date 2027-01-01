@@ -119,7 +119,7 @@ export const BACKGROUND_STATUS_LABEL: Record<string, string> = {
 export function fixLink(reason: Pick<ComplianceReason, "requirement" | "code">, caregiverRecordId: string): { to: string; label: string } {
   if (reason.requirement === "background") return { to: `/care-team/${caregiverRecordId}#background-check`, label: "Open the background check" };
   if (reason.code.endsWith("_no_hire_date")) return { to: `/care-team/${caregiverRecordId}#hire-date`, label: "Enter the hire date" };
-  return { to: "/documents", label: `Open ${reason.requirement.toUpperCase()} documents` };
+  return { to: `/care-team/${caregiverRecordId}?tab=documents`, label: `Open ${reason.requirement.toUpperCase()} documents` };
 }
 
 export const riskLabel = (r: { requirement: string; documentStatus: string; validUntil: string | null }) =>

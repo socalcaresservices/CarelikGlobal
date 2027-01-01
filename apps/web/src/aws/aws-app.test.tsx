@@ -2,7 +2,7 @@
 // the Ogevia AWS API. SYNTHETIC data only. lib/supabase is NOT mocked here: the
 // test proves the AWS runtime never creates a Supabase client.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AuthError, CognitoAuthProvider, type CognitoAuthClient } from "@carelik/auth";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -505,6 +505,35 @@ describe("AWS build: sign-in states", () => {
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("could not be verified");
     expect(screen.getByRole("button", { name: "Back to sign in" })).toBeInTheDocument();
+  });
+
+  it("a lost or expired sign-in request restarts sign-in once, then says so instead of looping", async () => {
+    window.sessionStorage.clear();
+    const expired = () => new AuthError("transaction_expired", "This sign-in link has expired. Please sign in again.");
+    const arrive = () => {
+      const api = fakeApi("caregiver");
+      const auth = fakeAuth(false);
+      auth.handleCallback.mockRejectedValueOnce(expired());
+      const client = createAwsApiClient({ baseUrl: "https://api.example.test", getAccessToken: () => auth.getAccessToken(), fetch: api.fetchImpl as never });
+      render(
+        <MemoryRouter initialEntries={["/auth/callback"]}>
+          <QueryClientProvider client={new QueryClient()}>
+            <CognitoAuthProvider client={auth as unknown as CognitoAuthClient}>
+              <AwsRoutes api={client} publicApi={client} />
+            </CognitoAuthProvider>
+          </QueryClientProvider>
+        </MemoryRouter>,
+      );
+      return auth;
+    };
+    const first = arrive();
+    await waitFor(() => expect(first.signIn).toHaveBeenCalledWith("/", expect.anything()));
+    expect(screen.queryByRole("alert")).toBeNull();
+    cleanup();
+    const second = arrive();
+    expect(await screen.findByRole("alert")).toHaveTextContent("expired");
+    expect(second.signIn).not.toHaveBeenCalled();
+    window.sessionStorage.clear();
   });
 });
 
