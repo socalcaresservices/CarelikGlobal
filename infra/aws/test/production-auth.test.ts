@@ -127,14 +127,14 @@ describe("production API trusts only production's pool and client", () => {
     expect(JSON.stringify((identity.Properties as any).Environment.Variables.COGNITO_USER_POOL_ID)).toContain("Ogevia-prd-Auth");
     const statements = policyStatements(api);
     const cognito = statements.filter((s) => [s.Action].flat().some((a: string) => a.startsWith("cognito-idp:")));
-    expect(cognito.map((s) => s.Sid).sort()).toEqual(["CreateCaregiverSignIns", "SwitchSignInsOnOff"]);
+    expect(cognito.map((s) => s.Sid).sort()).toEqual(["CreateCaregiverSignIns", "ReplaceUnusedInvitationsAndVerifiedEmails", "SwitchSignInsOnOff"]);
     for (const s of cognito) {
       expect(s.Resource).toBeDefined();
       expect(JSON.stringify(s.Resource)).toContain("Ogevia-prd-Auth");
       expect(JSON.stringify(s.Resource)).not.toContain(SHARED_POOL);
     }
     expect([cognito.flatMap((s) => [s.Action].flat())].flat().sort()).toEqual([
-      "cognito-idp:AdminCreateUser", "cognito-idp:AdminDisableUser", "cognito-idp:AdminEnableUser", "cognito-idp:AdminGetUser",
+      "cognito-idp:AdminCreateUser", "cognito-idp:AdminDeleteUser", "cognito-idp:AdminDisableUser", "cognito-idp:AdminEnableUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminUpdateUserAttributes",
     ]);
   });
 

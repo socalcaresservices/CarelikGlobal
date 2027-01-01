@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { buildOgeviaApp } from "../lib/app.js";
 import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
 import { SERVICE_VERIFICATION_ROUTES } from "../lib/service-verification-api-stack.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES } from "./helpers.js";
 
 const keys = (cfg: OgeviaEnvironmentConfig) => {
   const api = buildOgeviaApp(newApp(), cfg, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
@@ -19,8 +19,8 @@ describe("readinessOverrides route switch", () => {
   });
   it("is OFF for the TEST stack and for production in code: no override route exists in either", () => {
     expect(ENVIRONMENTS.prod.features.readinessOverrides ?? false).toBe(false);
-    expect(ENVIRONMENTS.prd.features.readinessOverrides ?? false).toBe(false);
-    for (const k of ROUTES) { expect(keys(ENVIRONMENTS.prod).some((r) => r.key === k), k).toBe(false); expect(keys(ENVIRONMENTS.prd).some((r) => r.key === k), k).toBe(false); }
+    expect(PRD_BEFORE_RELEASES.features.readinessOverrides ?? false).toBe(false);
+    for (const k of ROUTES) { expect(keys(ENVIRONMENTS.prod).some((r) => r.key === k), k).toBe(false); expect(keys(PRD_BEFORE_RELEASES).some((r) => r.key === k), k).toBe(false); }
   });
   it("switched ON, TEST differs from TEST with it OFF by exactly the three JWT routes (nothing public, nothing else added)", () => {
     const on = { ...ENVIRONMENTS.prod, features: { ...ENVIRONMENTS.prod.features, readinessOverrides: true } } as OgeviaEnvironmentConfig;

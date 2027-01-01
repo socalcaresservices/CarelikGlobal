@@ -24,20 +24,12 @@ describe("staffManagement route switch", () => {
     const have = routeKeys("prod");
     for (const k of STAFF) expect(have.find((r) => r.key === k), k).toMatchObject({ auth: "JWT" });
   });
-  it("is ON for production (prd), by the owner's approval: every staff route exists, requires a JWT, and the production route table equals the test slice's", () => {
+  it("is ON for production (prd), by the owner's approval: every staff route exists, requires a JWT, and production has every route the committed TEST slice has", () => {
     expect(ENVIRONMENTS.prd.features.staffManagement).toBe(true);
     const have = routeKeys("prd");
     for (const k of STAFF) expect(have.find((r) => r.key === k), k).toMatchObject({ auth: "JWT" });
-    // The one allowed difference: the route behind the release switch that is ON for TEST only (bulkImport). signInOverride is ON for production too since the owner's request of 2026-11-15;
-    // bulkImport and staffDuplicates stay off in production, and nothing else may differ between the two route tables.
-    const testOnly = SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "bulkImport").map((r) => `${r.method} ${r.path}`).sort();
-    expect(testOnly).toEqual(["POST /v1/imports/{kind}"]);
-    const prodKeys = have.map((r) => r.key).sort();
-    for (const k of testOnly) expect(prodKeys.includes(k), `${k} must not be in production`).toBe(false);
-    // Production also has the release switches ON (request cleanup, offices, office assignments, assignment history: the live state since 2026-11-21/22); TEST patches them per release.
-    const released = SERVICE_VERIFICATION_ROUTES.filter((r) => ["requestCleanup", "offices", "officeAssignments", "assignmentHistory"].includes(r.feature ?? "")).map((r) => `${r.method} ${r.path}`);
-    expect(released.length).toBe(18);
-    for (const k of released) expect(prodKeys.includes(k), `${k} must be in production`).toBe(true);
-    expect(routeKeys("prod").map((r) => r.key).filter((k) => !testOnly.includes(k)).sort()).toEqual(prodKeys.filter((k) => !released.includes(k)));
+    // The exact production route list, including the switches released since, is checked by test/production-live-routes.test.ts.
+    const prodKeys = new Set(have.map((r) => r.key));
+    expect(routeKeys("prod").map((r) => r.key).filter((k) => !prodKeys.has(k))).toEqual([]);
   });
 });

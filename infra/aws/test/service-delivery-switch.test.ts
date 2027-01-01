@@ -6,7 +6,7 @@ import { ROUTES } from "../../../apps/sv-api/src/routes.js";
 import { buildOgeviaApp } from "../lib/app.js";
 import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
 import { SERVICE_VERIFICATION_ROUTES } from "../lib/service-verification-api-stack.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES } from "./helpers.js";
 
 const routes = (cfg: OgeviaEnvironmentConfig) => {
   const api = buildOgeviaApp(newApp(), cfg, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
@@ -29,8 +29,8 @@ describe("serviceDelivery (0145-0154) route switch", () => {
   it("none of them is also marked homeLabels (one switch per route)", () => {
     expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "homeLabels").map((r) => `${r.method} ${r.path}`).filter((k) => NEW.includes(k))).toEqual([]);
   });
-  it("is OFF in every environment", () => {
-    for (const env of Object.values(ENVIRONMENTS)) {
+  it("is off in TEST code and in production before its release", () => {
+    for (const env of [ENVIRONMENTS.prod, PRD_BEFORE_RELEASES]) {
       expect(env.features.serviceDelivery ?? false).toBe(false);
       const keys = routes(env).map((r) => r.key);
       for (const k of NEW) expect(keys, k).not.toContain(k);

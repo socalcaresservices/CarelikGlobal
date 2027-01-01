@@ -107,6 +107,12 @@ export interface OgeviaEnvironmentConfig {
    */
   readonly features: { readonly staffManagement: boolean; readonly signInOverride: boolean; readonly bulkImport: boolean; readonly staffDuplicates: boolean; readonly liveTestRepairs?: boolean; readonly requestCleanup?: boolean; readonly offices?: boolean; readonly shiftSwap?: boolean; readonly officeAssignments?: boolean; readonly assignmentHistory?: boolean; readonly notifications?: boolean; readonly invitationBranding?: boolean; readonly importRollback?: boolean; readonly operationsReadiness?: boolean; readonly openShiftSms?: boolean; readonly serviceLocation?: boolean; readonly readinessOverrides?: boolean; readonly homeLabels?: boolean; readonly authorizationWorklist?: boolean; readonly signatureEmail?: boolean; readonly serviceAddresses?: boolean; readonly caregiverSignIn?: boolean; readonly coverageReadiness?: boolean; readonly seriesDecisions?: boolean; readonly careDecisions?: boolean; readonly familyAccess?: boolean; readonly familySigning?: boolean; readonly parentPortalOffice?: boolean; readonly language?: boolean; readonly serviceDelivery?: boolean; readonly serviceDeliveryAccess?: "owner" | "all"; readonly cprTbReceived?: boolean; readonly officeAccess?: boolean; readonly officeProfile?: boolean; readonly shiftExceptions?: boolean; /** 0183: assignment change requests (three routes). OFF everywhere until the owner releases it. */ readonly assignmentRequests?: boolean };
   /**
+   * PRODUCTION ONLY. Things production serves that no release switch produces, because they first reached it outside CDK: the six repair routes (business documents, missing visits,
+   * QR check-in, QR card) and the parameter that holds the client-QR key. Without this a synthesized production template drops the routes and blanks the key.
+   * `qrKeyParameter` is the live parameter's name; it has no default, so a deploy reuses the value already on the stack or fails. It is not `features.liveTestRepairs`, which stays TEST-only.
+   */
+  readonly liveProductionBaseline?: { readonly qrKeyParameter: string };
+  /**
    * Release Train 2 (priority A): cover-shift notifications by email. ABSENT everywhere today. Present only when `features.notifications` is also on: CDK then
    * adds one small Lambda OUTSIDE the VPC (the API Lambda has no internet route and NAT stays deferred) whose role may call ses:SendEmail on this ONE verified
    * identity, plus the Lambda VPC-endpoint permission for the API to invoke it. `from` is "Name <address>". Needs a verified SES identity (the owner's decision).
@@ -322,11 +328,17 @@ const PROD: OgeviaEnvironmentConfig = {
  * separate application login + secret that cannot connect to the test database.
  * Nothing here falls back to the test slice: assertDatabaseConfig refuses it.
  */
+// `features` below: every release switch ON in production today (audit 2027-01, R1). Source: the release records and scripts under docs/releases and infra/aws/scripts (last: docs/releases/2027-01-production,
+// 435 live routes). test/production-live-routes.test.ts holds the route list; docs/releases/2027-01-production/LIVE_ROUTES_CHECK.md compares it with the live account (read-only).
+// Releasing or withdrawing a feature changes this line in the same commit. OFF: shiftSwap (migration 0186 held), invitationBranding (never released), liveTestRepairs (TEST only).
 const PRD: OgeviaEnvironmentConfig = {
   ...PROD,
   existing: PRODUCTION_FOUNDATION,
   envName: "prd",
-  features: { staffManagement: true, signInOverride: true, bulkImport: false, staffDuplicates: false, requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true },   // production: staffManagement approved 2026-10-25 with migration 0086 (docs/releases/2026-10-26-redesign/PRODUCTION_RELEASE_PREPARATION.md). signInOverride: owner request 2026-11-15, needs migration 0103 (in the production ledger since 2026-11-11) and adds exactly two routes; see docs/releases/2026-11-15-signin-override-production/. bulkImport and staffDuplicates stay off.
+  features: { staffManagement: true, signInOverride: true, bulkImport: true, staffDuplicates: true, requestCleanup: true, offices: true, officeAssignments: true, assignmentHistory: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true, homeLabels: true, authorizationWorklist: true, signatureEmail: true, serviceAddresses: true, caregiverSignIn: true, coverageReadiness: true, seriesDecisions: true, importRollback: true, operationsReadiness: true, careDecisions: true, familyAccess: true, familySigning: true, language: true, parentPortalOffice: true, serviceDelivery: true, serviceDeliveryAccess: "all", cprTbReceived: true, officeAccess: true, officeProfile: true, shiftExceptions: true, assignmentRequests: true },
+  liveProductionBaseline: { qrKeyParameter: "QrEncryptionKey0102" },
+  // Production email, released 2026-12-02/03 (docs/releases/2026-12-01-production-readiness/PRODUCTION_EMAIL_STAGE.md): recipients open, bounce handling, SES alarm emails. The release injected it; committed here so a deploy keeps it.
+  notificationEmail: { from: "SoCal Care Services <admin@socalcareservices.com>", replyTo: "admin@socalcareservices.com", sesIdentityArn: "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", bounceHandling: true, alarmEmail: "admin@socalcareservices.com" },
   customDomains: { hostnames: ["app.ogevia.com", "admin.ogevia.com"], certificateArn: WEB_CERTIFICATE_ARN },
   // Separate sign-in from the pilot: a dedicated user pool and client (lib/auth-stack.ts). `existing.cognitoUserPoolId` and
   // `auth.appClientId` are inherited from PROD only so they can be NAMED as forbidden for production; its API never accepts them.
@@ -480,7 +492,8 @@ export function resolveEnvironment(value: unknown): OgeviaEnvironmentConfig {
   // "prod" = the existing pilot/test slice (ogevia_sv_test). "prd" (alias
   // "production") = the production database path (ogevia_prd). Both are
   // explicit; there is no default and no fallback between them.
-  const name = value === "production" ? "prd" : value;
+  // "test" is accepted as the honest name of the pilot/test slice; its stacks keep their original Ogevia-prod-* names.
+  const name = value === "production" ? "prd" : value === "test" ? "prod" : value;
   if (name === "prod" || name === "prd") {
     const config = ENVIRONMENTS[name];
     assertDatabaseConfig(config);

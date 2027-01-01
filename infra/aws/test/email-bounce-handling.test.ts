@@ -3,15 +3,15 @@ import { Match, Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
 import { buildOgeviaApp } from "../lib/app.js";
 import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES } from "./helpers.js";
 
 const ARN = "arn:aws:ses:us-west-2:123456789012:identity/ogevia.com";
 const api = (cfg: OgeviaEnvironmentConfig) => Template.fromStack(buildOgeviaApp(newApp(), cfg, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!.stack);
-const withEmail = (bounceHandling: boolean): OgeviaEnvironmentConfig => ({ ...ENVIRONMENTS.prd, features: { ...ENVIRONMENTS.prd.features, notifications: true }, notificationEmail: { from: "SoCal Care <no-reply@ogevia.com>", sesIdentityArn: ARN, ...(bounceHandling ? { bounceHandling: true } : {}) } }) as OgeviaEnvironmentConfig;
+const withEmail = (bounceHandling: boolean): OgeviaEnvironmentConfig => ({ ...PRD_BEFORE_RELEASES, features: { ...PRD_BEFORE_RELEASES.features, notifications: true }, notificationEmail: { from: "SoCal Care <no-reply@ogevia.com>", sesIdentityArn: ARN, ...(bounceHandling ? { bounceHandling: true } : {}) } }) as OgeviaEnvironmentConfig;
 
 describe("email bounce handling (0134)", () => {
-  it("is OFF in TEST and production as configured, and with email on but bounceHandling off", () => {
-    for (const cfg of [ENVIRONMENTS.prod, ENVIRONMENTS.prd, withEmail(false)]) {
+  it("is off in TEST as configured, in production before its release, and with email on but bounceHandling off", () => {
+    for (const cfg of [ENVIRONMENTS.prod, PRD_BEFORE_RELEASES, withEmail(false)]) {
       const t = api(cfg); const json = JSON.stringify(t.toJSON());
       expect(json).not.toContain("EMAIL_EVENTS_TOPIC_ARN"); t.resourceCountIs("AWS::SES::ConfigurationSet", 0); t.resourceCountIs("AWS::SNS::Topic", 0);
     }

@@ -653,6 +653,12 @@ export class ServiceVerificationApiStack extends Stack {
     const { config } = props;
     if (config.features.openShiftSms && !config.features.notifications) throw new Error("features.openShiftSms needs features.notifications (texting uses the open-shift alert run)");
     let qrKey: CfnParameter | undefined;
+    const baseline = config.liveProductionBaseline;
+    if (baseline) {
+      if (config.envName !== "prd" || config.database.purpose !== "production") throw new Error("liveProductionBaseline is production-only");
+      // No default on purpose: a deploy must reuse the key already on the live stack, never replace it with an empty one.
+      qrKey = new CfnParameter(this, baseline.qrKeyParameter, { type: "String", noEcho: true, description: "Stable per-environment AES-256 key for client QR reprints." });
+    }
     if (config.features.liveTestRepairs) {
       if (config.envName !== "prod" || config.database.purpose !== "test-slice") throw new Error("Accepted live repair routes are TEST-only");
       // Retain the existing live parameters and use previous values on deployment.
@@ -1066,7 +1072,7 @@ export class ServiceVerificationApiStack extends Stack {
     // non-public route decides that, not this permission.
     const integration = new HttpLambdaIntegration("Handler", this.handler, { scopePermissionToRoute: false });
     assertPublicRoutesApproved(SERVICE_VERIFICATION_ROUTES);
-    for (const route of SERVICE_VERIFICATION_ROUTES.filter((r) => !r.feature || config.features[r.feature])) {
+    for (const route of SERVICE_VERIFICATION_ROUTES.filter((r) => !r.feature || config.features[r.feature] || (r.feature === "liveTestRepairs" && !!baseline))) {
       const created = this.api.addRoutes({
         path: route.path,
         methods: [route.method],

@@ -2,6 +2,16 @@
 
 STATUS: COMPLETE for everything the repository can prove; **NEEDS HUMAN INPUT** for the live-template comparison (no AWS access from this environment). "Production value" below is taken from the production records and release gates in the repository (operator outputs, the retained-route list and guards in `production-office-assignments-release.py`), not from a fresh read of AWS. Computed comparison method: `cdk synth Ogevia-prd-ServiceVerificationApi -c env=prd -c mode=plan` locally, route logical ids compared with the ids the production helpers inserted.
 
+## Update 2027-01-01 (audit finding R1)
+The sections below describe an earlier branch and are kept as the record of it. Since then production has grown to 435 live routes. The repository now builds those 435 route keys:
+- every released switch is committed for production in `infra/aws/lib/config.ts` (items 10 and 11, `bulkImport` and `staffDuplicates`, have since been released);
+- the six repair routes and the `QrEncryptionKey0102` parameter come from the production-only `liveProductionBaseline` block (items 6 and 7);
+- the production email settings (released 2026-12-02/03, previously injected at release time) are committed, so a deploy no longer removes the email function or its alarms;
+- `infra/aws/test/production-live-routes.test.ts` fails if the built route list differs from the recorded live list.
+
+**Still not verified against AWS, so do not `cdk deploy` production yet:** the logical ids of the six routes, the SES sender identity, items 8 and 9 (repair parameters, tags, Handler code asset) and anything
+else that differs. Capture steps: `docs/releases/2027-01-production/LIVE_TEMPLATE_CAPTURE.md`.
+
 ## Computed result (before → after this branch's change)
 | | At c7691b63 | On this branch |
 |---|---|---|

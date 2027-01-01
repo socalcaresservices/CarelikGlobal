@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildOgeviaApp } from "../lib/app.js";
 import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
 import { SERVICE_VERIFICATION_ROUTES } from "../lib/service-verification-api-stack.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES } from "./helpers.js";
 
 const keys = (cfg: OgeviaEnvironmentConfig) => {
   const api = buildOgeviaApp(newApp(), cfg, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
@@ -13,9 +13,9 @@ const keys = (cfg: OgeviaEnvironmentConfig) => {
 const ROUTES = SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "shiftExceptions").map((r) => `${r.method} ${r.path}`).sort();
 
 describe("shiftExceptions route switch", () => {
-  it("marks exactly the six routes, and is OFF in TEST and production code", () => {
+  it("marks exactly the six routes, and is off in TEST code and in production before its release code", () => {
     expect(ROUTES).toEqual(["GET /v1/caregivers/{caregiverRecordId}/shift-exceptions", "GET /v1/shift-override", "POST /v1/caregivers/{caregiverRecordId}/shift-exceptions", "POST /v1/shift-exceptions/{exceptionId}/revoke", "POST /v1/shift-override", "POST /v1/shift-override/preview"]);
-    for (const env of [ENVIRONMENTS.prod, ENVIRONMENTS.prd]) {
+    for (const env of [ENVIRONMENTS.prod, PRD_BEFORE_RELEASES]) {
       expect(env.features.shiftExceptions ?? false).toBe(false);
       expect(keys(env).filter((r) => ROUTES.includes(r.key))).toEqual([]);
     }

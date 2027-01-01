@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { buildOgeviaApp } from "../lib/app.js";
 import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
 import { SERVICE_VERIFICATION_ROUTES } from "../lib/service-verification-api-stack.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES } from "./helpers.js";
 
 const keys = (cfg: OgeviaEnvironmentConfig) => {
   const api = buildOgeviaApp(newApp(), cfg, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
@@ -17,8 +17,8 @@ describe("staffDuplicates route switch", () => {
   it("marks exactly the five duplicate-staff routes (report, preview, merge, history, undo)", () => expect([...IMPORT].sort()).toEqual(["GET /v1/staff-merges", "GET /v1/staff/duplicates", "GET /v1/staff/merge-preview", "POST /v1/staff-merges/{linkId}/undo", "POST /v1/staff/{profileId}/merge"].sort()));
   it("is OFF for both TEST and production: neither exposes merge routes", () => {
     expect(ENVIRONMENTS.prod.features.staffDuplicates).toBe(false);
-    expect(ENVIRONMENTS.prd.features.staffDuplicates).toBe(false);
-    for (const k of IMPORT) { expect(keys(ENVIRONMENTS.prod).some((r) => r.key === k), k).toBe(false); expect(keys(ENVIRONMENTS.prd).some((r) => r.key === k), k).toBe(false); }
+    expect(PRD_BEFORE_RELEASES.features.staffDuplicates).toBe(false);
+    for (const k of IMPORT) { expect(keys(ENVIRONMENTS.prod).some((r) => r.key === k), k).toBe(false); expect(keys(PRD_BEFORE_RELEASES).some((r) => r.key === k), k).toBe(false); }
   });
   it("with the switch on the routes require a JWT (nothing is public) and are the only difference from the same stack with it off", () => {
     const off = { ...ENVIRONMENTS.prod, features: { ...ENVIRONMENTS.prod.features, staffDuplicates: false } } as OgeviaEnvironmentConfig;

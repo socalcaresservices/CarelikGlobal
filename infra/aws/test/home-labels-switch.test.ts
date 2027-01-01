@@ -1,11 +1,11 @@
-// The NFC / QR visit-verification routes (pending migration 0124) are added to an environment's API only when `features.homeLabels` is on. The switch is OFF in every environment.
+// The NFC / QR visit-verification routes (pending migration 0124) are added to an environment's API only when `features.homeLabels` is on. The switch is off in TEST code and in production before its release.
 import { Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
 import { ROUTES } from "../../../apps/sv-api/src/routes.js";
 import { buildOgeviaApp } from "../lib/app.js";
 import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
 import { SERVICE_VERIFICATION_ROUTES } from "../lib/service-verification-api-stack.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES } from "./helpers.js";
 
 const routes = (cfg: OgeviaEnvironmentConfig) => {
   const api = buildOgeviaApp(newApp(), cfg, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
@@ -19,15 +19,15 @@ describe("home label (0124) route switch", () => {
     for (const k of LABEL_ROUTES) { expect(ROUTES[k], k).toBeTruthy(); expect(ROUTES[k]!.public ?? false, k).toBe(false); }
     expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "homeLabels").some((r) => r.public)).toBe(false);
   });
-  it("is OFF in every environment: none of the routes exists, so the synthesized API is unchanged", () => {
-    for (const env of Object.values(ENVIRONMENTS)) {
+  it("is off in TEST code and in production before its release: none of the routes exists, so the synthesized API is unchanged", () => {
+    for (const env of [ENVIRONMENTS.prod, PRD_BEFORE_RELEASES]) {
       expect(env.features.homeLabels ?? false).toBe(false);
       const keys = routes(env).map((r) => r.key);
       for (const k of LABEL_ROUTES) expect(keys, k).not.toContain(k);
     }
   });
   it("with the switch on exactly those routes are added, all require a JWT, and nothing else differs", () => {
-    for (const base of [ENVIRONMENTS.prod, ENVIRONMENTS.prd]) {
+    for (const base of [ENVIRONMENTS.prod, PRD_BEFORE_RELEASES]) {
       const off = routes(base);
       const on = routes({ ...base, features: { ...base.features, homeLabels: true } } as OgeviaEnvironmentConfig);
       expect(on.length).toBe(off.length + LABEL_ROUTES.length);

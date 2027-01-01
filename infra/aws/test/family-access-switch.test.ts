@@ -1,11 +1,11 @@
-// The family / authorised-representative routes (pending migration 0140) are added to an environment's API only when `features.familyAccess` is on. OFF in every environment; all are JWT-only (none is public).
+// The family / authorised-representative routes (pending migration 0140) are added to an environment's API only when `features.familyAccess` is on. off in TEST code and in production before its release; all are JWT-only (none is public).
 import { Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
 import { ROUTES } from "../../../apps/sv-api/src/routes.js";
 import { buildOgeviaApp } from "../lib/app.js";
 import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
 import { SERVICE_VERIFICATION_ROUTES } from "../lib/service-verification-api-stack.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES } from "./helpers.js";
 
 const routes = (cfg: OgeviaEnvironmentConfig) => {
   const api = buildOgeviaApp(newApp(), cfg, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
@@ -23,8 +23,8 @@ describe("family access route switch", () => {
     expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "familyAccess").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...KEYS].sort());
     for (const k of KEYS) { expect(ROUTES[k], k).toBeTruthy(); expect(ROUTES[k]!.public ?? false).toBe(false); }
   });
-  it("is OFF in every environment, and with the switch on adds exactly those routes behind the JWT authorizer", () => {
-    for (const env of Object.values(ENVIRONMENTS)) {
+  it("is off in TEST code and in production before its release, and with the switch on adds exactly those routes behind the JWT authorizer", () => {
+    for (const env of [ENVIRONMENTS.prod, PRD_BEFORE_RELEASES]) {
       expect(env.features.familyAccess ?? false).toBe(false);
       const off = routes(env); for (const k of KEYS) expect(off.map((r) => r.key)).not.toContain(k);
       const on = routes({ ...env, features: { ...env.features, familyAccess: true } } as OgeviaEnvironmentConfig);
@@ -42,8 +42,8 @@ describe("family signing route switch", () => {
     expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "familySigning").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...SIGNING_KEYS].sort());
     for (const k of SIGNING_KEYS) { expect(ROUTES[k], k).toBeTruthy(); expect(ROUTES[k]!.public ?? false).toBe(false); }
   });
-  it("is OFF in every environment, and with the switch on adds exactly those routes behind the JWT authorizer", () => {
-    for (const env of Object.values(ENVIRONMENTS)) {
+  it("is off in TEST code and in production before its release, and with the switch on adds exactly those routes behind the JWT authorizer", () => {
+    for (const env of [ENVIRONMENTS.prod, PRD_BEFORE_RELEASES]) {
       expect(env.features.familySigning ?? false).toBe(false);
       const off = routes(env); for (const k of SIGNING_KEYS) expect(off.map((r) => r.key)).not.toContain(k);
       const on = routes({ ...env, features: { ...env.features, familySigning: true } } as OgeviaEnvironmentConfig);
@@ -59,7 +59,7 @@ describe("language route switch", () => {
   it("is a JWT-only route, OFF everywhere, and with the switch on adds exactly the two routes", () => {
     expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "language").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...LANGUAGE_KEYS].sort());
     for (const k of LANGUAGE_KEYS) { expect(ROUTES[k], k).toBeTruthy(); expect(ROUTES[k]!.public ?? false).toBe(false); }
-    for (const env of Object.values(ENVIRONMENTS)) {
+    for (const env of [ENVIRONMENTS.prod, PRD_BEFORE_RELEASES]) {
       expect(env.features.language ?? false).toBe(false);
       const off = routes(env); for (const k of LANGUAGE_KEYS) expect(off.map((r) => r.key)).not.toContain(k);
       const on = routes({ ...env, features: { ...env.features, language: true } } as OgeviaEnvironmentConfig);
@@ -76,8 +76,8 @@ describe("parent portal office route switch", () => {
     expect(SERVICE_VERIFICATION_ROUTES.filter((r) => r.feature === "parentPortalOffice").map((r) => `${r.method} ${r.path}`).sort()).toEqual([...OFFICE_KEYS].sort());
     for (const k of OFFICE_KEYS) { expect(ROUTES[k], k).toBeTruthy(); expect(ROUTES[k]!.public ?? false).toBe(false); }
   });
-  it("is OFF in every environment, and with the switch on adds exactly those routes behind the JWT authorizer", () => {
-    for (const env of Object.values(ENVIRONMENTS)) {
+  it("is off in TEST code and in production before its release, and with the switch on adds exactly those routes behind the JWT authorizer", () => {
+    for (const env of [ENVIRONMENTS.prod, PRD_BEFORE_RELEASES]) {
       expect(env.features.parentPortalOffice ?? false).toBe(false);
       const off = routes(env); for (const k of OFFICE_KEYS) expect(off.map((r) => r.key)).not.toContain(k);
       const on = routes({ ...env, features: { ...env.features, parentPortalOffice: true } } as OgeviaEnvironmentConfig);
