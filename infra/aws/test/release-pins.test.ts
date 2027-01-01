@@ -114,7 +114,7 @@ describe.skipIf(!present)("release_pins.py", () => {
 const relDir = fileURLToPath(new URL("../../../docs/releases/2026-12-21-service-delivery-utilisation/", import.meta.url));
 const SUPERSEDED_291 = "PROPOSED_INTEGRATED_PINS_291b3748.json";          // application commit 291b3748: what runs in production and TEST (0160), before the consolidated Service Delivery build
 const SUPERSEDED_C3 = "PROPOSED_INTEGRATED_PINS_c3fbe901.json";          // application commit c3fbe901 / e84d439f: what runs in production (0161-0164), before 0165/0166
-const INTEGRATED = "PROPOSED_INTEGRATED_PINS_5727779c.json";          // application commit ffb9a06e (was 9df1f295): migrations 0170-0180 plus the January caregiver, Setup and Offices screens
+const INTEGRATED = "PROPOSED_INTEGRATED_PINS_a16eda5e.json";          // application commit ffb9a06e (was 9df1f295): migrations 0170-0180 plus the January caregiver, Setup and Offices screens
 const SUPERSEDED_5E = "PROPOSED_INTEGRATED_PINS_5e5885ff.json";          // application commit 5e5885ff: before the screens and copy of 0167
 const SUPERSEDED_5A = "PROPOSED_INTEGRATED_PINS_5a4a5b8f.json";          // application commit 5a4a5b8f: before 0167          // application commit c3fbe901: 291b3748 plus migration 0161 (Concurrent Care approvals), 13 Service Delivery routes, management access mode, redesigned screens
 const SUPERSEDED_ACD = "PROPOSED_INTEGRATED_PINS_acd02d61.json";          // application commit acd02d61: what TEST runs after 0159 Close request (web fb451567), before 0160
@@ -136,7 +136,7 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     const r = runInt("check", "--pins", join(relDir, INTEGRATED));
     expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("PINS OK");
     const p = good();
-    expect(p.applicationCommit.startsWith("5727779c")).toBe(true);
+    expect(p.applicationCommit.startsWith("a16eda5e")).toBe(true);
     expect(p.pendingMigrations).toMatchObject({ count: 85, first: "0103", last: "0188", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
     for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155", "0156", "0157", "0158", "0159", "0160"]) {
       expect(p.pendingMigrations.files[v].upSha256).toMatch(/^[0-9a-f]{64}$/); expect(p.pendingMigrations.files[v].downSha256).toMatch(/^[0-9a-f]{64}$/);
