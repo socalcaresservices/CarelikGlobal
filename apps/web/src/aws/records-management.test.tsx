@@ -69,6 +69,19 @@ describe("Records history names", () => {
 });
 
 describe("Shift clean-up on the schedule", () => {
+  it("the heading has one named button beside Add shift; it opens the panel and Close shuts it", async () => {
+    renderAws("/schedule", OWNER, { "GET /v1/shifts": () => json(200, { shifts: [] }) });
+    const button = await screen.findByRole("button", { name: "Cancel or archive old shifts" }, T);
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button.parentElement).toContainElement(screen.getByRole("button", { name: "Add shift" }));
+    expect(screen.queryByRole("region", { name: "Cancel or archive old shifts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Manage shifts" })).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    const panel = screen.getByRole("region", { name: "Cancel or archive old shifts" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: "Cancel or archive old shifts" })).not.toBeInTheDocument();
+  }, 30000);
   it("shows the impact before anything is sent, then cancels and archives the selected shifts in one request", async () => {
     const at = (d: number) => new Date(Date.now() + d * 864e5).toISOString();
     const shift = (id: string, over: Record<string, unknown> = {}) => ({ shiftId: id, startsAt: at(3), endsAt: at(3.1), localDate: at(3).slice(0, 10), coverageState: "needs_coverage", clientId: CLIENT, clientCode: "CL-1", clientName: null, serviceName: "Respite", serviceCode: "R", caregiverRecordId: null, caregiverCode: null, caregiverName: null, hasSignIn: false, reservedMinutes: 120, fromCareRequest: false, hasVisit: false, lastCalloutReason: null, ...over });
@@ -76,7 +89,7 @@ describe("Shift clean-up on the schedule", () => {
       "GET /v1/shifts": () => json(200, { shifts: [shift("a1"), shift("a2", { coverageState: "cancelled", reservedMinutes: null }), shift("a3", { hasVisit: true, coverageState: "completed" })] }),
       "POST /v1/shift-actions/bulk-cancel": () => json(200, { result: { cancelled: 1, archived: 2, skipped: 0, releasedMinutes: 120 } }),
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Manage shifts" }, T));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel or archive old shifts" }, T));
     expect(await screen.findByText(/Select all 2 in this view/)).toBeInTheDocument();               // the completed shift with a visit is not offered
     fireEvent.click(screen.getByLabelText(/Select all 2/));
     fireEvent.change(screen.getByLabelText(/Reason \(kept on each shift\)/), { target: { value: "Obsolete test shifts" } });
@@ -96,7 +109,7 @@ describe("Shift clean-up on the schedule", () => {
     const { calls } = renderAws("/schedule", OWNER, {
       "GET /v1/shifts": () => json(200, { shifts: [shift("f1"), shift("f2", { startsAt: at(-5), endsAt: at(-4.9), localDate: at(-5).slice(0, 10) }), shift("f3", { coverageState: "cancelled", reservedMinutes: null })] }),
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Manage shifts" }, T));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel or archive old shifts" }, T));
     expect(await screen.findByText(/Select all 3 in this view/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("When"), { target: { value: "past" } });
     expect(await screen.findByText(/Select all 1 in this view/)).toBeInTheDocument();
