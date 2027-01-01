@@ -238,3 +238,5 @@ Found while preparing: in Production, functions older than the releases are not 
 
 **Owner, direct to Session 2, 01/01/2027 UTC, after the Production release:** "i see it, all 4passed" (the four acceptance checks in the Production app).
 
+
+**Owner, direct to Session 2, 01/01/2027 UTC:** "fix the four follow-ups from the release" (done, PR 198, merged by the Owner) and "yes, update the tracker with tonight's Production evidence" (tracker rows B8, D6, E2, G1, G5, G9, G10, G11, I1, I2, I7, I8 carry a dated Production note; I8 moved from BUILT to PASS; no other status changed).
