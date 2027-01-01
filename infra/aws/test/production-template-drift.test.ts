@@ -6,8 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildOgeviaApp } from "../lib/app.js";
-import { ENVIRONMENTS } from "../lib/config.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES } from "./helpers.js";
 
 // production-template-drift.py: the read-only report that says how the CDK code differs from the LIVE production stack (the first step of aligning them). It is exercised on the real
 // synthesized production template, with a "live" template built the way production actually differs: six extra routes, a different QR parameter, a manually packaged Handler code.
@@ -24,7 +23,7 @@ const handlerId = (t: any) => Object.keys(t.Resources).find((k) => t.Resources[k
 
 beforeAll(() => {
   const app = newApp(); app.node.setContext("aws:cdk:enable-path-metadata", true);
-  const api = buildOgeviaApp(app, ENVIRONMENTS.prd, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
+  const api = buildOgeviaApp(app, PRD_BEFORE_RELEASES, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
   code = Template.fromStack(api.stack).toJSON();
 }, 60000);
 

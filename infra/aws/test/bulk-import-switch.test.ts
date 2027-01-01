@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { buildOgeviaApp } from "../lib/app.js";
 import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
 import { SERVICE_VERIFICATION_ROUTES } from "../lib/service-verification-api-stack.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES } from "./helpers.js";
 
 const keys = (cfg: OgeviaEnvironmentConfig) => {
   const api = buildOgeviaApp(newApp(), cfg, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
@@ -17,8 +17,8 @@ describe("bulkImport route switch", () => {
   it("marks exactly the one import route", () => expect(IMPORT).toEqual(["POST /v1/imports/{kind}"]));
   it("is ON for the TEST stack and OFF for production: the routes exist only in TEST", () => {
     expect(ENVIRONMENTS.prod.features.bulkImport).toBe(true);
-    expect(ENVIRONMENTS.prd.features.bulkImport).toBe(false);
-    for (const k of IMPORT) { expect(keys(ENVIRONMENTS.prod).some((r) => r.key === k), k).toBe(true); expect(keys(ENVIRONMENTS.prd).some((r) => r.key === k), k).toBe(false); }
+    expect(PRD_BEFORE_RELEASES.features.bulkImport).toBe(false);
+    for (const k of IMPORT) { expect(keys(ENVIRONMENTS.prod).some((r) => r.key === k), k).toBe(true); expect(keys(PRD_BEFORE_RELEASES).some((r) => r.key === k), k).toBe(false); }
   });
   it("with the switch on the routes require a JWT (nothing is public) and are the only difference from the same stack with it off", () => {
     const off = { ...ENVIRONMENTS.prod, features: { ...ENVIRONMENTS.prod.features, bulkImport: false } } as OgeviaEnvironmentConfig;

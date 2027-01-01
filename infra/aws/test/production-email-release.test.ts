@@ -1,7 +1,7 @@
 // production-email-release.py against REAL synthesized templates: the reviewed email delta (function, bounce path, three Handler variables, accepted Handler code) and the egress endpoint-policy
 // delta are accepted; anything wider is refused. Nothing touches AWS.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,7 @@ import { Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildOgeviaApp } from "../lib/app.js";
 import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES, prdConfigBeforeReleases } from "./helpers.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const PLAN = join(ROOT, "infra/aws/scripts/production-email-release.py");
@@ -18,12 +18,12 @@ const ADDRS = ["a.example@example.test", "b.example@example.test"];
 const ALLOW = ADDRS.join(",");
 const PRD_FN = "arn:aws:lambda:us-west-2:300094796789:function:Ogevia-prd-NotificationEmail";
 type T = { Resources: Record<string, any>; [k: string]: any };
-const prdWith = (email: boolean, open = false, senderIsRecipient = false, alarmEmail?: string): OgeviaEnvironmentConfig => ({ ...ENVIRONMENTS.prd,
-  features: { ...ENVIRONMENTS.prd.features, bulkImport: true, staffDuplicates: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true, homeLabels: true, authorizationWorklist: true, signatureEmail: true, serviceAddresses: true, caregiverSignIn: true, coverageReadiness: true, seriesDecisions: true, importRollback: true, operationsReadiness: true },
+const prdWith = (email: boolean, open = false, senderIsRecipient = false, alarmEmail?: string): OgeviaEnvironmentConfig => ({ ...PRD_BEFORE_RELEASES,
+  features: { ...PRD_BEFORE_RELEASES.features, bulkImport: true, staffDuplicates: true, notifications: true, openShiftSms: true, serviceLocation: true, readinessOverrides: true, homeLabels: true, authorizationWorklist: true, signatureEmail: true, serviceAddresses: true, caregiverSignIn: true, coverageReadiness: true, seriesDecisions: true, importRollback: true, operationsReadiness: true },
   ...(email ? { notificationEmail: { from: "Ogevia <scheduling@ogevia.example>", replyTo: ADDRS[0], sesIdentityArn: ACC + (senderIsRecipient ? ADDRS[0] : "ogevia.example"), ...(open ? {} : { allowedRecipients: ADDRS, recipientIdentityArns: ADDRS.map((a) => ACC + a) }), bounceHandling: true, ...(alarmEmail ? { alarmEmail } : {}) } } : {}) }) as unknown as OgeviaEnvironmentConfig;
 const synthAll = (cfg: OgeviaEnvironmentConfig): Record<string, T> => Object.fromEntries(buildOgeviaApp(newApp(), cfg, "plan").map((p) => [p.stack.stackName, JSON.parse(JSON.stringify(Template.fromStack(p.stack).toJSON())) as T]));
 const synthEgress = (email: boolean): T => {   // the TEST-owned shared stack, with production's config edited as the script's synthesis does
-  const real = ENVIRONMENTS.prd; (ENVIRONMENTS as any).prd = prdWith(email);
+  const real = PRD_BEFORE_RELEASES; (ENVIRONMENTS as any).prd = prdWith(email);
   try { return synthAll(ENVIRONMENTS.prod)["Ogevia-prod-NetworkEgress"]!; } finally { (ENVIRONMENTS as any).prd = real; }
 };
 const clone = <X>(x: X): X => JSON.parse(JSON.stringify(x));
@@ -114,7 +114,7 @@ describe("production-email-release.sh config edit (the script's own synthesis st
   const script = readFileSync(join(ROOT, "infra/aws/scripts/production-email-release.sh"), "utf8");
   const py = /edit_config\(\) \{ python3 -I - [^\n]*<<'PY'\n([\s\S]*?)\nPY\n/.exec(script)![1]!;
   const edit = (on: string): { code: number | null; text: string } => {
-    const cfg = join(mkdtempSync(join(tmpdir(), "prd-edit-")), "config.ts"); copyFileSync(join(ROOT, "infra/aws/lib/config.ts"), cfg);
+    const cfg = join(mkdtempSync(join(tmpdir(), "prd-edit-")), "config.ts"); writeFileSync(cfg, prdConfigBeforeReleases(readFileSync(join(ROOT, "infra/aws/lib/config.ts"), "utf8")));
     const r = spawnSync("python3", ["-I", "-", cfg, on, "SoCal Care Services <admin@socalcareservices.com>", "admin@socalcareservices.com", "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", "admin@socalcareservices.com,socalcaresservices@gmail.com", "admin@socalcareservices.com"], { input: py, encoding: "utf8" });
     return { code: r.status, text: readFileSync(cfg, "utf8") };
   };
@@ -177,7 +177,7 @@ describe("production open recipients (the later step)", () => {
   it("the script's own edit understands the word open: no allow-list, no recipient ARNs, bounce handling kept", () => {
     const script = readFileSync(join(ROOT, "infra/aws/scripts/production-email-release.sh"), "utf8");
     const py = /edit_config\(\) \{ python3 -I - [^\n]*<<'PY'\n([\s\S]*?)\nPY\n/.exec(script)![1]!;
-    const cfg = join(mkdtempSync(join(tmpdir(), "prd-open-")), "config.ts"); copyFileSync(join(ROOT, "infra/aws/lib/config.ts"), cfg);
+    const cfg = join(mkdtempSync(join(tmpdir(), "prd-open-")), "config.ts"); writeFileSync(cfg, prdConfigBeforeReleases(readFileSync(join(ROOT, "infra/aws/lib/config.ts"), "utf8")));
     const r = spawnSync("python3", ["-I", "-", cfg, "open", "SoCal Care Services <admin@socalcareservices.com>", "admin@socalcareservices.com", "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", "a@example.test,b@example.test", ""], { input: py, encoding: "utf8" });
     expect(r.status, r.stderr).toBe(0); const t = readFileSync(cfg, "utf8");
     expect(t).toContain("bounceHandling: true"); expect(t).not.toContain("allowedRecipients: ["); expect(t).not.toContain("recipientIdentityArns: [");
@@ -231,7 +231,7 @@ describe("production SES alarm actions (optional step after open)", () => {
   it("the script's own edit understands the word alarms: the open block plus alarmEmail", () => {
     const script = readFileSync(join(ROOT, "infra/aws/scripts/production-email-release.sh"), "utf8");
     const py = /edit_config\(\) \{ python3 -I - [^\n]*<<'PY'\n([\s\S]*?)\nPY\n/.exec(script)![1]!;
-    const cfg = join(mkdtempSync(join(tmpdir(), "prd-edit-")), "config.ts"); copyFileSync(join(ROOT, "infra/aws/lib/config.ts"), cfg);
+    const cfg = join(mkdtempSync(join(tmpdir(), "prd-edit-")), "config.ts"); writeFileSync(cfg, prdConfigBeforeReleases(readFileSync(join(ROOT, "infra/aws/lib/config.ts"), "utf8")));
     const r = spawnSync("python3", ["-I", "-", cfg, "alarms", "SoCal Care Services <admin@socalcareservices.com>", "admin@socalcareservices.com", "arn:aws:ses:us-west-2:300094796789:identity/admin@socalcareservices.com", "admin@socalcareservices.com,socalcaresservices@gmail.com", "admin@socalcareservices.com"], { input: py, encoding: "utf8" });
     expect(r.status, r.stderr).toBe(0); const t = readFileSync(cfg, "utf8");
     expect(t).toContain('bounceHandling: true, alarmEmail: "admin@socalcareservices.com"'); expect(t).not.toContain("allowedRecipients: [\"");

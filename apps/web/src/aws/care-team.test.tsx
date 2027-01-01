@@ -240,7 +240,7 @@ describe("Care Team", () => {
     const impact = await screen.findByTestId("employment-impact");
     expect(impact).toHaveTextContent("2 active client assignments will end");
     expect(impact).toHaveTextContent("1 future shift after the last day worked");                 // only the 12 January shift, not the 2 January one
-    expect(impact).toHaveTextContent("Kept: worked hours, visits and EVV records, payroll");
+    expect(impact).toHaveTextContent("Kept: worked hours, visit records, payroll");
     expect(api.calls.some((c) => c.method === "POST" && c.path === `/v1/caregivers/${CG}/employment-status`)).toBe(false);   // nothing is saved until Confirm
     fireEvent.click(within(impact).getByRole("button", { name: "Confirm" }));
     expect(await screen.findByTestId("employment-result")).toHaveTextContent("Changes saved. Recorded: Resigned");   // only after the server answered

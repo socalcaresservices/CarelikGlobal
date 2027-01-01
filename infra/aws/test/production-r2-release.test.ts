@@ -223,11 +223,11 @@ it("the code step accepts the 0144 (pilot) and 0160 (full release) attestations 
   const s = readFileSync(sh, "utf8");
   for (const needle of ['== 0133 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0144 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0160 || "${OGEVIA_LEDGER_ATTESTED:-}" == 0164', "/v1/family/me /v1/me/language /v1/family-signing/settings /v1/family-office/parents", "the family switches are OFF"]) expect(s, needle).toContain(needle);
 });
-it("the family step's config edit matches the real production features line exactly once and none of the four switches is already on", () => {
+it("the family step is spent: the script still finds the production features line, and its four switches are on, so it refuses to run again", () => {
   const cfg = readFileSync(join(root, "infra/aws/lib/config.ts"), "utf8");
   const m = cfg.match(/(envName: "prd",\n {2}features: \{[^}]*)\}/g);
   expect(m).toHaveLength(1);
-  for (const sw of ["familyAccess", "familySigning", "language", "parentPortalOffice"]) expect(m![0], sw).not.toContain(sw);
+  for (const sw of ["familyAccess", "familySigning", "language", "parentPortalOffice"]) expect(m![0], sw).toContain(`${sw}: true`);
 });
 
 // ---- the serviceDelivery step (Owner-only pilot mode): EXACTLY the 10 reviewed API routes + the one Handler variable SERVICE_DELIVERY_ACCESS=owner ----
@@ -290,10 +290,10 @@ it("the shell script's servicedelivery step: owner-only, attests 0164, one typed
   const r = spawnSync("bash", [sh, "servicedelivery"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
   expect(r.status).not.toBe(0);
 });
-it("the servicedelivery step's config edit matches the real production features line exactly once and serviceDelivery is not already on", () => {
+it("the servicedelivery step is spent: the script still finds the production features line, and serviceDelivery is on, so it refuses to run again", () => {
   const cfg = readFileSync(join(root, "infra/aws/lib/config.ts"), "utf8");
   const m = cfg.match(/(envName: "prd",\n {2}features: \{[^}]*)\}/g);
-  expect(m).toHaveLength(1); expect(m![0]).not.toContain("serviceDelivery");
+  expect(m).toHaveLength(1); expect(m![0]).toContain("serviceDelivery: true");
 });
 
 // ---- the datamanagement step (0165-0167): TEST Handler code + EXACTLY 12 reviewed routes, one change set ----

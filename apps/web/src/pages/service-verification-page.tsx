@@ -1044,6 +1044,14 @@ export function ServiceVerificationPage() {
                 </div>
               ) : null}
 
+              {/* The same early warning the client list shows, for the shift about to be started (audit 2027-01, U9). Display only: the server decides. */}
+              {(() => {
+                const shift = (shiftsQuery.data ?? []).find((item) => item.shift_id === selectedShiftId);
+                // The picked shift, otherwise the same window the Scheduled row above shows.
+                const warning = startTimingMessage(shift?.starts_at ?? selectedClient.next_scheduled_starts_at, shift?.ends_at ?? selectedClient.next_scheduled_ends_at, nowTick);
+                return warning ? <p className="rounded-xl bg-amber-50 p-2 text-center text-sm text-amber-900" aria-live="polite" data-testid="timing-warning">{timingText(t, warning)}</p> : null;
+              })()}
+
               <Button
                 type="button"
                 className="min-h-14 w-full bg-[#0F766E] text-base font-bold text-white shadow-lg shadow-teal-100 hover:bg-[#0B5E5B]"

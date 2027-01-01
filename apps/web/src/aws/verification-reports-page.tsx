@@ -217,7 +217,7 @@ function BulkBar({ rows, bulk, setSelected, refresh }: { rows: Row[]; bulk: Bulk
           {confirming ? (
             <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="region" aria-label="Impact" data-testid="bulk-impact">
               <p className="font-semibold">This closes {n} exception{n === 1 ? "" : "s"} as “{OUTCOMES.find(([v]) => v === outcome)![1].split(":")[0]}”.</p>
-              <HelpLine>It does not cancel any shift, void any visit or change worked time, payroll, EVV or billing. Each keeps its reason and an audit entry, and is not raised again for the same shift or visit.</HelpLine>
+              <HelpLine>It does not cancel any shift, void any visit or change worked time, payroll or billing. Each keeps its reason and an audit entry, and is not raised again for the same shift or visit.</HelpLine>
               <div className="flex gap-2"><Button type="button" disabled={busy} onClick={() => void go()}>{busy ? "Saving…" : `Close ${n}`}</Button><Button type="button" variant="secondary" onClick={() => setConfirming(false)}>Back</Button></div>
             </div>
           ) : null}

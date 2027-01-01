@@ -7,7 +7,7 @@ import { Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
 import { buildOgeviaApp } from "../lib/app.js";
 import { ENVIRONMENTS, type OgeviaEnvironmentConfig } from "../lib/config.js";
-import { newApp } from "./helpers.js";
+import { newApp, PRD_BEFORE_RELEASES } from "./helpers.js";
 
 // `cdk synth` (the CLI) stamps every resource with Metadata "aws:cdk:path"; the context flag below is what turns that on. The production plan synthesizes with the CLI, so these tests must too.
 const cliApp = () => { const a = newApp(); a.node.setContext("aws:cdk:enable-path-metadata", true); return a; };
@@ -125,7 +125,7 @@ describe("production sign-in override release gate", () => {
 
   it("works on the real synthesized production templates: the live template stands in as the switch-off synthesis plus the six accepted routes it carries outside CDK, and patching it gives the candidate plus those six", () => {
     const synth = (on: boolean) => {
-      const cfg = { ...ENVIRONMENTS.prd, features: { ...ENVIRONMENTS.prd.features, signInOverride: on } } as OgeviaEnvironmentConfig;
+      const cfg = { ...PRD_BEFORE_RELEASES, features: { ...PRD_BEFORE_RELEASES.features, signInOverride: on } } as OgeviaEnvironmentConfig;
       const api = buildOgeviaApp(cliApp(), cfg, "plan").find((p) => p.stack.stackName.endsWith("-ServiceVerificationApi"))!;
       return Template.fromStack(api.stack).toJSON() as any;
     };

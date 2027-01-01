@@ -41,7 +41,7 @@ export function FamilySigningPanel() {
     </tr>)}</tbody></table></div>;
     return (
     <section className="space-y-3 border-t border-slate-200 pt-4" aria-label="Family signature reminders">
-      <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Waiting for a family signer</h2><InfoTip label="About Waiting for a family signer">Visits a family member can sign in the Parent Portal. A signature is a response for office review; it changes no hours, payroll, billing approval or Sandata record. Reminder settings are in <Link className="font-semibold underline" to="/settings/family-signing">Settings</Link>.</InfoTip></div>
+      <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Waiting for a family signer</h2><InfoTip label="About Waiting for a family signer">Visits a family member can sign in the Parent Portal. A signature is a response for office review; it changes no hours, payroll or billing approval. Reminder settings are in <Link className="font-semibold underline" to="/settings/family-signing">Settings</Link>.</InfoTip></div>
       {waiting.length === 0 ? <p className="text-sm">No visits are waiting for a family signer.</p> : table("Waiting for a family signer", waiting)}
       {signed.length > 0 ? <details className="rounded-lg border border-slate-200 bg-white px-3 py-2" data-testid="recently-signed">
         <summary className="min-h-11 cursor-pointer text-sm font-semibold leading-[2.75rem]">Recently signed through the family portal ({signed.length})</summary>
