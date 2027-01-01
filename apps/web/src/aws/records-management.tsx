@@ -21,11 +21,11 @@ const fail = (cause: unknown) => (cause instanceof Error && cause.message ? caus
 const cancellable = (s: Shift) => !s.hasVisit && (s.coverageState === "covered" || s.coverageState === "needs_coverage");
 const archivable = (s: Shift) => s.coverageState === "cancelled" || s.coverageState === "no_show";
 
-export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (text: string) => void }) {
+/** The panel only. Its button sits beside Add shift in the Schedule heading (Owner, 01/01/2027), so the page owns whether it is open. */
+export function ShiftCleanup({ shifts, onDone, open, onClose }: { shifts: Shift[]; onDone: (text: string) => void; open: boolean; onClose: () => void }) {
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId } = useOrganization();
-  const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [reason, setReason] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -74,9 +74,10 @@ export function ShiftCleanup({ shifts, onDone }: { shifts: Shift[]; onDone: (tex
     } catch (cause) { setState({ busy: false, error: fail(cause) }); setConfirming(false); }
   }
 
+  if (!open) return null;
   return (
-    <section aria-label="Clean up shifts" className="rounded-xl border border-slate-200 bg-white p-3">
-      <button type="button" className="min-h-11 text-sm font-semibold text-og-accent underline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close shift management" : "Manage shifts"}</button>
+    <section id="shift-cleanup" aria-label="Cancel or archive old shifts" className="rounded-xl border border-slate-200 bg-white p-3">
+      <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold text-og-ink">Cancel or archive old shifts</h2><button type="button" className="min-h-11 text-sm font-semibold text-og-accent underline" onClick={onClose}>Close</button></div>
       {open ? (
         <div className="mt-2 space-y-3">
           <HelpLine>Pick shifts no longer needed. Scheduled ones are cancelled and their authorization hours released; cancelled ones are archived and leave this schedule.</HelpLine><HelpLine>A shift with a visit, worked time, a signature or billing is never touched.</HelpLine>

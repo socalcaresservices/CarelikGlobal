@@ -100,8 +100,8 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); for (const a of ["bg", "accent"
 describe("document status rules", () => {
   it("one short label, with the tone that says whether it blocks", () => {
     expect(documentStatusLabel(DOCS[0]!)).toEqual({ label: "Current", tone: "neutral" });
-    expect(documentStatusLabel(DOCS[1]!)).toEqual({ label: "Expires in 12 days", tone: "amber" });
-    expect(documentStatusLabel(DOCS[2]!)).toEqual({ label: "Expired 3 days ago", tone: "red" });
+    expect(documentStatusLabel(DOCS[1]!)).toEqual({ label: "Due in 12 days", tone: "amber" });
+    expect(documentStatusLabel(DOCS[2]!)).toEqual({ label: "Overdue 3 days", tone: "red" });
     expect(documentStatusLabel(DOCS[3]!)).toEqual({ label: "Overdue 5 days", tone: "red" });
     expect(documentStatusLabel(DOCS[4]!)).toEqual({ label: "Awaiting review", tone: "neutral" });
   });
@@ -119,7 +119,7 @@ describe("Documents & compliance page", () => {
     expect(await screen.findByRole("heading", { name: "Documents & compliance" })).toBeInTheDocument();
     const card = (await screen.findByText("TB test", { selector: "p" })).closest("tbody")!;
     expect(within(card).getByText("Pilot Caregiver A")).toBeInTheDocument();
-    expect(within(card).getByText("Expires in 12 days")).toBeInTheDocument();
+    expect(within(card).getByText("Due in 12 days")).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "View" })).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Replace" })).toBeInTheDocument();
     expect(card).not.toHaveTextContent("Open file");
