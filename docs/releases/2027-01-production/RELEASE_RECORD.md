@@ -1,6 +1,6 @@
 # January release: Production release record
 
-**Status: RELEASED to Production on 01/01/2027 UTC (evening of 12/31/2026 Pacific). Owner acceptance in the app: pending the Owner's four checks.**
+**Status: RELEASED to Production on 01/01/2027 UTC (evening of 12/31/2026 Pacific) and ACCEPTED by the Owner in the app.**
 
 Run by the Owner in AWS CloudShell from `489c3a1f2f7734ea4e5ddb31959b3902d04adbe3` (main, after PR 193 and PR 196), following `PRODUCTION_PLAN.md`. Session 2 gave the steps and read the output the Owner pasted; Session 2 has no Production access and ran nothing there.
 
@@ -52,9 +52,12 @@ Run by the Owner in AWS CloudShell from `489c3a1f2f7734ea4e5ddb31959b3902d04adbe
 - Office limits: OFF. They are turned on only by the Owner, in the app, after reading the G1 list (`bash $P g1`).
 - Rollback material: snapshot above; the code and web rollback files are in the CloudShell session's `/tmp/prdwork/january`, which a CloudShell restart clears. The web backup folder name was printed by the `web` step and is not recorded here (NOT CAPTURED).
 
+## Owner acceptance
+
+Owner, typed in Session 2 after checking app.ogevia.com: "i see it, all 4passed". The four checks: sign-in works; Caregivers, Clients and the Schedule open and show what they showed before; Office access (People, office staff tab, card under the table) shows limits Off; the shift swap action does not appear.
+
 ## Not verified here
 
-- Owner acceptance in the app (sign-in; Caregivers, Clients, Schedule; Office access shows limits Off; no shift swap action).
 - Old API code with the new database between the migration and code steps was inferred safe, not proven; no problem was reported during the window.
 
 ## Follow-ups found during the release (not done; none blocks the release)

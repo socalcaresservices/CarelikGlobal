@@ -236,3 +236,5 @@ Found while preparing: in Production, functions older than the releases are not 
 
 **January release RELEASED to Production, 01/01/2027 UTC.** Run by the Owner in CloudShell from `489c3a1f`. Ledger 186/0188; 435 routes; record counts unchanged (audit events 715 to 725); shift swap held (404); office limits OFF. Full record: `docs/releases/2027-01-production/RELEASE_RECORD.md`. Owner acceptance in the app is recorded separately when the Owner reports it.
 
+**Owner, direct to Session 2, 01/01/2027 UTC, after the Production release:** "i see it, all 4passed" (the four acceptance checks in the Production app).
+
