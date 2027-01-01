@@ -271,7 +271,7 @@ function DocumentRows({ d, canManage, canUpload, canReviewOwn, canReview, refres
         <th scope="row" className="block py-0.5 pr-2 text-left font-normal md:table-cell">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <p className="font-semibold text-og-ink">{d.documentTypeName}</p>
-            {canManage ? <p className="text-sm text-og-sub">{d.personName}</p> : null}
+            {canManage ? <p className="text-sm"><Link to={`/care-team/${d.caregiverRecordId}?tab=documents`} className={linkClass}>{d.personName}</Link></p> : null}
             <details className="group min-w-0 text-xs">
               <summary className="inline-flex min-h-6 cursor-pointer list-none items-center font-semibold text-og-link underline [@media(pointer:coarse)]:min-h-11 [&::-webkit-details-marker]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-accent">{t("cg.shell.docs.details")}</summary>
             <dl className="mt-1 space-y-0.5 text-xs text-og-sub">
@@ -475,7 +475,6 @@ function TypesForm({ types, onDone }: { types: DocumentType[]; onDone: () => voi
     }
   }
   const active = types.filter((t) => t.isActive);
-  const retired = types.filter((t) => !t.isActive);
   return (
     <div className="space-y-3">
       <ul className="flex flex-wrap gap-2" aria-label="Document types">
@@ -487,7 +486,6 @@ function TypesForm({ types, onDone }: { types: DocumentType[]; onDone: () => voi
         ))}
         {active.length === 0 ? <li className="text-sm text-slate-500">No document types yet.</li> : null}
       </ul>
-      {retired.length > 0 ? <p className="text-xs text-og-sub">Retired (cannot be requested): {retired.map((t) => t.name).join(", ")}</p> : null}
       {retiring ? (
         <form onSubmit={(e) => { e.preventDefault(); void retire(); }} className="flex flex-wrap items-end gap-2 rounded-md bg-slate-50 p-2" aria-label={`Retire ${retiring.name}`}>
           <p className="basis-full text-sm text-og-ink">Retire <strong>{retiring.name}</strong>? It can no longer be requested. Cancel its open requests first. The type used for CPR or TB cannot be retired.</p>
