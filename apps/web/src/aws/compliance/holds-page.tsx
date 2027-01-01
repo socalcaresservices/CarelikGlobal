@@ -1,4 +1,5 @@
 import { ReadinessOverridesReport } from "../readiness/readiness-override";
+import { nameInList, sharedNames } from "../name-label";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { Link } from "react-router-dom";
@@ -80,15 +81,14 @@ function ShiftRisks({ risks }: { risks: HoldShiftRisk[] }) {
   );
 }
 
-function HoldCard({ h }: { h: ComplianceHold }) {
+function HoldCard({ h, shared }: { h: ComplianceHold; shared: Set<string> }) {
   return (
     <Card>
       <article aria-label={`${h.caregiverName} on hold`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-950">
-            <Link className="underline" to={`/care-team/${h.caregiverRecordId}`}>{h.caregiverName}</Link>
-            <span className="ml-2 text-xs font-normal text-slate-600">{h.caregiverCode}</span>
-          </h2>
+          <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-950">
+            <Link className="underline" to={`/care-team/${h.caregiverRecordId}`}>{nameInList(h.caregiverName, h.caregiverCode, shared)}</Link>
+          </h2></div>
           <span className="text-xs text-slate-600">Since {formatDateTime(h.openedAt)}{h.automatic ? " · automatic" : ""}</span>
         </div>
 
@@ -104,7 +104,7 @@ function HoldCard({ h }: { h: ComplianceHold }) {
         ) : null}
 
         <section aria-label="Why" className="mt-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Why</h3>
+          <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Why</h3></div>
           <ul className="divide-y divide-slate-50 text-sm text-slate-800">
             {h.reasons.map((r) => {
               const fix = fixLink(r, h.caregiverRecordId);
@@ -126,7 +126,7 @@ function HoldCard({ h }: { h: ComplianceHold }) {
         </section>
 
         <section aria-label="Shifts to cover" className="mt-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shifts to cover ({h.affectedShifts.length})</h3>
+          <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shifts to cover ({h.affectedShifts.length})</h3><InfoTip>Nothing here was cancelled, moved or ended. Reassign or cancel a shift from the schedule; when the hold lifts, shifts you changed are not brought back.</InfoTip></div>
           {h.affectedShifts.length === 0 ? <p className="text-sm text-slate-600">No scheduled shifts are affected.</p> : (
             <ul className="divide-y divide-slate-100 text-sm">
               {h.affectedShifts.map((s) => (
@@ -141,7 +141,7 @@ function HoldCard({ h }: { h: ComplianceHold }) {
 
         {h.affectedAssignments.length > 0 ? (
           <section aria-label="Standing assignments" className="mt-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Standing assignments ({h.affectedAssignments.length})</h3>
+            <div className="flex items-center gap-1.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Standing assignments ({h.affectedAssignments.length})</h3></div>
             <ul className="text-sm text-slate-800">
               {h.affectedAssignments.map((a) => (
                 <li key={a.assignmentId}>{clientLabel(a, true) ?? "Client"} · from {formatDateOnly(a.effectiveStart)}{a.effectiveEnd ? ` to ${formatDateOnly(a.effectiveEnd)}` : ""}</li>
@@ -149,7 +149,6 @@ function HoldCard({ h }: { h: ComplianceHold }) {
             </ul>
           </section>
         ) : null}
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-600">Nothing was cancelled or moved.<InfoTip>Nothing here was cancelled, moved or ended. Reassign or cancel a shift from the schedule; when the hold lifts, shifts you changed are not brought back.</InfoTip></p>
       </article>
     </Card>
   );
@@ -197,7 +196,7 @@ export function ComplianceHoldsPage() {
             <p className="text-sm text-slate-800">{q.data.totals.holds} on hold · {q.data.totals.affectedShifts} shift{q.data.totals.affectedShifts === 1 ? "" : "s"} to cover · {q.data.totals.inProgressVisits} visit{q.data.totals.inProgressVisits === 1 ? "" : "s"} in progress</p>
             <ExportMenu basename="caregiver-holds" sheet="Caregiver holds" rows={q.data.holds.map((h) => ({ caregiver: h.caregiverName, code: h.caregiverCode, opened: h.openedAt, how: h.automatic ? "Automatic" : "Manual", reasons: h.reasons.map((r) => r.message).join("; "), shifts: h.affectedShifts.length, assignments: h.affectedAssignments.length, visits: h.inProgressVisits.length }))}
               columns={[["Caregiver", "caregiver"], ["Code", "code"], ["Hold opened", "opened"], ["Opened", "how"], ["Reasons", "reasons"], ["Shifts to cover", "shifts"], ["Assignments affected", "assignments"], ["Visits in progress", "visits"]]} />
-            {q.data.holds.map((h) => <HoldCard key={h.holdId} h={h} />)}
+            {q.data.holds.map((h) => <HoldCard key={h.holdId} h={h} shared={sharedNames(q.data.holds, (x) => x.caregiverRecordId, (x) => x.caregiverName)} />)}
             <ShiftRisks risks={q.data.shiftsAtRisk ?? []} />
           </>
         )

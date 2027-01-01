@@ -15,7 +15,7 @@ export interface SigningVisit {
   workedMinutes: number | null; timezone: string; revisionHash: string; signerName: string; relationship: string; relationshipOther: string | null;
 }
 
-const day = (iso: string, tz: string, locale: string) => new Date(iso).toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: tz });
+const day = (iso: string, tz: string, locale: string) => new Date(iso).toLocaleDateString(locale, { weekday: "long", month: "2-digit", day: "2-digit", year: "numeric", timeZone: tz });
 const clock = (iso: string, tz: string, locale: string) => new Date(iso).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", timeZone: tz });
 const input = "min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3";
 

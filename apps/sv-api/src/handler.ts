@@ -13,6 +13,7 @@ import type { EvidenceStore } from "./evidence";
 import { unavailableIdentityAdmin, type IdentityAdmin } from "./identity";
 import type { SendEmail as SendEmailFn } from "./notify";
 import { errorBody, json, type HttpApiEvent, type HttpResult } from "./http";
+import { applyOfficeAccess } from "./office-access";
 import { ROUTES } from "./routes";
 import { SERVICE_DELIVERY_ROUTES, pilotAllows, requestedOrganization } from "./service-delivery-pilot";
 
@@ -130,9 +131,12 @@ export function createHandler(deps: HandlerDeps) {
           let broken = false;
           try {
             if (principal) {
-              const guarded: typeof work = preview
-                ? (async (db: Parameters<typeof work>[0]) => { await db.query("select ogevia_api.begin_family_preview($1, $2)", [preview!.representativeId, preview!.record]); return work(db); }) as typeof work
-                : work;
+              // office access first (0171): it must be checked as the STAFF member, before a preview switches the transaction to the parent
+              const guarded = (async (db: Parameters<typeof work>[0]) => {
+                await applyOfficeAccess(db, routeKey, event);
+                if (preview) await db.query("select ogevia_api.begin_family_preview($1, $2)", [preview.representativeId, preview.record]);
+                return work(db);
+              }) as typeof work;
               return await withPrincipal(client, principal, guarded, {
                 requestId,
                 ...(deps.config.dbSetRole ? { setRole: deps.config.dbSetRole } : {}),

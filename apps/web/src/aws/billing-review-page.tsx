@@ -1,4 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
+import { RecordOffice } from "./record-office";
 import { nameWithCode } from "./name-label";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
@@ -19,6 +22,7 @@ import { newIdempotencyKey, type BillingApprovalRow, type BillingReviewRow } fro
 import { useServiceVerificationBackend } from "@/lib/sv-backend-supabase";
 import { useOrganization } from "@/providers/organization-provider";
 import { useClientOffices, useOffices } from "./offices-data";
+import { HelpLine } from "./ui/help-line";
 
 function monthBounds(now = new Date()) {
   const y = now.getFullYear();
@@ -33,8 +37,13 @@ const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: 
 
 /** One open form at a time. The idempotency key is fixed when the form opens, so a retry cannot approve twice. */
 type Pending =
-  | { kind: "approve"; row: BillingReviewRow; minutes: string; start: string; end: string; basis: "manual" | "scheduled_duration"; reason: string; saved: boolean; key: string; busy: boolean; error: string | null }
+  | { kind: "approve"; row: BillingReviewRow; minutes: string; start: string; end: string; basis: "manual" | "scheduled_duration"; reason: string; saved: boolean; base: string; key: string; busy: boolean; error: string | null }
   | { kind: "void"; approval: BillingApprovalRow; reason: string; key: string; busy: boolean; error: string | null };
+
+/** The billing-time entries, to tell whether anything changed since the form opened or was last saved. */
+const entries = (p: { minutes: string; start: string; end: string; basis: string; reason: string }) => JSON.stringify([p.minutes, p.start, p.end, p.basis, p.reason]);
+const DRAWER = "billing-drawer";
+const opened = (p: Omit<Extract<Pending, { kind: "approve" }>, "base">): Pending => ({ ...p, base: entries(p) });
 
 /**
  * Billing review and human billing approval. Ready for Review means the automatic
@@ -54,6 +63,8 @@ export function BillingReviewPage() {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const dirty = pending?.kind === "approve" ? entries(pending) !== pending.base : !!pending?.reason;
+  useUnsavedChanges(dirty, DRAWER);
   const narrow = useIsNarrow();
   const [filters, setFilters] = useState<BillingFilters>(NO_FILTERS);
 
@@ -101,14 +112,14 @@ export function BillingReviewPage() {
           });
         }
         if (saveOnly) {
-          setPending({ ...pending, busy: false, saved: true, error: null });
+          setPending({ ...pending, busy: false, saved: true, base: entries(pending), error: null });
           await queryClient.invalidateQueries({ queryKey: ["aws-billing-review"] });
           return;
         }
         setNotice(`Visit ${row.visitNumber ?? ""} is Approved for Billing (${formatHours(minutes)} h). It has not been submitted or paid.`);
         setPending(null);
       } catch (cause) {
-        setPending({ ...pending, busy: false, error: cause instanceof Error ? cause.message : "Approval failed. Nothing was approved; try again." });
+        setPending({ ...pending, busy: false, error: saveOnly ? saveFailed(cause) : cause instanceof Error ? cause.message : "Approval failed. Nothing was approved; try again." });
         return;
       }
     } else {
@@ -190,7 +201,7 @@ export function BillingReviewPage() {
                         {r.shortVisit ? <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-900 ring-1 ring-amber-600" data-testid="short-visit-chip">Short visit: review</span> : null}
                         {r.exceedsScheduled ? <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-900 ring-1 ring-amber-600">Longer than scheduled</span> : null}
                         {r.proposalMinutes ? <span className="text-xs text-slate-700">Saved: {r.proposalMinutes} min</span> : null}
-                        <Button type="button" className="min-h-[28px] whitespace-nowrap px-3 py-0.5 text-xs [@media(pointer:coarse)]:min-h-[44px]" onClick={() => { setNotice(null); setPending({ kind: "approve", row: r, minutes: String(r.proposalMinutes ?? approvableMinutes(r)), start: r.proposalTimeIn ? timeInputValue(r.proposalTimeIn, tz) : "", end: r.proposalTimeOut ? timeInputValue(r.proposalTimeOut, tz) : "", basis: r.proposalBasis ?? "manual", reason: r.proposalReason ?? "", saved: false, key: newIdempotencyKey(), busy: false, error: null }); }}>
+                        <Button type="button" className="min-h-[28px] whitespace-nowrap px-3 py-0.5 text-xs [@media(pointer:coarse)]:min-h-[44px]" onClick={() => { setNotice(null); setPending(opened({ kind: "approve", row: r, minutes: String(r.proposalMinutes ?? approvableMinutes(r)), start: r.proposalTimeIn ? timeInputValue(r.proposalTimeIn, tz) : "", end: r.proposalTimeOut ? timeInputValue(r.proposalTimeOut, tz) : "", basis: r.proposalBasis ?? "manual", reason: r.proposalReason ?? "", saved: false, key: newIdempotencyKey(), busy: false, error: null })); }}>
                           Approve
                         </Button>
                         </div>
@@ -213,9 +224,9 @@ export function BillingReviewPage() {
     const st = approvalStatus(r);
     const note = APPROVAL_STATUS_NOTE[st] && st !== "ready_for_review" && st !== "approved_for_billing" ? APPROVAL_STATUS_NOTE[st] : null;
     return (
-      <span className={compact ? "inline-flex items-center gap-1 whitespace-nowrap" : "inline-flex flex-col items-start gap-0.5"} title={compact && note ? note : undefined}>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap" title={compact && note ? note : undefined}>
         <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${APPROVAL_STATUS_CLASS[st]}`}>{APPROVAL_STATUS_LABEL[st]}</span>
-        {note ? <span className={compact ? "sr-only" : "text-[11px] text-slate-600"}>{note}</span> : null}
+        {note ? (compact ? <span className="sr-only">{note}</span> : <InfoTip label={`About ${APPROVAL_STATUS_LABEL[st]}`}>{note}</InfoTip>) : null}
       </span>
     );
   }
@@ -248,7 +259,7 @@ export function BillingReviewPage() {
   const loaded = query.data ?? [];
   const { offices, available: officesOn } = useOffices(canRead);
   const { byClientCode: officeByCode, ready: officeMapReady } = useClientOffices(officesOn);
-  const officeOf = officesOn && officeMapReady ? (r: BillingReviewRow) => officeByCode.get(r.clientCode ?? "") : undefined;
+  const officeOf = officesOn && officeMapReady ? (r: BillingReviewRow) => officeByCode.get(r.clientCode ?? "")?.slice(0, 1) : undefined;   // the primary office, so no visit is totalled under two offices
   const { rows, sort } = useSortedRows(applyBillingFilters(loaded, filters, approvalStatus, officeOf), {
     client: { get: (r) => r.clientName ?? r.clientCode },
     caregiver: { get: (r) => r.caregiverName },
@@ -368,7 +379,7 @@ export function BillingReviewPage() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.visitId} className="border-t border-slate-100 align-middle">
-                  <td className="px-2 py-0.5"><div className="flex flex-wrap items-center gap-x-2"><span className="max-w-[11rem] break-words">{clientCell(r)}</span><span className="whitespace-nowrap">{statusPill(r, true)}</span></div></td>
+                  <td className="px-2 py-0.5"><div className="flex flex-wrap items-center gap-x-2"><span className="max-w-[11rem] break-words">{clientCell(r)}<RecordOffice code={r.clientCode} /></span><span className="whitespace-nowrap">{statusPill(r, true)}</span></div></td>
                   <td className="max-w-[11rem] px-2 py-0.5" title={`${r.caregiverName ?? "—"} · ${serviceText(r)}`}>{r.caregiverName ?? "—"} <span className="text-slate-600">· {serviceText(r)}</span></td>
                   <td className="px-2 py-0.5" title={`${formatUsDate(r.serviceDate)} ${timesText(r)}`}><span className="whitespace-nowrap">{formatUsDate(r.serviceDate)}</span> <span className="whitespace-nowrap text-slate-600">{timesText(r)}</span></td>
                   <td className="px-2 py-0.5" title={`${formatDuration(r.workedMinutes)}${approvableMinutes(r) !== r.workedMinutes ? ` · eligible ${formatDuration(approvableMinutes(r))}` : ""}`}>{formatDuration(r.workedMinutes)}{approvableMinutes(r) !== r.workedMinutes ? <span className="text-slate-600"> · eligible {formatDuration(approvableMinutes(r))}</span> : null}</td>
@@ -392,7 +403,7 @@ export function BillingReviewPage() {
               <>
                 <p className="text-sm font-medium text-slate-900">Void the billing approval for visit {pending.approval.visitNumber ?? ""}</p>
                 <InfoTip label="What happens when you void an approval">The approval stays in History with your reason. The visit shows as Voided and can be approved again.</InfoTip>
-                <p className="text-xs text-slate-600">To correct an approved visit: void the approval first (with a reason), correct the visit, then approve it again. Nothing is deleted, and the original approval stays in the history.</p>
+                <HelpLine>To correct an approved visit: void the approval first (with a reason), correct the visit, then approve it again. Nothing is deleted, and the original approval stays in the history.</HelpLine>
                 <label className="block text-xs font-medium text-slate-600">
                   Reason (required)
                   <input value={pending.reason} maxLength={1000} onChange={(e) => setPending({ ...pending, reason: e.target.value, error: null })} className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
@@ -404,13 +415,15 @@ export function BillingReviewPage() {
               <Button type="submit" disabled={pending.busy}>
                 {pending.busy ? "Saving…" : pending.kind === "approve" ? "Approve billing" : "Void approval"}
               </Button>
-              {pending.kind === "approve" ? <Button type="button" variant="secondary" disabled={pending.busy} onClick={() => void submitPending(true)}>Save changes</Button> : null}
-              <Button type="button" variant="secondary" disabled={pending.busy} onClick={() => setPending(null)}>Cancel</Button>
+              {pending.kind === "approve" ? <Button type="button" variant="secondary" disabled={pending.busy || !dirty} onClick={() => void submitPending(true)}>Save changes</Button> : null}
+              <Button type="button" variant="secondary" disabled={pending.busy} onClick={() => confirmLeave(() => setPending(null), DRAWER)}>Cancel</Button>
+              <UnsavedNote show={dirty && !pending.busy} />
             </div>
           </form>
         </aside>
         </div>
       ) : null}
+      <LeaveGuard page="this billing form" />
       <RoundingSection from={from} to={to} refreshKey={approvalsQuery.dataUpdatedAt} />
       {signature ? (
         <Card>
@@ -443,7 +456,7 @@ function VisitContext({ row, approvals, canSeeMoney, when, service }: { row: Bil
         <dt className="text-slate-600">Approved</dt><dd>{active ? formatDuration(active.approvedMinutes) : "Not approved"}</dd>
         {canSeeMoney ? <><dt className="text-slate-600">Amount</dt><dd>{active?.amountCents != null ? `$${(active.amountCents / 100).toFixed(2)}` : "—"}</dd></> : null}
       </dl>
-      <p className="text-xs text-slate-600">Eligible is what the visit allows now (signature, authorization). Approved is what a person approved, fixed at that time.</p>
+      <HelpLine>Eligible is what the visit allows now (signature, authorization). Approved is what a person approved, fixed at that time.</HelpLine>
       {sorted.length > 0 ? (
         <div data-testid="approval-history"><p className="text-xs font-semibold text-slate-800">Approval history</p>
           <ul className="mt-1 space-y-1 text-xs text-slate-700">{sorted.map((a) => <li key={a.billingApprovalId}>Approved {formatDuration(a.approvedMinutes)} by {a.approvedByName}{a.voidedAt ? `; voided by ${a.voidedByName ?? "someone"}${a.voidReason ? `: ${a.voidReason}` : ""}` : ""}</li>)}</ul></div>
@@ -493,7 +506,7 @@ function BillingTimePanel({ pending, tz, onChange }: { pending: ApprovePending; 
         {needReason ? "Reason (required)" : "Reason (optional)"}
         <input value={pending.reason} maxLength={1000} onChange={(e) => onChange({ reason: e.target.value })} className={`${field} w-full`} />
       </label>
-      {pending.saved ? <p role="status" className="text-sm text-emerald-800">Saved. Approve billing when you are ready.</p> : null}
+      {pending.saved ? <p role="status" className="text-sm text-emerald-800">Changes saved. Approve billing when you are ready.</p> : null}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 // Assigned Offices, Service County and Caregiver Color controls (0111, behind the officeAssignments release switch). They identify and filter people; they grant no access and change no schedule, hour or status.
 // Every control stays out of sight unless the facets actually loaded (`ready`), because with the switch off the routes do not exist.
+import { useHeaderOfficeOnly } from "./office-access-data";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { CA_COUNTIES } from "./ca-counties";
@@ -10,8 +11,10 @@ import { CaregiverColorPicker, ColorSwatch } from "./caregiver-color";
 import { caregiverColor } from "./caregiver-colors";
 import { useAwsApi } from "./aws-workspace";
 import { type OfficeRow, useOffices, usePeopleFacets } from "./offices-data";
+import { HelpLine } from "./ui/help-line";
+import { saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { UnsavedNote } from "./unsaved-changes-ui";
 
-const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const selectClass = "mt-1 min-h-[44px] rounded-lg border border-slate-200 px-3 py-2 text-base md:min-h-[36px]";
 
 /** Compact office names, primary first and marked; "Unassigned" when there are none. Retired offices keep showing on existing assignments. */
@@ -27,6 +30,26 @@ export function OfficeNames({ ids, offices }: { ids: readonly string[] | undefin
   );
 }
 
+interface SaveState { busy: boolean; error: string | null; saved: boolean }
+const IDLE: SaveState = { busy: false, error: null, saved: false };
+/** Say so while it saves, confirm only after the server answered, and show the reason when it did not. */
+function SaveLine({ state }: { state: SaveState }) {
+  if (state.error) return <p role="alert" className="mt-1 text-red-700">{state.error}</p>;
+  if (state.busy) return <p role="status" className="mt-1 text-slate-600">Saving...</p>;
+  return state.saved ? <p role="status" className="mt-1 text-emerald-800">Changes saved.</p> : null;
+}
+/** The shared save pattern for a choice: Save is off until the choice differs from what is saved; Cancel puts the saved value back. */
+function ChoiceActions({ dirty, busy, onSave, onCancel, what }: { dirty: boolean; busy: boolean; onSave: () => void; onCancel: () => void; what: string }) {
+  useUnsavedChanges(dirty);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <Button type="button" disabled={busy || !dirty} onClick={onSave} aria-label={`Save changes: ${what}`}>{busy ? "Saving..." : "Save changes"}</Button>
+      {dirty && !busy ? <Button type="button" variant="secondary" onClick={onCancel} aria-label={`Cancel: ${what}`}>Cancel</Button> : null}
+      <UnsavedNote show={dirty && !busy} />
+    </div>
+  );
+}
+
 /** Assigned Offices for one client or caregiver: zero, one or many; when any exist exactly one is primary (the first added by default). */
 export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" | "caregiver"; subjectId: string }) {
   const api = useAwsApi();
@@ -34,7 +57,7 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
   const { activeOrganizationId, hasPermission } = useOrganization();
   const { offices, available } = useOffices();
   const facets = usePeopleFacets(available);
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [state, setState] = useState<SaveState>(IDLE);
   const [adding, setAdding] = useState("");
   const canEdit = hasPermission(kind === "client" ? "clients.manage" : "caregivers.manage");
   if (!available || !facets.ready) return null;
@@ -43,25 +66,29 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
   const path = kind === "client" ? `/v1/clients/${subjectId}/offices` : `/v1/caregivers/${subjectId}/offices`;
 
   async function save(nextPrimary: string | null, nextSecondary: string[]) {
-    setState({ busy: true, error: null });
+    setState({ busy: true, error: null, saved: false });
     try {
-      await api.post(path, { organizationId: activeOrganizationId, primaryOfficeId: nextPrimary, secondaryOfficeIds: nextSecondary });
+      // B8: the save says which offices it started from, so a change made elsewhere in the meantime is refused, not overwritten.
+      await api.post(path, { organizationId: activeOrganizationId, primaryOfficeId: nextPrimary, secondaryOfficeIds: nextSecondary, expectedOfficeIds: ids });
       await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); await queryClient.invalidateQueries({ queryKey: ["assignment-history"] });
       await queryClient.invalidateQueries({ queryKey: ["offices"] });
       await queryClient.invalidateQueries({ queryKey: ["client-offices"] });
       setAdding("");
-      setState({ busy: false, error: null });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Check your connection and try again.") }); }
+      setState({ busy: false, error: null, saved: true });
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), saved: false }); }
   }
   const remove = (id: string) => { const rest = ids.filter((x) => x !== id); void save(rest[0] ?? null, rest.slice(1)); };
   const makePrimary = (id: string) => void save(id, ids.filter((x) => x !== id));
-  const add = (id: string) => { if (!id) return; if (!primary) void save(id, []); else void save(primary, [...ids.slice(1), id]); };
+  const add = (id: string) => { if (!id) return; if (!primary || oneOnly) void save(id, []); else void save(primary, [...ids.slice(1), id]); };
   const addable = offices.filter((o) => o.isActive && !ids.includes(o.officeId));
+  const oneOnly = kind === "client";   // a client has one office (0177); an older record with several can only be reduced
   const label = (id: string) => offices.find((o) => o.officeId === id);
+  const addLabel = ids.length === 0 ? "Assign an office" : oneOnly ? "Change office" : "Add an office";
 
   return (
     <div className="text-sm" data-testid="office-assignments">
       <p className="font-medium text-slate-700">Assigned Offices</p>
+      {oneOnly && ids.length > 1 ? <p role="status" className="mt-1 text-amber-900">A client has one office. Choose which to keep by removing the others.</p> : null}
       {ids.length === 0 ? <p className="mt-1 text-slate-600">Unassigned</p> : (
         <ul aria-label="Assigned Offices" className="mt-1 space-y-1">
           {ids.map((id, i) => (
@@ -78,17 +105,18 @@ export function OfficeAssignmentsControl({ kind, subjectId }: { kind: "client" |
           ))}
         </ul>
       )}
-      {canEdit && addable.length > 0 ? (
-        <div className="mt-2 flex flex-wrap items-end gap-2">
-          <label className="text-sm font-medium text-slate-700">{ids.length === 0 ? "Assign an office" : "Add an office"}
-            <select value={adding} disabled={state.busy} onChange={(e) => add(e.target.value)} className={`${selectClass} block`}>
+      {canEdit && addable.length > 0 && !(oneOnly && ids.length > 1) ? (
+        <div className="mt-2">
+          <label className="text-sm font-medium text-slate-700">{addLabel}
+            <select value={adding} disabled={state.busy} onChange={(e) => { setAdding(e.target.value); setState(IDLE); }} className={`${selectClass} block`}>
               <option value="">Choose an office</option>
               {addable.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}
             </select>
           </label>
+          <ChoiceActions dirty={adding !== ""} busy={state.busy} onSave={() => add(adding)} onCancel={() => setAdding("")} what={addLabel} />
         </div>
       ) : null}
-      {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
+      <SaveLine state={state} />
     </div>
   );
 }
@@ -100,75 +128,33 @@ export function ClientServiceCountyControl({ clientId }: { clientId: string }) {
   const { activeOrganizationId, hasPermission } = useOrganization();
   const { available } = useOffices();
   const facets = usePeopleFacets(available);
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [state, setState] = useState<SaveState>(IDLE);
+  const saved = facets.ready ? facets.clientCounty.get(clientId) ?? "" : "";
+  const [draft, setDraft] = useState(saved);
+  useEffect(() => { setDraft(saved); }, [saved]);
   if (!available || !facets.ready) return null;
-  const current = facets.clientCounty.get(clientId) ?? "";
+  const current = draft;
   const canEdit = hasPermission("clients.manage");
   async function choose(county: string) {
-    setState({ busy: true, error: null });
+    setState({ busy: true, error: null, saved: false });
     try {
       await api.post(`/v1/clients/${clientId}/service-county`, { organizationId: activeOrganizationId, county: county || null });
       await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); await queryClient.invalidateQueries({ queryKey: ["assignment-history"] });
-      setState({ busy: false, error: null });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Check your connection and try again.") }); }
+      setState({ busy: false, error: null, saved: true });
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), saved: false }); }
   }
   return (
     <div className="text-sm">
       <label htmlFor="client-service-county" className="block font-medium text-slate-700">Service County</label>
       {canEdit ? (
-        <select id="client-service-county" value={current} disabled={state.busy} onChange={(e) => void choose(e.target.value)} className={selectClass}>
+        <select id="client-service-county" value={current} disabled={state.busy} onChange={(e) => { setDraft(e.target.value); setState(IDLE); }} className={selectClass}>
           <option value="">Not set</option>
           {CA_COUNTIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       ) : <p id="client-service-county" className="mt-1 text-slate-800">{current || "Not set"}</p>}
-      <p className="mt-1 text-xs text-slate-500">Where the client receives services. Not taken from the address.</p>
-      {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
-    </div>
-  );
-}
-
-/** Service Counties for a caregiver (many): where the caregiver is available to work. Independent of office and availability. */
-export function CaregiverServiceCountiesControl({ caregiverRecordId }: { caregiverRecordId: string }) {
-  const api = useAwsApi();
-  const queryClient = useQueryClient();
-  const { activeOrganizationId, hasPermission } = useOrganization();
-  const { available } = useOffices();
-  const facets = usePeopleFacets(available);
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
-  if (!available || !facets.ready) return null;
-  const current = facets.caregiverCounties.get(caregiverRecordId) ?? [];
-  const canEdit = hasPermission("caregivers.manage");
-  async function save(next: string[]) {
-    setState({ busy: true, error: null });
-    try {
-      await api.post(`/v1/caregivers/${caregiverRecordId}/service-counties`, { organizationId: activeOrganizationId, counties: next });
-      await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); await queryClient.invalidateQueries({ queryKey: ["assignment-history"] });
-      setState({ busy: false, error: null });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Check your connection and try again.") }); }
-  }
-  return (
-    <div className="text-sm">
-      <p className="font-medium text-slate-700">Service Counties</p>
-      {current.length === 0 ? <p className="mt-1 text-slate-600">None set</p> : (
-        <ul aria-label="Service Counties" className="mt-1 flex flex-wrap gap-1.5">
-          {current.map((c) => (
-            <li key={c} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-slate-800">
-              {c}
-              {canEdit ? <button type="button" disabled={state.busy} onClick={() => void save(current.filter((x) => x !== c))} aria-label={`Remove ${c} County`} className="min-h-[24px] min-w-[24px] rounded-full text-slate-600 hover:text-slate-950">×</button> : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {canEdit ? (
-        <label className="mt-2 block text-sm font-medium text-slate-700">Add a county
-          <select value="" disabled={state.busy} onChange={(e) => { if (e.target.value) void save([...current, e.target.value]); }} className={`${selectClass} block`}>
-            <option value="">Choose a county</option>
-            {CA_COUNTIES.filter((c) => !current.includes(c)).map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
-      ) : null}
-      <p className="mt-1 text-xs text-slate-500">Where the caregiver is available to work. Not taken from the address.</p>
-      {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
+      <HelpLine>Where the client receives services. Not taken from the address.</HelpLine>
+      {canEdit ? <ChoiceActions dirty={draft !== saved} busy={state.busy} onSave={() => void choose(draft)} onCancel={() => setDraft(saved)} what="Service County" /> : null}
+      <SaveLine state={state} />
     </div>
   );
 }
@@ -180,22 +166,25 @@ export function CaregiverColorControl({ caregiverRecordId }: { caregiverRecordId
   const { activeOrganizationId, hasPermission } = useOrganization();
   const { available } = useOffices();
   const facets = usePeopleFacets(available);
-  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [state, setState] = useState<SaveState>(IDLE);
+  const saved = facets.ready ? facets.caregiverColor.get(caregiverRecordId) ?? null : null;
+  const [draft, setDraft] = useState<string | null>(saved);
+  useEffect(() => { setDraft(saved); }, [saved]);
   if (!available || !facets.ready || !hasPermission("caregivers.manage")) return null;
-  const current = facets.caregiverColor.get(caregiverRecordId) ?? null;
   async function choose(color: string | null) {
-    setState({ busy: true, error: null });
+    setState({ busy: true, error: null, saved: false });
     try {
       await api.post(`/v1/caregivers/${caregiverRecordId}/color`, { organizationId: activeOrganizationId, color });
       await queryClient.invalidateQueries({ queryKey: ["people-facets"] }); await queryClient.invalidateQueries({ queryKey: ["assignment-history"] });
-      setState({ busy: false, error: null });
-    } catch (cause) { setState({ busy: false, error: message(cause, "Could not save. Check your connection and try again.") }); }
+      setState({ busy: false, error: null, saved: true });
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), saved: false }); }
   }
   return (
     <div className="text-sm">
-      <CaregiverColorPicker value={current} onChange={(c) => void choose(c)} disabled={state.busy} />
-      <p className="mt-1 text-xs text-slate-500">Shown beside the caregiver&apos;s name on lists, the schedule and the Reports chart. It does not change any status or hours.</p>
-      {state.error ? <p role="alert" className="mt-1 text-red-700">{state.error}</p> : null}
+      <CaregiverColorPicker value={draft} onChange={(c) => { setDraft(c); setState(IDLE); }} disabled={state.busy} />
+      <HelpLine>Shown beside the caregiver&apos;s name on lists, the schedule and the Reports chart. It does not change any status or hours.</HelpLine>
+      <ChoiceActions dirty={draft !== saved} busy={state.busy} onSave={() => void choose(draft)} onCancel={() => setDraft(saved)} what="Caregiver Color" />
+      <SaveLine state={state} />
     </div>
   );
 }
@@ -205,16 +194,17 @@ export function OfficeCountyFilters({ idPrefix, offices, counties, office, onOff
   idPrefix: string; offices: readonly OfficeRow[]; counties: readonly string[]; office: string; onOffice: (v: string) => void; county: string; onCounty: (v: string) => void;
 }) {
   const cls = "mt-1 rounded-lg border border-slate-200 px-3 py-2 text-base";
+  const headerOnly = useHeaderOfficeOnly();
   return (
     <>
-      <div>
+      {headerOnly ? null : <div>
         <label htmlFor={`${idPrefix}-office-filter`} className="block text-sm font-medium text-slate-700">Office</label>
         <select id={`${idPrefix}-office-filter`} value={office} onChange={(e) => onOffice(e.target.value)} className={cls}>
           <option value="">All Offices</option>
           <option value="none">Unassigned</option>
           {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}{o.isActive ? "" : " (retired)"}</option>)}
         </select>
-      </div>
+      </div>}
       <div>
         <label htmlFor={`${idPrefix}-county-filter`} className="block text-sm font-medium text-slate-700">County</label>
         <select id={`${idPrefix}-county-filter`} value={county} onChange={(e) => onCounty(e.target.value)} className={cls}>
@@ -242,14 +232,15 @@ export function NewRecordOffice({ kind, value, onChange }: { kind: "client" | "c
   if (!available || !facets.ready || !hasPermission(kind === "client" ? "clients.manage" : "caregivers.manage")) return null;
   const active = offices.filter((o) => o.isActive);
   if (active.length === 0) return null;
+  const required = kind === "client" && active.length > 1;
   return (
     <div className="sm:col-span-2">
-      <label htmlFor={`new-${kind}-office`} className="block text-sm font-medium text-slate-700">Primary office (optional)</label>
+      <label htmlFor={`new-${kind}-office`} className="block text-sm font-medium text-slate-700">{required ? "Office (required)" : "Primary office (optional)"}</label>
       <select id={`new-${kind}-office`} value={value} onChange={(e) => onChange(e.target.value)} className={`${selectClass} block`}>
-        <option value="">Unassigned</option>
+        <option value="">{required ? "Choose an office" : "Unassigned"}</option>
         {active.map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}
       </select>
-      <p className="mt-1 text-xs text-slate-500">Add more offices, or change the primary one, on the profile after saving.</p>
+      <HelpLine>{kind === "client" ? "A client has one office. You can change it on the profile after saving." : "Add more offices, or change the primary one, on the profile after saving."}</HelpLine>
     </div>
   );
 }
@@ -287,9 +278,9 @@ export function AssignmentHistory({ kind, subjectId }: { kind: "client" | "careg
   };
   return (
     <details className="text-sm" data-testid="assignment-history">
-      <summary className="min-h-[44px] cursor-pointer py-2 font-medium text-slate-700 md:min-h-0 md:py-0">Assignment history ({q.data.length})</summary>
+      <summary className="min-h-[44px] cursor-pointer py-2 font-medium text-slate-700 md:min-h-0 md:py-0">{kind === "caregiver" ? "Office history" : "Assignment history"} ({q.data.length})</summary>
       {q.data.length === 0 ? <p className="mt-1 text-slate-600">No changes recorded yet.</p> : (
-        <ul aria-label="Assignment history" className="mt-1 space-y-1">
+        <ul aria-label={kind === "caregiver" ? "Office history" : "Assignment history"} className="mt-1 space-y-1">
           {q.data.map((e, i) => (
             <li key={`${e.occurredAt}-${i}`} className="text-slate-800">
               <span className="text-xs text-slate-600">{formatDateTime(e.occurredAt)} · {e.actorName ?? "Someone"}</span><br />{describe(e)}

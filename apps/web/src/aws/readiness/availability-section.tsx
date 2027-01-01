@@ -1,3 +1,5 @@
+import { useUnsavedChanges } from "../unsaved-changes";
+import { UnsavedNote } from "../unsaved-changes-ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Button, Card } from "@carelik/ui";
@@ -11,6 +13,7 @@ import { DAY_NAMES, REQUEST_STATUS_BADGE, REQUEST_STATUS_LABEL, actionError, ran
 import { AuditList } from "../ui/audit-list";
 import { InfoTip } from "../ui/info-tip";
 import { useCgT } from "../cg-shell-i18n";
+import { HelpLine } from "../ui/help-line";
 
 export interface AvailabilityRequestRow {
   requestId: string;
@@ -185,6 +188,9 @@ export function AvailabilityRequestForm({ state, mode = "caregiver" }: { state: 
   const setRange = (i: number, r: number, patch: Partial<{ start: string; end: string }>) =>
     setDay(i, { ranges: week[i]!.ranges.map((x, j) => (j === r ? { ...x, ...patch } : x)) });
   const send = useGuardedMutate(submit);
+  // Office staff get the "Unsaved changes" line and the leave warning; the caregiver app keeps its own translated form.
+  const dirty = mode === "administrator" && reason.trim() !== "" && !sent;
+  useUnsavedChanges(dirty);
   const disabled = submit.isPending || reason.trim().length < 3 || (kind === "weekly" && (!from || (temporary && !until) || !week.some((d) => d.on)));
 
   return (
@@ -240,7 +246,7 @@ export function AvailabilityRequestForm({ state, mode = "caregiver" }: { state: 
       ) : (
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-slate-800">{t("cg.shell.avail.form.specificDate")}</legend>
-          <p className="text-xs text-slate-600">{t("cg.shell.avail.form.dateHint")}</p>
+          <HelpLine>{t("cg.shell.avail.form.dateHint")}</HelpLine>
           <label className="text-sm font-medium text-slate-800">{t("cg.shell.avail.form.date")}<input type="date" value={onDate} min={state.asOf} onChange={(e) => { touch(); setOnDate(e.target.value); }} className={inputClass} /></label>
           <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-800">
             <input type="checkbox" checked={unavailable} onChange={(e) => { touch(); setUnavailable(e.target.checked); }} className="h-5 w-5" />{t("cg.shell.avail.form.notThatDay")}
@@ -261,7 +267,10 @@ export function AvailabilityRequestForm({ state, mode = "caregiver" }: { state: 
       </label>
       {submit.isError ? <p role="alert" className="text-sm text-red-700">{actionError(submit.error, t("cg.shell.avail.form.sendFailed"))}</p> : null}
       {sent ? <p role="status" className="text-sm font-medium text-emerald-800">{sent}</p> : null}
-      <Button type="submit" disabled={disabled}>{submit.isPending ? t("cg.shell.avail.form.sending") : direct ? "Save change" : t("cg.shell.avail.form.submit")}</Button>
+      <div className="flex flex-wrap items-center gap-2">
+  <Button type="submit" disabled={disabled}>{submit.isPending ? t("cg.shell.avail.form.sending") : direct ? "Save change" : t("cg.shell.avail.form.submit")}</Button>
+        <UnsavedNote show={dirty && !submit.isPending} />
+      </div>
     </form>
   );
 }

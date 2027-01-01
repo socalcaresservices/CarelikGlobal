@@ -27,13 +27,24 @@ describe("notifications bell", () => {
     expect(rows[2]!.textContent).toMatch(/Resolved/);
     expect(screen.getByRole("link", { name: "Open Action needed" }).getAttribute("href")).toBe("/action-needed");
     expect(screen.getAllByRole("button", { name: "Mark all read" })).toHaveLength(1); // one action, and the agency setting is one line with Details
-    expect(screen.getByTestId("page-help-panel")).toHaveTextContent("Urgent items follow your agency"); // the setting's explanation is in the page help, not an icon inside the popover
-    expect(within(screen.getByTestId("notifications-panel")).queryByRole("button", { name: "More information" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Help for this page" }));   // OD-1228-11: the panel fills when Help is opened
+    expect(screen.getByTestId("page-help-panel")).toHaveTextContent("Urgent items follow your agency"); // the setting's explanation is in the page help too
+    expect(within(screen.getByTestId("notifications-panel")).getByRole("button", { name: "More information" })).toBeInTheDocument();   // OD-1228-11: the icon stands beside the setting
     fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
     await waitFor(() => expect(screen.getByTestId("notifications-button").getAttribute("aria-label")).toBe("Notifications: 0 unread"));
     const post = calls.find((c) => c.method === "POST" && c.path === "/v1/notifications/read")!;
     expect(post.body).toEqual({ organizationId: ORG });
     expect(post.key).toBeTruthy();
+  });
+
+  it("the top-bar number includes the notification centre, so it cannot read 0 while the centre holds unread items", async () => {
+    renderAws("/", PERMS, {
+      "GET /v1/notifications": () => json(200, { notifications: { asOf: new Date().toISOString(), unread: 0, items: [] } }),
+      "GET /v1/notification-center": () => json(200, { notifications: { asOf: new Date().toISOString(), unread: 17, items: [] } }),
+    });
+    await waitFor(() => expect(screen.getByTestId("notifications-button").getAttribute("aria-label")).toBe("Notifications: 17 unread"));
+    fireEvent.click(screen.getByTestId("notifications-button"));
+    expect(screen.getByTestId("bell-center-link")).toHaveTextContent("Notification centre (17 new)");
   });
 
   it("R68: an item names the client when the directory has the name, and keeps the code when it has none", async () => {

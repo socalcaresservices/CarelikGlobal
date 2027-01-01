@@ -279,13 +279,16 @@ describe("visit rules page (G02)", () => {
     const api = renderAws("/settings/visit-rules", "organization_owner");
     expect(await screen.findByText("15 minutes", undefined, { timeout: COLD })).toBeInTheDocument();
     expect(screen.getByText(/not been verified/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save as a new version" })).toBeDisabled();   // nothing entered yet
     fireEvent.change(screen.getByLabelText("Allowed difference (minutes)"), { target: { value: "0" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Reason \(required/), { target: { value: "Synthetic: our payer rule" } });
     fireEvent.click(screen.getByRole("button", { name: "Save as a new version" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/from 1 to 240/);
     fireEvent.change(screen.getByLabelText("Allowed difference (minutes)"), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Save as a new version" }));
-    expect(await screen.findByText(/Saved as a new version/)).toBeInTheDocument();
+    expect(await screen.findByText(/Changes saved\. Saved as a new version/)).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/visit-rules")!.body).toMatchObject({ organizationId: ORG, minutes: 30, reason: "Synthetic: our payer rule" });
     expect(await screen.findByText(/Version 1: 30 minutes \(in effect\)/)).toBeInTheDocument();
     expect(screen.getByText(/Version 0: 15 minutes/)).toBeInTheDocument();

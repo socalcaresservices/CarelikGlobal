@@ -4,6 +4,7 @@
 // Payer (shown as "Payer"; the field is authorizations.payer, free text, not a controlled programme or funding-source list). Internal key stays `programme`.
 // Office: the CLIENT PRIMARY office only (one per client, so nothing is counted twice). Responsible service/shift office is not recorded, so it is not a filter and not guessed.
 import type { ChainRow } from "./monthly-chain-report";
+import { monthWords } from "./recurring-format";
 import { countyMatches } from "./offices-data";
 import { monthList } from "./utilisation-history-model";
 
@@ -57,7 +58,7 @@ export function applyScope(rows: readonly TaggedRow[], s: Scope, ctx: ScopeConte
 
 /** One line saying exactly what a figure covers. Shown on every card and table so a filtered view can never be mistaken for the whole agency. */
 export function scopeText(s: Scope, months: readonly string[], names: { office?: string | undefined; service?: string | undefined }): string {
-  const range = months.length === 0 ? "No months selected" : months.length === 1 ? months[0]! : `${months[0]} to ${months[months.length - 1]} (${months.length} months)`;
+  const range = months.length === 0 ? "No months selected" : months.length === 1 ? monthWords(months[0]!) : `${monthWords(months[0]!)} to ${monthWords(months[months.length - 1]!)} (${months.length} months)`;
   const parts = [range, s.county ? (s.county === "none" ? "No county set" : `${s.county} County`) : "All counties", s.office ? (s.office === "none" ? "Client primary office: Unassigned" : `Client primary office: ${names.office ?? "selected"}`) : "All offices",
     s.service === "all" ? "All services" : names.service ?? "One service", s.status === "all" ? "All client statuses" : `${s.status[0]!.toUpperCase()}${s.status.slice(1)} clients`,
     s.programme ? (s.programme === UNASSIGNED ? "Payer: Not recorded" : s.programme === MULTIPLE ? "Payer: Multiple payers" : `Payer: ${s.programme}`) : "All payers"];

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# TEST database only: Release Train 2 migrations 0113-0150 (0145 service delivery, 0146 same-day time change, 0147 utilisation and planned usage, 0148 three ways in, 0149 next scheduled shift are Release 3; 0124 NFC/QR, 0125 Authorization Worklist, 0126 service address history, 0127 caregiver sign-in admin 0128 coverage readiness, 0129 and 0130 availability requests in Needs action, 0131 series date decisions, 0132 Dashboard hours by location, 0133 shift-length limit are Release 2), ONE migration per run, each in ONE transaction with its ledger row.
+# TEST database only: Release Train 2 migrations 0113-0150 and the January cleanup 0170-0177, Verify Visit 0178-0179, CPR/TB extension 0180, caregiver reinstatement 0181, caregiver landing 0182, assignment change requests 0183, status words 0184, cover alert eligibility 0185, shift swap 0186 (0145 service delivery, 0146 same-day time change, 0147 utilisation and planned usage, 0148 three ways in, 0149 next scheduled shift are Release 3; 0124 NFC/QR, 0125 Authorization Worklist, 0126 service address history, 0127 caregiver sign-in admin 0128 coverage readiness, 0129 and 0130 availability requests in Needs action, 0131 series date decisions, 0132 Dashboard hours by location, 0133 shift-length limit are Release 2), ONE migration per run, each in ONE transaction with its ledger row.
 # Same rules as TEST_0112_LEDGER.sh (owner rule 2026-11-10: never untracked SQL; version, filename and SHA-256 recorded in
 # ogevia_meta.schema_migrations in the same transaction; rollback removes the row in the same transaction).
 #
-#   TEST_PENDING_LEDGER.sh probe    <0113|0114|0115|0116|0117|0118|0119|0120|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0131|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149|0150|0151|0152|0153|0154|0155|0156|0157|0158|0159|0160|0161|0162|0163|0164|0165|0166|0167|0168|0169>   read-only: identity, ledger, prerequisites, target absent
+#   TEST_PENDING_LEDGER.sh probe    <0113|0114|0115|0116|0117|0118|0119|0120|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0131|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149|0150|0151|0152|0153|0154|0155|0156|0157|0158|0159|0160|0161|0162|0163|0164|0165|0166|0167|0168|0169|0170|0171|0172|0173|0174|0175|0176|0177|0178|0179|0180|0181|0182|0183|0184|0185|0186|0187|0188>   read-only: identity, ledger, prerequisites, target absent
 #   TEST_PENDING_LEDGER.sh apply    <migration>             needs OGEVIA_DEPLOY_APPROVAL + a backup: OGEVIA_TEST_SNAPSHOT=<fresh RDS snapshot id of ogevia-postgres> or OGEVIA_TEST_BACKUP=<dump> (+ .sha256)
 #   TEST_PENDING_LEDGER.sh verify   <migration>             read-only: ledger row with the file's checksum, VERIFY_PENDING.sql all true
 #   TEST_PENDING_LEDGER.sh rollback <migration>             needs OGEVIA_DEPLOY_APPROVAL; runs the down script + removes the row atomically
@@ -18,7 +18,7 @@ set +x +H
 umask 077
 stop() { echo "STOP: $*" >&2; exit 2; }
 MODE="${1:-}"; MIG="${2:-}"
-case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113|0114|0115|0116|0117|0118|0119|0120|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0131|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149|0150|0151|0152|0153|0154|0155|0156|0157|0158|0159|0160|0161|0162|0163|0164|0165|0166|0167|0168|0169>";; esac
+case "$MODE" in probe|apply|verify|rollback) ;; *) stop "usage: probe|apply|verify|rollback <0113|0114|0115|0116|0117|0118|0119|0120|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0131|0132|0133|0134|0135|0136|0137|0138|0139|0140|0141|0142|0143|0144|0145|0146|0147|0148|0149|0150|0151|0152|0153|0154|0155|0156|0157|0158|0159|0160|0161|0162|0163|0164|0165|0166|0167|0168|0169|0170|0171|0172|0173|0174|0175|0176|0177|0178|0179|0180|0181|0182|0183|0184|0185|0186|0187|0188>";; esac
 case "$MIG" in
   0113) STEM=0113_notifications;               NEED="0091 0110 0111";;
   0114) STEM=0114_office_branding;             NEED="0113";;
@@ -78,7 +78,28 @@ case "$MIG" in
   0167) STEM=0167_data_management; NEED="0166";;
   0168) STEM=0168_billing_review_adjustments; NEED="0167";;
   0169) STEM=0169_records_history_archived_by; NEED="0168";;
-  *) stop "migration must be one of 0113 0114 0115 0116 0117 0118 0119 0120 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0131 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144 0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155 0156 0157 0158 0159 0160 0161 0162 0163 0164 0165 0166 0167 0168 0169";;
+  # January cleanup (0170-0177). Apply one at a time, in order; roll back newest first.
+  0170) STEM=0170_cpr_tb_background_blocks; NEED="0169";;
+  0171) STEM=0171_office_access; NEED="0170";;
+  0172) STEM=0172_office_profile; NEED="0171";;
+  0173) STEM=0173_one_shift_exception; NEED="0172";;
+  0174) STEM=0174_override_rules; NEED="0173";;
+  0175) STEM=0175_office_gaps; NEED="0174";;
+  0176) STEM=0176_shift_override_save; NEED="0175";;
+  0177) STEM=0177_client_one_office; NEED="0176";;
+  # Verify Visit hours and schedule-free EOR visits (TEST, Owner 2026-12-31). One at a time, in order; roll back newest first.
+  0178) STEM=0178_caregiver_visit_hours; NEED="0177";;
+  0179) STEM=0179_eor_schedule_free; NEED="0178";;
+  0180) STEM=0180_cpr_tb_extension_allows_work; NEED="0179";;
+  0181) STEM=0181_caregiver_reinstatement; NEED="0180";;
+  0182) STEM=0182_my_hire_type; NEED="0181";;
+  0183) STEM=0183_assignment_change_requests; NEED="0182";;
+  0184) STEM=0184_status_words; NEED="0183";;
+  0185) STEM=0185_cover_eligibility; NEED="0184";;
+  0186) STEM=0186_shift_swap; NEED="0185";;
+  0187) STEM=0187_preview_shared_caregiver; NEED="0185";;
+  0188) STEM=0188_office_scope_once; NEED="0185";;
+  *) stop "migration must be one of 0113 0114 0115 0116 0117 0118 0119 0120 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0131 0132 0133 0134 0135 0136 0137 0138 0139 0140 0141 0142 0143 0144 0145 0146 0147 0148 0149 0150 0151 0152 0153 0154 0155 0156 0157 0158 0159 0160 0161 0162 0163 0164 0165 0166 0167 0168 0169 0170 0171 0172 0173 0174 0175 0176 0177 0178 0179 0180 0181 0182 0183 0184 0185 0186 0187 0188";;
 esac
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${REPO:-$(cd "$HERE/../../../.." && pwd)}"

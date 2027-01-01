@@ -2,6 +2,7 @@ import zipCities from "./us-zip-cities.json";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { Queryable } from "@carelik/auth/server";
 import { ApiError, storageUnavailable } from "./errors";
+import { selectOfficeForCreate } from "./office-access";
 import { MAX_IMPORT_BYTES, parseImportFile, type ImportKind } from "./import-file";
 import { assertExportSize, buildReportCsv, REPORT_KEYS, sha256Hex, type ExportParams, type ReportKey } from "./exports";
 import { signatureObjectKey, validateSignaturePng, type EvidenceStore } from "./evidence";
@@ -298,6 +299,65 @@ const CLIENT_STATUSES = ["active", "inactive", "discharged"] as const;
 /** 0054: Applicant, Interview, Offer, Onboarding, Pending documents, Approved ("ready"), Active, Inactive. */
 const CAREGIVER_STATUSES = ["applicant", "interview", "offer", "onboarding", "pending_documents", "ready", "active", "inactive"] as const;
 const NEW_CAREGIVER_STATUSES = ["applicant", "onboarding", "ready", "active"] as const;
+/**
+ * B8: a save never silently replaces someone else's change. The caller sends the updatedAt it was looking at; if the record has
+ * moved on and does not already hold what is being saved (a retry of a save that did work), the save is refused.
+ * The transaction lock makes two such saves of one record take turns.
+ */
+async function refuseIfChanged(db: Queryable, list: string, org: string, idKey: string, id: string, expected: string, alreadySaved: (current: Record<string, any>) => boolean) {
+  await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${id}`]);
+  const current = (await rows(db, list, [org])).find((r) => r[idKey] === id) as Record<string, any> | undefined;
+  if (current && new Date(current.updatedAt).getTime() !== new Date(expected).getTime() && !alreadySaved(current))
+    throw new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
+}
+/** B8 for sets that are replaced whole (offices, counties): refused when the stored set is neither what the screen started from nor already what it is saving. */
+async function refuseIfSetChanged(db: Queryable, org: string, record: string, facet: "caregiverOffices" | "caregiverCounties" | "clientOffices", field: "officeId" | "county", expected: string[], saving: string[]) {
+  await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${record}`]);
+  const idKey = facet === "clientOffices" ? "clientId" : "caregiverRecordId";
+  const facets = (await first(db, "select ogevia_api.list_people_facets($1) as f", [org])).f as Record<string, Record<string, string>[]>;
+  const current = (facets[facet] ?? []).filter((r) => r[idKey] === record).map((r) => r[field]!);
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  if (!same(current, expected) && !same(current, saving))
+    throw new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
+}
+const changedElsewhere = () => new ApiError(409, "conflict", "Someone else changed this record. Reload the page to see their change, then save again.");
+/**
+ * B8 by value, for the parts of a caregiver profile that have no version of their own (contact email, hire date, home location,
+ * travel preference): the screen sends what it started from; the save is refused when what is stored is neither that nor already
+ * what is being saved (a retry of a save that worked). Nothing is sent by older screens, and then nothing is checked.
+ */
+/** 0181 is applied on this database (code is deployed before the migration). */
+const hasReinstatement = async (db: Queryable) =>
+  ((await db.query("select to_regprocedure('ogevia_api.record_caregiver_reinstatement(uuid,uuid,date,text[],text)') is not null as ok")).rows[0] as { ok: boolean }).ok;
+
+async function refuseIfValueChanged<T>(db: Queryable, record: string, read: () => Promise<T | undefined>, expected: T, saving: T, same: (a: T, b: T) => boolean) {
+  await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${record}`]);
+  // The comparison is a read the caller may not be allowed to make (or that an older database does not have). Such a read must not
+  // stop a save the caller IS allowed to make, so it is tried apart and, if it fails, the save goes on under its own checks as before.
+  let now: T | undefined;
+  await db.query("savepoint b8_read");
+  try { now = await read(); await db.query("release savepoint b8_read"); } catch { await db.query("rollback to savepoint b8_read"); return; }
+  if (now !== undefined && !same(now, expected) && !same(now, saving)) throw changedElsewhere();
+}
+const sameText = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+/** 0179: whether the signed-in caregiver visits without a shift or a reason. False until the database has the rule. */
+/** 0182: a caregiver's own hire type on each of their own memberships, so the screen can land Direct Hire on My Schedule and EOR on My clients. Read only when the function exists. */
+async function addOwnHireType(db: Queryable, memberships: Array<Record<string, unknown>>): Promise<void> {
+  if ((await first(db, "select to_regprocedure('ogevia_api.my_hire_type(uuid)') is not null as ok", [])).ok !== true) return;
+  for (const m of memberships) {
+    if (m.role === "caregiver") m.hireType = (await first(db, "select ogevia_api.my_hire_type($1) as hire_type", [m.organizationId])).hire_type ?? null;
+  }
+}
+async function scheduleFree(db: Queryable, org: string): Promise<boolean> {
+  if ((await first(db, "select to_regprocedure('ogevia_api.is_schedule_free(uuid)') is not null as ok", [])).ok !== true) return false;
+  return (await first(db, "select ogevia_api.is_schedule_free($1) as ok", [org])).ok === true;
+}
+/** The optional list a screen says it started from; absent means an older screen, accepted as before. */
+function expectedList(value: unknown, name: string): string[] | null {
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value) || value.length > 80) throw new ApiError(400, "bad_request", `${name} must be a short list`);
+  return value.map((x) => text(x, name, 40, { required: true })!);
+}
 function caregiverNames(body: Record<string, unknown>) {
   return {
     first: text(body.firstName, "firstName", 80, { required: true }),
@@ -475,6 +535,13 @@ function patternValue(value: unknown): string | null {
   return JSON.stringify(parsed);
 }
 
+/** A travel radius in whole miles, or null when not given (0172). The database checks the range too. */
+function travelRadius(value: unknown): number | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 200) throw new ApiError(400, "bad_request", "Enter a travel radius from 0 to 200 miles.");
+  return value;
+}
+
 const QR_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const qrDigest = (token: string) => createHash("sha256").update(token).digest("hex");
 function qrEncryptionKey() {
@@ -502,6 +569,7 @@ export const ROUTES: Record<string, Route> = {
         // The first successful call after the temporary password was changed marks first sign-in (0025).
         await db.query("select ogevia_api.note_my_sign_in()");
         const memberships = await rows(db, "select * from ogevia_api.get_my_context()", []);
+        await addOwnHireType(db, memberships as Array<Record<string, unknown>>);
         const [profile] = await rows(db, "select display_name from ogevia_api.get_my_profile()", []);
         // Staff invitations waiting for this person's acceptance (0087). Read only when the function exists, so this route keeps working on a database that has not applied 0087.
         const hasInvitations = ((await db.query("select to_regprocedure('ogevia_api.list_my_staff_invitations()') is not null as ok")).rows[0] as { ok: boolean }).ok;
@@ -737,9 +805,12 @@ export const ROUTES: Record<string, Route> = {
       const rules = addressRules();
       if (rules) requireCity(c.city);
       const zip = serviceZip(body.serviceZip, rules);
-      // one transaction: a client is never created with an address the rules refuse
+      const office = optionalUuid(body.officeId, "officeId");
+      // one transaction: a client is never created with an address the rules refuse, or (0177) without an office where one is required
       const [created] = await tx(async (db) => {
+        if (office) await selectOfficeForCreate(db, office);
         const made = await rows(db, "select * from ogevia_api.create_client($1, $2, $3, $4, $5, $6, $7)", [c.org, c.first, c.last, c.city, c.type, c.label, key]);
+        if (office && made[0]) await db.query("select ogevia_api.set_client_office($1,$2,$3)", [c.org, made[0].clientId, office]);
         if (rules && zip && made[0]) await db.query("select ogevia_api.set_client_service_zip($1,$2,$3,$4)", [c.org, made[0].clientId, zip, c.city]);
         return made;
       });
@@ -758,7 +829,10 @@ export const ROUTES: Record<string, Route> = {
       const rules = addressRules() && !location;
       if (rules) requireCity(c.city);
       const zip = serviceZip(body.serviceZip, false);
+      const expected = body.expectedUpdatedAt ? timestamp(body.expectedUpdatedAt, "expectedUpdatedAt") : null;
       await tx(async (db) => {
+        if (expected) await refuseIfChanged(db, "select * from ogevia_api.list_clients($1)", c.org, "clientId", client, expected,
+          (r) => r.legalFirstName === c.first && r.legalLastName === c.last && (r.clientTypeId ?? null) === (c.type ?? null) && (r.caregiverDisplayCode ?? null) === (c.label ?? null));
         if (location) c.city = ((await first(db, "select ogevia_api.get_client_service_location($1,$2) as r", [c.org, client])).r as { city: string | null }).city ?? null;   // the service city: the Details edit keeps it as it is
         // with the rules on, the service ZIP must exist after this edit: either sent now or already on the client record
         if (rules && !zip) {
@@ -1144,7 +1218,10 @@ export const ROUTES: Record<string, Route> = {
       caregivers: await tx(async (db) => {
         const list = await rows(db, "select * from ogevia_api.list_caregivers($1)", [orgParam(event)]);
         const dup = duplicateNameIds(list.map((c) => ({ id: String(c.caregiverRecordId), names: [nameKey(c.firstName, c.lastName), nameKey(c.preferredName, c.lastName)] })));
-        return list.map((c) => ({ ...c, duplicateName: dup.has(String(c.caregiverRecordId)) }));
+        // 0170: who the scheduling rules hold right now. Absent (not false) before 0170 or without compliance access, so no screen reads "not on hold" from silence.
+        const has0170 = ((await db.query("select to_regprocedure('ogevia_api.list_caregivers_on_hold(uuid)') is not null as ok")).rows[0] as { ok: boolean }).ok;
+        const held = has0170 ? (await first(db, "select ogevia_api.list_caregivers_on_hold($1) as ids", [orgParam(event)])).ids as string[] | null : null;
+        return list.map((c) => ({ ...c, duplicateName: dup.has(String(c.caregiverRecordId)), ...(held ? { onHold: held.includes(String(c.caregiverRecordId)) } : {}) }));
       }),
     }),
   },
@@ -1182,7 +1259,12 @@ export const ROUTES: Record<string, Route> = {
       const key = idempotencyKey(event.headers);
       const org = uuid(body.organizationId, "organizationId");
       const n = caregiverNames(body);
-      await tx((db) => db.query("select ogevia_api.update_caregiver($1, $2, $3, $4, $5, $6)", [org, record, n.first, n.last, n.preferred, key]));
+      const expected = body.expectedUpdatedAt ? timestamp(body.expectedUpdatedAt, "expectedUpdatedAt") : null;
+      await tx(async (db) => {
+        if (expected) await refuseIfChanged(db, "select * from ogevia_api.list_caregivers($1)", org, "caregiverRecordId", record, expected,
+          (r) => r.firstName === n.first && r.lastName === n.last && (r.preferredName ?? null) === (n.preferred ?? null));
+        await db.query("select ogevia_api.update_caregiver($1, $2, $3, $4, $5, $6)", [org, record, n.first, n.last, n.preferred, key]);
+      });
       return { ok: true };
     },
   },
@@ -1195,17 +1277,42 @@ export const ROUTES: Record<string, Route> = {
   "GET /v1/caregivers/{caregiverRecordId}/employment-status": {
     mutating: false,
     handle: async ({ event, tx }) => {
-      const [r] = await tx((db) => rows(db, "select ogevia_api.get_caregiver_employment($1,$2) as j", [orgParam(event), uuid(p(event).caregiverRecordId, "caregiverRecordId")]));
-      return { employment: (r as { j: unknown }).j };
+      const org = orgParam(event); const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      return tx(async (db) => {
+        const [r] = await rows(db, "select ogevia_api.get_caregiver_employment($1,$2) as j", [org, record]);
+        // 0181: what a resigned or terminated caregiver needs before coming back (null when the rule does not apply, or before 0181 is applied).
+        const reinstatement = (await hasReinstatement(db)) ? (await first(db, "select ogevia_api.get_caregiver_reinstatement($1,$2) as j", [org, record])).j : null;
+        return { employment: { ...((r as { j: Record<string, unknown> }).j), reinstatement } };
+      });
     },
   },
   "POST /v1/caregivers/{caregiverRecordId}/employment-status": {
     mutating: true,
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
-      const [result] = await tx((db) => rows(db, "select * from ogevia_api.set_caregiver_employment_status($1,$2,$3,$4,$5,$6,$7)", [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),
-        oneOf(body.employmentStatus, "employmentStatus", ["active", "inactive", "on_leave", "resigned", "terminated"] as const), text(body.reason, "reason", 500, { required: true }),
-        optionalDate(body.lastDayWorked, "lastDayWorked"), optionalDate(body.effectiveDate, "effectiveDate"), idempotencyKey(event.headers)]));
+      const org = uuid(body.organizationId, "organizationId");
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const next = oneOf(body.employmentStatus, "employmentStatus", ["active", "inactive", "on_leave", "resigned", "terminated"] as const);
+      const params = [org, record, next, text(body.reason, "reason", 500, { required: true }), optionalDate(body.lastDayWorked, "lastDayWorked"), optionalDate(body.effectiveDate, "effectiveDate"), idempotencyKey(event.headers)];
+      // B8: the status and scheduled change the screen started from. A retry of a save that worked already shows the new value.
+      const expected = text(body.expectedStatus, "expectedStatus", 20);
+      const expectedPending = text(body.expectedPending, "expectedPending", 20);
+      const [result] = await tx(async (db) => {
+        if (expected) {
+          await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${record}`]);
+          const now = (await first(db, "select ogevia_api.get_caregiver_employment($1,$2) as j", [org, record])).j as { employmentStatus: string; pending?: { employmentStatus: string } | null };
+          const moved = now.employmentStatus !== expected || (now.pending?.employmentStatus ?? null) !== (expectedPending ?? null);
+          if (moved && now.employmentStatus !== next && now.pending?.employmentStatus !== next) throw changedElsewhere();
+        }
+        // 0181: a resigned or terminated caregiver comes back with the signed form on file (and, after 30 days, a new hire date and everything checked off again).
+        // Recorded in THIS transaction: if the reactivation below is refused, nothing of it stays. The database refuses the reactivation without it.
+        if (next === "active" && (await hasReinstatement(db))) {
+          const rechecked = Array.isArray(body.recheckedRequirements) ? body.recheckedRequirements.filter((x): x is string => typeof x === "string").slice(0, 200) : [];
+          const hire = typeof body.newHireDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.newHireDate) ? body.newHireDate : null;   // an unusable date is "not entered": the database says so
+          await db.query("select ogevia_api.record_caregiver_reinstatement($1,$2,$3::date,$4::text[],$5)", [org, record, hire, rechecked, params[3]]);
+        }
+        return rows(db, "select * from ogevia_api.set_caregiver_employment_status($1,$2,$3,$4,$5,$6,$7)", params);
+      });
       return { result };
     },
   },
@@ -1935,6 +2042,22 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0186: swap caregivers between two to eight scheduled shifts in one action (a trade, a triangle, or a move onto an open shift). All of it saves or none does.
+  "POST /v1/shift-swaps": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      if (!Array.isArray(body.moves) || body.moves.length < 2 || body.moves.length > 8) throw new ApiError(400, "bad_request", "A swap takes 2 to 8 shifts.");
+      const moves = body.moves.map((m) => {
+        const move = (m ?? {}) as Record<string, unknown>;
+        return { shiftId: uuid(move.shiftId, "shiftId"), caregiverRecordId: uuid(move.caregiverRecordId, "caregiverRecordId") };
+      });
+      const reason = text(body.reason, "reason", 500, { required: true });
+      return { swap: await tx(async (db) => (await first(db, "select ogevia_api.swap_shift_caregivers($1,$2::jsonb,$3) as j", [org, JSON.stringify(moves), reason])).j) };
+    },
+  },
+
   "POST /v1/shifts/{shiftId}/cancel": {
     mutating: true,
     handle: async ({ event, tx }) => {
@@ -2164,6 +2287,58 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // Assignment change requests (0183). A request changes nothing by itself: the office uses Unassign / Reassign / Assign and marks it completed.
+  // One list for two readers: the office sees the requests it may see; a caregiver sees only their own, without the office-only fields.
+  "GET /v1/assignment-change-requests": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      return tx(async (db) => {
+        // A database that has not applied 0183 answers with an empty list and no data.
+        if ((await first(db, "select to_regprocedure('ogevia_api.list_assignment_change_requests(uuid)') is not null as ok", [])).ok !== true) return { available: false, office: false, requests: [] };
+        const j = (await first(db, "select ogevia_api.list_assignment_change_requests($1) as j", [org])).j as { office: boolean; requests: Array<Record<string, unknown>> };
+        const requests = j.office ? flagDuplicates(j.requests, await duplicateNames(db, org, { clients: true, caregivers: true }), { client: true, caregiver: true }) : j.requests;
+        return { available: true, office: j.office, requests };
+      });
+    },
+  },
+
+  // The caregiver sends a request, or (with requestId) answers the office's question on their own request.
+  "POST /v1/assignment-change-requests": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      const org = uuid(body.organizationId, "organizationId");
+      if (body.requestId !== undefined && body.requestId !== null) {
+        const request = uuid(body.requestId, "requestId");
+        const reply = text(body.reply, "reply", 500, { required: true });
+        return { request: await tx(async (db) => (await first(db, "select ogevia_api.reply_assignment_change_request($1,$2,$3) as j", [org, request, reply])).j) };
+      }
+      const kind = oneOf(body.kind, "kind", ["remove_client", "reassignment", "additional_client", "temporary_change", "compatibility_concern", "safety_concern", "other"] as const);
+      const client = optionalUuid(body.clientId, "clientId");
+      const date = optionalDate(body.effectiveDate, "effectiveDate");
+      const reason = text(body.reason, "reason", 500, { required: true });
+      const comments = text(body.confidentialComments, "confidentialComments", 1000);
+      return { request: await tx(async (db) => (await first(db, "select ogevia_api.submit_assignment_change_request($1,$2,$3,$4,$5,$6,$7) as j", [org, kind, client, date, reason, comments, key])).j) };
+    },
+  },
+
+  "POST /v1/assignment-change-requests/{requestId}/decision": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const request = uuid(p(event).requestId, "requestId");
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const org = uuid(body.organizationId, "organizationId");
+      const action = oneOf(body.action, "action", ["review", "clarify", "approve", "decline", "complete"] as const);
+      const note = text(body.note, "note", 500);
+      const replacement = optionalUuid(body.replacementCaregiverRecordId, "replacementCaregiverRecordId");
+      const date = optionalDate(body.effectiveDate, "effectiveDate");
+      const expected = body.expectedStatus === undefined || body.expectedStatus === null ? null : oneOf(body.expectedStatus, "expectedStatus", ["pending", "under_review", "approved", "declined", "completed"] as const);
+      return { request: await tx(async (db) => (await first(db, "select ogevia_api.decide_assignment_change_request($1,$2,$3,$4,$5,$6,$7) as j", [org, request, action, note, replacement, date, expected])).j) };
+    },
+  },
+
   // NEEDS ATTENTION counts (0020): visits.read; the billing count only with billing.visits.read.
   "GET /v1/attention": {
     mutating: false,
@@ -2263,8 +2438,21 @@ export const ROUTES: Record<string, Route> = {
       const key = idempotencyKey(event.headers);
       const hire = body.hireType === null || body.hireType === undefined || body.hireType === "" ? null : oneOf(body.hireType, "hireType", ["direct_hire", "eor"] as const);
       const mode = oneOf(body.schedulingMode, "schedulingMode", ["fixed", "flexible"] as const);
-      const [result] = await tx((db) => rows(db, "select * from ogevia_api.set_caregiver_employment($1, $2, $3, $4, $5, $6)",
-        [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), hire, mode, text(body.reason, "reason", 500), key]));
+      const org = uuid(body.organizationId, "organizationId");
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const params = [org, record, hire, mode, text(body.reason, "reason", 500), key];
+      // B8: by value, not by updatedAt, because one profile save also writes the name first.
+      const expectedMode = text(body.expectedSchedulingMode, "expectedSchedulingMode", 20);
+      const expectedHire = text(body.expectedHireType, "expectedHireType", 20);
+      const [result] = await tx(async (db) => {
+        if (expectedMode) {
+          await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${record}`]);
+          const now = (await rows(db, "select * from ogevia_api.list_caregivers($1)", [org])).find((r) => (r as Record<string, unknown>).caregiverRecordId === record) as Record<string, unknown> | undefined;
+          const holds = (h: string | null, m: string) => !!now && (now.hireType ?? null) === h && (now.schedulingMode ?? "fixed") === m;
+          if (now && !holds(expectedHire, expectedMode) && !holds(hire, mode)) throw changedElsewhere();
+        }
+        return rows(db, "select * from ogevia_api.set_caregiver_employment($1, $2, $3, $4, $5, $6)", params);
+      });
       return { result };
     },
   },
@@ -2353,6 +2541,78 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 
+  // 0173 (pending, behind the shiftExceptions release switch): the Owner's one-shift exception. The database decides who may (the Owner only), which shifts qualify, what is covered and
+  // records it immutably; the browser names the shift, the reason and the blocks it was shown.
+  "GET /v1/caregivers/{caregiverRecordId}/shift-exceptions": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({
+      shiftExceptions: await tx(async (db) => (await first(db, "select ogevia_api.list_shift_exceptions($1,$2) as r", [orgParam(event), uuid(p(event).caregiverRecordId, "caregiverRecordId")])).r),
+    }),
+  },
+  "POST /v1/caregivers/{caregiverRecordId}/shift-exceptions": {
+    mutating: true,
+    status: 201,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      const covers = Array.isArray(body.covers) && body.covers.length > 0 && body.covers.length <= 10 ? body.covers.map((c) => text(c, "covers", 60, { required: true })) : null;
+      if (!covers) throw new ApiError(400, "bad_request", "covers is required.");
+      return {
+        shiftException: await tx(async (db) => (await first(db, "select ogevia_api.record_shift_exception($1,$2,$3,$4,$5,$6) as r", [
+          uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), uuid(body.shiftId, "shiftId"), text(body.reason, "reason", 1000, { required: true }), covers, key])).r),
+      };
+    },
+  },
+  "POST /v1/shift-exceptions/{exceptionId}/revoke": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      await tx(async (db) => db.query("select ogevia_api.revoke_shift_exception($1,$2,$3)", [uuid(body.organizationId, "organizationId"), uuid(p(event).exceptionId, "exceptionId"), text(body.reason, "reason", 1000, { required: true })]));
+      return { saved: true };
+    },
+  },
+
+  // 0176 (pending, behind the shiftExceptions release switch): the Owner override inside the shift save. One capability answer, one preview and one atomic save. The database
+  // decides who may (the Owner only), works out the blocks itself and saves the shift with its approvals or nothing; the browser only says which blocks it showed.
+  "GET /v1/shift-override": {
+    mutating: false,
+    handle: async ({ event, tx }) => ({
+      available: await tx(async (db) => {
+        const org = orgParam(event);
+        // switch on but migration not applied: answer no, so the screen shows no control at all
+        if (!(await first(db, "select to_regproc('ogevia_api.save_shift_with_override') is not null as ok", [])).ok) return false;
+        return (await first(db, "select ogevia_api.shift_override_available($1) as ok", [org])).ok;
+      }),
+    }),
+  },
+  "POST /v1/shift-override/preview": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      return { preview: await tx(async (db) => (await first(db, "select ogevia_api.preview_shift_override($1,$2,$3,$4,$5,$6::date,$7::time,$8::time,$9) as r", [
+        uuid(body.organizationId, "organizationId"), oneOf(body.action, "action", ["create", "assign", "reschedule"] as const), optionalUuid(body.shiftId, "shiftId"),
+        optionalUuid(body.clientId, "clientId"), optionalUuid(body.serviceId, "serviceId"), optionalDate(body.date, "date"),
+        body.startTime === undefined || body.startTime === null ? null : clockTime(body.startTime, "startTime"), body.endTime === undefined || body.endTime === null ? null : clockTime(body.endTime, "endTime"),
+        optionalUuid(body.caregiverRecordId, "caregiverRecordId")])).r) };
+    },
+  },
+  "POST /v1/shift-override": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      const expected = Array.isArray(body.expected) && body.expected.length <= 20 ? body.expected.map((c) => text(c, "expected", 100, { required: true })) : null;
+      if (!expected) throw new ApiError(400, "bad_request", "expected is required.");
+      return {
+        saved: await longShiftTx(tx, body)(async (db) => (await first(db, "select ogevia_api.save_shift_with_override($1,$2,$3,$4,$5,$6::date,$7::time,$8::time,$9,$10,$11,$12,$13) as r", [
+          uuid(body.organizationId, "organizationId"), oneOf(body.action, "action", ["create", "assign", "reschedule"] as const), optionalUuid(body.shiftId, "shiftId"),
+          optionalUuid(body.clientId, "clientId"), optionalUuid(body.serviceId, "serviceId"), optionalDate(body.date, "date"),
+          body.startTime === undefined || body.startTime === null ? null : clockTime(body.startTime, "startTime"), body.endTime === undefined || body.endTime === null ? null : clockTime(body.endTime, "endTime"),
+          optionalUuid(body.caregiverRecordId, "caregiverRecordId"), text(body.reason, "reason", 1000, { required: true }), text(body.changeReason, "changeReason", 500), expected, key])).r),
+      };
+    },
+  },
+
   // 0092 (pending, behind the bulkImport release switch): R11 bulk import of people or clients from a CSV/XLSX file. The file is parsed here, the rows are
   // validated and created by ogevia_api.import_rows in ONE transaction (preview first, then confirm). The organization comes from the signed-in session via
   // the database guards; the file never names a tenant. The file content and the row values are never logged.
@@ -2370,7 +2630,11 @@ export const ROUTES: Record<string, Route> = {
       const confirm = body.confirm === undefined ? false : booleanValue(body.confirm, "confirm");
       const parsed = await parseImportFile(kind as ImportKind, fileName, bytes);
       const sha = createHash("sha256").update(bytes).digest("hex");
-      const result = await tx(async (db) => (await first(db, "select ogevia_api.import_rows($1,$2,$3::jsonb,$4,$5,$6) as r", [org, kind, JSON.stringify(parsed.rows), sha, fileName, confirm])).r);
+      const office = kind === "clients" ? optionalUuid(q(event).officeScope, "officeScope") : undefined;
+      const result = await tx(async (db) => {
+        if (office) await selectOfficeForCreate(db, office);
+        return (await first(db, "select ogevia_api.import_rows($1,$2,$3::jsonb,$4,$5,$6) as r", [org, kind, JSON.stringify(parsed.rows), sha, fileName, confirm])).r;
+      });
       return { import: result, ignoredColumns: parsed.ignoredColumns };
     },
   },
@@ -2449,11 +2713,34 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const key = idempotencyKey(event.headers);
+      // 0180: the same route stops an extension ("stop": true), so no new API route is added.
+      if (body.stop === true) return {
+        readiness: await tx(async (db) => {
+          if ((await first(db, "select to_regprocedure('ogevia_api.stop_cpr_tb_extension(uuid,uuid,text,text,uuid)') is not null as ok", [])).ok !== true) throw new ApiError(409, "conflict", "Stopping an extension is not available yet.");
+          return (await first(db, "select ogevia_api.stop_cpr_tb_extension($1,$2,$3,$4,$5) as r", [
+            uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),
+            oneOf(body.requirement, "requirement", ["cpr", "tb"] as const), text(body.reason, "reason", 500, { required: true }), key])).r;
+        }),
+      };
       return {
         readiness: await tx(async (db) => (await first(db, "select ogevia_api.extend_cpr_tb_due_date($1,$2,$3,$4::date,$5,$6) as r", [
           uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),
           oneOf(body.requirement, "requirement", ["cpr", "tb"] as const), date(body.newDueDate, "newDueDate"),
           text(body.reason, "reason", 500, { required: true }), key])).r),
+      };
+    },
+  },
+
+  // 0170: a CPR or TB document came in but is not uploaded yet. OFF unless features.cprTbReceived (needs migration 0170).
+  "POST /v1/caregivers/{caregiverRecordId}/cpr-tb/received": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const key = idempotencyKey(event.headers);
+      return {
+        receipt: await tx(async (db) => (await first(db, "select ogevia_api.mark_cpr_tb_received($1,$2,$3,$4,$5) as r", [
+          uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),
+          oneOf(body.requirement, "requirement", ["cpr", "tb"] as const), text(body.note, "note", 500), key])).r),
       };
     },
   },
@@ -2492,10 +2779,18 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const key = idempotencyKey(event.headers);
+      const org = uuid(body.organizationId, "organizationId");
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const email = text(body.email, "email", 254);
+      const checked = "expectedEmail" in body;
+      const expected = checked ? text(body.expectedEmail, "expectedEmail", 254) : null;
       return {
-        contact: await tx(async (db) => (await first(db, "select ogevia_api.set_caregiver_contact($1,$2,$3,$4,$5) as c", [
-          uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"),
-          text(body.email, "email", 254), text(body.phone, "phone", 30), key])).c),
+        contact: await tx(async (db) => {
+          if (checked) await refuseIfValueChanged<string | null>(db, record,
+            async () => ((await rows(db, "select * from ogevia_api.get_caregiver_signin_summary($1, $2)", [org, record]))[0] as { contactEmail?: string | null } | undefined)?.contactEmail ?? null,
+            expected, email, sameText);
+          return (await first(db, "select ogevia_api.set_caregiver_contact($1,$2,$3,$4,$5) as c", [org, record, email, text(body.phone, "phone", 30), key])).c;
+        }),
       };
     },
   },
@@ -2508,6 +2803,14 @@ export const ROUTES: Record<string, Route> = {
       const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
       const body = parseBody(event.body, event.isBase64Encoded);
       const org = uuid(body.organizationId, "organizationId");
+      // A link cannot bring back a sign-in that is switched off: say what does, in place of "they can reset their sign-in from the sign-in page".
+      // The summary comes with 0127 and may not be readable by this caller; then this check is skipped and the route answers as before.
+      const off = await tx(async (db) => {
+        await db.query("savepoint signin_state");
+        try { const [s] = await rows(db, "select * from ogevia_api.get_caregiver_signin_summary($1, $2)", [org, record]); await db.query("release savepoint signin_state"); return (s as { signinState?: string } | undefined)?.signinState === "removed"; }
+        catch { await db.query("rollback to savepoint signin_state"); return false; }
+      });
+      if (off) throw new ApiError(409, "conflict", "This caregiver's app access is off, so a sign-in link will not work. An inactive caregiver is brought back with Approve for work; a removed sign-in is switched on again by an Administrator in Accounts.");
       const { email, invited } = await tx(async (db) => (await db.query("select * from ogevia_api.get_signin_contact($1, $2)", [org, record])).rows[0] as { email: string; invited: boolean });
       if (!invited) {
         const normalized = await tx(async (db) =>
@@ -2529,10 +2832,19 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const key = idempotencyKey(event.headers);
+      const org = uuid(body.organizationId, "organizationId");
+      const record = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const hireDate = date(body.hireDate, "hireDate");
+      const checked = "expectedHireDate" in body;
+      const expected = checked && body.expectedHireDate ? date(body.expectedHireDate, "expectedHireDate") : null;
+      const day = (v: string | null | undefined) => (v ?? "").slice(0, 10);
       return {
-        compliance: await tx(async (db) => (await first(db, "select ogevia_api.set_caregiver_hire_date($1,$2,$3::date,$4,$5) as c", [
-          uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), date(body.hireDate, "hireDate"),
-          text(body.reason, "reason", 500, { required: true }), key])).c),
+        compliance: await tx(async (db) => {
+          if (checked) await refuseIfValueChanged<string | null>(db, record,
+            async () => ((await first(db, "select ogevia_api.get_caregiver_readiness($1,$2) as r", [org, record])).r as { hireDate?: string | null } | null)?.hireDate ?? null,
+            expected, hireDate, (a, b) => day(a) === day(b));
+          return (await first(db, "select ogevia_api.set_caregiver_hire_date($1,$2,$3::date,$4,$5) as c", [org, record, hireDate, text(body.reason, "reason", 500, { required: true }), key])).c;
+        }),
       };
     },
   },
@@ -2671,7 +2983,7 @@ export const ROUTES: Record<string, Route> = {
         }) };
       }
       const month = date(q(event).monthStart, "monthStart");
-      // 0132: an optional location. `officeId=<uuid>` keeps clients with that office (primary or secondary); `office=none` keeps clients with no office. Without either, the
+      // 0132: an optional location. `officeId=<uuid>` keeps clients whose primary office it is (0177); `office=none` keeps clients with no office. Without either, the
       // two-argument function is called exactly as before, so this route also works on a database that does not have 0132 yet.
       const officeId = optionalUuid(q(event).officeId, "officeId");
       const noOffice = q(event).office === "none";
@@ -2769,7 +3081,15 @@ export const ROUTES: Record<string, Route> = {
         const [b] = v ? await rows(db, "select * from ogevia_api.get_active_visit_balance($1)", [org]) : [];
         return [v, b];
       });
-      return { visit: visit ? { ...visit, leftToRecordMinutes: balance?.leftToRecordMinutes ?? null } : null };
+      // 0178: the caregiver's Authorized / Used / Available, asked for one client and service, or for one visit. Nothing until the database has the function.
+      const wanted = q(event);
+      const by = wanted.visitId ? [null, null, uuid(wanted.visitId, "visitId")]
+        : wanted.clientId && wanted.serviceId ? [uuid(wanted.clientId, "clientId"), uuid(wanted.serviceId, "serviceId"), null] : null;
+      const hours = by ? await tx(async (db) => {
+        const there = (await first(db, "select to_regprocedure('ogevia_api.get_visit_hours(uuid,uuid,uuid,uuid)') is not null as ok", [])).ok === true;
+        return there ? { ...(await first(db, "select ogevia_api.get_visit_hours($1,$2,$3,$4) as h", [org, ...by])).h, scheduleFree: await scheduleFree(db, org) } : null;
+      }) : undefined;
+      return { visit: visit ? { ...visit, leftToRecordMinutes: balance?.leftToRecordMinutes ?? null } : null, ...(hours !== undefined ? { hours } : {}) };
     },
   },
 
@@ -2777,7 +3097,11 @@ export const ROUTES: Record<string, Route> = {
     mutating: false,
     handle: async ({ event, tx }) => {
       const org = orgParam(event);
-      return { clients: await tx((db) => rows(db, "select a.*, ogevia_api.caregiver_visible_client_name($1,a.client_id, 'client') as client_name from ogevia_api.list_assigned_visit_clients($1) a", [org])) };
+      return { clients: await tx(async (db) => {
+        const clients = await rows(db, "select a.*, ogevia_api.caregiver_visible_client_name($1,a.client_id, 'client') as client_name from ogevia_api.list_assigned_visit_clients($1) a", [org]);
+        // 0179: an EOR Flexible caregiver is not asked for a reason, so the screen must not say one is needed.
+        return (await scheduleFree(db, org)) ? clients.map((c) => ({ ...(c as object), scheduleFree: true })) : clients;
+      }) };
     },
   },
 
@@ -4356,6 +4680,40 @@ export const ROUTES: Record<string, Route> = {
   },
 
   // 0110 (pending, behind the offices release switch): offices and a client's responsible office. Administrators manage offices; managers assign clients; office roles read.
+  // 0171 (pending, officeAccess switch): which offices each staff member may view and edit. Owner and Administrator grant; only the Owner turns the limits on. Every rule is in PostgreSQL.
+  "GET /v1/office-access": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const org = orgParam(event);
+      return tx(async (db) => {
+        const has = ((await db.query("select to_regprocedure('ogevia_api.get_office_access(uuid)') is not null as ok")).rows[0] as { ok: boolean }).ok;
+        return has ? { access: (await first(db, "select ogevia_api.get_office_access($1) as a", [org])).a } : { access: null };
+      });
+    },
+  },
+  "POST /v1/office-access/grants": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_office_access($1,$2,$3,$4) as r", [
+        uuid(body.organizationId, "organizationId"), uuid(body.userId, "userId"), uuid(body.officeId, "officeId"), oneOf(body.level, "level", ["none", "view", "edit"] as const)])).r) };
+    },
+  },
+  "POST /v1/office-access/enforcement": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_office_access_enforcement($1,$2) as r", [uuid(body.organizationId, "organizationId"), booleanValue(body.enforced, "enforced")])).r) };
+    },
+  },
+  "GET /v1/office-access/history": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const user = optionalUuid(q(event).userId, "userId");
+      return { events: await tx((db) => rows(db, "select * from ogevia_api.list_office_access_history($1,$2)", [orgParam(event), user])) };
+    },
+  },
+
   "GET /v1/offices": {
     mutating: false,
     handle: async ({ event, tx }) => ({
@@ -4443,7 +4801,21 @@ export const ROUTES: Record<string, Route> = {
       const body = parseBody(event.body, event.isBase64Encoded);
       const primary = body.primaryOfficeId === null || body.primaryOfficeId === undefined ? null : uuid(body.primaryOfficeId, "primaryOfficeId");
       const secondary = body.secondaryOfficeIds === undefined || body.secondaryOfficeIds === null ? [] : Array.isArray(body.secondaryOfficeIds) && body.secondaryOfficeIds.length <= 20 ? body.secondaryOfficeIds.map((x) => uuid(x, "secondaryOfficeIds")) : (() => { throw new ApiError(400, "bad_request", "secondaryOfficeIds must be a short list"); })();
-      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_person_offices($1,'client',$2,$3,$4::uuid[]) as r", [uuid(body.organizationId, "organizationId"), uuid(p(event).clientId, "clientId"), primary, secondary])).r) };
+      const org = uuid(body.organizationId, "organizationId"), client = uuid(p(event).clientId, "clientId");
+      const expected = expectedList(body.expectedOfficeIds, "expectedOfficeIds");
+      return { status: await tx(async (db) => {
+        if (expected) await refuseIfSetChanged(db, org, client, "clientOffices", "officeId", expected, primary ? [primary, ...secondary] : secondary);
+        // Owner rule: a client is never in two offices (a caregiver may be). 0177 refuses it in the database; this refuses it here too, so it
+        // holds where 0177 is not applied yet. An older record that already has several may keep or drop them, never gain one.
+        const wanted = [...new Set(primary ? [primary, ...secondary] : secondary)];
+        if (wanted.length > 1) {
+          await db.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`record:${client}`]);
+          const facets = (await first(db, "select ogevia_api.list_people_facets($1) as f", [org])).f as Record<string, Record<string, string>[]>;
+          const held = (facets.clientOffices ?? []).filter((r) => r.clientId === client).map((r) => r.officeId!);
+          if (!wanted.every((id) => held.includes(id))) throw new ApiError(409, "conflict", "A client has one office. Change the office instead of adding another.");
+        }
+        return (await first(db, "select ogevia_api.set_person_offices($1,'client',$2,$3,$4::uuid[]) as r", [org, client, primary, secondary])).r;
+      }) };
     },
   },
 
@@ -4453,7 +4825,12 @@ export const ROUTES: Record<string, Route> = {
       const body = parseBody(event.body, event.isBase64Encoded);
       const primary = body.primaryOfficeId === null || body.primaryOfficeId === undefined ? null : uuid(body.primaryOfficeId, "primaryOfficeId");
       const secondary = body.secondaryOfficeIds === undefined || body.secondaryOfficeIds === null ? [] : Array.isArray(body.secondaryOfficeIds) && body.secondaryOfficeIds.length <= 20 ? body.secondaryOfficeIds.map((x) => uuid(x, "secondaryOfficeIds")) : (() => { throw new ApiError(400, "bad_request", "secondaryOfficeIds must be a short list"); })();
-      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_person_offices($1,'caregiver',$2,$3,$4::uuid[]) as r", [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), primary, secondary])).r) };
+      const org = uuid(body.organizationId, "organizationId"), caregiver = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const expected = expectedList(body.expectedOfficeIds, "expectedOfficeIds");
+      return { status: await tx(async (db) => {
+        if (expected) await refuseIfSetChanged(db, org, caregiver, "caregiverOffices", "officeId", expected, primary ? [primary, ...secondary] : secondary);
+        return (await first(db, "select ogevia_api.set_person_offices($1,'caregiver',$2,$3,$4::uuid[]) as r", [org, caregiver, primary, secondary])).r;
+      }) };
     },
   },
 
@@ -4470,7 +4847,12 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const counties = body.counties === undefined || body.counties === null ? [] : Array.isArray(body.counties) && body.counties.length <= 58 ? body.counties.map((x) => text(x, "counties", 40, { required: true })!) : (() => { throw new ApiError(400, "bad_request", "counties must be a list of at most 58 counties"); })();
-      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_caregiver_service_counties($1,$2,$3::text[]) as r", [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), counties])).r) };
+      const org = uuid(body.organizationId, "organizationId"), caregiver = uuid(p(event).caregiverRecordId, "caregiverRecordId");
+      const expected = expectedList(body.expectedCounties, "expectedCounties");
+      return { status: await tx(async (db) => {
+        if (expected) await refuseIfSetChanged(db, org, caregiver, "caregiverCounties", "county", expected, counties);
+        return (await first(db, "select ogevia_api.set_caregiver_service_counties($1,$2,$3::text[]) as r", [org, caregiver, counties])).r;
+      }) };
     },
   },
 
@@ -4577,7 +4959,15 @@ export const ROUTES: Record<string, Route> = {
   },
   "GET /v1/sms-oncall": {
     mutating: false,
-    handle: async ({ event, tx }) => ({ contacts: await tx((db) => rows(db, "select * from ogevia_api.list_sms_oncall($1)", [orgParam(event)])) }),
+    handle: async ({ event, tx }) => ({
+      contacts: await tx(async (db) => {
+        const contacts = await rows(db, "select * from ogevia_api.list_sms_oncall($1)", [orgParam(event)]);
+        if (!contacts.length) return contacts;
+        // G5: list_offices answers only with the offices this person may see (all of them while office limits are off).
+        const seen = new Set((await rows(db, "select * from ogevia_api.list_offices($1)", [orgParam(event)])).map((o) => o.officeId));
+        return contacts.filter((c) => c.officeId === null || seen.has(c.officeId));
+      }),
+    }),
   },
   "POST /v1/sms-oncall": {
     mutating: true,
@@ -4643,6 +5033,62 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_caregiver_color($1,$2,$3) as r", [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), text(body.color, "color", 20)])).r) };
+    },
+  },
+
+  // 0172 (pending, behind the officeProfile release switch): travel preference, main office, services per office, service color positions and CPR/TB receipt details.
+  "GET /v1/office-profile": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const args = [orgParam(event)];
+      return { profile: await tx(async (db) => (await first(db, "select ogevia_api.get_office_profile($1) as r", args)).r) };
+    },
+  },
+  "POST /v1/office-profile": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const args = [uuid(body.organizationId, "organizationId"), travelRadius(body.defaultTravelRadiusMiles), optionalUuid(body.mainOfficeId, "mainOfficeId"), body.clearMainOffice === true];
+      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_office_settings($1,$2,$3,$4) as r", args)).r) };
+    },
+  },
+  "POST /v1/services/{serviceId}/offices": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      if (!Array.isArray(body.officeIds) || body.officeIds.length > 100) throw new ApiError(400, "bad_request", "officeIds must be a list of up to 100 offices.");
+      const args = [uuid(body.organizationId, "organizationId"), uuid(p(event).serviceId, "serviceId"), body.officeIds.map((id) => uuid(id, "officeIds"))];
+      return { status: await tx(async (db) => (await first(db, "select ogevia_api.set_service_offices($1,$2,$3::uuid[]) as r", args)).r) };
+    },
+  },
+  "GET /v1/caregivers/{caregiverRecordId}/travel-preference": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const args = [orgParam(event), uuid(p(event).caregiverRecordId, "caregiverRecordId")];
+      return { preference: await tx(async (db) => (await first(db, "select ogevia_api.get_caregiver_travel_preference($1,$2) as r", args)).r) };
+    },
+  },
+  "POST /v1/caregivers/{caregiverRecordId}/travel-preference": {
+    mutating: true,
+    handle: async ({ event, tx }) => {
+      const body = parseBody(event.body, event.isBase64Encoded);
+      const args = [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), travelRadius(body.radiusMiles), text(body.coverage, "coverage", 30)];
+      type Travel = { radiusMiles: number | null; coverage: string | null };
+      const checked = "expectedRadiusMiles" in body || "expectedCoverage" in body;
+      const expected: Travel = { radiusMiles: typeof body.expectedRadiusMiles === "number" ? body.expectedRadiusMiles : null /* only compared, never stored: not a reason to refuse before the permission check */, coverage: text(body.expectedCoverage, "expectedCoverage", 30) };
+      return { status: await tx(async (db) => {
+        if (checked) await refuseIfValueChanged<Travel>(db, args[1] as string,
+          async () => { const r = (await first(db, "select ogevia_api.get_caregiver_travel_preference($1,$2) as r", [args[0], args[1]])).r as Partial<Travel> | null; return r ? { radiusMiles: r.radiusMiles ?? null, coverage: r.coverage ?? null } : undefined; },
+          expected, { radiusMiles: args[2] as number | null, coverage: args[3] as string | null }, (a, b) => a.radiusMiles === b.radiusMiles && (a.coverage ?? null) === (b.coverage ?? null));
+        return (await first(db, "select ogevia_api.set_caregiver_travel_preference($1,$2,$3,$4) as r", args)).r;
+      }) };
+    },
+  },
+  "GET /v1/caregivers/{caregiverRecordId}/cpr-tb/receipts": {
+    mutating: false,
+    handle: async ({ event, tx }) => {
+      const args = [orgParam(event), uuid(p(event).caregiverRecordId, "caregiverRecordId")];
+      return { receipts: await tx((db) => rows(db, "select * from ogevia_api.list_cpr_tb_receipts($1,$2)", args)) };
     },
   },
 
@@ -5048,11 +5494,18 @@ export const ROUTES: Record<string, Route> = {
     handle: async ({ event, tx }) => {
       const body = parseBody(event.body, event.isBase64Encoded);
       const args = [uuid(body.organizationId, "organizationId"), uuid(p(event).caregiverRecordId, "caregiverRecordId"), text(body.zip, "zip", 5, { required: true })];
-      if (body.city === undefined) {
-        await tx((db) => db.query("select ogevia_api.set_caregiver_zip($1,$2,$3)", args));
-      } else {
-        await tx((db) => db.query("select ogevia_api.set_caregiver_zip($1,$2,$3,$4)", [...args, text(body.city, "city", 100)]));
-      }
+      type Home = { zip: string | null; city: string | null };
+      const checked = "expectedZip" in body;
+      const expected: Home = { zip: text(body.expectedZip, "expectedZip", 5), city: text(body.expectedCity, "expectedCity", 100) };
+      const city = body.city === undefined ? undefined : text(body.city, "city", 100);
+      await tx(async (db) => {
+        if (checked) await refuseIfValueChanged<Home>(db, args[1] as string,
+          async () => { const l = (await first(db, "select ogevia_api.get_matching_zip($1,$2,'caregiver') as location", [args[0], args[1]])).location as Partial<Home> | null; return { zip: l?.zip ?? null, city: l?.city ?? null }; },
+          // a save that sends no city leaves the city as it is, so only the ZIP is compared then
+          expected, { zip: args[2] as string, city: city ?? null }, (a, b) => (a.zip ?? "") === (b.zip ?? "") && (city === undefined || sameText(a.city, b.city)));
+        if (city === undefined) await db.query("select ogevia_api.set_caregiver_zip($1,$2,$3)", args);
+        else await db.query("select ogevia_api.set_caregiver_zip($1,$2,$3,$4)", [...args, city]);
+      });
       return { saved: true };
     },
   },
@@ -5249,7 +5702,7 @@ export const ROUTES: Record<string, Route> = {
             await db.query("select ogevia_api.revoke_operational_override($1,$2)", [uuid(body.decisionId, "decisionId"), text(body.reason, "reason", 1000, { required: true })]);
             return { saved: true };
           case "set_delegation":
-            await db.query("select ogevia_api.set_override_delegation($1,$2,$3,$4,$5)", [org, oneOf(body.family, "family", families), oneOf(body.role, "role", ["organization_admin", "manager", "scheduler", "coordinator"] as const), booleanValue(body.enabled, "enabled"), text(body.reason, "reason", 1000, { required: true })]);
+            await db.query("select ogevia_api.set_override_delegation($1,$2,$3,$4,$5)", [org, oneOf(body.family, "family", [...families, "background_check", "cpr_tb_extension"] as const), oneOf(body.role, "role", ["organization_admin", "manager", "scheduler", "coordinator"] as const), booleanValue(body.enabled, "enabled"), text(body.reason, "reason", 1000, { required: true })]);
             return { saved: true };
           case "set_work_hour_policy": {
             const v = (await first(db, "select ogevia_api.set_work_hour_policy($1,$2,$3,$4,$5) as v", [org, oneOf(body.mode, "mode", ["off", "warn", "block"] as const), wholeNumber(body.maxDailyMinutes, "maxDailyMinutes", 60, 1440), wholeNumber(body.maxWeeklyMinutes, "maxWeeklyMinutes", 60, 10080), text(body.basis, "basis", 1000, { required: true })])).v;
@@ -5479,8 +5932,9 @@ export const ROUTES: Record<string, Route> = {
       const body = parseBody(event.body, event.isBase64Encoded);
       const key = idempotencyKey(event.headers);
       const a = punchFields(body);
-      const reason = text(body.unscheduledReason, "unscheduledReason", 500, { required: true })!;
-      return tx(async (db) => (await first(db, "select ogevia_api.record_unscheduled_manual_start($1,$2,$3,$4,$5,$6,$7,$8) as r", [
+      // 0179: an EOR Flexible caregiver gives no reason; everyone else still must. The database holds the same rule.
+      const reason = text(body.unscheduledReason, "unscheduledReason", 500);
+      return tx(async (db) => !reason && !(await scheduleFree(db, uuid(body.organizationId, "organizationId"))) ? (() => { throw new ApiError(400, "bad_request", "unscheduledReason is required"); })() : (await first(db, "select ogevia_api.record_unscheduled_manual_start($1,$2,$3,$4,$5,$6,$7,$8) as r", [
         uuid(body.organizationId, "organizationId"), uuid(body.clientId, "clientId"), uuid(body.serviceId, "serviceId"), reason, a.lat, a.lng, a.acc, key])).r);
     },
   },
@@ -5584,7 +6038,7 @@ export const ROUTES: Record<string, Route> = {
       const query = q(event);
       return { exceptions: await tx((db) => rows(db, "select * from ogevia_api.list_visit_exceptions($1,$2,$3,$4,$5,$6,$7,$8,$9)", [orgParam(event),
         query.status ? oneOf(query.status, "status", ["open", "in_review", "resolved", "dismissed"] as const) : null,
-        query.kind ? oneOf(query.kind, "kind", ["missing_punch", "failed_punch", "overdue_clock_out", "location_issue", "overlap", "disputed_signature", "correction_request"] as const) : null,
+        query.kind ? oneOf(query.kind, "kind", ["missing_punch", "failed_punch", "overdue_clock_out", "location_issue", "overlap", "disputed_signature", "correction_request", "over_limit"] as const) : null,
         optionalDate(query.from, "from"), optionalDate(query.to, "to"), optionalUuid(query.caregiverUserId, "caregiverUserId"), optionalUuid(query.clientId, "clientId"), optionalUuid(query.serviceId, "serviceId"), optionalUuid(query.officeId, "officeId")])) };
     },
   },

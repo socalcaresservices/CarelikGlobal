@@ -1,6 +1,6 @@
 // "Planned usage" (owner decision 1, 2026-12-21). Pure helpers for the screen; every figure comes from GET /v1/utilisation (database function get_monthly_utilisation, 0147).
-// Rules kept here in words, not recomputed: an authorisation is the MAXIMUM allocation, not a requirement; the seven measures are separate (authorised, planned, scheduled/reserved, worked,
-// verified-delivered, billable, remaining); at-risk and behind-pace are judged against the PLANNED target only; with no planned target the screen shows the remaining authorised time and
+// Rules kept here in words, not recomputed: an authorization is the MAXIMUM allocation, not a requirement; the seven measures are separate (authorized, planned, scheduled/reserved, worked,
+// verified-delivered, billable, remaining); at-risk and behind-pace are judged against the PLANNED target only; with no planned target the screen shows the remaining authorized time and
 // potential unused capacity and never calls the client behind. Everything is advisory.
 export interface UtilRow {
   clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean | null; serviceId: string; serviceName: string; authorizationLineageId: string | null;
@@ -14,10 +14,10 @@ export interface UtilSettings { checkpointDays: number[]; atRiskPercent: number;
 
 export const STATUS_WORDS: Record<string, string> = {
   on_track: "On track", at_risk: "At risk", behind_pace: "Behind pace", no_planned_target: "No planned target", monitoring: "Monitoring (before first checkpoint)",
-  not_started: "Month not started", month_closed: "Month closed", over_authorization: "Over authorisation", projected_over: "Projected over authorisation", no_authorized_time: "No authorised time",
+  not_started: "Month not started", month_closed: "Month closed", over_authorization: "Over authorization", projected_over: "Projected over authorization", no_authorized_time: "No authorized time",
 };
 export const REASON_WORDS: Record<string, string> = {
-  over_authorization: "Worked more than authorised", projected_over: "On pace to exceed the authorisation", at_risk: "Projected delivery is below the planned target", behind_pace: "Delivery is behind the planned pace",
+  over_authorization: "Worked more than authorized", projected_over: "On pace to exceed the authorization", at_risk: "Projected delivery is below the planned target", behind_pace: "Delivery is behind the planned pace",
   unsigned_visits: "Visits waiting for a signature", visits_in_review: "Visits in review", needs_reconciliation: "Scheduled time that still needs reconciling",
 };
 export const statusWord = (s: string) => STATUS_WORDS[s] ?? s;

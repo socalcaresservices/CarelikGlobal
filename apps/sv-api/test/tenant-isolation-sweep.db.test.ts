@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ageVisit, api, asActor, freshClient, seedWorld, signedVisit, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { approveForService, ageVisit, api, asActor, freshClient, seedWorld, signedVisit, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createTestDbWithPending } from "../../../infra/aws/db/test/pending";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { createHandler } from "../src/handler";
@@ -60,6 +60,9 @@ beforeAll(async () => {
     }
   } finally { adm.release(); }
   w = await seedWorld(db, 600);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
+  await approveForService(db, w, w.caregiverA3, w.serviceA);
   const evidence = new MemoryEvidenceStore();
   handler = createHandler({ config: CONFIG, db: { connect: () => db.admin.connect() }, evidence, identity: new MemoryIdentityAdmin(), email: { send: async () => ({ ok: true, messageId: "synthetic" }), appOrigin: "https://app.example.test" }, log: () => {} });
   const A = w.orgA;
@@ -139,7 +142,8 @@ beforeAll(async () => {
   const firstId = (o: any, keys: string[]): string | undefined => { for (const v of Object.values(o ?? {})) { if (Array.isArray(v) && v[0]) { for (const k of keys) if (v[0][k]) return v[0][k]; } } return undefined; };
   real("pickupRequestId", firstId(pk.body, ["requestId", "id"]));
   const csa = await make(w.ownerA, "POST /v1/caregiver-services", { caregiverRecordId: rec, serviceId: f.service });
-  real("caregiverServiceApprovalId", csa.body.approvalId ?? csa.body.id);
+  real("caregiverServiceApprovalId", csa.body.approvalId ?? csa.body.id
+    ?? (await db.admin.query("select id from ogevia.caregiver_service_approvals where organization_id = $1 and caregiver_record_id = $2 limit 1", [A, rec])).rows[0]?.id);
   // 0123 readiness override: a real org A override, so the revoke route reaches the database check (a missing CPR on org A's caregiver, approved by org A's owner)
   real("overrideId", (await db.admin.query("insert into ogevia.caregiver_readiness_overrides (organization_id, caregiver_record_id, requirement, issue_status, issue_key, reason, approved_by) values ($1,$2,'cpr','missing','missing:none:','Synthetic override for the isolation sweep',$3) returning id", [A, rec, w.ownerA.userId])).rows[0].id);
   // staff management (pending migration 0086): a real staff type and a real staff profile of org A
@@ -290,10 +294,17 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (route === "POST /v1/sms-settings" && (name === "quietStart" || name === "quietEnd")) return name === "quietStart" ? "21:00" : "08:00";
   if (route === "POST /v1/sms-settings" && name === "provider") return "mock";
   // 0111 office assignments, counties and colour: well-formed values, so every probe reaches the database check
+  // 0172: travel radius and offices per service, well-formed so every probe reaches the database check
+  if (name === "radiusMiles" || name === "defaultTravelRadiusMiles") return 30;
+  if (name === "coverage") return "approved_areas";
+  if (name === "officeIds") return [ids.officeId];
+  if (name === "mainOfficeId") return ids.officeId;
   if (name === "primaryOfficeId") return ids.officeId;
   if (name === "secondaryOfficeIds") return [];
   if (name === "county") return "Riverside";
   if (name === "counties") return ["Riverside"];
+  // B8: the set a screen says it started from, well-formed so the probe reaches the database check
+  if (name === "expectedOfficeIds" || name === "expectedCounties") return [];
   if (name === "color") return "blue";
   if (name === "subjectType" && !/operational-overrides/.test(route)) return "client";
   if (name === "subjectId") return ids.clientId;
@@ -315,6 +326,7 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "link" && /home-labels\/resolve/.test(route)) return `https://app.example.test/l#${"f".repeat(64)}`;
   if (name === "nearlyPercent") return 85;
   if (name === "decisions") return [{ localDate: "2026-12-01", decision: "skip" }];   // 0131: the repeating-shift decisions
+  if (name === "moves") return [{ shiftId: ids.shiftId, caregiverRecordId: ids.caregiverRecordId }, { shiftId: ids.openShiftId, caregiverRecordId: ids.caregiverRecordId }];   // 0186: org A's shifts, so the probe reaches the database check
   if (name === "digestHour") return 7;          // 0128: the coverage report settings
   if (name === "digestEnabled") return false;
   if (name === "recipientEmail") return "synthetic@example.test";
@@ -341,6 +353,9 @@ function valueFor(route: string, name: string, block: string, org: string): unkn
   if (name === "kind") return route === "GET /v1/readiness/flags" ? "service" : "weekly";
   if (name === "pairs") return [{ caregiverRecordId: ids.caregiverRecordId, serviceId: ids.serviceId }];
   if (name === "userIds") return [ids.userId];
+  if (name === "covers") return ["cpr"];   // 0173: the checks a one-shift exception names
+  if (name === "expected" && route === "POST /v1/shift-override") return ["hours:daily_hour_limit"];   // 0176: the blocks the Owner was shown
+  if (name === "replacementCaregiverRecordId") return ids.caregiverRecordId;   // 0183: the office's decision may name a replacement caregiver
   if (name === "exceptionIds") return [randomUUID()];
   if (name === "shiftIds") return [randomUUID()];   // 0167: the shift bulk actions take a list; an id of another agency is skipped   // 0165: bulk close takes a list; an id of another agency (or none) is skipped, never closed
   if (name === "intervals") return [{ startsAt: new Date(Date.now() + 86_400_000).toISOString(), endsAt: new Date(Date.now() + 90_000_000).toISOString() }];
@@ -537,7 +552,8 @@ describe("role sweep inside org A: a caregiver, a scheduler and a manager are re
 
   it("caregiver A2: every GET answer is the stranger's answer (nothing) except her own scoped data, and none shows another caregiver's visit, shift, record, approval, authorization, document, hold or name", async () => {
     const OWN_SCOPE = ["GET /v1/appearance", "GET /v1/attention", "GET /v1/branding", "GET /v1/clients/assigned", "GET /v1/document-types", "GET /v1/experience-tags", "GET /v1/experience/me",
-      "GET /v1/my-pickup-decisions", "GET /v1/care-reports", "GET /v1/operational-overrides", "GET /v1/my-sms", "GET /v1/notification-center", "GET /v1/notification-preferences", "GET /v1/notification-settings", "GET /v1/notifications", "GET /v1/work-hour-policy"];
+      "GET /v1/my-pickup-decisions", "GET /v1/care-reports", "GET /v1/operational-overrides", "GET /v1/my-sms", "GET /v1/notification-center", "GET /v1/notification-preferences", "GET /v1/notification-settings", "GET /v1/notifications", "GET /v1/work-hour-policy",
+      "GET /v1/assignment-change-requests"];       // 0183: her own requests only (none here)
     const o = ids;
     const forbidden: Record<string, string> = { [o.visitId!]: "A1's signed visit", [o.lateVisitId!]: "A1's second visit", [o.caregiverRecordId!]: "A1's Care Team record", [o.userId!]: "A1's user id",
       [o.assignmentId!]: "A1's assignment", [o.confirmationRequestId!]: "A3's confirmation request", [o.billingApprovalId!]: "billing approval", [o.adjustmentId!]: "rounding adjustment",

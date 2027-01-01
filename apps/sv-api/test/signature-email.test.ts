@@ -7,7 +7,7 @@ describe("signing-link email", () => {
   it("has a generic subject, the link, the expiry date and a sentence that the code comes by phone", () => {
     const m = composeSignatureEmail(base);
     expect(m.subject).toBe("Please confirm a care visit");
-    for (const part of [m.text, m.html]) { expect(part).toContain(base.url); expect(part).toContain("December 4, 2026"); expect(part).toMatch(/6-digit code the agency gave you by phone/); }
+    for (const part of [m.text, m.html]) { expect(part).toContain(base.url); expect(part).toContain("12/04/2026"); expect(part).toMatch(/6-digit code the agency gave you by phone/); }
     expect(m.text).toContain("Synthetic Care Co asks you to review and confirm a care visit.");
   });
   it("never contains a code, a name, a service or a time, and the subject carries no agency or visit detail", () => {

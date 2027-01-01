@@ -1,4 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
@@ -113,7 +115,7 @@ export function RoundingSection({ from, to, refreshKey }: { from: string; to: st
   return (
     <section aria-labelledby="rounding-heading" className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="rounding-heading" className="text-base font-semibold text-slate-950">Billing rounding</h2>
+        <div className="flex items-center gap-1.5"><h2 id="rounding-heading" className="text-base font-semibold text-slate-950">Billing rounding</h2><InfoTip label="About Billing rounding">Proposed rounding adjustments for billing. Each needs approval; visit times are never changed. Each adjustment is recorded separately with your name, the time, the original and approved minutes and this reason.</InfoTip></div>
         {hasPermission("billing.rounding.manage") ? <Link to="/settings/billing-rounding" className="text-sm underline">Rounding policies</Link> : null}
       </div>
       <HelpLine details="It is computed from the approved visit minutes under the payer's policy in effect that day.">Actual times and worked minutes never change. A rounding adjustment is a separate line, billed only when approved here.</HelpLine>
@@ -127,7 +129,6 @@ export function RoundingSection({ from, to, refreshKey }: { from: string; to: st
           <label htmlFor="rounding-shared-reason" className="block text-xs font-medium text-slate-700">One reason for all of them (required)</label>
           <input id="rounding-shared-reason" value={sharedReason} onChange={(e) => setSharedReason(e.target.value)} maxLength={1000} className={inputClass} />
           <Button className="min-h-11" variant="secondary" disabled={busy !== null || !reasonOk(sharedReason)} onClick={() => void approveAll(ready)}>Approve all {ready.length}</Button>
-          <p className="text-xs text-slate-600">Each adjustment is recorded separately with your name, the time, the original and approved minutes and this reason.</p>
         </Card>
       ) : null}
       <ul aria-label="Rounding by visit or day" className="space-y-1">
@@ -150,7 +151,7 @@ export function RoundingSection({ from, to, refreshKey }: { from: string; to: st
                   <div><dt className="text-xs text-slate-500">Proposed billable</dt><dd>{approved ? `${u.adjustedProposedMinutes} min` : `${u.proposedMinutes} min`}{!approved && u.proposedUnits ? ` · ${u.proposedUnits} units` : ""}</dd></div>
                 </dl>
                 {u.cappedByAuthorization && !approved ? <InfoTip label="Help">Limited by the authorization: rounding may not exceed the authorized minutes.</InfoTip> : null}
-                {u.state === "approved_under_earlier_policy" ? <p className="mt-1 text-xs text-slate-600">Approved under policy v{u.adjustedPolicyVersion}. It is not recalculated; void it to apply the current policy.</p> : null}
+                {u.state === "approved_under_earlier_policy" ? <HelpLine>Approved under policy v{u.adjustedPolicyVersion}. It is not recalculated; void it to apply the current policy.</HelpLine> : null}
                 {canApprove ? (
                   <div className="mt-1">
                     {u.state === "ready_to_approve" ? (
@@ -184,6 +185,9 @@ export function BillingRoundingSettingsPage() {
     queryFn: async () => (await api.get<{ policies: Policy[] }>("/v1/billing-rounding/policies", { organizationId: activeOrganizationId })).policies,
   });
   const [f, setF] = useState({ payer: "", serviceId: "", method: "none" as Method, increment: "15", basis: "" as Basis | "", ref: "", refDate: "", from: "", reason: "" });
+  const [base, setBase] = useState(f);
+  const dirty = JSON.stringify(f) !== JSON.stringify(base);
+  useUnsavedChanges(dirty);
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: string | null }>({ busy: false, error: null, done: null });
   const key = useRef(newIdempotencyKey());
   const set = (k: keyof typeof f, v: string) => { setF((x) => ({ ...x, [k]: v })); key.current = newIdempotencyKey(); };
@@ -205,17 +209,18 @@ export function BillingRoundingSettingsPage() {
       key.current = newIdempotencyKey();
       await qc.invalidateQueries({ queryKey: ["aws-rounding-policies"] });
       await qc.invalidateQueries({ queryKey: ["aws-rounding-preview"] });
-      setState({ busy: false, error: null, done: `Saved as version ${r.policy.version}, effective ${formatDateOnly(f.from)}. Earlier versions and approved adjustments are unchanged.` });
-    } catch (cause) { setState({ busy: false, error: message(cause, "The policy was not saved."), done: null }); }
+      setBase(f);
+      setState({ busy: false, error: null, done: `Changes saved. Saved as version ${r.policy.version}, effective ${formatDateOnly(f.from)}. Earlier versions and approved adjustments are unchanged.` });
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause), done: null }); }
   }
 
   return (
     <div className="space-y-2">
-      <h1 className="text-xl font-semibold">Billing rounding policies</h1>
-      <HelpLine details="Set rounding only as the payer's own rules allow: your choice configures Ogevia; it does not change what the payer accepts. Rounding never exceeds authorized minutes.">No rounding unless you add a rule. Clock times, worked minutes and payroll never change.</HelpLine>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Billing rounding policies</h1><InfoTip label="About Billing rounding policies">Payer rounding rules, saved as versions. None unless you add one; clock times and payroll never change. Follow the payer's own rules: a choice here does not change what the payer accepts. Never exceeds authorized minutes.</InfoTip></div>
+      <LeaveGuard page="this rounding policy" />
       {canManage ? (
         <Card>
-          <h2 className="mb-2 text-base font-semibold">New policy version</h2>
+          <div className="flex items-center gap-1.5 mb-2"><h2 className="text-base font-semibold">New policy version</h2><InfoTip label="About New policy version">Adds a rounding rule for one payer and service from an effective date.</InfoTip></div>
           <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="grid gap-3 sm:grid-cols-2">
             <div><label htmlFor="rp-payer" className="block text-sm font-medium text-slate-700">Payer (as on the authorizations)</label>
               <input id="rp-payer" value={f.payer} onChange={(e) => set("payer", e.target.value)} className={inputClass} /></div>
@@ -254,12 +259,12 @@ export function BillingRoundingSettingsPage() {
               <input id="rp-reason" value={f.reason} onChange={(e) => set("reason", e.target.value)} className={inputClass} /></div>
             {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
             {state.done ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">{state.done}</p> : null}
-            <div className="sm:col-span-2"><Button type="submit" className="min-h-11" disabled={state.busy}>{state.busy ? "Saving…" : "Save new version"}</Button></div>
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-2"><Button type="submit" className="min-h-11" disabled={state.busy || !dirty}>{state.busy ? "Saving…" : "Save new version"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
           </form>
         </Card>
       ) : null}
       <Card>
-        <h2 className="text-base font-semibold">History</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">History</h2><InfoTip label="About History">Earlier rounding policy versions.</InfoTip></div>
         {policies.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
         {policies.isError ? <p role="alert" className="text-sm text-red-700">{message(policies.error, "Policies could not be loaded.")}</p> : null}
         {policies.data && policies.data.length === 0 ? <p className="text-sm text-slate-500">No policies: no rounding anywhere.</p> : null}

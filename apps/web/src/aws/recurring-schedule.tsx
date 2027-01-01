@@ -4,10 +4,12 @@
 // for one occurrence. Every check runs on the server again; nothing is
 // shortened, moved or skipped unless the person explicitly chooses to skip the
 // listed dates.
+import { RecordOffice } from "./record-office";
 import { nameWithCode } from "./name-label";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { AssignmentChecks } from "./readiness/assignment-checks";
+import { useShiftOverrideAvailable } from "./readiness/shift-override-data";
 import { Button } from "@carelik/ui";
 import { formatDateOnly, formatDuration, formatWeekdayDate } from "@/lib/service-verification";
 import { newIdempotencyKey } from "@/lib/sv-backend";
@@ -19,11 +21,11 @@ const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py
 const message = schedulingRefusal;
 import { caregiverName, useCaregivers } from "./care-team-admin";
 import { clientName, useClients, useServices } from "./client-admin";
-import { ShortHelp } from "./help-text";
 import { refreshAfterShiftChange } from "./shift-refresh";
 import { schedulingRefusal } from "./scheduling-refusal";
 import { isLongShift } from "./shift-length";
 import { LongShiftNotice } from "./long-shift-notice";
+import { HelpLine } from "./ui/help-line";
 
 
 function PreviewTable({ rows }: { rows: Occurrence[] }) {
@@ -69,6 +71,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
     ? { clientId: series.clientId, serviceId: "", caregiverRecordId: series.caregiverRecordId ?? "", weekdays: series.weekdays, startTime: hhmm(series.startTime), endTime: hhmm(series.endTime), startsOn: today > series.startsOn ? today : series.startsOn, endsOn: series.endsOn ?? "" }
     : { clientId: "", serviceId: "", caregiverRecordId: "", weekdays: [], startTime: "09:00", endTime: "11:00", startsOn: today, endsOn: "" });
   const [reason, setReason] = useState("");
+  const overrideAvailable = useShiftOverrideAvailable();
   const [seriesLongOk, setSeriesLongOk] = useState(false);
   const [rule, setRule] = useState<PatternForm>(() => {
     const p = series?.pattern;
@@ -140,7 +143,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
   return (
     <form onSubmit={(e) => { e.preventDefault(); void runPreview(); }} className="mt-3 grid min-w-0 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 [&>*]:min-w-0">
       {series ? (
-        <ShortHelp className="text-sm text-slate-800 sm:col-span-2" details="Dates before the change date stay as they are; visits already done are never changed.">{series.clientName ?? series.clientCode} · {series.serviceName}</ShortHelp>
+        <HelpLine details={"Dates before the change date stay as they are; visits already done are never changed."}>{series.clientName ?? series.clientCode} · {series.serviceName}</HelpLine>
       ) : (
         <>
           <div className="sm:col-span-2">
@@ -167,6 +170,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
             <option key={c.caregiverRecordId} value={c.caregiverRecordId}>{caregiverName(c)}</option>
           ))}
         </select>
+        {overrideAvailable && form.caregiverRecordId ? <p className="mt-1 text-xs text-og-sub">An Owner override covers one shift, so it is not offered for a series.</p> : null}
       </div>
       <fieldset className="sm:col-span-2">
         <legend className="text-sm font-medium text-slate-700">Repeats every</legend>
@@ -242,7 +246,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
           <input id={`${id}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} />
         </div>
       ) : null}
-      <ShortHelp className="text-xs text-slate-600 sm:col-span-2" details="Shifts are created through the end of the second month; add later months from the series list. Each month is checked against that month's authorized hours, counting time already used and reserved.">Times are the agency's local time.</ShortHelp>
+      <HelpLine details={"Shifts are created through the end of the second month; add later months from the series list. Each month is checked against that month's authorized hours, counting time already used and reserved."}>Times are the agency's local time.</HelpLine>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
       <LongShiftNotice startTime={form.startTime} endTime={form.endTime} confirmed={seriesLongOk} onChange={setSeriesLongOk} className="sm:col-span-2" />
       <div className="sm:col-span-2"><Button type="submit" variant="secondary" disabled={state.busy || (isLongShift(form.startTime, form.endTime) && !seriesLongOk)}>Preview dates and hours</Button></div>
@@ -254,7 +258,7 @@ export function RecurringSeriesForm({ today, series, onDone }: { today: string; 
               <p className="font-semibold">{flagged.length} {flagged.length === 1 ? "date does" : "dates do"} not fit (listed in red). {preview.length - flagged.length > 0
                 ? `Saving keeps the ${preview.length - flagged.length} that fit.`
                 : "None fits, so nothing can be saved. Change the times, days or dates."}</p>
-              {preview.length - flagged.length > 0 ? <ShortHelp className="text-xs text-slate-700" details="Every date that was not saved is listed with its reason. Nothing is shortened or moved.">Dates that do not fit are skipped, not changed.</ShortHelp> : null}
+              {preview.length - flagged.length > 0 ? <HelpLine details={"Every date that was not saved is listed with its reason. Nothing is shortened or moved."}>Dates that do not fit are skipped, not changed.</HelpLine> : null}
             </div>
           ) : (
             <p className="text-sm text-emerald-800">Every date fits.</p>
@@ -296,6 +300,7 @@ function SeriesItem({ s, today, onDone }: { s: SeriesRow; today: string; onDone:
   return (
     <li className="rounded-xl border border-slate-200 bg-og-card p-3 text-sm">
       <p className="font-semibold text-slate-950">{s.clientName ?? s.clientCode} · {s.serviceName}</p>
+      <RecordOffice code={s.clientCode} />
       <p className="text-slate-800">{patternText(s.weekdays, s.startTime, s.endTime)}{describePattern(s.pattern) ? ` · ${describePattern(s.pattern)}` : ""} · {s.caregiverName ?? "Open — no caregiver"}</p>
       <p className="text-xs text-slate-600">
         From {formatDateOnly(s.startsOn)}{s.endsOn ? ` to ${formatDateOnly(s.endsOn)}` : " (no end date)"} · scheduled through {formatDateOnly(s.generatedThrough)} · {s.upcomingOccurrences} upcoming
@@ -353,8 +358,8 @@ export function SeriesList({ today, onDone }: { today: string; onDone: (text: st
 }
 
 /** One occurrence only: new date/time; the reservation moves with it (server-checked). */
-export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiverRecordId, serviceId, clientId, onClose, onDone }: {
-  shiftId: string; localDate: string; startsAt: string; endsAt: string; caregiverRecordId?: string | null; serviceId?: string | null; clientId?: string | null; onClose: () => void; onDone: (text: string) => void;
+export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiverRecordId, serviceId, clientId, clientLabel, onClose, onDone }: {
+  shiftId: string; localDate: string; startsAt: string; endsAt: string; caregiverRecordId?: string | null; serviceId?: string | null; clientId?: string | null; clientLabel?: string | undefined; onClose: () => void; onDone: (text: string) => void;
 }) {
   const api = useAwsApi();
   const queryClient = useQueryClient();
@@ -391,7 +396,8 @@ export function RescheduleForm({ shiftId, localDate, startsAt, endsAt, caregiver
       <LongShiftNotice startTime={form.startTime} endTime={form.endTime} confirmed={longOk} onChange={setLongOk} className="sm:col-span-3" />
       {caregiverRecordId && serviceId ? (
         <div className="sm:col-span-3">
-          <AssignmentChecks onReady={setReady} input={{ caregiverRecordId, serviceId, ...(clientId ? { clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime, context: "reschedule", excludeShiftId: shiftId }} />
+          <AssignmentChecks onReady={setReady} input={{ caregiverRecordId, serviceId, ...(clientId ? { clientId } : {}), date: form.date, startTime: form.startTime, endTime: form.endTime, context: "reschedule", excludeShiftId: shiftId }}
+            override={{ clientName: clientLabel, changeReason: form.reason, confirmLongShift: long && longOk, disabled: long && !longOk, onSaved: async () => { await refreshAfterShiftChange(queryClient); onDone("This date only was changed, with your override."); } }} />
         </div>
       ) : null}
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p> : null}

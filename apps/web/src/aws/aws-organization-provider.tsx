@@ -21,6 +21,7 @@ function toOrganization(m: AwsMembership): Organization {
     status: "active",
     timezone: m.organizationTimezone,
     logoUrl: null,
+    ...(m.hireType ? { hireType: m.hireType } : {}),   // read only by the caregiver landing (AwsLanding)
   };
 }
 

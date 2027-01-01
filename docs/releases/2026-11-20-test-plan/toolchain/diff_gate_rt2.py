@@ -25,6 +25,34 @@ ASSET_BUCKET = "cdk-hnb659fds-assets-300094796789-us-west-2"
 SECTIONS = ["AWSTemplateFormatVersion", "Description", "Parameters", "Outputs", "Conditions", "Mappings", "Rules", "Transform"]
 CODE_ONLY_PREFIXES = ("Handler", "IdentityHandler")
 STAGES = {
+    "stage9a": {   # January cleanup, CODE ONLY (before migrations 0170-0177): no route or resource
+        "routes": set(),
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
+    },
+    "stage9b": {   # January switch cprTbReceived (0170): 1 route
+        "routes": {"POST /v1/caregivers/{caregiverRecordId}/cpr-tb/received"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
+    },
+    "stage9c": {   # January switch officeAccess (0171, 0175): 4 routes
+        "routes": {"GET /v1/office-access", "POST /v1/office-access/grants", "POST /v1/office-access/enforcement", "GET /v1/office-access/history"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
+    },
+    "stage9d": {   # January switch officeProfile (0172): 6 routes
+        "routes": {"GET /v1/office-profile", "POST /v1/office-profile", "POST /v1/services/{serviceId}/offices", "GET /v1/caregivers/{caregiverRecordId}/travel-preference", "POST /v1/caregivers/{caregiverRecordId}/travel-preference", "GET /v1/caregivers/{caregiverRecordId}/cpr-tb/receipts"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
+    },
+    "stage9e": {   # January switch shiftExceptions (0173, 0174, 0176): 6 routes
+        "routes": {"GET /v1/caregivers/{caregiverRecordId}/shift-exceptions", "POST /v1/caregivers/{caregiverRecordId}/shift-exceptions", "POST /v1/shift-exceptions/{exceptionId}/revoke", "GET /v1/shift-override", "POST /v1/shift-override/preview", "POST /v1/shift-override"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
+    },
+    "stage9f": {   # Switch assignmentRequests (0183, caregiver change requests): 3 routes
+        "routes": {"GET /v1/assignment-change-requests", "POST /v1/assignment-change-requests", "POST /v1/assignment-change-requests/{requestId}/decision"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
+    },
+    "stage9g": {   # Switch shiftSwap (0186, swap caregivers between shifts): 1 route
+        "routes": {"POST /v1/shift-swaps"},
+        "schedules": set(), "permission_prefixes": (), "handler_env": {}, "env_set_var": "SERVICE_DELIVERY_ACCESS",
+    },
     "stage8o": {   # Release 2, bounce and complaint handling (migration 0134): NO route; new Handler code; the SES configuration set, its event destination, an encrypted SNS topic (key, alias, policy), the API's subscription and invoke permission, two SES reputation alarms; the email function gains its configuration-set variable and send permission; the Handler gains EMAIL_EVENTS_TOPIC_ARN. Nothing else.
         "routes": set(), "schedules": set(), "permission_prefixes": (), "handler_env": {}, "bounce": True,
     },

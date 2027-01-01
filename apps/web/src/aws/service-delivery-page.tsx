@@ -1,6 +1,7 @@
 // Service delivery: was each scheduled shift actually delivered? One row per shift with the server's classification; this screen only words, groups and links it. The browser never reclassifies a shift.
 // A visit finished at a different time the same day is "Completed — Time changed" (not missed). A flexible (EOR) caregiver without a shift is never a missed shift.
 // Fixing a time is done where it already lives (Schedule, Visit review, Verification); the only thing written here is the note that records WHY a time changed, which changes neither the schedule nor the visit.
+import { RecordOffice } from "./record-office";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,9 +14,10 @@ import { clientLabel } from "./name-label";
 import { defaultMonth } from "./planned-usage-model";
 import { GROUP_LABEL, STATUS_CHOICES, deliveryWord, groupOf, monthRange, type DeliveryGroup, type DeliveryRow } from "./service-delivery-model";
 import { KpiCard, KpiRow, StackBar } from "./utilisation-ui";
+import { InfoTip } from "./ui/info-tip";
 
 const field = "block max-w-full min-h-11 rounded-md border border-og-line bg-og-card px-2 text-base text-og-ink md:min-h-8 md:text-sm";
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric" });
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "—");
 const GRID = "md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] md:items-start md:gap-x-3";
 interface Note { id: string; recorded_at: string; recorded_by_name: string; recorded_by_caregiver: boolean; client_requested: boolean; reason: string }
@@ -33,14 +35,14 @@ function TimeChangePanel({ row, org, canRecord }: { row: DeliveryRow; org: strin
   });
   const save = useMutation({
     mutationFn: async () => { await api.post(`/v1/visits/${row.visitId}/time-change`, { organizationId: org, reason: reason.trim(), clientRequested: asked }, { idempotencyKey: newIdempotencyKey() }); },
-    onSuccess: () => { setNote("Saved."); setReason(""); void qc.invalidateQueries({ queryKey: ["visit-time-changes", org, row.visitId] }); void qc.invalidateQueries({ queryKey: ["service-delivery", org] }); },
+    onSuccess: () => { setNote("Changes saved."); setReason(""); void qc.invalidateQueries({ queryKey: ["visit-time-changes", org, row.visitId] }); void qc.invalidateQueries({ queryKey: ["service-delivery", org] }); },
     onError: (e) => setNote(e instanceof Error && e.message ? e.message : "That did not save. Try again."),
   });
   return (
     <div className="mt-1 space-y-2 rounded-md bg-og-bg p-2 md:col-span-full" data-testid="time-change-panel">
       <p className="text-xs text-og-sub">Scheduled {clock(row.startsAt)}–{clock(row.endsAt)}; actual {clock(row.actualStart)}–{clock(row.actualEnd)}. Recording a reason changes neither the schedule nor the visit.</p>
       {(notes.data ?? []).length > 0 ? <ul className="space-y-0.5 text-sm" data-testid="time-change-history">{notes.data!.map((n) => (
-        <li key={n.id}>{n.reason} <span className="text-og-sub">· {n.recorded_by_name}{n.recorded_by_caregiver ? " (caregiver)" : " (office)"} · {new Date(n.recorded_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{n.client_requested ? " · client asked" : ""}</span></li>
+        <li key={n.id}>{n.reason} <span className="text-og-sub">· {n.recorded_by_name}{n.recorded_by_caregiver ? " (caregiver)" : " (office)"} · {new Date(n.recorded_at).toLocaleString("en-US", { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" })}{n.client_requested ? " · client asked" : ""}</span></li>
       ))}</ul> : null}
       {canRecord ? (
         <form className="flex flex-wrap items-end gap-2" aria-label={`Why the times changed for ${clientLabel(row) ?? "this client"}`} onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 3) save.mutate(); else setNote("Say why the times changed (at least 3 characters)."); }}>
@@ -59,7 +61,7 @@ function Row({ r, org, canRecord }: { r: DeliveryRow; org: string; canRecord: bo
   const changed = !!r.visitId && !!r.actualStart && (r.timeChanged || new Date(r.actualStart).getTime() !== new Date(r.startsAt).getTime());
   return (
     <li className={`border-t border-og-line py-1.5 ${GRID}`} data-testid="service-delivery-row">
-      <div className="min-w-0"><p className="truncate text-sm font-semibold text-og-ink">{clientLabel(r) ?? "—"}</p><p className="truncate text-xs text-og-sub">{r.serviceName}</p></div>
+      <div className="min-w-0"><p className="truncate text-sm font-semibold text-og-ink">{clientLabel(r) ?? "—"}</p><p className="truncate text-xs text-og-sub">{r.serviceName}</p><RecordOffice code={r.clientCode} /></div>
       <p className="text-sm"><span className="text-og-sub md:hidden">Scheduled </span>{day(r.startsAt)}<br />{clock(r.startsAt)}–{clock(r.endsAt)}</p>
       <p className="min-w-0 truncate text-sm"><span className="text-og-sub md:hidden">Caregiver </span>{r.caregiverName ?? "—"}</p>
       <p className="text-sm"><span className="text-og-sub md:hidden">Actual </span>{r.actualStart ? `${clock(r.actualStart)}–${clock(r.actualEnd)}` : "—"}</p>
@@ -111,8 +113,7 @@ export function ServiceDeliveryPage() {
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-xl font-semibold text-og-ink">Service delivery</h1>
-        <p className="mt-1 text-sm text-og-sub">Each scheduled shift and whether the care was delivered. A visit done at a different time the same day is Completed — Time changed, not missed. To change a schedule or fix a visit, use the links on the row.</p>
+        <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-og-ink">Service delivery</h1><InfoTip label="About Service delivery">Each scheduled shift and whether care was delivered. A visit at a different time the same day is Completed — Time changed, not missed. Use the row links to change a schedule or visit.</InfoTip></div>
       </div>
       <KpiRow>
         <KpiCard label="Scheduled shifts" value={all.length} note="this month, all statuses" />

@@ -104,9 +104,21 @@ export function useContinuityStatus() {
 }
 
 export function continuityState(status: ContinuityStatus | null | undefined): { stale: boolean; text: string } {
-  if (!status?.lastDownloadedAt) return { stale: true, text: "No continuity pack has been downloaded yet" };
+  if (!status?.lastDownloadedAt) return { stale: true, text: "No backup has been downloaded yet" };
   const h = Number(status.hoursSince);
   const ago = h < 1 ? "less than an hour ago" : `${Math.floor(h)} hours ago`;
-  return { stale: h >= STALE_AFTER_HOURS, text: `Continuity pack last downloaded ${ago} by ${status.lastDownloadedBy ?? "staff"}` };
+  return { stale: h >= STALE_AFTER_HOURS, text: `Backup last downloaded ${ago} by ${status.lastDownloadedBy ?? "staff"}` };
 }
 
+/**
+ * H6: the text of the one line on Action needed, for the people who may download the backup (continuity.export: Owner and Manager), when none was
+ * downloaded in 24 hours; otherwise null. Null while loading and when the status cannot be read, so it never claims something it does not know.
+ * Not part of the Action needed total, and not on the Dashboard.
+ */
+export function useBackupReminder(): string | null {
+  const status = useContinuityStatus();
+  const { hasPermission } = useOrganization();
+  if (!hasPermission("continuity.export") || !status.isSuccess) return null;
+  const s = continuityState(status.data);
+  return s.stale ? s.text : null;
+}

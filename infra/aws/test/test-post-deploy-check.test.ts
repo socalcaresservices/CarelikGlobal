@@ -34,6 +34,7 @@ esac
 url=""; for x in "$@"; do [[ "$x" == http* ]] && url="$x"; done
 case "$url" in
   https://api.example.test/v1/utilisation|https://api.example.test/v1/service-delivery|https://api.example.test/v1/service-concurrent-care|https://api.example.test/v1/my-pickup-decisions|*/time-changes|*/visit-punch/unscheduled|*/concurrent-care|*/concurrent-care/hours|*/concurrent-care/commands|*/operational-overrides|*/operational-overrides/commands|*/care-reports|*/care-reports/commands|*/time-change|*/utilisation/settings|*/utilisation/plans) echo -n ${live};;
+  */cpr-tb/*|*/office-access|*/office-access/*|*/office-profile|*/services/*/offices|*/travel-preference|*/shift-exceptions|*/shift-exceptions/*|*/shift-override|*/shift-override/preview|*/assignment-change-requests|*/assignment-change-requests/*|*/shift-swaps) echo -n 404;;
   https://api.example.test/*) echo -n 401;;
   https://web.example.test/index.html) echo '<script src="/assets/index-abc.js"></script>';;
   https://web.example.test/assets/index-abc.js) echo 'x={VITE_APP_VERSION:"${opts.bundleCommit ?? COMMIT}",VITE_APP_ENV:"test"}';;
@@ -86,5 +87,20 @@ describe("TEST_POST_DEPLOY_CHECK.sh", () => {
       expect(s.run(COMMIT, "on").status).toBe(0);
       expect(s.run("abc", "off").status).toBe(2); expect(s.run(COMMIT, "maybe").status).toBe(2);
     } finally { rmSync(s.dir, { recursive: true, force: true }); }
+  });
+});
+
+describe("TEST_POST_DEPLOY_CHECK.sh: January cleanup (0170-0177)", () => {
+  it("accepts a ledger that ends at 0170 to 0177 and expects the January switches to answer 404", () => {
+    for (const db of ["ogevia_sv_test|169|0170|20", "ogevia_sv_test|176|0177|20", "ogevia_sv_test|178|0179|20", "ogevia_sv_test|179|0180|20", "ogevia_sv_test|180|0181|20", "ogevia_sv_test|181|0182|20", "ogevia_sv_test|182|0183|20", "ogevia_sv_test|183|0184|20", "ogevia_sv_test|184|0185|20", "ogevia_sv_test|185|0186|20", "ogevia_sv_test|186|0187|20", "ogevia_sv_test|187|0188|20"]) {
+      const s = setup({ db });
+      try { const r = s.run(COMMIT, "off"); expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("officeAccess GET /v1/office-access: 404"); expect(r.stdout).not.toContain("unexpected ledger result"); } finally { rmSync(s.dir, { recursive: true, force: true }); }
+    }
+  });
+  it("fails when a switch named ON still answers 404", () => {
+    const s = setup();
+    const was = process.env.OGEVIA_SWITCHES_ON; process.env.OGEVIA_SWITCHES_ON = "homeLabels,officeProfile";
+    try { const r = s.run(COMMIT, "off"); expect(r.status).toBe(1); expect(r.stdout).toContain("officeProfile GET /v1/office-profile: 404 (expected 401)"); expect(r.stdout).toContain("PASS officeAccess GET /v1/office-access: 404"); }
+    finally { if (was === undefined) delete process.env.OGEVIA_SWITCHES_ON; else process.env.OGEVIA_SWITCHES_ON = was; rmSync(s.dir, { recursive: true, force: true }); }
   });
 });

@@ -131,9 +131,11 @@ describe("Clients screens", () => {
     expect(screen.queryByText("(CL-ABCDEF1234)")).toBeNull(); // the code appears only where the name is shared (duplicateName)
     fireEvent.click(screen.getByRole("button", { name: "Add client" }));
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add client" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("first and last name");
+    expect(screen.getByRole("button", { name: "Add client" })).toBeDisabled();   // nothing entered yet
     fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Synthetic" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add client" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("first and last name");   // a last name is still required
     fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Client Bravo" } });
     fireEvent.click(screen.getByRole("button", { name: "Add client" }));
     expect(await screen.findByText(/Client added/)).toBeInTheDocument();
@@ -183,7 +185,9 @@ describe("Clients screens", () => {
     const readinessReads = () => api.calls.filter((c) => c.method === "GET" && c.path === `/v1/clients/${CLIENT}/readiness`).length;
     await waitFor(() => expect(readinessReads()).toBeGreaterThan(0));
     const before = readinessReads();
+    expect(screen.getByRole("button", { name: "Save version 2" })).toBeDisabled();   // nothing changed yet
     fireEvent.change(screen.getByLabelText("Authorized hours per month"), { target: { value: "24" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save version 2" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("reason");
     fireEvent.change(screen.getByLabelText("Reason for the amendment"), { target: { value: "Reduced by the payer" } });

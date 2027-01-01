@@ -3,9 +3,8 @@ import { PageHelpContext, usePageHelp, type PageHelpValue } from "./page-help-co
 import { cn } from "@carelik/ui";
 
 /**
- * One help affordance per page. Tips written with <InfoTip> do not float next to fields any more: inside the app shell each one adds its short text to a single
- * panel opened by ONE "?" button in the page header. The text never sits over, or between, a field and its label. Outside the shell (a component rendered on
- * its own) InfoTip keeps its old inline behaviour.
+ * The header Help button. Every <InfoTip> shows its own ⓘ beside its heading or label; inside the app shell the same texts are also listed together in one
+ * panel opened by the "?" in the page header. The panel is filled only while it is open.
  */
 export function PageHelpProvider({ resetKey, children }: { resetKey: string; children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -63,9 +62,9 @@ export function PageHelpButton() {
       aria-label="Help for this page"
       aria-expanded={page.open}
       onClick={() => page.setOpen(!page.open)}
-      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-og-line px-3 text-sm font-semibold text-og-ink hover:bg-og-page md:min-h-[40px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-accent"
+      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-og-line px-3 text-sm font-semibold text-og-ink hover:bg-og-page md:min-h-[38px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-accent"
     >
-      <span aria-hidden="true">?</span><span className="hidden sm:inline">Help</span>
+      Help
     </button>
   );
 }

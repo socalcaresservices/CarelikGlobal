@@ -1,6 +1,7 @@
 // Global search (approved requirement): ONE search box in the header of every office page. It searches the people the signed-in person is allowed to see,
 // from the same directories the Clients, Care Team and Staff pages already load (so organisation scoping and permissions are the server's, not a second copy).
 // Names rank above codes. Results are grouped (Clients, Caregivers, Staff) and open the record; a client also offers its schedule. Nothing is changed from here.
+import { RecordOffice } from "./record-office";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -51,7 +52,7 @@ function Results({ needle, onPick }: { needle: string; onPick: () => void }) {
         <section aria-label="Clients"><h3 className="px-2 text-xs font-semibold uppercase tracking-wide text-og-sub">Clients</h3>
           <ul>{found.clients.map((c) => (
             <li key={c.clientId} className="flex flex-wrap items-center justify-between gap-x-3">
-              <Link className={link} to={`/clients/${c.clientId}`} onClick={onPick} data-testid="gs-client">{nameWithCode(clientName(c), c.clientCode, c.duplicateName)}</Link>
+              <Link className={link} to={`/clients/${c.clientId}`} onClick={onPick} data-testid="gs-client">{nameWithCode(clientName(c), c.clientCode, c.duplicateName)}<RecordOffice clientId={c.clientId} /></Link>
               {canSchedule ? <Link className="px-2 text-xs font-semibold underline" to={`/schedule?client=${encodeURIComponent(c.clientId)}`} onClick={onPick}>Schedule</Link> : null}
             </li>))}
           </ul></section>
@@ -82,12 +83,12 @@ export function AwsGlobalSearch() {
   if (!hasPermission("visits.read") && !hasPermission("staff.read")) return null;
   const close = () => { setOpen(false); setText(""); };
   return (
-    <div ref={box} className="relative min-w-[11rem] flex-1 md:max-w-md" data-testid="global-search" role="search" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+    <div ref={box} className="relative min-w-[11rem] flex-1 max-md:order-last max-md:basis-full md:max-w-[400px]" data-testid="global-search" role="search" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
       <label className="sr-only" htmlFor="global-search-input">Search clients, caregivers and staff</label>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-og-sub" aria-hidden="true" />
       <input id="global-search-input" type="search" value={text} autoComplete="off" placeholder="Search clients, caregivers, staff"
         onChange={(e) => { setText(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
-        className="min-h-[44px] w-full rounded-lg border border-og-line bg-og-card pl-8 pr-2 text-base text-og-ink md:min-h-[40px] md:text-sm" />
+        className="min-h-[44px] w-full rounded-lg border border-og-line bg-og-card pl-8 pr-2 text-base text-og-ink md:min-h-[38px] md:text-sm md:font-medium" />
       {open && needle.length >= 2 ? (
         <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-[70vh] overflow-y-auto rounded-lg border border-og-line bg-og-card p-2 shadow-lg"><Results needle={needle} onPick={close} /></div>
       ) : open && needle.length > 0 ? <p className="absolute left-0 top-full z-40 mt-1 rounded border border-og-line bg-og-card px-2 py-1 text-xs text-og-sub">Type at least 2 letters.</p> : null}

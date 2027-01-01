@@ -13,7 +13,7 @@ export type Call = { method: string; path: string; query: URLSearchParams; body:
 export type Handler = (ctx: { url: URL; body: Record<string, any> | null }) => Response | undefined;
 export const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
 
-export function renderAws(path: string, permissions: string[], handlers: Record<string, Handler> = {}, role = "manager") {
+export function renderAws(path: string, permissions: string[], handlers: Record<string, Handler> = {}, role = "manager", hireType?: string) {
   const calls: Call[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -23,7 +23,7 @@ export function renderAws(path: string, permissions: string[], handlers: Record<
     const custom = handlers[`${method} ${url.pathname}`]?.({ url, body });
     if (custom) return custom;
     switch (`${method} ${url.pathname}`) {
-      case "GET /v1/me": return json(200, { memberships: [{ organizationId: ORG, organizationSlug: "org-a", organizationName: "Synthetic Care Co", organizationTimezone: "America/Los_Angeles", role, permissions }], profile: { displayName: "Morgan Manager" } });
+      case "GET /v1/me": return json(200, { memberships: [{ organizationId: ORG, organizationSlug: "org-a", organizationName: "Synthetic Care Co", organizationTimezone: "America/Los_Angeles", role, permissions, ...(hireType ? { hireType } : {}) }], profile: { displayName: "Morgan Manager" } });
       case "GET /v1/branding": return json(200, { branding: { organizationId: ORG, displayName: "Synthetic Care Co", accentColor: null, logoSha256: null } });
       case "GET /v1/attention": return json(200, { summary: null });
       case "GET /v1/attention/overview": return json(200, { overview: { asOf: new Date().toISOString(), urgentWindowHours: 48, urgent: null, upcoming: { count: 0, nextStartsAt: null, shifts: [] }, documents: null, visitReview: null } });

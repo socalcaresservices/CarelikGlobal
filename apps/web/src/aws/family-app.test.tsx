@@ -61,13 +61,13 @@ describe("home", () => {
     const { api } = fakeApi({ "GET /v1/family/me": () => ME(), [`GET /v1/family/clients/${C1}/home`]: () => HOME, [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 0 }) });
     const { container } = mount(api, "/portal"); await screen.findByTestId("next-visit");
     expect(screen.getByText("Confirmed")).toBeTruthy(); expect(screen.getByText("Caregiver: Dana")).toBeTruthy();
-    for (const w of ["Authorised", "Scheduled / reserved", "Used", "Remaining"]) expect(screen.getAllByText(w).length).toBeGreaterThan(0);
+    for (const w of ["Authorized", "Scheduled / reserved", "Used", "Remaining"]) expect(screen.getAllByText(w).length).toBeGreaterThan(0);
     expect(screen.getByText("10 h")).toBeTruthy();   // remaining 600 minutes
     expect(container.textContent).not.toMatch(/\$|payer|invoice/i);
   });
   it("without the hours permission the bar is simply absent", async () => {
     const { api } = fakeApi({ "GET /v1/family/me": () => ME([{ clientId: C1, firstName: "Ethan", canViewHours: false }]), [`GET /v1/family/clients/${C1}/home`]: () => ({ ...HOME, hours: null }), [`GET /v1/family/clients/${C1}/notifications`]: () => ({ notifications: [], unread: 0 }) });
-    mount(api, "/portal"); await screen.findByTestId("next-visit"); expect(screen.queryByText(/authorisation \(this month\)/i)).toBeNull();
+    mount(api, "/portal"); await screen.findByTestId("next-visit"); expect(screen.queryByText(/authorization \(this month\)/i)).toBeNull();
   });
   it("two clients: a chooser first, and a client the person was not granted is not shown", async () => {
     const { api } = fakeApi({ "GET /v1/family/me": () => ME([{ clientId: C1, firstName: "Ethan", canViewHours: false }, { clientId: C2, firstName: "Lila", canViewHours: false }]) });

@@ -1,7 +1,7 @@
 // 0128 (PENDING): Coverage Readiness. An open shift must never silently fail to alert: every problem is recorded, shown, resolved when fixed, and reported daily. SYNTHETIC data only.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const DOWN = new URL("../pending/rollback/0128_coverage_readiness.down.sql", import.meta.url);
@@ -16,11 +16,15 @@ let next = 2;
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 1700);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
   today = await orgToday(db);
   for (const r of await admin("select id, caregiver_code from ogevia.caregiver_records where organization_id = $1", [w.orgA])) rec[r.caregiver_code] = r.id;
   await admin("update ogevia.organizations set slug = 'socal-care-services' where id = $1", [w.orgA]);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await run(readFileSync(new URL(f, PENDING), "utf8"));
   office = await q(w.ownerA, "select ogevia_api.create_office($1,'Temecula Office',null) as id", [w.orgA]).then((r) => r[0].id);
+  // 0185: an automatic alert reaches only a caregiver whose approved availability covers the shift, so both are available all day, every day
+  for (const code of ["CG-A1", "CG-A2"]) await q(w.ownerA, "select ogevia_api.set_availability_direct($1,$2,'weekly',$3::jsonb,$4::date,null,'Synthetic')", [w.orgA, rec[code], JSON.stringify([0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start_local: "00:00", end_local: "24:00" }))), today]);
   for (const code of ["CG-A1", "CG-A2"]) await q(w.managerA, "select ogevia_api.set_person_offices($1,'caregiver',$2,$3,'{}'::uuid[])", [w.orgA, rec[code], office]);
   await q(w.ownerA, "select ogevia_api.set_cover_notification_settings($1,true,true,false,48,25,'office','Open shift in {city} | {date} | {time}','Synthetic test')", [w.orgA]);
 }, 240_000);
@@ -120,7 +124,7 @@ describe("what the office sees, and who may see it", () => {
     expect(mine.length).toBeGreaterThan(0);
     expect(mine[0]).toMatchObject({ code: "address_incomplete", severity: "blocking", target: "client" });
     expect(mine[0].title).toMatch(/city or ZIP/); expect(mine[0].fix).toMatch(/service address/); expect(mine[0].client_code).toBeTruthy();
-    expect(JSON.stringify(rows)).not.toMatch(/Winchester|92596/);
+    expect(JSON.stringify(rows).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "")).not.toMatch(/Winchester|92596/);   // record ids are random and can contain the ZIP digits; the address is what must not appear
     expect(rows.findIndex((r) => r.severity === "blocking")).toBeLessThanOrEqual(rows.findIndex((r) => r.severity === "warning") === -1 ? 999 : rows.findIndex((r) => r.severity === "warning"));
   });
   it("a caregiver and another agency are refused; only the owner changes the report settings", async () => {

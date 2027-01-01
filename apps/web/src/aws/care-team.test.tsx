@@ -14,12 +14,13 @@ const SVC = "dddddddd-0000-4000-8000-000000000001";
 type Role = "caregiver" | "manager" | "organization_owner";
 type Call = { method: string; path: string; body: Record<string, unknown> | null; headers: Record<string, string> };
 
-function fakeApi(role: Role) {
+function fakeApi(role: Role, extra: string[] = [], cpr: Record<string, unknown> | null = null) {
   const calls: Call[] = [];
   const permissions =
     role === "manager" ? ["authorizations.read", "caregivers.manage", "visits.manage", "visits.read"]
     : role === "organization_owner" ? ["authorizations.read", "caregivers.manage", "caregivers.compliance.manage", "readiness.read", "services.manage", "visits.manage", "visits.read", "organization.update"]
     : ["availability.manage_own", "documents.manage_own"];
+  permissions.push(...extra);
   let status = "active";
   let invited: { email: string; at: string; count: number } | null = null;
   let contact: string | null = null;
@@ -42,7 +43,7 @@ function fakeApi(role: Role) {
       met: approved ? 5 : (canApproveNew ? 2 : 1), total: 5, waitingOn: approved || canApproveNew ? [] : ["Required training"], canApprove: !approved && canApproveNew, hireDate: "2026-10-01", graceDays: 30, cprTbDueDate: "2026-10-31", enforcementActive: false,
       items: [item("background", "Background check", "hard", "met", "Verified", { metOn: "2026-10-30", actorName: "ogeviamanager", nextAction: "view" }), item("training", "Required training", "hard", approved || canApproveNew ? "met" : "unmet", approved || canApproveNew ? "Done" : "Not recorded", approved || canApproveNew ? { metOn: "2026-10-18", nextAction: "reopen" } : { nextAction: "record" }),
         { ...item("signin", "App sign-in", "followup", "unmet", signinDetail, { nextAction: signinAction, extra: { lastSentAt: invited?.at ?? null, sendCount: invited?.count ?? null } }) },
-        { ...item("cpr", "CPR certificate", "flexible", "pending", "Not uploaded"), dueDate: extended ?? "2026-10-31", nextAction: "upload" }, { ...item("tb", "TB clearance", "flexible", "pending", "Not uploaded"), dueDate: "2026-10-31", nextAction: "upload" }] };
+        { ...item("cpr", "CPR certificate", "flexible", "pending", "Not uploaded"), dueDate: extended ?? "2026-10-31", nextAction: "upload", ...cpr, ...(extra.includes("test:not-delegated") ? { extra: { canExtend: false } } : {}) }, { ...item("tb", "TB clearance", "flexible", "pending", "Not uploaded"), dueDate: "2026-10-31", nextAction: "upload" }] };
   };
   const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -50,6 +51,8 @@ function fakeApi(role: Role) {
     const body = (init?.body ? JSON.parse(String(init.body)) : null) as Record<string, unknown> | null;
     calls.push({ method: init?.method ?? "GET", path: url.pathname, body, headers: (init?.headers ?? {}) as Record<string, string> });
     switch (`${init?.method ?? "GET"} ${url.pathname}`) {
+      case `GET /v1/caregivers/${NEW}/cpr-tb/receipts`:
+        return json(200, { receipts: [{ requirement: "cpr", receivedAt: "2026-10-12T18:00:00Z", receivedByName: "Mia Manager" }] });
       case "GET /v1/me":
         return json(200, { memberships: [{ organizationId: ORG, organizationSlug: "org-a", organizationName: "Synthetic Care Co", organizationTimezone: "America/Los_Angeles", role, permissions }], profile: { displayName: "Synthetic Person" } });
       case "GET /v1/branding":
@@ -82,13 +85,18 @@ function fakeApi(role: Role) {
       case `POST /v1/caregivers/${NEW}/cpr-tb/extend`:
         extended = String(body?.newDueDate);
         return json(200, { readiness: readinessFor(NEW) });
+      case `POST /v1/caregivers/${NEW}/cpr-tb/received`:
+        return json(200, { receipt: { receiptId: "r1" } });
       case `POST /v1/caregivers/${NEW}/background-check/verify`:
         return json(200, { compliance: {} });
       case "POST /v1/caregivers":
         return json(201, { caregiver: { caregiverRecordId: "abababab-0000-4000-8000-000000000002", caregiverCode: "CG-99999999" } });
       case "GET /v1/caregiver-employment":
         return json(200, { employment: [] });
+      case "POST /v1/documents/requests":
+        return json(201, { documentId: "d0d0d0d0-0000-4000-8000-000000000001" });
       case `GET /v1/caregivers/${CG}/employment-status`:
+        if (separation) return json(200, { employment: { employmentStatus: "terminated", lastDayWorked: "2026-12-20", effectiveDate: "2026-12-20", reason: "Synthetic", separated: true, hasSignIn: true, activeAssignments: 0, pending: null, history: [], shifts: [], upcoming: [], reinstatement: separation } });
         return json(200, { employment: { employmentStatus: "active", lastDayWorked: null, effectiveDate: null, reason: null, separated: false, hasSignIn: true, activeAssignments: 2, pending: null, history: [],
           shifts: [], upcoming: [{ shiftId: "s1", startsAt: "2027-01-12T17:00:00Z", localDate: "2027-01-12", clientCode: "C-1", serviceName: "Personal care", needsCoverage: false }, { shiftId: "s2", startsAt: "2027-01-02T17:00:00Z", localDate: "2027-01-02", clientCode: "C-2", serviceName: "Personal care", needsCoverage: false }] } });
       case `POST /v1/caregivers/${CG}/employment-status`:
@@ -117,8 +125,11 @@ function fakeApi(role: Role) {
   return { calls, fetchImpl };
 }
 
-function renderAt(path: string, role: Role) {
-  const api = fakeApi(role);
+/** 0181: when set, the caregiver is terminated and this is what the server says they need before coming back. */
+let separation: Record<string, unknown> | null = null;
+afterEach(() => { separation = null; });
+function renderAt(path: string, role: Role, extra: string[] = [], cpr: Record<string, unknown> | null = null) {
+  const api = fakeApi(role, extra, cpr);
   const auth = {
     subscribe: vi.fn(() => () => {}),
     getSession: vi.fn(async () => ({ user: { id: "11111111-2222-4333-8444-555555555555", email: "person@example.test", emailVerified: true }, access_token: "t", expires_at: 4_000_000_000 })),
@@ -179,31 +190,30 @@ describe("Care Team", () => {
     renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "manager");
     const list = await screen.findByTestId("readiness-checklist");
     await waitFor(() => expect(list).toHaveTextContent("1 of 5 done"));
-    expect(list).toHaveTextContent("Not ready");
-    expect(list).toHaveTextContent("Hired");
-    expect(list).toHaveTextContent("CPR/TB due");
-    const rows = within(list).getByRole("list", { name: "Requirements" }).querySelectorAll("li");
+    expect(within(list).getByTestId("work-approval-chip")).toHaveTextContent("Not approved");
+    const rows = within(list).getByRole("table", { name: "Requirements" }).querySelectorAll("tbody");
     expect(Array.from(rows).map((r) => r.getAttribute("data-requirement"))).toEqual(["background", "training", "signin", "cpr", "tb", "approve"]);
     expect(within(list).getByText("No email on file")).toBeInTheDocument();
-    expect(within(list).getAllByText(/Not uploaded · due/)).toHaveLength(2);
+    expect(within(list).getAllByText("Due 10/31/2026")).toHaveLength(2);
     // Approve is disabled and says why; no form ever opens that then errors
     const approve = within(list).getByRole("button", { name: "Approve" });
     expect(approve).toBeDisabled();
     expect(within(list).getByText("Waiting on: Required training")).toBeInTheDocument();
     expect(approve).toHaveAccessibleDescription("Waiting on: Required training");
     // the sections the brief removed are gone
-    for (const gone of ["Compliance", "Onboarding", "Not eligible under the rules", "Compliance clearance", "Change status"]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
+    for (const gone of ["Compliance", "Not eligible under the rules", "Compliance clearance", "Change status"]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Onboarding" })).not.toBeInTheDocument();   // the header pill may say Onboarding; the old section may not return
     expect(screen.queryByRole("heading", { name: "Status" })).not.toBeInTheDocument();
   });
 
   it("an approved, signed-in caregiver shows Active with every row done and no Approve button", async () => {
     renderAt(`/care-team/${CG}?tab=readiness`, "manager");
     const list = await screen.findByTestId("readiness-checklist");
-    await waitFor(() => expect(list).toHaveTextContent("Active"));
+    await waitFor(() => expect(list).toHaveTextContent("Approved"));
     expect(list).not.toHaveTextContent("of 5 done");
     expect(within(list).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
-    expect(within(list).getByText(/Approved .* by Olivia Owner/)).toBeInTheDocument();
-    expect(within(list).getByText(/by ogeviamanager/)).toBeInTheDocument();
+    expect(within(list).getByText(/, Olivia Owner$/)).toBeInTheDocument();
+    expect(within(list).getByText(/, ogeviamanager$/)).toBeInTheDocument();
     expect(within(list).getAllByText("Verified").length).toBeGreaterThan(0);
   });
 
@@ -217,13 +227,15 @@ describe("Care Team", () => {
     const api = renderAt(`/care-team/${CG}`, "organization_owner");
     expect(await screen.findByRole("heading", { name: "Synthetic Caregiver One" })).toBeInTheDocument();
     const row = await screen.findByTestId("row-employment-status");
-    fireEvent.click(await within(row).findByRole("button", { name: "Manage employment status" }));
+    fireEvent.click(await within(row).findByRole("button", { name: "Change status" }));
     const form = await screen.findByRole("form", { name: "Change employment status" });
     fireEvent.change(within(form).getByLabelText(/New status/), { target: { value: "resigned" } });
     fireEvent.change(within(form).getByLabelText(/Last day worked/), { target: { value: "2027-01-05" } });
     fireEvent.change(within(form).getByLabelText(/Effective separation date/), { target: { value: "2027-01-06" } });
     expect(within(form).getByRole("button", { name: "Review impact" })).toBeDisabled();           // a reason is required
+    expect(within(form).queryByText("Unsaved changes")).not.toBeInTheDocument();
     fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: "Gave notice (synthetic)" } });
+    expect(within(form).getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(within(form).getByRole("button", { name: "Review impact" }));
     const impact = await screen.findByTestId("employment-impact");
     expect(impact).toHaveTextContent("2 active client assignments will end");
@@ -231,10 +243,54 @@ describe("Care Team", () => {
     expect(impact).toHaveTextContent("Kept: worked hours, visits and EVV records, payroll");
     expect(api.calls.some((c) => c.method === "POST" && c.path === `/v1/caregivers/${CG}/employment-status`)).toBe(false);   // nothing is saved until Confirm
     fireEvent.click(within(impact).getByRole("button", { name: "Confirm" }));
-    expect(await screen.findByTestId("employment-result")).toHaveTextContent("Recorded: Resigned");
+    expect(await screen.findByTestId("employment-result")).toHaveTextContent("Changes saved. Recorded: Resigned");   // only after the server answered
     expect(screen.getByTestId("employment-result")).toHaveTextContent("2 client assignments ended. Sign-in suspended.");
     expect(screen.getByTestId("employment-result")).toHaveTextContent("1 future shift now needs coverage");
     expect(api.calls.find((c) => c.method === "POST" && c.path === `/v1/caregivers/${CG}/employment-status`)!.body).toMatchObject({ employmentStatus: "resigned", lastDayWorked: "2027-01-05", effectiveDate: "2027-01-06", reason: "Gave notice (synthetic)" });
+  });
+
+  const FORM_TYPE = "f0f0f0f0-0000-4000-8000-000000000001";
+  const openEmployment = async () => {
+    const api = renderAt(`/care-team/${CG}`, "organization_owner");
+    const row = await screen.findByTestId("row-employment-status");
+    fireEvent.click(await within(row).findByRole("button", { name: /Manage employment status|Change status/ }));
+    return { api, form: await screen.findByRole("form", { name: "Reactivate caregiver" }) };
+  };
+
+  it("0181 within 30 days: Reactivate waits for the signed return-to-work form, and the upload starts from the same place", async () => {
+    separation = { kind: "return_to_work", separationStatus: "terminated", lastOfficialDay: "2026-12-20", daysSince: 11, withinDays: 30, returnBy: "2027-01-19", formName: "Return to work form",
+      documentTypeId: FORM_TYPE, documentId: null, formState: "missing", formUploadedAt: null, hireDate: "2026-01-05", recheck: [] };
+    const { api, form } = await openEmployment();
+    const box = screen.getByTestId("reinstatement");
+    expect(box).toHaveTextContent("Last official day 12/20/2026 (11 days ago). Within 30 days: the signed return-to-work form is needed before reactivating.");
+    expect(box).toHaveTextContent("After 01/19/2027 a new application is needed instead. The hire date stays.");
+    expect(screen.getByTestId("reinstatement-form-state")).toHaveTextContent("Return to work form: not uploaded yet.");
+    fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: "Rehired (synthetic)" } });
+    expect(within(form).getByRole("button", { name: "Reactivate / rehire" })).toBeDisabled();
+    expect(within(form).queryByLabelText(/New hire date/)).not.toBeInTheDocument();
+    fireEvent.click(within(box).getByRole("button", { name: "Upload the signed form" }));
+    await waitFor(() => expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/documents/requests")?.body).toMatchObject({ caregiverRecordId: CG, documentTypeId: FORM_TYPE }));
+  });
+
+  it("0181 after 30 days: the application is on file; Reactivate needs every item checked off again and a new hire date, and sends both", async () => {
+    separation = { kind: "reapplication", separationStatus: "terminated", lastOfficialDay: "2026-11-01", daysSince: 60, withinDays: 30, returnBy: "2026-12-01", formName: "Employment application",
+      documentTypeId: FORM_TYPE, documentId: "d0d0d0d0-0000-4000-8000-000000000001", formState: "uploaded", formUploadedAt: "2026-12-30T18:00:00Z", hireDate: "2026-01-05",
+      recheck: [{ key: "background", label: "Background check" }, { key: "cpr", label: "CPR" }] };
+    const { api, form } = await openEmployment();
+    expect(screen.getByTestId("reinstatement")).toHaveTextContent("More than 30 days: the caregiver reapplies.");
+    expect(screen.getByTestId("reinstatement-form-state")).toHaveTextContent("Employment application: ✓ uploaded 12/30/2026");
+    const go = within(form).getByRole("button", { name: "Reactivate / rehire" });
+    fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: "Reapplied (synthetic)" } });
+    expect(go).toBeDisabled();
+    fireEvent.click(within(form).getByLabelText("Background check"));
+    fireEvent.change(within(form).getByLabelText(/New hire date/), { target: { value: "2026-12-31" } });
+    expect(go).toBeDisabled();                                                                    // CPR not checked off yet
+    fireEvent.click(within(form).getByLabelText("CPR"));
+    expect(go).toBeEnabled();
+    expect(form).toHaveTextContent("Earlier hire date 01/05/2026 stays in the history. The new date starts the CPR and TB period again.");
+    fireEvent.click(go);
+    await waitFor(() => expect(api.calls.find((c) => c.method === "POST" && c.path === `/v1/caregivers/${CG}/employment-status`)?.body)
+      .toMatchObject({ employmentStatus: "active", reason: "Reapplied (synthetic)", newHireDate: "2026-12-31", recheckedRequirements: ["background", "cpr"] }));
   });
 
   it("caregivers have no Care Team or Services menu and the page sends them to Verify Visit", async () => {
@@ -279,7 +335,8 @@ describe("Sign-in link (0086, email through the Cognito invitation)", () => {
   it("a caregiver who has signed in shows no send-link control on the page", async () => {
     renderAt(`/care-team/${CG}?tab=readiness`, "manager");
     const list = await screen.findByTestId("readiness-checklist");
-    await waitFor(() => expect(list).toHaveTextContent("Signed in"));
+    await waitFor(() => expect(list).toHaveTextContent("Work approval"));
+    expect(list.querySelector('[data-requirement="signin"]')).toBeNull();   // nothing to do about sign-in: it is managed on Overview
     expect(screen.queryByRole("button", { name: /sign-in link/ })).not.toBeInTheDocument();
   });
 });
@@ -296,7 +353,7 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
     expect(within(list).getByText("Every required item is done")).toBeInTheDocument();
     fireEvent.click(approve);
     fireEvent.click(approve);
-    await waitFor(() => expect(within(list).getByText(/Approved .* by Mia Manager/)).toBeInTheDocument());
+    await waitFor(() => expect(within(list).getByText(/, Mia Manager$/)).toBeInTheDocument());
     const posts = api.calls.filter((c) => c.method === "POST" && c.path.endsWith("/approve"));
     expect(posts).toHaveLength(1);
     expect(Object.keys(posts[0]!.headers).map((h) => h.toLowerCase())).toContain("idempotency-key");
@@ -313,26 +370,77 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
 
     const api = renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "organization_owner");
     const list = await screen.findByTestId("readiness-checklist");
-    const cprRow = (await within(list).findByText("CPR")).closest("li")!;
+    const cprRow = (await within(list).findByText("CPR")).closest("tbody")!;
     fireEvent.click(within(cprRow).getByRole("button", { name: "Extend" }));
     fireEvent.click(within(cprRow).getAllByRole("button", { name: "Extend" }).at(-1)!); // the form's own Extend button, with nothing filled in
     expect(await within(cprRow).findByRole("alert")).toHaveTextContent("Choose the new due date");
+    expect(within(cprRow).queryByText("Unsaved changes")).toBeNull();   // nothing entered yet
     fireEvent.change(within(cprRow).getByLabelText("New due date"), { target: { value: "2026-11-15" } });
+    expect(within(cprRow).getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(within(cprRow).getAllByRole("button", { name: "Extend" }).at(-1)!);
     expect(await within(cprRow).findByRole("alert")).toHaveTextContent("reason");
     fireEvent.change(within(cprRow).getByLabelText("Reason (required)"), { target: { value: "Clinic booked (synthetic)" } });
     fireEvent.click(within(cprRow).getAllByRole("button", { name: "Extend" }).at(-1)!);
     await waitFor(() => expect(api.calls.some((c) => c.path.endsWith("/cpr-tb/extend"))).toBe(true));
     expect(api.calls.find((c) => c.path.endsWith("/cpr-tb/extend"))!.body).toEqual({ organizationId: ORG, requirement: "cpr", newDueDate: "2026-11-15", reason: "Clinic booked (synthetic)" });
-    await waitFor(() => expect(cprRow).toHaveTextContent(/due .*11\/15\/2026|due .*Nov.*15/i));
+    await waitFor(() => expect(cprRow).toHaveTextContent("Due 11/15/2026"));
   });
 
-  it("every action button is at least 44px high on a phone and the checklist is one column", async () => {
+  it("after 0170 a manager can mark CPR received and extend; without the new permission the button is not offered", async () => {
+    renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "organization_owner");
+    await within(await screen.findByTestId("readiness-checklist")).findByText("CPR");
+    expect(screen.queryByRole("button", { name: "Mark received" })).not.toBeInTheDocument();
+    cleanup();
+
+    const api = renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "manager", ["caregivers.compliance.extend"]);
+    const cprRow = (await within(await screen.findByTestId("readiness-checklist")).findByText("CPR")).closest("tbody")!;
+    expect(within(cprRow).getByRole("button", { name: "Extend" })).toBeInTheDocument();
+    fireEvent.click(within(cprRow).getByRole("button", { name: "Mark received" }));
+    await waitFor(() => expect(api.calls.some((c) => c.path.endsWith("/cpr-tb/received"))).toBe(true));
+    expect(api.calls.find((c) => c.path.endsWith("/cpr-tb/received"))!.body).toEqual({ organizationId: ORG, requirement: "cpr" });
+  });
+
+  const cprRowWith = async (cpr: Record<string, unknown>, perms: string[] = ["documents.manage"]) => {
+    renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "organization_owner", perms, cpr);
+    return (await within(await screen.findByTestId("readiness-checklist")).findByText("CPR")).closest("tbody")!;
+  };
+  it("a received document says who recorded it, is not verified and keeps blocking", async () => {
+    const row = await cprRowWith({ blocksShifts: true, extra: { waiver: "received", issueStatus: "missing" } });
+    await waitFor(() => expect(row).toHaveTextContent(/Received 10\/12\/2026.*Mia Manager/));
+    expect(row).toHaveTextContent("Received, upload needed");
+    expect(row).toHaveTextContent("Blocks shifts");
+    expect(row).not.toHaveTextContent("Verified");
+    expect(within(row).queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
+  });
+  it("an extended date is never shown as approval, whether or not the server still blocks", async () => {
+    const blockedRow = await cprRowWith({ blocksShifts: true, extra: { waiver: "extended", issueStatus: "missing" } });
+    expect(blockedRow).toHaveTextContent("Blocks shiftsExtending the date does not lift the block");
+    cleanup();
+    const openRow = await cprRowWith({ blocksShifts: false, extra: { waiver: "extended", issueStatus: "missing" } });
+    expect(openRow).toHaveTextContent("Date extended; the document is not verified");
+  });
+  it("an upload waiting for review links to the document review, separately from the extension and the Owner exception", async () => {
+    const row = await cprRowWith({ blocksShifts: true, extra: { waiver: "awaiting_review", issueStatus: "awaiting_review" } });
+    expect(within(row).getByRole("link", { name: "Review document" })).toHaveAttribute("href", "/documents");
+    expect(within(row).getByRole("button", { name: "Extend" })).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /^Approve/ })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Mark received" })).not.toBeInTheDocument();
+    const background = within(screen.getByTestId("readiness-checklist")).getByText("Background check").closest("tbody")!;
+    expect(within(background).queryByRole("button", { name: /Allow shifts|Override|Extend/ })).not.toBeInTheDocument();
+  });
+  it("with 0170, a manager the Owner has not delegated is not offered Extend, and can still mark received", async () => {
+    renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "manager", ["caregivers.compliance.extend", "test:not-delegated"]);
+    const cprRow = (await within(await screen.findByTestId("readiness-checklist")).findByText("CPR")).closest("tbody")!;
+    expect(within(cprRow).queryByRole("button", { name: "Extend" })).not.toBeInTheDocument();
+    expect(within(cprRow).getByRole("button", { name: "Mark received" })).toBeInTheDocument();
+  });
+
+  it("every action button is at least 44px high on a phone and the requirements table stacks into one column", async () => {
     renderAt("/care-team/abababab-0000-4000-8000-000000000009?tab=readiness", "organization_owner");
     const list = await screen.findByTestId("readiness-checklist");
     await within(list).findByText("CPR");
     for (const control of [...within(list).getAllByRole("button"), ...within(list).getAllByRole("link")]) expect(control.className, control.textContent ?? "").toMatch(/min-h-\[44px\]/);
-    expect(list.querySelector("table")).toBeNull();
+    expect(list.querySelector("table")!.className).toContain("max-[900px]:block");
   });
 });
 
@@ -347,14 +455,16 @@ describe("Services", () => {
 
   it("Administrator adds a service; deactivating one in use shows the server's reason", async () => {
     const api = renderAt("/services", "organization_owner");
+    fireEvent.click(await screen.findByRole("button", { name: "Add service" }));
     fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "bad code!" } });
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Synthetic Respite" } });
     fireEvent.click(screen.getByRole("button", { name: "Add service" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("1 to 20 letters");
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "RSP" } });
     fireEvent.click(screen.getByRole("button", { name: "Add service" }));
-    expect(await screen.findByText("Service added.")).toBeInTheDocument();
+    expect(await screen.findByText("Changes saved. Service added.")).toBeInTheDocument();
     expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/services")!.body).toMatchObject({ code: "RSP", name: "Synthetic Respite" });
+    fireEvent.click(screen.getByRole("button", { name: /^Edit Personal care/ }));
     fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
     fireEvent.change(screen.getByLabelText("Reason to deactivate PCS"), { target: { value: "No longer offered" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Deactivate" }).at(-1)!);

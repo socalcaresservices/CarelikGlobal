@@ -1,7 +1,7 @@
 // 0149 (PENDING): the visit screen is told WHICH scheduled shift is next, so manual Start Service can use the verified punch path. SYNTHETIC data only.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createHelperShift, createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, asActor, createHelperShift, createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const DOWN = new URL("../pending/rollback/0149_assigned_clients_next_shift.down.sql", import.meta.url);
@@ -12,6 +12,8 @@ const call = <T = any>(a: Actor, sql: string, params: unknown[] = []) => asActor
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 1490);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
 }, 300_000);
 afterAll(async () => db?.drop());

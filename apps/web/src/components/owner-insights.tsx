@@ -27,6 +27,7 @@ import {
   type MembershipStatus
 } from "@carelik/shared";
 import { useOrganization } from "@/providers/organization-provider";
+import { formatNumericDate } from "@/lib/service-verification";
 import { supabase } from "@/lib/supabase";
 import { getWeekEnd, getWeekStart } from "@/lib/week";
 
@@ -387,7 +388,7 @@ export function OwnerInsights() {
         <Card>
           <h3 className="font-semibold text-slate-950">Coverage this week</h3>
           <p className="mt-1 text-xs text-slate-500">
-            {weekStart.toLocaleDateString()} – {new Date(weekEnd.getTime() - 1).toLocaleDateString()} · every shift
+            {formatNumericDate(weekStart)} – {formatNumericDate(new Date(weekEnd.getTime() - 1))} · every shift
             by outcome, plus how many scheduled shifts currently have no caregiver assigned.
           </p>
           {shiftsQuery.isLoading ? (

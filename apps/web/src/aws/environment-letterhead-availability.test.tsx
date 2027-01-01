@@ -158,8 +158,9 @@ describe("print letterhead settings", () => {
     fireEvent.change(screen.getByLabelText("Street address"), { target: { value: "100 Example Way" } });
     fireEvent.change(screen.getByLabelText("ZIP code"), { target: { value: "90001" } });
     fireEvent.change(screen.getByLabelText("Phone"), { target: { value: "(555) 010-0100" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save letterhead" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Letterhead saved");
+    expect(await screen.findByText("Changes saved. It prints on the next report.")).toBeInTheDocument();
     const p = posts.find((x) => x.path === "/v1/branding/letterhead")!;
     expect(p.body).toMatchObject({ organizationId: ORG, legalName: "Synthetic Home Care LLC", addressStreet: "100 Example Way", addressCity: "Exampleville", addressState: "CA", addressZip: "90001", contactPhone: "(555) 010-0100", contactEmail: null });
     expect(p.key).toMatch(/^[0-9a-f-]{36}$/);

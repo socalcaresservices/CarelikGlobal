@@ -69,7 +69,7 @@ describe("Visit verification page", () => {
     expect(await screen.findByRole("heading", { name: "Open exceptions" }, { timeout: 15000 })).toBeInTheDocument();
   }, 30000);
 
-  it("shows the four Visits & EVV tabs, reads the open exceptions first and lets a reviewer start and finish a review with a note", async () => {
+  it("shows the four Visits tabs, reads the open exceptions first and lets a reviewer start and finish a review with a note", async () => {
     const exception = { exceptionId: "e1", kind: "location_issue", status: "open", openedAt: "2026-11-23T17:00:00Z", ageHours: 3, caregiverName: "Synthetic CG", clientCode: "CL-1", scheduledStart: "2026-11-23T16:00:00Z", actualTimeIn: "2026-11-23T16:01:00Z", actualTimeOut: null, visitId: "v1" };
     const { requests } = renderPage({ reports: { visit_exceptions: [exception] } });
     await screen.findByRole("heading", { name: "Open exceptions" }, T);
@@ -188,7 +188,7 @@ describe("Visit verification page", () => {
     await screen.findByRole("heading", { name: "Open exceptions" }, T);
     expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull(); expect(screen.queryByRole("button", { name: "Download Excel" })).toBeNull();
   });
-  it("Visits & EVV: the Needs action and Visit records screens carry the same bar; where verification reports are off only the two tabs that work are offered and no exception table is requested", async () => {
+  it("Visits: the Needs action and Visit records screens carry the same bar; where verification reports are off only the two tabs that work are offered and no exception table is requested", async () => {
     const on = renderPage({ start: "/service-verification/reports?view=visits" });
     const bar = await screen.findByTestId("visits-evv-tabs", {}, T);
     await waitFor(() => expect(within(bar).getAllByRole("link").map((a) => a.textContent)).toEqual(expect.arrayContaining(["Needs action", "Visit records", "Signatures", "Corrections & audit"])), T);
@@ -297,7 +297,7 @@ describe("report usability: names, dates, the simplified register, signed visits
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Client", "Caregiver", "Service date", "Scheduled time", "Actual in", "Actual out", "Signature status", "Action"]);
     const [first, second] = within(table).getAllByTestId("report-row");
     expect(first).toHaveTextContent("Maria Hernandez"); expect(first).toHaveTextContent("CL-0412");   // a shared name keeps its code, as the secondary identifier
-    expect(first).toHaveTextContent("Dec 21, 2026"); expect(first).toHaveTextContent("9:00 AM – 11:00 AM"); expect(first).toHaveTextContent("9:04 AM"); expect(first).toHaveTextContent("Signed");
+    expect(first).toHaveTextContent("12/21/2026"); expect(first).toHaveTextContent("9:00 AM – 11:00 AM"); expect(first).toHaveTextContent("9:04 AM"); expect(first).toHaveTextContent("Signed");
     expect(table.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T|Z\b/);
     expect(second).toHaveTextContent("Name not on file"); expect(second).toHaveTextContent("CL-0999");   // missing data is stated, nothing is invented
     expect(within(table).queryByText("nfc")).toBeNull();   // punch methods are not in the row
@@ -312,7 +312,7 @@ describe("report usability: names, dates, the simplified register, signed visits
     const table = await screen.findByRole("table", { name: "Visit exceptions" }, T);
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Select", "Client", "Caregiver", "Service", "Date", "Scheduled time", "Exception", "Action"]);   // a reviewer also gets a leading selection column (bulk close, 0165)
     const row = within(table).getByTestId("report-row");
-    expect(row).toHaveTextContent("James O'Connell"); expect(row).not.toHaveTextContent("CL-0377"); expect(row).toHaveTextContent("Dec 21, 2026"); expect(row).toHaveTextContent("9:00 AM – 11:00 AM"); expect(row).toHaveTextContent("Missing punch");
+    expect(row).toHaveTextContent("James O'Connell"); expect(row).not.toHaveTextContent("CL-0377"); expect(row).toHaveTextContent("12/21/2026"); expect(row).toHaveTextContent("9:00 AM – 11:00 AM"); expect(row).toHaveTextContent("Missing punch");
     expect(within(row).getByRole("button", { name: "Start review" })).toBeInTheDocument();
     expect(within(row).getByTestId("open-record").getAttribute("href")).toBe("/visits/v1");                           // the row opens its own visit
     expect(row).toHaveTextContent("Open: nobody has looked yet");

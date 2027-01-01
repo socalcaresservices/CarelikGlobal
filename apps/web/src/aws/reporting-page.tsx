@@ -1,4 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RecordOffice } from "./record-office";
+import { useHeaderOffice, useHeaderOfficeOnly } from "./office-access-data";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button, Card } from "@carelik/ui";
@@ -16,6 +18,7 @@ import { PageHeader } from "./ui/page-header";
 import { Chart } from "./ui/chart";
 import { hoursByService } from "./hours-by-service";
 import { officeMatches, useClientOffices, useOffices } from "./offices-data";
+import { HelpLine } from "./ui/help-line";
 
 interface Performance {
   monthStart: string; monthEnd: string;
@@ -71,11 +74,13 @@ export function ReportingPage() {
   // "All locations" (the agency's offices, 0110): one rule shared with every other Office filter. Offices only identify and filter; they never restrict who may read the agency's reports.
   const { offices, available: officesOn } = useOffices(true);
   const { byClientCode: officeByCode, ready: officeReady } = useClientOffices(officesOn);
-  const office = search.get("office") ?? "";
+  const headerOnly = useHeaderOfficeOnly();
+  const headerOffice = useHeaderOffice();
+  const office = headerOnly ? headerOffice : search.get("office") ?? "";
   const rowsLink = (metric: SourceMetric) => { const n = new URLSearchParams(search); n.set("tab", "hours"); n.set("rows", metric); return `?${n.toString()}`; };
   const chooseOffice = (v: string) => { const next = new URLSearchParams(search); if (v) next.set("office", v); else next.delete("office"); setSearch(next, { replace: true }); };
   const allRows = chain.data ?? [];
-  const rows = officesOn && officeReady && office ? allRows.filter((r) => officeMatches(office, officeByCode.get(r.clientCode))) : allRows;
+  const rows = officesOn && officeReady && office ? allRows.filter((r) => officeMatches(office, officeByCode.get(r.clientCode)?.slice(0, 1))) : allRows;
   // 0079: per-authorization buckets from the server; Over limit adds only the authorizations that are over (never offset against unused time).
   const hasHours = rows.length > 0 && rows.every((r) => r.hoursLeftMinutes !== undefined && r.hoursLeftMinutes !== null);
   const overTotal = rows.reduce((t, r) => t + Math.max(-Number(r.hoursLeftMinutes ?? r.remainingMinutes), 0), 0);
@@ -96,7 +101,7 @@ export function ReportingPage() {
     <div className="max-w-4xl space-y-3">
       <PageHeader title="Reporting & billing" lead={<>Billing, hours, performance, exports and audit. Visit lists, the calendar and the review queues are under <Link className="underline" to="/service-verification/reports?view=overview">Reports</Link>.</>}
         action={<div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Month<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="block min-h-[44px] md:min-h-[32px] rounded-md border border-og-line bg-og-card px-3 text-sm text-og-ink" /></label>
-          {officesOn && officeReady && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
+          {!headerOnly && officesOn && officeReady && offices.length > 0 ? <label className="flex items-center gap-2 text-xs font-semibold text-og-sub">Location
             <select value={office} onChange={(e) => chooseOffice(e.target.value)} className="block min-h-[44px] rounded-md border border-og-line bg-og-card px-2 text-sm text-og-ink md:min-h-[32px]" data-testid="report-location">
               <option value="">All locations</option>
               {offices.map((o) => <option key={o.officeId} value={o.officeId}>{o.isActive ? o.name : `${o.name} (inactive)`}</option>)}
@@ -104,7 +109,7 @@ export function ReportingPage() {
             </select></label> : null}
         </div>} />
 
-      {office && (tab === "performance" || tab === "exports" || tab === "audit") ? <p role="note" className="text-xs text-og-sub" data-testid="location-note">The location filter applies to the hours and billing figures. This section covers all locations.</p> : null}
+      {office && (tab === "performance" || tab === "exports" || tab === "audit") ? <div data-testid="location-note"><HelpLine>The location filter applies to the hours and billing figures. This section covers all locations.</HelpLine></div> : null}
       <div role="tablist" aria-label="Reports" className="flex flex-wrap gap-1.5" data-testid="report-tabs">
         {REPORT_TABS.map((t) => (
           <button key={t.key} type="button" role="tab" id={`report-tab-${t.key}`} aria-selected={tab === t.key} aria-controls="report-panel" onClick={() => chooseTab(t.key)}
@@ -268,7 +273,7 @@ function HoursBreakdown({ rows, hasHours }: { rows: ChainRow[]; hasHours: boolea
   return (
     <div className="space-y-2 border-t border-og-line pt-2" data-testid="hours-by-service">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-og-ink">Hours by service</h3>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">Hours by service</h3></div>
         <div role="group" aria-label="View" className="flex gap-1.5">
           {(["chart", "table"] as const).map((v) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => choose(v)} className={`min-h-[44px] rounded-full border px-3 text-sm md:min-h-[32px] ${view === v ? "border-og-ink bg-og-ink text-white" : "border-og-line bg-og-card text-og-ink"}`}>{v === "chart" ? "Chart" : "Table"}</button>
@@ -294,7 +299,7 @@ function HoursBreakdown({ rows, hasHours }: { rows: ChainRow[]; hasHours: boolea
           </table>
         </div>
       )}
-      <p className="text-xs text-og-sub">Each total is the sum of its authorization rows. <Link className="font-semibold text-og-link underline" to="/service-verification/reports?view=reconciliation">See the rows: monthly hours by client and authorization</Link></p>
+      <HelpLine>Each total is the sum of its authorization rows. <Link className="font-semibold text-og-link underline" to="/service-verification/reports?view=reconciliation">See the rows: monthly hours by client and authorization</Link></HelpLine>
     </div>
   );
 }
@@ -332,7 +337,7 @@ function HoursSourceRows({ rows, hasHours }: { rows: ChainRow[]; hasHours: boole
           <caption className="sr-only">Authorization rows for the selected month</caption>
           <thead><tr className="border-b border-og-line text-left text-xs font-semibold text-og-sub"><th scope="col" className="py-1 pr-2">Client</th><th scope="col" className="px-2 py-1">Service</th>{SOURCE_COLUMNS.map((c) => <th key={c.key} scope="col" className={`px-2 py-1 text-right ${asked?.key === c.key ? "text-og-ink underline" : ""}`}>{c.label}</th>)}</tr></thead>
           <tbody className="font-og-mono tabular-nums text-og-ink">
-            {ordered.map((r) => <tr key={`${r.clientId}-${r.authorizationLineageId}-${r.periodStart}`} className="border-b border-og-line" data-testid="source-row"><th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{r.clientName ?? r.clientCode}</th><td className="px-2 py-1 font-sans">{r.serviceName}</td>{SOURCE_COLUMNS.map((c) => <td key={c.key} className={`px-2 py-1 text-right ${asked?.key === c.key ? "font-semibold" : ""}`}>{formatDuration(sourceValue(r, c.key, hasHours))}</td>)}</tr>)}
+            {ordered.map((r) => <tr key={`${r.clientId}-${r.authorizationLineageId}-${r.periodStart}`} className="border-b border-og-line" data-testid="source-row"><th scope="row" className="py-1 pr-2 text-left font-sans font-semibold">{r.clientName ?? r.clientCode}<RecordOffice clientId={r.clientId} /></th><td className="px-2 py-1 font-sans">{r.serviceName}</td>{SOURCE_COLUMNS.map((c) => <td key={c.key} className={`px-2 py-1 text-right ${asked?.key === c.key ? "font-semibold" : ""}`}>{formatDuration(sourceValue(r, c.key, hasHours))}</td>)}</tr>)}
           </tbody>
           <tfoot><tr className="font-semibold text-og-ink"><th scope="row" colSpan={2} className="py-1 pr-2 text-left">All rows</th>{SOURCE_COLUMNS.map((c) => <td key={c.key} className="px-2 py-1 text-right font-og-mono tabular-nums" data-testid={`source-total-${c.key}`}>{formatDuration(total(c.key))}</td>)}</tr></tfoot>
         </table>

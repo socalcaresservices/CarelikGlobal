@@ -2,6 +2,7 @@
 // that the Schedule's suggested replacements use) lists who is eligible, with the reason for anyone who is not. Nothing is assigned here: a recommendation is
 // never an assignment, and the server checks eligibility, overlap and the 8 h / 40 h limits again when someone is actually scheduled.
 import { useMutation } from "@tanstack/react-query";
+import { nameInList, sharedNames } from "./name-label";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@carelik/ui";
@@ -12,6 +13,7 @@ import { actionError, ELIGIBILITY_LABEL, scoreLabel } from "./readiness/format";
 import type { Candidate, Matches } from "./readiness/matching-panel";
 import { SummarySection } from "./ui/summary-section";
 import { ClientCalendarHours } from "./client-calendar-hours";
+import { HelpLine } from "./ui/help-line";
 
 const field = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1 text-sm min-h-[44px] md:min-h-[32px]";
 const hm = (min: number) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
@@ -42,8 +44,9 @@ export function ClientCaregiverFinder({ clientId }: { clientId: string }) {
   const m = find.data;
   const eligible = m?.candidates.filter((c) => c.eligibility === "eligible") ?? [];
   const others = m?.candidates.filter((c) => c.eligibility !== "eligible") ?? [];
+  const shared = sharedNames(m?.candidates ?? [], (c) => c.caregiverRecordId, (c) => c.name);
   return (
-    <SummarySection title="Find caregivers" id="find-caregivers" summary="Who could work this client's service at a chosen time">
+    <SummarySection title="Find caregivers" helpLabel="About this search" help="Lists who could work this client's service at a chosen time. It assigns nobody." id="find-caregivers" summary="Who could work this client's service at a chosen time">
       <div className="space-y-3" data-testid="caregiver-finder">
         <div className="grid gap-2 sm:grid-cols-4">
           <label className="text-sm font-medium text-slate-800">Service
@@ -56,11 +59,11 @@ export function ClientCaregiverFinder({ clientId }: { clientId: string }) {
           <label className="text-sm font-medium text-slate-800">From<input type="time" className={field} value={start} onChange={(e) => setStart(e.target.value)} /></label>
           <label className="text-sm font-medium text-slate-800">To<input type="time" className={field} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
         </div>
-        {/* the same authorised / delivered / scheduled / available read as the Schedule and Planned usage (GET /v1/utilisation): no second calculation */}
+        {/* the same authorized / delivered / scheduled / available read as the Schedule and Planned usage (GET /v1/utilisation): no second calculation */}
         {date ? <ClientCalendarHours clientId={clientId} month={date.slice(0, 7)} /> : null}
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" disabled={find.isPending} onClick={run}>{find.isPending ? "Looking…" : "Find caregivers"}</Button>
-          <span className="text-xs text-slate-600">A suggestion is not an assignment. Nobody is scheduled from here.</span>
+          <HelpLine>A suggestion is not an assignment. Nobody is scheduled from here.</HelpLine>
         </div>
         {formError ? <p role="alert" className="text-sm text-red-700">{formError}</p> : null}
         {find.isError ? <p role="alert" className="text-sm text-red-700">{actionError(find.error, "Caregivers could not be found.")}</p> : null}
@@ -71,7 +74,7 @@ export function ClientCaregiverFinder({ clientId }: { clientId: string }) {
               <ul className="space-y-1.5">
                 {eligible.map((c: Candidate) => (
                   <li key={c.caregiverRecordId} className="rounded-md border border-slate-200 px-2 py-1.5 text-sm" data-testid="finder-eligible">
-                    <p className="font-semibold text-slate-900">{c.name} <span className="font-normal text-slate-500">({c.caregiverCode})</span></p>
+                    <p className="font-semibold text-slate-900">{nameInList(c.name, c.caregiverCode, shared)}</p>
                     <p className="text-xs text-slate-700">{ELIGIBILITY_LABEL.eligible} · {scoreLabel(c.score)}{c.assignedToClient ? " · Already works with this client" : ""} · Scheduled that week: {hm(c.scheduledMinutesThatWeek)}</p>
                     {c.warnings.map((w) => <p key={w.check + w.message} className="text-xs text-amber-900">Not yet confirmed: {w.message}</p>)}
                   </li>
@@ -84,7 +87,7 @@ export function ClientCaregiverFinder({ clientId }: { clientId: string }) {
                 <ul className="mt-1 space-y-1.5">
                   {others.map((c) => (
                     <li key={c.caregiverRecordId} className="text-sm" data-testid="finder-blocked">
-                      <p className="font-medium text-slate-900">{c.name} <span className="font-normal text-slate-500">({c.caregiverCode})</span> · {ELIGIBILITY_LABEL[c.eligibility]}</p>
+                      <p className="font-medium text-slate-900">{nameInList(c.name, c.caregiverCode, shared)} · {ELIGIBILITY_LABEL[c.eligibility]}</p>
                       <ul className="list-disc pl-5 text-xs text-slate-700">{c.blockedChecks.map((b) => <li key={b.check}>{b.message}</li>)}</ul>
                     </li>
                   ))}

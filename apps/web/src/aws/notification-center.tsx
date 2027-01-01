@@ -17,6 +17,7 @@ import { PageHeader } from "./ui/page-header";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
 import { useCgT } from "./cg-shell-i18n";
+import { InfoTip } from "./ui/info-tip";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-og-line bg-og-card px-3 py-2 text-base";
@@ -197,7 +198,7 @@ function OfficeSection() {
     try {
       await api.post("/v1/cover-notification-settings", { organizationId: activeOrganizationId, ...s, reason: reason.trim() }, { idempotencyKey: newIdempotencyKey() });
       setDraft(null); setReason(""); await queryClient.invalidateQueries({ queryKey: ["cover-settings"] }); await queryClient.invalidateQueries({ queryKey: ["notification-preferences"] });
-      setNote({ ok: true, text: "Saved." });
+      setNote({ ok: true, text: "Changes saved." });
     } catch (cause) { setNote({ ok: false, text: message(cause, "Could not save. Nothing changed.") }); }
   }
   async function setOverride(officeId: string, audience: "office" | "agency" | "none" | null) {
@@ -205,14 +206,13 @@ function OfficeSection() {
     try {
       await api.post(`/v1/offices/${officeId}/cover-audience`, { organizationId: activeOrganizationId, audience, reason: "Changed in Notifications settings" }, { idempotencyKey: newIdempotencyKey() });
       await queryClient.invalidateQueries({ queryKey: ["cover-office-audiences"] });
-      setNote({ ok: true, text: "Saved." });
+      setNote({ ok: true, text: "Changes saved." });
     } catch (cause) { setNote({ ok: false, text: message(cause, "Could not save. Nothing changed.") }); }
   }
   const num = (v: string, min: number, max: number, fallback: number) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : fallback; };
   return (
     <Card>
-      <h2 className="text-base font-semibold text-og-ink">Office: cover-shift notifications</h2>
-      <p className="mt-1 text-sm text-og-sub">When a shift needs cover, eligible caregivers assigned to that client and service are told. Messages never include the client's name or code. {s.enabled ? "On." : "Off: nobody is notified."}</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Office: cover-shift notifications</h2><InfoTip label="About Office: cover-shift notifications">Settings for telling caregivers about shifts that need cover. When a shift needs cover, eligible caregivers assigned to that client and service are told. Messages never include the client's name or code. {s.enabled ? "On." : "Off: nobody is notified."}</InfoTip></div>
       {isOwner ? (
         <div className="mt-2 space-y-1">
           <label className="flex min-h-[44px] items-center gap-2 text-sm md:min-h-[32px]"><input type="checkbox" checked={s.enabled} onChange={(e) => setDraft({ ...s, enabled: e.target.checked })} data-testid="set-enabled" /> Notify caregivers about shifts that need cover</label>
@@ -229,8 +229,8 @@ function OfficeSection() {
           </label>
           <label className="block text-sm">Subject line
             <input className={inputClass} value={s.subjectTemplate} onChange={(e) => setDraft({ ...s, subjectTemplate: e.target.value })} data-testid="set-subject" />
-            <span className="text-xs text-og-sub">Must include {"{city}"} (the service city). Also available: {"{date}"}, {"{time}"}, {"{service}"}. Preview: {previewSubject(s.subjectTemplate)}</span>
           </label>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>Subject line variables</span><InfoTip label="About the subject line">Must include {"{city}"} (the service city). Also available: {"{date}"}, {"{time}"}, {"{service}"}. Preview: {previewSubject(s.subjectTemplate)}</InfoTip></div>
           {audiences.data && audiences.data.length > 0 ? (
             <fieldset className="space-y-1" data-testid="office-audiences">
               <legend className="text-sm font-semibold text-og-ink">Per office (overrides the setting above)</legend>
@@ -256,7 +256,7 @@ function OfficeSection() {
       {note ? <p role={note.ok ? "status" : "alert"} className={`mt-1 text-sm ${note.ok ? "text-og-sub" : "text-red-700"}`}>{note.text}</p> : null}
       {hasPermission("shifts.manage") ? (
         <div className="mt-3">
-          <h3 className="text-sm font-semibold text-og-ink">What was sent</h3>
+          <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-og-ink">What was sent</h3></div>
           {history.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
           {history.isError ? <p role="alert" className="text-sm text-red-700">The history could not be loaded.</p> : null}
           {history.data && history.data.length === 0 ? <p className="text-sm text-og-sub" data-testid="history-empty">Nothing has been sent yet.</p> : null}

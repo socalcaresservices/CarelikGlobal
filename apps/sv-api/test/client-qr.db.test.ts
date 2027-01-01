@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { ageVisit, createTestDb, freshClient, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { approveForService, ageVisit, createTestDb, freshClient, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createHandler } from "../src/handler";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { MemoryIdentityAdmin } from "../src/identity";
@@ -13,6 +13,8 @@ beforeAll(async () => {
   vi.stubEnv("OGEVIA_QR_ENCRYPTION_KEY", "a".repeat(64));
   db = await createTestDb({ includePendingUx: true });
   world = await seedWorld(db, 600);
+  await approveForService(db, world, world.caregiverA1, world.serviceA);
+  await approveForService(db, world, world.caregiverA2, world.serviceA);
   // The routes call the 0148 functions, which build on every pending migration that createTestDb has not already recorded.
   const c = await db.admin.connect();
   try { const done = new Set((await c.query("select version from ogevia_meta.schema_migrations")).rows.map((r: { version: string }) => r.version));

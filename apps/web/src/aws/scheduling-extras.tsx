@@ -17,6 +17,7 @@ import { refreshAfterShiftChange } from "./shift-refresh";
 import { schedulingRefusal } from "./scheduling-refusal";
 import { isLongShift } from "./shift-length";
 import { LongShiftNotice } from "./long-shift-notice";
+import { HelpLine } from "./ui/help-line";
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
 const message = schedulingRefusal;
@@ -120,11 +121,11 @@ export function HourLimitsPanel({ from, to, canManage }: { from: string; to: str
   return (
     <div className="space-y-3">
       <section aria-label="Hours scheduled this week">
-        <h3 className="text-sm font-semibold text-slate-900">Scheduled hours by week</h3><InfoTip label="About scheduled hours">These totals use planned shifts. Clocked hours are in visit reports.</InfoTip>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-slate-900">Scheduled hours by week</h3></div><InfoTip label="About scheduled hours">These totals use planned shifts. Clocked hours are in visit reports.</InfoTip>
         {load.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
         {load.isError ? <p role="alert" className="text-sm text-red-700">{(load.error as Error).message}</p> : null}
         {load.data && load.data.length === 0 ? <p className="text-sm text-slate-600">No caregiver is scheduled this week.</p> : null}
-        {load.data?.some((row) => row.overDaily || row.overWeekly) ? <p className="text-sm text-amber-900">Review existing overages in Shifts and reassign or reschedule as needed. Changing a limit does not move shifts already scheduled.</p> : null}
+        {load.data?.some((row) => row.overDaily || row.overWeekly) ? <HelpLine>Review existing overages in Shifts and reassign or reschedule as needed. Changing a limit does not move shifts already scheduled.</HelpLine> : null}
         <ul className="space-y-1">
           {(load.data ?? []).map((r) => (
             <li key={`${r.caregiverRecordId}-${r.weekStart}`} className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-slate-200 bg-og-card px-3 py-2 text-sm">
@@ -143,11 +144,11 @@ export function HourLimitsPanel({ from, to, canManage }: { from: string; to: str
         </ul>
       </section>
       <section aria-label="Hour limits">
-        <h3 className="text-sm font-semibold text-slate-900">Limits</h3>
+        <div className="flex items-center gap-1.5"><h3 className="text-sm font-semibold text-slate-900">Limits</h3></div>
         {policy.data?.applies ? (
           <div data-testid="work-hour-policy" className="mb-2 rounded-lg border border-slate-300 bg-og-card px-3 py-2 text-sm text-slate-900">
             <p className="font-semibold">Agency limit: {formatDuration(policy.data.maxDailyMinutes ?? 0)} a day and {formatDuration(policy.data.maxWeeklyMinutes ?? 0)} a week.</p>
-            <Hint details="A stricter limit below still applies on top of it." show>It is always enforced and cannot be overridden or loosened here.</Hint>
+            <HelpLine details={"A stricter limit below still applies on top of it."}>It is always enforced and cannot be overridden or loosened here.</HelpLine>
           </div>
         ) : null}
         {limits.data && limits.data.length === 0 && !policy.data?.applies ? <p className="text-sm text-slate-600">No limits set. Caregivers can be scheduled for any number of hours.</p> : null}
@@ -178,7 +179,7 @@ export function HourLimitsPanel({ from, to, canManage }: { from: string; to: str
             <div><label htmlFor="hl-week" className="block text-xs font-medium text-slate-600">Hours a week (optional)</label><input id="hl-week" inputMode="decimal" value={form.weeklyHours} onChange={(e) => setForm({ ...form, weeklyHours: e.target.value })} className={inputClass} /></div>
             <div className="sm:col-span-2"><label htmlFor="hl-reason" className="block text-xs font-medium text-slate-600">Reason</label><input id="hl-reason" value={form.reason} maxLength={500} onChange={(e) => setForm({ ...form, reason: e.target.value })} className={inputClass} /></div>
             {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-            {state.saved ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">Saved.</p> : null}
+            {state.saved ? <p role="status" className="text-sm text-emerald-800 sm:col-span-2">Changes saved.</p> : null}
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button type="submit" disabled={state.busy}>Save limit</Button>
               <Button type="button" variant="secondary" disabled={state.busy} onClick={() => void save(true)}>Remove this limit</Button>

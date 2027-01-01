@@ -95,7 +95,7 @@ describe("the digest email", () => {
   it("states the counts, one line per problem with the client code and the fix, and one link; at most 25 lines", () => {
     const rows = Array.from({ length: 30 }, (_, i) => ({ startsAt: "2026-11-30T09:00", clientCode: `CL-${i}`, severity: "blocking", title: "The client's service address is missing a city or ZIP", fix: "Complete the address." }));
     const m = composeCoverageDigest({ to_email: "a@example.test", delivery_id: "d1", report_date: "2026-11-29", blocking_count: 30, warning_count: 0, shifts_affected: 30, rows, agency_name: "Synthetic Care" }, "https://app.example.test");
-    expect(m.subject).toBe("Coverage Readiness: 30 problems stop open-shift alerts (2026-11-29)");
+    expect(m.subject).toBe("Coverage Readiness: 30 problems stop open-shift alerts (11/29/2026)");
     expect(m.text.split("\n").filter((l) => l.startsWith("FIX")).length).toBe(25); expect(m.text).toContain("…and 5 more in the app.");
     expect(m.text).toContain("https://app.example.test/coverage-readiness");
   });

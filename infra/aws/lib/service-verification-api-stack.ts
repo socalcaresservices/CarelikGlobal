@@ -101,7 +101,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   readonly path: string;
   readonly public?: boolean;
   /** Added to an environment's API only when that environment's `features` switch is on. */
-  readonly feature?: "parentPortalOffice" | "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery";
+  readonly feature?: "parentPortalOffice" | "staffManagement" | "signInOverride" | "bulkImport" | "staffDuplicates" | "liveTestRepairs" | "requestCleanup" | "offices" | "officeAssignments" | "assignmentHistory" | "shiftSwap" | "notifications" | "invitationBranding" | "importRollback" | "operationsReadiness" | "openShiftSms" | "serviceLocation" | "readinessOverrides" | "homeLabels" | "serviceAddresses" | "authorizationWorklist" | "signatureEmail" | "caregiverSignIn" | "coverageReadiness" | "seriesDecisions" | "careDecisions" | "familyAccess" | "familySigning" | "language" | "serviceDelivery" | "cprTbReceived" | "officeAccess" | "officeProfile" | "shiftExceptions" | "assignmentRequests";
 }> = [
   { method: apigw.HttpMethod.GET, path: "/v1/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/visits/active" },
@@ -266,6 +266,7 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/staff/{profileId}/merge", feature: "staffDuplicates" },
   { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/cpr-tb/extend" },
   { method: apigw.HttpMethod.GET, path: "/v1/caregivers/{caregiverRecordId}/cpr-tb/extensions" },
+  { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/cpr-tb/received", feature: "cprTbReceived" },
   { method: apigw.HttpMethod.GET, path: "/v1/compliance/settings" },
   { method: apigw.HttpMethod.POST, path: "/v1/compliance/settings" },
   { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/contact" },
@@ -299,6 +300,12 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.GET, path: "/v1/assignments" },
   { method: apigw.HttpMethod.POST, path: "/v1/assignments" },
   { method: apigw.HttpMethod.POST, path: "/v1/assignments/{assignmentId}/end" },
+  // 0183: assignment change requests (the caregiver asks, the office decides). Three routes, Owner approval 2026-12-31. OFF unless features.assignmentRequests (needs migration 0183).
+  { method: apigw.HttpMethod.GET, path: "/v1/assignment-change-requests", feature: "assignmentRequests" },
+  { method: apigw.HttpMethod.POST, path: "/v1/assignment-change-requests", feature: "assignmentRequests" },
+  { method: apigw.HttpMethod.POST, path: "/v1/assignment-change-requests/{requestId}/decision", feature: "assignmentRequests" },
+  // 0186: swap caregivers between scheduled shifts. One route, Owner approval 2026-12-31. OFF unless features.shiftSwap (needs migration 0186).
+  { method: apigw.HttpMethod.POST, path: "/v1/shift-swaps", feature: "shiftSwap" },
   { method: apigw.HttpMethod.GET, path: "/v1/document-types" },
   { method: apigw.HttpMethod.POST, path: "/v1/document-types" },
   { method: apigw.HttpMethod.POST, path: "/v1/document-reminder-days" },
@@ -463,6 +470,11 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/me/language", feature: "language" },
   // Signing-link email (needs notificationEmail + notifications so the API has an email function). OFF until the owner releases it.
   { method: apigw.HttpMethod.POST, path: "/v1/visits/{visitId}/signature-link-email", feature: "signatureEmail" },
+  // 0171 (pending): who may view and edit which office. OFF unless features.officeAccess; needs migration 0171.
+  { method: apigw.HttpMethod.GET, path: "/v1/office-access", feature: "officeAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/office-access/grants", feature: "officeAccess" },
+  { method: apigw.HttpMethod.POST, path: "/v1/office-access/enforcement", feature: "officeAccess" },
+  { method: apigw.HttpMethod.GET, path: "/v1/office-access/history", feature: "officeAccess" },
   { method: apigw.HttpMethod.GET, path: "/v1/offices", feature: "offices" },
   { method: apigw.HttpMethod.GET, path: "/v1/client-offices", feature: "offices" },
   { method: apigw.HttpMethod.POST, path: "/v1/offices", feature: "offices" },
@@ -512,6 +524,21 @@ export const SERVICE_VERIFICATION_ROUTES: ReadonlyArray<{
   { method: apigw.HttpMethod.POST, path: "/v1/clients/{clientId}/service-county", feature: "officeAssignments" },
   { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/service-counties", feature: "officeAssignments" },
   { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/color", feature: "officeAssignments" },
+  // 0173: the Owner's one-shift exception. OFF unless features.shiftExceptions (needs migration 0173).
+  { method: apigw.HttpMethod.GET, path: "/v1/caregivers/{caregiverRecordId}/shift-exceptions", feature: "shiftExceptions" },
+  { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/shift-exceptions", feature: "shiftExceptions" },
+  { method: apigw.HttpMethod.POST, path: "/v1/shift-exceptions/{exceptionId}/revoke", feature: "shiftExceptions" },
+  // 0176: the Owner override inside the shift save. Same switch, so the screen gets the whole control or none of it (needs migration 0176).
+  { method: apigw.HttpMethod.GET, path: "/v1/shift-override", feature: "shiftExceptions" },
+  { method: apigw.HttpMethod.POST, path: "/v1/shift-override/preview", feature: "shiftExceptions" },
+  { method: apigw.HttpMethod.POST, path: "/v1/shift-override", feature: "shiftExceptions" },
+  // 0172: travel preference, main office, services per office, receipt details. OFF unless features.officeProfile (needs migration 0172).
+  { method: apigw.HttpMethod.GET, path: "/v1/office-profile", feature: "officeProfile" },
+  { method: apigw.HttpMethod.POST, path: "/v1/office-profile", feature: "officeProfile" },
+  { method: apigw.HttpMethod.POST, path: "/v1/services/{serviceId}/offices", feature: "officeProfile" },
+  { method: apigw.HttpMethod.GET, path: "/v1/caregivers/{caregiverRecordId}/travel-preference", feature: "officeProfile" },
+  { method: apigw.HttpMethod.POST, path: "/v1/caregivers/{caregiverRecordId}/travel-preference", feature: "officeProfile" },
+  { method: apigw.HttpMethod.GET, path: "/v1/caregivers/{caregiverRecordId}/cpr-tb/receipts", feature: "officeProfile" },
   { method: apigw.HttpMethod.GET, path: "/v1/availability/me" },
   { method: apigw.HttpMethod.POST, path: "/v1/availability/me" },
   { method: apigw.HttpMethod.GET, path: "/v1/care-opportunities" },

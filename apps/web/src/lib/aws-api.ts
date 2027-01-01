@@ -1,6 +1,8 @@
 // Minimal client for the Ogevia AWS API (API Gateway + Cognito JWT authorizer).
 // The access token comes from the Cognito session in memory; it is never
 // logged or stored. Errors carry the server's safe message and code.
+import { officeFor } from "./office-selection";
+
 export class ApiRequestError extends Error {
   constructor(
     readonly status: number,
@@ -20,6 +22,7 @@ export class ApiRequestError extends Error {
 export const SWITCHED_PATHS: readonly RegExp[] = [
   /^\/v1\/care-notifications\/read$/, /^\/v1\/documents\/[^/]+\/cancel$/, /^\/v1\/document-types\/[^/]+\/retire$/,
   /^\/v1\/offices(\/|$)/, /^\/v1\/client-offices$/, /^\/v1\/clients\/[^/]+\/office$/,
+  /^\/v1\/office-access(\/(grants|enforcement|history))?$/,
   /^\/v1\/people-facets$/, /^\/v1\/assignment-history$/, /^\/v1\/clients\/[^/]+\/(offices|service-county)$/, /^\/v1\/caregivers\/[^/]+\/(offices|service-counties|color)$/,
   /^\/v1\/(notification-center(\/mark)?|notification-preferences|cover-notification-(settings|history)|cover-office-audiences)$/, /^\/v1\/offices\/[^/]+\/cover-audience$/, /^\/v1\/shifts\/[^/]+\/notify-cover$/,
   /^\/v1\/(sms-settings|my-sms|sms-oncall|sms-history)$/,
@@ -33,6 +36,11 @@ export const SWITCHED_PATHS: readonly RegExp[] = [
   /^\/v1\/family-office\/.*$/,   // 0157 (Owner/Management Parent Portal lists; behind parentPortalOffice)
   /^\/v1\/me\/language$/,   // 0144 (language switch)
   /^\/v1\/caregivers\/[^/]+\/readiness-override$/, /^\/v1\/readiness-overrides(\/[^/]+\/revoke)?$/,
+  /^\/v1\/caregivers\/[^/]+\/cpr-tb\/received$/,
+  /^\/v1\/caregivers\/[^/]+\/shift-exceptions$/, /^\/v1\/shift-exceptions\/[^/]+\/revoke$/, /^\/v1\/shift-override(\/preview)?$/,   // 0173 (shiftExceptions switch)
+  /^\/v1\/assignment-change-requests(\/[^/]+\/decision)?$/,   // 0183 (assignmentRequests switch)
+  /^\/v1\/shift-swaps$/,   // 0186 (shiftSwap switch)
+  /^\/v1\/office-profile$/, /^\/v1\/services\/[^/]+\/offices$/, /^\/v1\/caregivers\/[^/]+\/(travel-preference|cpr-tb\/receipts)$/,   // 0172 (officeProfile switch)
   /^\/v1\/office-branding$/, /^\/v1\/operations-readiness$/, /^\/v1\/offices\/[^/]+\/branding$/,
   /^\/v1\/staff\/duplicates$/, /^\/v1\/staff\/merge-preview$/, /^\/v1\/staff-merges(\/[^/]+\/undo)?$/, /^\/v1\/staff\/[^/]+\/merge$/, /^\/v1\/imports(\/[^/]+(\/rollback)?)?$/,
   /^\/v1\/caregivers\/[^/]+\/signin-override$/, /^\/v1\/signin-overrides$/,
@@ -81,6 +89,8 @@ export function createAwsApiClient(options: {
     if ((options.requireAuth ?? true) && !token) throw new ApiRequestError(401, "unauthenticated", "Your session has ended. Please sign in again.");
     const url = new URL(`${base}${path}`, window.location.origin);
     for (const [k, v] of Object.entries(init.query ?? {})) if (v) url.searchParams.set(k, v);
+    const office = officeFor(method, path, method === "GET" ? init.query?.organizationId : (init.body as { organizationId?: unknown } | undefined)?.organizationId);
+    if (office) url.searchParams.set("officeScope", office);
     const headers: Record<string, string> = { accept: "application/json" };
     if (token) headers.authorization = `Bearer ${token}`;
     if (init.body !== undefined) headers["content-type"] = "application/json";

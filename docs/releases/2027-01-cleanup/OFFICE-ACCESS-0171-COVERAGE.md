@@ -1,0 +1,464 @@
+# Office access (pending migration 0171): coverage
+
+Status: implemented and tested locally. NOT applied to any database, NOT deployed. The `officeAccess` route switch is off and each agency's switch is off.
+
+Rules: only the Owner turns limits on; Owner or Admin grant view/edit per office; an Admin grants only what they hold; nobody changes their own.
+Records with no office are visible only to the Owner and people with every active office. A Scheduler gets read-only client and caregiver records while limits apply.
+Caregiver work eligibility (service and office approval) is a separate rule and is not part of this change.
+
+## Changes with pending migration 0175 (office gaps)
+Status: implemented and tested locally. NOT applied, NOT deployed. The route lists below describe 0171 alone; with 0175 the following differs.
+
+- 19 writes move from REFUSED to ENFORCED (record checked, existing role permissions unchanged): assignments (create, end, family relationship), documents (request, cancel, upload version, review), client document review, client service hold release, billing rounding adjustments (create, void), billing approval void, visit review decision revoke, visit confirmation request (revoke, paper), late confirmation review, caregiver services (approve, revoke, bulk approve). The list is `OFFICE_ACTION_ROUTES` in `apps/sv-api/src/office-access.ts`. Without 0175 in the database they stay refused.
+- `POST /v1/office-profile` and `POST /v1/services/{serviceId}/offices` (0172) stay Owner-only: their permissions belong to no other role.
+- Office eligibility: with limits on, a new caregiver and client pairing is refused (shift, series, pickup, care request, standing assignment) when the caregiver is not assigned to the client's office or the service is not offered there. It applies to the Owner too. Existing assignments stay; `step1/E2-office-eligibility.sql` lists them. A client or caregiver with no office is not blocked by assignment. Travel radius, counties and coverage never block.
+- Staff alerts (cover, availability request, concurrent care about a client, care request, daily coverage digest) reach only staff who may view the record's office, falling back to the Owner and Administrators.
+- Since 2026-12-29: the continuity backup (`POST /v1/continuity/pack`) is open to an office-limited Manager and holds their offices only, and `GET /v1/sms-oncall` lists their offices' and agency-wide numbers only.
+- Caregiver cover alerts and the Open shifts board follow the office rule from pending migration 0185 (12/31/2026; not applied anywhere). The other items below are still not office-filtered.
+
+## Not enforced or not verified (0171 alone)
+- Emails, SMS, cover alerts, daily digests and other background jobs are not office-filtered.
+- Staff names and profiles, and office on-call and notification settings, are not row-scoped.
+- A row whose client, shift and caregiver are all empty stays visible to limited staff.
+- Preview warnings (hours, overlap, matching) are computed inside the person's offices and can miss a shared caregiver's other-office shifts. Writes check everything. Closed by pending migration 0187 (12/31/2026, not applied anywhere): the previews count every office through helpers that answer only yes/no or minutes.
+- Messages returned by refused writes were not checked for other-office wording.
+- The leak sweep used another office's client, caregiver and shift only; visits, billing, documents, care requests and reports were not proven with other-office data.
+- A caregiver shared by two offices can be edited by someone with edit on either.
+- No browser or mobile visual check.
+- A later migration that adds or replaces a wrapped function must target the unscoped_ version; a new table with client, visit, shift or caregiver columns needs the two policies.
+
+## Not office data (own account, agency catalogues and settings): no office check (37)
+- GET /v1/me
+- POST /v1/me/staff-invitations/{organizationId}/accept
+- POST /v1/me/display-name
+- GET /v1/branding
+- GET /v1/branding/logo
+- GET /v1/client-types
+- GET /v1/services
+- GET /v1/client-document-types
+- POST /v1/notifications/read
+- GET /v1/staff-types
+- GET /v1/role-permissions
+- GET /v1/onboarding/requirements
+- GET /v1/work-hour-policy
+- GET /v1/visit-rules
+- GET /v1/appearance
+- POST /v1/appearance/me
+- GET /v1/compliance/settings
+- GET /v1/document-types
+- GET /v1/me/language
+- POST /v1/me/language
+- GET /v1/office-access
+- POST /v1/office-access/grants
+- POST /v1/office-access/enforcement
+- GET /v1/office-access/history
+- POST /v1/notification-center/mark
+- GET /v1/notification-preferences
+- POST /v1/notification-preferences
+- GET /v1/my-sms
+- POST /v1/my-sms
+- POST /v1/care-notifications/read
+- GET /v1/document-requirements
+- GET /v1/experience-tags
+- GET /v1/location-data
+- GET /v1/service-concurrent-care
+- GET /v1/verification-settings
+- GET /v1/me/signin-email/{token}
+- POST /v1/me/signin-email/{token}/confirm
+
+## REFUSED to limited staff (writes) (111)
+- POST /v1/branding
+- POST /v1/branding/letterhead
+- POST /v1/branding/logo
+- POST /v1/branding/logo/clear
+- POST /v1/client-types
+- POST /v1/client-document-types
+- POST /v1/client-document-requirements
+- POST /v1/client-document-versions/{versionId}/review
+- POST /v1/client-service-holds/{holdId}/release
+- POST /v1/attention-settings
+- POST /v1/notification-settings
+- POST /v1/authorization-impacts/{impactId}/acknowledge
+- POST /v1/accounts/{userId}/disable
+- POST /v1/accounts/{userId}/enable
+- POST /v1/staff-types
+- POST /v1/staff-types/{staffTypeId}/rename
+- POST /v1/staff-types/{staffTypeId}/active
+- POST /v1/staff
+- POST /v1/staff/{profileId}
+- POST /v1/staff-members/{userId}/profile
+- POST /v1/staff/{profileId}/invitation
+- POST /v1/staff/{profileId}/invitation/resend
+- POST /v1/staff-roles/{userId}
+- POST /v1/services
+- POST /v1/services/{serviceId}/name
+- POST /v1/services/{serviceId}/status
+- POST /v1/business-documents
+- POST /v1/onboarding/requirements
+- POST /v1/hour-limits
+- POST /v1/visit-rules
+- POST /v1/assignments
+- POST /v1/assignments/{assignmentId}/end
+- POST /v1/appearance/organization
+- POST /v1/readiness-overrides/{overrideId}/revoke
+- POST /v1/imports/{kind}
+- POST /v1/imports/{batchId}/rollback
+- POST /v1/staff/{profileId}/merge
+- POST /v1/staff-merges/{linkId}/undo
+- POST /v1/compliance/settings
+- POST /v1/compliance/sweep
+- POST /v1/assignments/{assignmentId}/family-relationship
+- POST /v1/continuity/pack
+- POST /v1/outage-visits
+- POST /v1/outage-visits/not-used
+- POST /v1/utilisation/settings
+- POST /v1/utilisation/plans
+- POST /v1/checkin
+- POST /v1/visits
+- POST /v1/visit-review-decisions/{decisionId}/revoke
+- POST /v1/visit-confirmation-requests/{requestId}/revoke
+- POST /v1/visit-confirmation-requests/{requestId}/paper
+- POST /v1/late-confirmations/{lateConfirmationId}/review
+- POST /v1/billing-rounding/policies
+- POST /v1/billing-rounding/adjustments
+- POST /v1/billing-rounding/adjustments/{adjustmentId}/void
+- POST /v1/billing-approvals/{approvalId}/void
+- POST /v1/document-reminder-days
+- POST /v1/document-types
+- POST /v1/documents/requests
+- POST /v1/documents/{documentId}/cancel
+- POST /v1/document-types/{documentTypeId}/retire
+- POST /v1/documents/{documentId}/versions
+- POST /v1/document-versions/{versionId}/review
+- POST /v1/family-signing/settings
+- POST /v1/family-access/{representativeId}/resend
+- POST /v1/family-access/entitlements/{entitlementId}/hours
+- POST /v1/family-access/entitlements/{entitlementId}/details
+- POST /v1/family-access/entitlements/{entitlementId}/revoke
+- POST /v1/care-alert-staff
+- POST /v1/offices
+- POST /v1/offices/{officeId}/rename
+- POST /v1/offices/{officeId}/retire
+- POST /v1/offices/{officeId}/update
+- POST /v1/offices/{officeId}/reactivate
+- POST /v1/cover-notification-settings
+- POST /v1/sms-settings
+- POST /v1/sms-oncall
+- POST /v1/offices/{officeId}/cover-audience
+- POST /v1/offices/{officeId}/branding
+- POST /v1/availability/me
+- POST /v1/care-opportunities/{offerId}/respond
+- POST /v1/availability/requests
+- POST /v1/caregiver-services
+- POST /v1/caregiver-services/{approvalId}/revoke
+- POST /v1/caregiver-services/bulk-approve
+- POST /v1/document-requirements/type
+- POST /v1/document-requirements/policy
+- POST /v1/readiness/activate
+- POST /v1/readiness/service-checks
+- POST /v1/experience-tags
+- POST /v1/experience/me
+- POST /v1/services/{serviceId}/concurrent-care
+- POST /v1/concurrent-care/commands
+- POST /v1/operational-overrides/commands
+- POST /v1/care-reports/commands
+- POST /v1/services/{serviceId}/location-rule
+- POST /v1/verification-settings
+- POST /v1/home-labels
+- POST /v1/home-labels/assign
+- POST /v1/home-labels/resolve
+- POST /v1/home-labels/{labelId}/deactivate
+- POST /v1/home-labels/{labelId}/replace
+- POST /v1/home-labels/{labelId}/link
+- POST /v1/label-punch/preview
+- POST /v1/label-punch
+- POST /v1/visit-punch
+- POST /v1/visit-punch/unscheduled
+- POST /v1/service-locations/{serviceLocationId}/state
+- POST /v1/service-locations/{serviceLocationId}/delete
+- POST /v1/coverage-readiness/scan
+- POST /v1/coverage-readiness/settings
+
+## ENFORCED reads and exports (database row scope) (138)
+- GET /v1/clients/directory
+- GET /v1/clients
+- GET /v1/clients/{clientId}
+- GET /v1/clients/{clientId}/service-location
+- GET /v1/clients/{clientId}/authorizations
+- GET /v1/visits/{visitId}/authorization-review
+- GET /v1/clients/{clientId}/documents
+- GET /v1/client-document-versions/{versionId}/file
+- GET /v1/clients/{clientId}/readiness
+- GET /v1/clients/{clientId}/audit
+- GET /v1/clients/{clientId}/issue-history
+- GET /v1/client-duplicates
+- GET /v1/action-issues
+- GET /v1/action-issues/history
+- GET /v1/attention-settings
+- GET /v1/notifications
+- GET /v1/notification-settings
+- GET /v1/authorization-impacts
+- GET /v1/caregivers
+- GET /v1/caregiver-employment
+- GET /v1/caregivers/{caregiverRecordId}/employment-status
+- GET /v1/staff-audit
+- GET /v1/business-documents
+- GET /v1/reports/missing-visits
+- GET /v1/shifts
+- GET /v1/onboarding/overview
+- GET /v1/caregivers/{caregiverRecordId}/onboarding
+- GET /v1/shift-series/preview
+- GET /v1/shift-series
+- GET /v1/shift-series/decisions
+- GET /v1/hour-limits
+- GET /v1/caregiver-load
+- GET /v1/shifts/{shiftId}/coverage
+- GET /v1/my-shifts
+- GET /v1/my-pickup-decisions
+- GET /v1/open-shifts
+- GET /v1/shift-pickups
+- GET /v1/shifts-to-reconcile
+- GET /v1/assignments
+- GET /v1/attention
+- GET /v1/attention/overview
+- GET /v1/operations-readiness
+- GET /v1/authorizations/missing-rate
+- GET /v1/caregivers/{caregiverRecordId}/compliance
+- GET /v1/caregivers/{caregiverRecordId}/readiness
+- GET /v1/readiness-overrides
+- GET /v1/signin-overrides
+- GET /v1/caregivers/{caregiverRecordId}/cpr-tb/extensions
+- GET /v1/compliance/holds
+- GET /v1/continuity/status
+- GET /v1/outage-visits/reconciliation
+- GET /v1/reports/utilisation
+- GET /v1/utilisation
+- GET /v1/service-delivery
+- GET /v1/visits/{visitId}/time-changes
+- GET /v1/visits/active
+- GET /v1/clients/assigned
+- GET /v1/clients/{clientId}/services
+- GET /v1/visits
+- GET /v1/visits/{visitId}/corrections
+- GET /v1/visits/{visitId}/signature
+- GET /v1/reports/monthly-approval-summary
+- GET /v1/reports/monthly-service-summary
+- GET /v1/reports/monthly-chain
+- GET /v1/reports/agency-performance
+- GET /v1/reports/audit
+- POST /v1/exports
+- GET /v1/exports
+- GET /v1/reports/correction-history
+- GET /v1/billing-review
+- GET /v1/billing-approvals
+- GET /v1/visits/{visitId}/review
+- GET /v1/visits/{visitId}/confirmation-requests
+- GET /v1/late-confirmations/{lateConfirmationId}/evidence
+- GET /v1/billing-rounding/policies
+- GET /v1/billing-rounding/preview
+- GET /v1/documents/people
+- GET /v1/documents
+- GET /v1/documents/alerts
+- GET /v1/document-versions/{versionId}/file
+- GET /v1/family-signing/settings
+- GET /v1/family-signing/unsigned
+- GET /v1/family-office/parents
+- GET /v1/family-office/responses
+- GET /v1/family-office/activity
+- GET /v1/clients/{clientId}/family-access
+- GET /v1/care-requests
+- GET /v1/care-requests/{requestId}/candidates
+- GET /v1/care-requests/{requestId}/offers
+- GET /v1/care-portals/clients
+- GET /v1/offices
+- GET /v1/client-offices
+- GET /v1/people-facets
+- GET /v1/assignment-history
+- GET /v1/notification-center
+- GET /v1/sms-history
+- GET /v1/cover-office-audiences
+- GET /v1/cover-notification-history
+- GET /v1/office-branding
+- GET /v1/care-notifications
+- GET /v1/availability/me
+- GET /v1/care-opportunities
+- GET /v1/availability
+- GET /v1/availability/requests
+- GET /v1/availability/requests/{requestId}
+- GET /v1/caregiver-services
+- GET /v1/caregiver-services/review
+- GET /v1/readiness/flags
+- GET /v1/document-readiness
+- GET /v1/document-readiness/all
+- GET /v1/readiness
+- POST /v1/readiness/evaluate
+- POST /v1/matching/candidates
+- GET /v1/care-requests/{requestId}/matches
+- GET /v1/experience/me
+- GET /v1/caregivers/{caregiverRecordId}/experience
+- GET /v1/clients/{clientId}/experience-requirements
+- GET /v1/caregivers/{caregiverRecordId}/zip
+- GET /v1/clients/{clientId}/zip
+- GET /v1/clients/{clientId}/service-locations
+- GET /v1/concurrent-care
+- GET /v1/concurrent-care/hours
+- GET /v1/operational-overrides
+- GET /v1/care-reports
+- GET /v1/shifts/{shiftId}/expected-locations
+- GET /v1/home-labels
+- GET /v1/home-labels/{labelId}/history
+- GET /v1/visit-exceptions
+- GET /v1/clients/{clientId}/closure-impact
+- GET /v1/records-history
+- GET /v1/visit-exceptions/{exceptionId}/history
+- GET /v1/verification-reports/{report}
+- GET /v1/authorization-worklist
+- GET /v1/clients/{clientId}/service-addresses
+- GET /v1/clients/{clientId}/service-addresses/history
+- GET /v1/caregivers/{caregiverRecordId}/signin-summary
+- GET /v1/coverage-readiness
+- GET /v1/coverage-readiness/reports
+
+## ENFORCED writes (record checked, or placed in the caller's office) (102)
+- POST /v1/clients/{clientId}/legal-name
+- POST /v1/clients
+- POST /v1/clients/{clientId}/details
+- POST /v1/clients/{clientId}/service-location
+- POST /v1/clients/{clientId}/status
+- POST /v1/clients/{clientId}/authorizations
+- POST /v1/authorizations/{authorizationId}/amend
+- POST /v1/visits/{visitId}/authorization-review/resolve
+- POST /v1/clients/{clientId}/documents/{documentTypeId}/versions
+- POST /v1/clients/{clientId}/stage
+- POST /v1/clients/{clientId}/service-holds
+- POST /v1/caregivers
+- POST /v1/caregivers/{caregiverRecordId}/details
+- POST /v1/caregivers/{caregiverRecordId}/employment-status
+- POST /v1/caregivers/{caregiverRecordId}/status
+- POST /v1/caregivers/{caregiverRecordId}/invitation
+- POST /v1/caregivers/{caregiverRecordId}/invitation/resend
+- POST /v1/shifts/{shiftId}/missing-visit
+- POST /v1/shifts
+- POST /v1/caregivers/{caregiverRecordId}/onboarding/start
+- POST /v1/caregivers/{caregiverRecordId}/onboarding/items
+- POST /v1/shift-series
+- POST /v1/shift-series/{seriesId}/decisions
+- POST /v1/shift-series/{seriesId}/change
+- POST /v1/shift-series/{seriesId}/end
+- POST /v1/shift-series/{seriesId}/extend
+- POST /v1/shifts/{shiftId}/makeup
+- POST /v1/shifts/{shiftId}/reschedule
+- POST /v1/shifts/{shiftId}/callout
+- POST /v1/shifts/{shiftId}/caregiver
+- POST /v1/shifts/{shiftId}/cancel
+- POST /v1/my-shifts/{shiftId}/callout
+- POST /v1/shifts/{shiftId}/pickup
+- POST /v1/shifts/{shiftId}/pickup/withdraw
+- POST /v1/shift-pickups/{requestId}/confirm
+- POST /v1/shift-pickups/{requestId}/decline
+- POST /v1/shifts/{shiftId}/reconcile
+- POST /v1/caregivers/{caregiverRecordId}/employment
+- POST /v1/caregivers/{caregiverRecordId}/approve
+- POST /v1/caregivers/{caregiverRecordId}/signin-override
+- POST /v1/caregivers/{caregiverRecordId}/readiness-override
+- POST /v1/caregivers/{caregiverRecordId}/cpr-tb/extend
+- POST /v1/caregivers/{caregiverRecordId}/cpr-tb/received
+- POST /v1/caregivers/{caregiverRecordId}/contact
+- POST /v1/caregivers/{caregiverRecordId}/signin-link
+- POST /v1/caregivers/{caregiverRecordId}/hire-date
+- POST /v1/caregivers/{caregiverRecordId}/background-check/status
+- POST /v1/caregivers/{caregiverRecordId}/background-check/verify
+- POST /v1/visits/{visitId}/time-change
+- POST /v1/clients/{clientId}/qr-card
+- POST /v1/visits/{visitId}/end
+- POST /v1/visits/{visitId}/close
+- POST /v1/visits/{visitId}/confirm
+- POST /v1/visits/{visitId}/corrections
+- POST /v1/visits/{visitId}/review-decision
+- POST /v1/visits/{visitId}/confirmation-requests
+- POST /v1/visits/{visitId}/billing-approval
+- POST /v1/clients/{clientId}/family-access
+- POST /v1/care-requests/{requestId}/offers
+- POST /v1/care-requests/{requestId}/assign
+- POST /v1/care-requests/{requestId}/decision
+- POST /v1/care-portals/revoke
+- POST /v1/care-portals
+- POST /v1/clients/{clientId}/office
+- POST /v1/clients/{clientId}/offices
+- POST /v1/caregivers/{caregiverRecordId}/offices
+- POST /v1/clients/{clientId}/service-county
+- POST /v1/caregivers/{caregiverRecordId}/service-counties
+- POST /v1/shifts/{shiftId}/notify-cover
+- POST /v1/caregivers/{caregiverRecordId}/color
+- POST /v1/availability/requests/{requestId}/withdraw
+- POST /v1/availability/requests/{requestId}/review
+- POST /v1/caregivers/{caregiverRecordId}/availability
+- POST /v1/availability/overrides
+- POST /v1/caregivers/{caregiverRecordId}/experience/review
+- POST /v1/clients/{clientId}/experience-requirements
+- POST /v1/caregivers/{caregiverRecordId}/zip
+- POST /v1/clients/{clientId}/zip
+- POST /v1/clients/{clientId}/service-locations
+- POST /v1/shifts/{shiftId}/location-override
+- POST /v1/visits/{visitId}/signature-session
+- POST /v1/visits/{visitId}/sign
+- POST /v1/visits/{visitId}/sign-later
+- POST /v1/visits/{visitId}/signature-followup/owner
+- POST /v1/visits/{visitId}/signature-followup/delivery
+- POST /v1/visit-exceptions/{exceptionId}/resolve
+- POST /v1/shift-actions/bulk-cancel
+- POST /v1/shift-actions/archive
+- POST /v1/shift-actions/restore
+- POST /v1/authorizations/{authorizationId}/void
+- POST /v1/authorizations/{authorizationId}/restore
+- POST /v1/clients/{clientId}/close-service
+- POST /v1/visit-exceptions/bulk-resolve
+- POST /v1/visits/{visitId}/punch-corrections
+- POST /v1/punch-corrections/{requestId}/decide
+- POST /v1/caregivers/{caregiverRecordId}/contact/clear
+- POST /v1/caregivers/{caregiverRecordId}/invitation/change
+- POST /v1/caregivers/{caregiverRecordId}/invitation/cancel
+- POST /v1/caregivers/{caregiverRecordId}/signin-email/request
+- POST /v1/caregivers/{caregiverRecordId}/signin-email/cancel
+- POST /v1/caregivers/{caregiverRecordId}/app-access/remove
+- POST /v1/visits/{visitId}/signature-link-email
+
+## REFUSED to limited staff (reads) (5)
+- GET /v1/accounts
+- GET /v1/imports
+- GET /v1/staff/duplicates
+- GET /v1/staff/merge-preview
+- GET /v1/staff-merges
+
+## NOT ENFORCED or PARTIAL reads (5)
+- GET /v1/staff - PARTIAL: caregivers narrowed; other staff are all listed
+- GET /v1/care-alert-staff - closed to limited staff (2026-12-30): staff names carry no office
+- GET /v1/cover-notification-settings - NOT ENFORCED: agency settings, not narrowed
+- GET /v1/sms-settings - NOT ENFORCED: agency SMS settings, not narrowed
+- GET /v1/sms-oncall - NOT ENFORCED: lists every office's on-call entry
+
+## Public and family routes (their own access rules; office limits do not apply) (24)
+- POST /v1/public/visit-confirmations/{token}/open
+- POST /v1/public/visit-confirmations/{token}/respond
+- GET /v1/family/me
+- POST /v1/family/sticker
+- GET /v1/family/clients/{clientId}/home
+- GET /v1/family/clients/{clientId}/schedule
+- GET /v1/family/clients/{clientId}/requests
+- POST /v1/family/clients/{clientId}/requests/check
+- POST /v1/family/clients/{clientId}/requests
+- POST /v1/family/clients/{clientId}/requests/{requestId}/cancel
+- GET /v1/family/clients/{clientId}/visits
+- GET /v1/family/clients/{clientId}/visits/{visitId}/signing
+- POST /v1/family/clients/{clientId}/visits/{visitId}/sign
+- GET /v1/family/clients/{clientId}/signature-summary
+- GET /v1/family/clients/{clientId}/notifications
+- POST /v1/family/clients/{clientId}/notifications/read
+- GET /v1/public/care-portals/{token}
+- GET /v1/public/care-portals/{token}/requests
+- POST /v1/public/care-portals/{token}/requests
+- GET /v1/public/care-portals/{token}/requests/{requestId}
+- POST /v1/public/care-portals/{token}/requests/{requestId}/cancel
+- GET /v1/public/care-offers/{token}
+- POST /v1/public/care-offers/{token}/respond
+- POST /v1/public/care-offers/{token}/cancel-assignment

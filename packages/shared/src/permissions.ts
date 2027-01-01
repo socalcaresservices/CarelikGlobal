@@ -75,6 +75,7 @@ export const permissionSchema = z.enum([
   "accounts.manage",
   // Caregiver compliance (infra/aws/db migration 0055): verify background-check clearance; change a recorded hire date. Administrator only.
   "caregivers.compliance.manage",
+  "caregivers.compliance.extend",
   // Report export (infra/aws/db migration 0069): download report data; every export is recorded. Organization owner and manager.
   "reports.export",
   // Staff management (infra/aws/db migration 0086): the directory, staff types, supported system roles and staff history. Organization owner only.
@@ -88,7 +89,9 @@ export const permissionSchema = z.enum([
   "concurrent_care.reasons",
   // Operational overrides (infra/aws/db pending migration 0163): delegate override decisions, set the agency work-hour policy and worker requirement rules. Organization owner only.
   // Known to the web build BEFORE the migration is applied anywhere.
-  "overrides.manage"
+  "overrides.manage",
+  // Office access (pending migration 0171): read-only caregiver records inside one's own offices; given to a Scheduler only while limits apply.
+  "caregivers.read"
 ]);
 
 export type Permission = z.infer<typeof permissionSchema>;

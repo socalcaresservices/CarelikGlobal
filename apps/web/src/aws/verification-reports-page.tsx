@@ -1,6 +1,7 @@
 // Visit verification reports (0124): exceptions, checked out without a signature, the time and signature register, corrections and audit, payroll and billing review, and the
 // home label inventory. Staff only; every list is read from the server with the caller's own permissions, so a row that is on screen is a row the person may see. Rows never hold a
 // signature image, a precise GPS position or a signing link, so neither the screen nor the CSV can show them.
+import { useHeaderOfficeOnly } from "./office-access-data";
 import { Fragment, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +19,8 @@ import { exportRows } from "./report-export";
 import { useOffices } from "./offices-data";
 import { ClientCell, CaregiverCell } from "./report-cells";
 import { isoLike, reportDate, reportDateTime, reportTime, reportTimeRange } from "./report-format";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 type Row = Record<string, unknown>;
 interface ReportDef { key: string; title: string; hint: string; columns: Array<[string, string]>; statuses?: Array<[string, string]> }
@@ -36,14 +39,14 @@ const REPORTS: ReportDef[] = [
     columns: [["Visit", "visitNumber"], ["Date", "serviceDate"], ["Caregiver", "caregiverName"], ["Client", "clientName"], ["Client code", "clientCode"], ["Recorded (min)", "recordedMinutes"], ["Reviewed (min)", "reviewedMinutes"], ["Billable (min)", "billableMinutes"], ["Open exceptions", "openExceptions"], ["Signature", "signatureStatus"], ["Billing hold", "billingHold"]] },
   { key: "label_inventory", title: "Home stickers (register and print)", hint: "Register new stickers, print or program them, and see every sticker with its status. Client names and addresses are not shown here.", columns: [] },
 ];
-const WORDS: Record<string, string> = { missing_punch: "Missing punch", failed_punch: "Punch not saved", overdue_clock_out: "Overdue clock-out", location_issue: "Location issue", overlap: "Overlap", disputed_signature: "Disputed signature", correction_request: "Correction request",
+const WORDS: Record<string, string> = { missing_punch: "Missing punch", failed_punch: "Punch not saved", overdue_clock_out: "Overdue clock-out", location_issue: "Location issue", overlap: "Overlap", disputed_signature: "Disputed signature", correction_request: "Correction request", over_limit: "Over limit",
   within_range: "Within range", outside_range: "Outside range", unavailable: "Unavailable", low_accuracy: "Low accuracy", direct_required: "Direct confirmation needed", pending: "Pending", signed: "Signed", not_yet_due: "Not due yet",
   off_site_checkout: "Off-site checkout", signing_later: "Signing later", client_unavailable: "Client unavailable", declined: "Declined", times_corrected: "Times corrected", at_checkout: "At checkout",
   link_copied: "Link copied", request_created: "Link created", email_queued: "Email queued", delivery_failed: "Delivery failed", link_revoked: "Link revoked", time_correction: "Time correction", punch_correction: "Missed-punch correction", label_change: "Label change" };
 function show(key: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "";
   if (typeof v === "boolean") return v ? "Yes" : "No";
-  // Any date or timestamp is shown as "Dec 21, 2026" / "Dec 21, 2026 11:00 AM" in the agency's time zone, whatever the column is called.
+  // Any date or timestamp is shown as "12/21/2026" / "12/21/2026 11:00 AM" in the agency's time zone, whatever the column is called.
   if (isoLike(v)) return /^\d{4}-\d{2}-\d{2}$/.test(v) ? reportDate(v) : reportDateTime(v);
   if (typeof v === "string") return WORDS[v] ?? v.replace(/_/g, " ");
   return String(v);
@@ -53,7 +56,7 @@ type Row2 = Row;
 interface ViewCol { h: string; render: (r: Row2) => React.ReactNode; nowrap?: boolean }
 const word = (v: unknown) => (typeof v === "string" ? WORDS[v] ?? v.replace(/_/g, " ") : "");
 const cap = (v: string) => (v ? v.charAt(0).toUpperCase() + v.slice(1) : v);
-const client = (r: Row2) => <ClientCell name={r.clientName} code={r.clientCode} duplicate={r.duplicateName} />;
+const client = (r: Row2) => <><ClientCell name={r.clientName} code={r.clientCode} duplicate={r.duplicateName} /></>;
 const caregiver = (r: Row2) => <CaregiverCell name={r.caregiverName} duplicate={r.caregiverDuplicateName} />;
 /** An actual punch: the time; the date is added only when it is not the service date, so a visit across midnight is not misread. */
 const punch = (r: Row2, k: string) => {
@@ -108,7 +111,7 @@ export function ExceptionsSection() {
   const { hasPermission } = useOrganization();
   const { available } = useHomeLabelsAvailable(hasPermission("visits.read"));
   if (!available) return null;
-  return <section aria-label="Open exceptions" className="space-y-2"><h2 className="text-lg font-semibold">Open exceptions</h2><p className="text-sm text-slate-600">{REPORTS[0]!.hint}</p><ReportTable def={REPORTS[0]!} key="visit_exceptions" /></section>;
+  return <section aria-label="Open exceptions" className="space-y-2"><div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">Open exceptions</h2><InfoTip label="About Open exceptions">{REPORTS[0]!.hint}</InfoTip></div><ReportTable def={REPORTS[0]!} key="visit_exceptions" /></section>;
 }
 
 export function VerificationReportsPage() {
@@ -123,10 +126,9 @@ export function VerificationReportsPage() {
   const def = REPORTS.find((r) => r.key === report)!;
   return (
     <div className="w-full space-y-3" data-org={activeOrganizationId ?? undefined}>
-      <h1 className="text-2xl font-semibold">Visits &amp; EVV</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Visits</h1></div>
       <VisitsEvvTabs active={tabForReport(report)} verificationOn />
-      {tabForReport(report) === null ? <p className="text-xs text-slate-600">Related report: {def.title}. Billing approval stays on the <Link to="/billing-review" className="underline">Billing</Link> screen.</p> : <h2 className="text-lg font-semibold">{def.title}</h2>}
-      <p className="text-sm text-slate-600">{def.hint}</p>
+      {tabForReport(report) === null ? <p className="text-xs text-slate-600">Related report: {def.title}. Billing approval stays on the <Link to="/billing-review" className="underline">Billing</Link> screen. <InfoTip label={`About ${def.title}`}>{def.hint}</InfoTip></p> : <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold">{def.title}</h2><InfoTip label={`About ${def.title}`}>{def.hint}</InfoTip></div>}
       {report === "label_inventory" ? <LabelInventory /> : <ReportTable def={def} key={def.key} />}
       {report === "unsigned_checkouts" ? <FamilySigningPanel /> : null}
     </div>
@@ -143,6 +145,7 @@ function ReportTable({ def }: { def: ReportDef }) {
   const [kind, setKind] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const { offices, available: officesOn } = useOffices();
+  const headerOnly = useHeaderOfficeOnly();
   const [note, setNote] = useState<string | null>(null);
   const query = { organizationId: activeOrganizationId, from: from || null, to: to || null, status: status || null, officeId: office || null, ...(def.key === "visit_exceptions" && kind ? { kind } : {}), ...(def.key === "unsigned_checkouts" && includeResolved ? { includeResolved: "true" } : {}) };
   const data = useQuery({ queryKey: ["verification-report", def.key, query], retry: false, enabled: !!activeOrganizationId,
@@ -162,9 +165,9 @@ function ReportTable({ def }: { def: ReportDef }) {
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm font-medium">From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={input} /></label>
         <label className="text-sm font-medium">To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={input} /></label>
-        {officesOn ? <label className="text-sm font-medium">Office<select value={office} onChange={(e) => setOffice(e.target.value)} className={input}><option value="">All offices</option>{offices.filter((o) => o.isActive).map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}</select></label> : null}
+        {officesOn && !headerOnly ? <label className="text-sm font-medium">Office<select value={office} onChange={(e) => setOffice(e.target.value)} className={input}><option value="">All offices</option>{offices.filter((o) => o.isActive).map((o) => <option key={o.officeId} value={o.officeId}>{o.name}</option>)}</select></label> : null}
         {def.statuses ? <label className="text-sm font-medium">Status<select value={status} onChange={(e) => setStatus(e.target.value)} className={input}><option value="">All</option>{def.statuses.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label> : null}
-        {def.key === "visit_exceptions" ? <label className="text-sm font-medium">Kind<select value={kind} onChange={(e) => { setKind(e.target.value); setSelected(new Set()); }} className={input}><option value="">All kinds</option>{["missing_punch", "failed_punch", "overdue_clock_out", "location_issue", "overlap", "disputed_signature", "correction_request"].map((k) => <option key={k} value={k}>{cap(word(k))}</option>)}</select></label> : null}
+        {def.key === "visit_exceptions" ? <label className="text-sm font-medium">Kind<select value={kind} onChange={(e) => { setKind(e.target.value); setSelected(new Set()); }} className={input}><option value="">All kinds</option>{["missing_punch", "failed_punch", "overdue_clock_out", "location_issue", "overlap", "disputed_signature", "correction_request", "over_limit"].map((k) => <option key={k} value={k}>{cap(word(k))}</option>)}</select></label> : null}
         {def.key === "unsigned_checkouts" ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeResolved} onChange={(e) => setIncludeResolved(e.target.checked)} className="h-5 w-5" />Show cleared</label> : null}
         {hasPermission("reports.export") ? <>
           <Button type="button" onClick={() => void csv()}>Download CSV</Button>
@@ -214,7 +217,7 @@ function BulkBar({ rows, bulk, setSelected, refresh }: { rows: Row[]; bulk: Bulk
           {confirming ? (
             <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="region" aria-label="Impact" data-testid="bulk-impact">
               <p className="font-semibold">This closes {n} exception{n === 1 ? "" : "s"} as “{OUTCOMES.find(([v]) => v === outcome)![1].split(":")[0]}”.</p>
-              <p>It does not cancel any shift, void any visit or change worked time, payroll, EVV or billing. Each keeps its reason and an audit entry, and is not raised again for the same shift or visit.</p>
+              <HelpLine>It does not cancel any shift, void any visit or change worked time, payroll, EVV or billing. Each keeps its reason and an audit entry, and is not raised again for the same shift or visit.</HelpLine>
               <div className="flex gap-2"><Button type="button" disabled={busy} onClick={() => void go()}>{busy ? "Saving…" : `Close ${n}`}</Button><Button type="button" variant="secondary" onClick={() => setConfirming(false)}>Back</Button></div>
             </div>
           ) : null}
@@ -299,7 +302,7 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
         {row.status === "open" ? <Button type="button" onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: "reviewing", note: "Review started" }); })}>Start review</Button> : null}
         <Button type="button" onClick={() => setOpen(open ? null : "resolve")}>Resolve</Button>
       </div>
-      <p className="text-xs text-slate-600">Start review only marks that someone is looking. It does not correct anything. Resolve closes it and records what was done.</p>
+      <HelpLine>Start review only marks that someone is looking. It does not correct anything. Resolve closes it and records what was done.</HelpLine>
       {open === "resolve" ? <div className="space-y-1"><label className="block">Resolve: what was done to correct or close it?<input value={text} onChange={(e) => setText(e.target.value)} className={input} /></label>
         <Outcome value={outcome} onChange={setOutcome} />
         <Button type="button" disabled={text.trim().length < 3 || run.isPending} onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: outcome, note: text.trim() }); setOpen(null); setText(""); })}>Save decision</Button></div> : null}
@@ -313,8 +316,7 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
     const decide = (approve: boolean) => run.mutate(async () => { await api.post(`/v1/punch-corrections/${requestId}/decide`, { organizationId: org, approve, note: text.trim(), locationDecision: approve ? "accepted" : "rejected" }, { idempotencyKey: newIdempotencyKey() }); setText(""); });
     return <div className="space-y-1">
       <label className="block">Decision note<input value={text} onChange={(e) => setText(e.target.value)} className={input} /></label>
-      <div className="flex gap-1"><Button type="button" disabled={run.isPending || text.trim().length < 3} onClick={() => decide(true)}>Approve</Button><Button type="button" disabled={run.isPending || text.trim().length < 3} onClick={() => decide(false)}>Reject</Button></div>
-      <p className="text-xs text-slate-600">Someone other than the person who asked must decide.</p>
+      <div className="flex items-center gap-1"><Button type="button" disabled={run.isPending || text.trim().length < 3} onClick={() => decide(true)}>Approve</Button><Button type="button" disabled={run.isPending || text.trim().length < 3} onClick={() => decide(false)}>Reject</Button><InfoTip label="About this decision">Someone other than the person who asked must decide.</InfoTip></div>
       {note ? <p role="alert" className="text-red-700">{note}</p> : null}
     </div>;
   }
@@ -325,7 +327,7 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
         <Button type="button" onClick={() => setOpen(open ? null : "resolve")}>Resolve</Button>
         {row.kind === "overdue_clock_out" && visit ? <Button type="button" onClick={() => setOpen(open === "link" ? null : "link")}>Request time correction</Button> : null}
       </div>
-      <p className="text-xs text-slate-600">Resolving closes this flag only. It does not close the visit, cancel a shift or change worked time, payroll or billing.</p>
+      <HelpLine>Resolving closes this flag only. It does not close the visit, cancel a shift or change worked time, payroll or billing.</HelpLine>
       {open === "resolve" ? <div className="space-y-1"><label className="block">What was decided?<input value={text} onChange={(e) => setText(e.target.value)} className={input} /></label>
         <Outcome value={outcome} onChange={setOutcome} />
         <Button type="button" disabled={text.trim().length < 3 || run.isPending} onClick={() => run.mutate(async () => { await api.post(`/v1/visit-exceptions/${row.exceptionId}/resolve`, { organizationId: org, action: outcome, note: text.trim() }); setOpen(null); setText(""); })}>Save decision</Button></div> : null}
@@ -347,7 +349,7 @@ function RowActions({ report, row, onChanged }: { report: string; row: Row; onCh
         <Button type="button" onClick={() => setOpen(open ? null : "link")}>{row.lastRequestAt ? "Send again" : "Send signing link"}</Button>
       </div>
       {open === "link" ? <div className="space-y-1">
-        <p>Use the person on file. A new link replaces the earlier one, expires in 7 days and works once. Give the code to them by phone.</p>
+        <HelpLine>Use the person on file. A new link replaces the earlier one, expires in 7 days and works once. Give the code to them by phone.</HelpLine>
         <label className="block">Name<input value={name} onChange={(e) => setName(e.target.value)} className={input} /></label>
         <label className="block">Who<select value={role} onChange={(e) => setRole(e.target.value)} className={input}><option value="client">Client</option><option value="parent">Parent</option><option value="guardian">Guardian</option><option value="authorized_representative">Authorized representative</option></select></label>
         <label className="block">How you checked who they are<input value={check} onChange={(e) => setCheck(e.target.value)} className={input} /></label>
@@ -381,7 +383,7 @@ export function HomeStickersPage() {
   if (!available) return <p className="text-sm text-slate-600">Home stickers are not turned on for your agency yet.</p>;
   return (
     <div className="space-y-3">
-      <h1 className="text-2xl font-semibold">Home stickers</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold">Home stickers</h1></div>
       <LabelInventory />
     </div>
   );

@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestDb, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { createTestDb, satisfyHardRequirements, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createHandler } from "../src/handler";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { MemoryIdentityAdmin } from "../src/identity";
@@ -115,6 +115,38 @@ describe("active sign-in through the routes", () => {
     expect(identity.disabled.has(cur.sub)).toBe(true);
     expect((await summary(rec)).body.summary.signinState).toBe("removed");
     expect(await memberships(cur.sub)).toEqual([]);
+  });
+});
+
+describe("giving access back after inactivation or termination (two separate switches)", () => {
+  const state = async (rec: string, sub: string) => ({ signin: (await summary(rec)).body.summary.signinState, member: (await memberships(sub)).length, signInOff: identity.disabled.has(sub), me: (await call("GET /v1/me", sub, {})).status });
+  const setStatus = (rec: string, s: string) => call("POST /v1/caregivers/{caregiverRecordId}/status", w.ownerA.sub, { path: { caregiverRecordId: rec }, body: { organizationId: w.orgA, status: s, reason: "Synthetic reason" } });
+  const approve = (rec: string) => call("POST /v1/caregivers/{caregiverRecordId}/approve", w.ownerA.sub, { path: { caregiverRecordId: rec }, body: { organizationId: w.orgA } });
+  const userId = async (sub: string) => (await db.admin.query("select id from ogevia.app_users where cognito_sub = $1", [sub])).rows[0].id as string;
+  const fresh = async () => { const rec = await create(); const cur = await invite(rec); identity.users.get(cur.email)!.confirmed = true; await signIn(cur.sub); return { rec, ...cur }; };
+
+  it("inactive, then Approve for work: access is back with no other step", async () => {
+    const c = await fresh();
+    expect((await setStatus(c.rec, "inactive")).status).toBe(200);
+    expect(await state(c.rec, c.sub)).toMatchObject({ signin: "removed", member: 0, signInOff: false });
+    await satisfyHardRequirements(db, w.orgA, c.rec, w.ownerA.userId);
+    expect((await approve(c.rec)).status).toBe(200);
+    expect(await state(c.rec, c.sub)).toEqual({ signin: "active", member: 1, signInOff: false, me: 200 });
+  });
+
+  it("access removed and inactive, then Approve for work: the sign-in stays off until an Administrator enables the account; a sign-in link says so", async () => {
+    const c = await fresh();
+    expect((await admin("POST /v1/caregivers/{caregiverRecordId}/app-access/remove", c.rec, { reason: "Terminated" })).status).toBe(200);
+    expect((await setStatus(c.rec, "inactive")).status).toBe(200);
+    await satisfyHardRequirements(db, w.orgA, c.rec, w.ownerA.userId);
+    expect((await approve(c.rec)).status).toBe(200);
+    expect(await state(c.rec, c.sub)).toEqual({ signin: "removed", member: 1, signInOff: true, me: 401 });   // approved for work, still cannot sign in
+    const link = await admin("POST /v1/caregivers/{caregiverRecordId}/signin-link", c.rec, {});
+    expect(link.status).toBe(409);
+    expect(link.body.error.message).toBe("This caregiver's app access is off, so a sign-in link will not work. An inactive caregiver is brought back with Approve for work; a removed sign-in is switched on again by an Administrator in Accounts.");
+    expect((await call("POST /v1/accounts/{userId}/enable", w.managerA.sub, { path: { userId: await userId(c.sub) }, body: { organizationId: w.orgA, reason: "Rehired" } })).status).toBe(403);   // not a Manager's switch
+    expect((await call("POST /v1/accounts/{userId}/enable", w.ownerA.sub, { path: { userId: await userId(c.sub) }, body: { organizationId: w.orgA, reason: "Rehired" } })).status).toBe(200);
+    expect(await state(c.rec, c.sub)).toEqual({ signin: "active", member: 1, signInOff: false, me: 200 });
   });
 });
 

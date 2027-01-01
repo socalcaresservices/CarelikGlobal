@@ -8,6 +8,7 @@ import { renderInvitationEmail, renderPasswordResetEmail, type InvitationBrandin
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
+import { InfoTip } from "./ui/info-tip";
 
 interface Row { officeId: string; officeName: string; accentColor: string | null; logoUrl: string | null; supportEmail: string | null }
 const inputClass = "mt-1 block w-full rounded-lg border border-og-line bg-og-card px-3 py-2 text-base";
@@ -46,13 +47,12 @@ export function InvitationLook({ companyName }: { companyName: string }) {
     if (invalid) { setNote({ ok: false, text: invalid }); return; }
     try {
       await api.post(`/v1/offices/${current.officeId}/branding`, { organizationId: activeOrganizationId, accentColor: d.color || null, logoUrl: d.logo || null, supportEmail: d.mail || null }, { idempotencyKey: newIdempotencyKey() });
-      setDraft(null); await queryClient.invalidateQueries({ queryKey: ["office-branding"] }); setNote({ ok: true, text: "Saved. New invitations for this office's caregivers use this look." });
+      setDraft(null); await queryClient.invalidateQueries({ queryKey: ["office-branding"] }); setNote({ ok: true, text: "Changes saved. New invitations for this office's caregivers use this look." });
     } catch (cause) { setNote({ ok: false, text: cause instanceof Error ? cause.message : "Could not save. Nothing changed." }); }
   }
   return (
     <Card>
-      <h2 className="text-base font-semibold text-og-ink">Invitation email look</h2>
-      <p className="mt-1 text-sm text-og-sub">A caregiver's invitation uses the look of their primary office; an office with no look uses the company's. The logo is an https address your agency hosts. This preview uses sample names and codes; nothing is sent.</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Invitation email look</h2><InfoTip label="About Invitation email look">Caregiver invitations use their primary office's look, or the company's if the office has none. The logo is an https address your agency hosts. The preview uses sample data; nothing is sent.</InfoTip></div>
       <div className="mt-2 grid gap-3 md:grid-cols-2">
         <div className="space-y-1">
           <label className="text-sm">Office

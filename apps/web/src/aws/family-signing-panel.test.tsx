@@ -11,7 +11,8 @@ let perms = ["visits.read", "visits.manage"];
 let calls: Array<{ m: string; p: string; body?: any }> = [];
 let listAnswer: () => unknown = () => ({ visits: [] });
 vi.mock("@/providers/organization-provider", () => ({ useOrganization: () => ({ activeOrganizationId: ORG, hasPermission: (p: string) => perms.includes(p) }) }));
-vi.mock("./aws-workspace", () => ({
+vi.mock("./aws-workspace", async () => ({
+  AwsApiContext: (await import("react")).createContext(null),   // the client cell reads it for the office name; none here
   useAwsApi: () => ({
     get: async (p: string) => { calls.push({ m: "GET", p }); if (p === "/v1/family-signing/unsigned") return listAnswer(); if (p === "/v1/family-signing/settings") return { settings: { firstReminderHours: 24, secondReminderHours: 48, emailEnabled: true } }; throw new Error("no route"); },
     post: async (p: string, body: any) => { calls.push({ m: "POST", p, body }); return { saved: true }; },
@@ -27,7 +28,7 @@ describe("family signing panel", () => {
     listAnswer = () => ({ visits: [row(), row({ visitId: "v2", clientCode: "CL-2", status: "needs_signature", signerName: null, signerRelationship: null, lastReminderStage: "second", needsOfficeFollowup: true })] });
     mount();
     expect(await screen.findByText("CL-1042")).toBeTruthy(); expect(screen.getByText("Maria Rivera")).toBeTruthy(); expect(screen.getByText("Mother")).toBeTruthy(); expect(screen.getAllByText("2 h 0 min").length).toBe(2);
-    expect(screen.getByText(/1st reminder/)).toBeTruthy(); expect(screen.getByText("No authorised signer")).toBeTruthy(); expect(screen.getAllByText("Office follow-up").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/1st reminder/)).toBeTruthy(); expect(screen.getByText("No authorized signer")).toBeTruthy(); expect(screen.getAllByText("Office follow-up").length).toBeGreaterThanOrEqual(1);
   });
   it("saves the intervals for a manager and refuses an order that does not make sense before sending", async () => {
     mount(true); await screen.findByLabelText(/First reminder after/);

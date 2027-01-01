@@ -19,6 +19,7 @@ describe("Reporting & billing", () => {
     expect(bill).toHaveTextContent("Needs correction3");
     expect(bill).toHaveTextContent("Ready for review7");
     expect(bill).toHaveTextContent("Approved for billing14");
+    fireEvent.click(screen.getByRole("button", { name: "Help for this page" }));   // OD-1228-11: the panel fills when Help is opened
     expect(screen.getByTestId("page-help-panel")).toHaveTextContent("There is no submitted or billed state");
     // each subtab shows only its own section
     expect(screen.queryByTestId("authorized-delivered")).not.toBeInTheDocument();

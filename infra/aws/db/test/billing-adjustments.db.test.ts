@@ -1,7 +1,7 @@
 // 0168 Billing review adjustments (owner direction 2026-12-26). SYNTHETIC data only.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, seedWorld, signedVisit, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, asActor, createTestDb, expectPgError, freshClient, seedWorld, signedVisit, type Actor, type TestDb, type World } from "./harness.js";
 
 let db: TestDb;
 let w: World;
@@ -10,6 +10,7 @@ const runSql = async (sql: string) => { const c = await db.admin.connect(); try 
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 800);
+  await approveForService(db, w, w.caregiverA3, w.serviceA);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
 }, 240_000);
 afterAll(async () => db?.drop());

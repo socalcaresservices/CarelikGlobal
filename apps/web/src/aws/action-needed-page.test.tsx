@@ -115,6 +115,7 @@ describe("Action needed", () => {
     fireEvent.click(screen.getByRole("button", { name: "History" }));
     const hist = await screen.findByTestId("issue-history");
     await waitFor(() => expect(hist).toHaveTextContent("severity changed (critical)"));
+    fireEvent.click(screen.getByRole("button", { name: "Help for this page" }));   // OD-1228-11: the panel fills when Help is opened
     expect(screen.getByTestId("page-help-panel")).toHaveTextContent("when the change was first seen");
     expect(calls.some((c) => c.path === "/v1/action-issues/history" && c.query.get("issueKey") === "visit:confirmation_overdue:v1")).toBe(true);
   }, 30000);
@@ -140,7 +141,7 @@ describe("Action needed", () => {
     const sent = calls.find((c) => c.method === "POST")!;
     expect(sent.body).toMatchObject({ organizationId: ORG, confirmationOverdueHours: 24, reviewOverdueHours: null, documentReviewOverdueHours: null });
     expect(sent.key).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await within(box).findByRole("status")).toHaveTextContent("Saved");
+    expect(await within(box).findByRole("status")).toHaveTextContent("Changes saved.");
   }, 30000);
 
   it("a manager without organization.update sees the deadlines and no form", async () => {

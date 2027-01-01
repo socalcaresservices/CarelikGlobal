@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent,
+  within, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@carelik/auth";
@@ -161,10 +162,10 @@ describe("ServiceVerificationPage v3", () => {
     renderPage();
 
     expect(
-      await screen.findByRole("heading", { name: "Today's visits" }),
+      await screen.findByRole("heading", { name: "My clients" }),
     ).toBeInTheDocument();
     const scheduled = await screen.findByRole("list", {
-      name: "Scheduled today",
+      name: "My clients",
     });
     expect(scheduled).toHaveTextContent("Client C-104");
     expect(scheduled).toHaveTextContent("2:30 PM–4:30 PM");
@@ -176,96 +177,49 @@ describe("ServiceVerificationPage v3", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Acme Care")).toBeInTheDocument();
     expect(screen.queryByText(/EVV|GPS/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Start visit/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Start visit/ })).not.toBeInTheDocument();   // nothing to start until a name is opened
 
     expect(mockedRpc).toHaveBeenCalledWith("list_assigned_visit_clients", {
       target_organization_id: ORG_ID,
     });
   });
 
-  it("R8: with exactly one visit scheduled today it is selected for you, Start is ready, and no other client is listed", async () => {
-    mockRpcImplementation({
-      list_assigned_visit_clients: {
-        data: [
-          assignedClients[0],
-          { ...assignedClients[1], client_id: SECOND_CLIENT_ID, next_scheduled_starts_at: null, next_scheduled_ends_at: null, active_service_count: 2 },
-        ].slice(0, 1),
-        error: null,
-      },
-    });
-    renderPage();
-    const details = await screen.findByRole("group", { name: "Visit details" });
-    expect(details).toHaveTextContent("Client");
-    await waitFor(() => expect(screen.getByRole("button", { name: /Start visit/ })).toBeEnabled());
-    expect(screen.queryByText("Other assigned clients")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Start an unscheduled visit/ })).not.toBeInTheDocument();
-    // The authorization numbers are an office concern: behind a closed disclosure, never open by default.
-    const hours = await screen.findByTestId("caregiver-hours-details");
-    expect(hours).not.toHaveAttribute("open");
-  });
-
-  it("R8: tapping the visit that was selected for you changes nothing (Start stays ready)", async () => {
+  // Owner-approved mock, 2026-12-31: after sign-in, the names of the assigned clients; tapping one opens the assignment.
+  it("lists names first, even with one visit today; a tap opens the assignment and My clients goes back", async () => {
     mockRpcImplementation({ list_assigned_visit_clients: { data: [assignedClients[0]], error: null } });
     renderPage();
+    const list = await screen.findByRole("list", { name: "My clients" });
+    expect(screen.queryByRole("group", { name: "Visit details" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Start visit/ })).not.toBeInTheDocument();
+    fireEvent.click(within(list).getByRole("button", { name: /Client C-104/ }));
     await screen.findByRole("group", { name: "Visit details" });
     await waitFor(() => expect(screen.getByRole("button", { name: /Start visit/ })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: /Client C-104/ }));
-    expect(screen.getByRole("group", { name: "Visit details" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Start visit/ })).toBeEnabled();
+    // The authorization numbers stay behind a closed disclosure when the server sends no three-figure panel.
+    expect(await screen.findByTestId("caregiver-hours-details")).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByRole("button", { name: /My clients/ }));
+    expect(screen.getByRole("list", { name: "My clients" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Start visit/ })).not.toBeInTheDocument();
   });
 
-  it("R8: a client with no active service is never offered, not even on the unscheduled path", async () => {
+  it("lists every assigned client, scheduled today or not, with no unscheduled path or provisional note", async () => {
     mockRpcImplementation({
       list_assigned_visit_clients: {
-        data: [
-          assignedClients[0],
-          { ...assignedClients[1], client_id: SECOND_CLIENT_ID, next_scheduled_starts_at: null, next_scheduled_ends_at: null, active_service_count: 0 },
-          { ...assignedClients[1], client_id: "77777777-7777-4777-8777-777777777779", next_scheduled_starts_at: null, next_scheduled_ends_at: null, active_service_count: 0 },
-        ],
+        data: [assignedClients[0], { ...assignedClients[1], next_scheduled_starts_at: null, next_scheduled_ends_at: null }],
         error: null,
       },
     });
     renderPage();
-    await screen.findByRole("list", { name: "Scheduled today" });
-    expect(screen.queryByRole("button", { name: /Start an unscheduled visit/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/0 active services/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Other assigned clients")).not.toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "My clients" });
+    expect(within(list).getAllByRole("button")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /unscheduled visit/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Provisional/)).not.toBeInTheDocument();
   });
 
-  it("separates assigned clients with no visit today and warns before an unscheduled start", async () => {
-    mockRpcImplementation({
-      list_assigned_visit_clients: {
-        data: [
-          {
-            ...assignedClients[0],
-            next_scheduled_starts_at: null,
-            next_scheduled_ends_at: null,
-          },
-        ],
-        error: null,
-      },
-    });
+  it("a caregiver with no assigned client sees no names", async () => {
+    mockRpcImplementation({ list_assigned_visit_clients: { data: [], error: null } });
     renderPage();
-
-    expect(
-      await screen.findByText("You have no visits scheduled for today."),
-    ).toBeInTheDocument();
-    // R8: the clients not scheduled today are NOT listed; they sit behind one labelled, provisional path.
-    expect(screen.queryByRole("list", { name: "Other assigned clients" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Client C-104/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Start an unscheduled visit/ }));
-    expect(screen.getByTestId("unscheduled-path")).toHaveTextContent("Provisional");
-    expect(screen.getByRole("list", { name: "Unscheduled visit" })).toHaveTextContent("Not scheduled today");
-
-    fireEvent.click(screen.getByRole("button", { name: /Client C-104/ }));
-    const details = await screen.findByRole("group", { name: "Visit details" });
-    expect(details).toHaveTextContent("Unscheduled visit");
-    expect(details).toHaveTextContent(
-      "This client is not on your schedule today.",
-    );
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Start visit/ })).toBeEnabled(),
-    );
+    expect(await screen.findByText("No clients are assigned to you.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "My clients" })).not.toBeInTheDocument();
   });
 
   it("shows client, service, date and scheduled times, then starts exactly that client-service pair", async () => {
@@ -273,12 +227,10 @@ describe("ServiceVerificationPage v3", () => {
     renderPage();
 
     fireEvent.click(await screen.findByRole("button", { name: /Client C-104/ }));
-    expect(
-      screen.getByRole("button", { name: /Client C-104/ }),
-    ).toHaveAttribute("aria-pressed", "true");
     const details = await screen.findByRole("group", { name: "Visit details" });
     await waitFor(() => expect(details).toHaveTextContent("862 · Respite Care"));
     expect(details).toHaveTextContent("ClientC-104");
+    expect(screen.getByRole("heading", { name: /C-104/ })).toBeInTheDocument();
     expect(details).toHaveTextContent("08/24/2026");
     expect(details).toHaveTextContent("2:30 PM–4:30 PM");
     // One service: no picker to operate.

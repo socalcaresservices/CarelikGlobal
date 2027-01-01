@@ -165,11 +165,8 @@ describe("AWS build: caregiver vertical slice", () => {
   it("login → today's visit → start → end → signature → submitted, all through the AWS API", async () => {
     const { api } = renderAws("/", "caregiver");
 
-    // Landing sends caregivers to My Schedule (owner decision 2026-12-22); Verify Visit is one tap away. Only the assigned client code is shown.
-    expect(await screen.findByRole("region", { name: /calendar/i }, { timeout: COLD_RENDER_MS })).toBeInTheDocument();
-    fireEvent.click((await screen.findAllByRole("link", { name: "Verify Visit" }))[0]!);
-    fireEvent.click(await screen.findByRole("button", { name: /Start an unscheduled visit/ }, { timeout: COLD_RENDER_MS }));
-    fireEvent.click(await screen.findByRole("button", { name: /Client C-104/ }));
+    // Landing is My clients (owner decision 2026-12-31): the assigned clients by name or code; one tap opens the assignment.
+    fireEvent.click(await screen.findByRole("button", { name: /Client C-104/ }, { timeout: COLD_RENDER_MS }));
     const details = await screen.findByRole("group", { name: "Visit details" });
     await waitFor(() => expect(details).toHaveTextContent("ClientC-104"));
     // Nothing is scheduled for this client: a reason is required before the visit can start (Wave 1).
@@ -217,7 +214,7 @@ describe("AWS build: caregiver vertical slice", () => {
 
   it("never creates a Supabase client in the AWS runtime", async () => {
     renderAws("/service-verification", "caregiver");
-    await screen.findByRole("heading", { name: "Today's visits" });
+    await screen.findByRole("heading", { name: "My clients" });
     expect(isSupabaseClientCreated()).toBe(false);
   });
 });
@@ -236,9 +233,9 @@ describe("AWS build: manager review and billing-review data", () => {
     // 1590 of 6000 minutes worked = 26.5 h of 100 h; the table sits behind the details control.
     expect((await screen.findAllByText("26.5 h")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Financial impact")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Setup/ })).not.toBeInTheDocument();   // agency settings are for the Administrator
-    fireEvent.click(screen.getByRole("button", { name: /^Approvals/ }));
-    expect(screen.getByRole("link", { name: /^Billing/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Agency and offices" })).not.toBeInTheDocument();   // agency settings are for the Administrator
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: /^Approvals/ }));
+    expect(within(await screen.findByRole("navigation", { name: "Approvals pages" })).getByRole("link", { name: /^Billing/ })).toBeInTheDocument();
     expect(api.calls.some((c) => c.path.startsWith("/v1/attention/overview?organizationId="))).toBe(true);
   });
 
@@ -251,8 +248,8 @@ describe("AWS build: manager review and billing-review data", () => {
     // Caregiver cost and margin are not displayed as a value or as an "Unavailable" card; the reason sits in the definitions.
     expect(screen.queryByText("Unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText(/Caregiver cost and margin$/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Setup/ }));
-    expect(screen.getByRole("link", { name: "Agency Settings" })).toBeInTheDocument();
+    // This owner may open one Setup page (Agency and offices), so the Setup line opens it and there are no tabs.
+    expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: /^Setup/ })).toHaveAttribute("href", "/settings/offices");
   });
 
   it("a missing name is shown explicitly with a way to add it, never replaced by the email", async () => {
@@ -265,17 +262,37 @@ describe("AWS build: manager review and billing-review data", () => {
     const { api } = renderAws("/settings/branding", "organization_owner");
     const hex = await screen.findByLabelText("Hex");
     await waitFor(() => expect(hex).toHaveValue("#1f5f8b"));
+    expect(screen.getByRole("button", { name: "Save branding" })).toBeDisabled();   // nothing changed yet
+    expect(screen.getByRole("button", { name: "Save logo" })).toBeDisabled();   // no image chosen yet
     fireEvent.change(hex, { target: { value: "#ffd966" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     expect(screen.getByText(/too light: needs 4\.5:1/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save branding" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose a darker color");
     expect(api.calls.some((c) => c.method === "POST" && c.path === "/v1/branding")).toBe(false);
     fireEvent.change(hex, { target: { value: "#14532d" } });
     fireEvent.click(screen.getByRole("button", { name: "Save branding" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+    expect(await screen.findByText("Changes saved. Every role sees it on next load.")).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     const post = api.calls.find((c) => c.method === "POST" && c.path === "/v1/branding")!;
     expect(post.body).toMatchObject({ organizationId: ORG, accentColor: "#14532d" });
     expect(post.headers["idempotency-key"]).toBeTruthy();
+  });
+
+  it("office profile: Save name is off until the name changes, and a change shows Unsaved changes", async () => {
+    renderAws("/profile", "manager");
+    const save = await screen.findByRole("button", { name: "Save name" });
+    const box = screen.getByLabelText("Your name, as your agency sees it");
+    await waitFor(() => expect(box).not.toHaveValue(""));
+    expect(save).toBeDisabled();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    const saved = (box as HTMLInputElement).value;
+    fireEvent.change(box, { target: { value: `${saved} Jr` } });
+    expect(save).toBeEnabled();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: saved } });
+    expect(save).toBeDisabled();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
 
   it("billing review shows Billing Ready (not billed) and the audited signature view", async () => {
@@ -331,13 +348,17 @@ describe("AWS build: manager review and billing-review data", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     expect(screen.getByTestId("scheduled-time")).toHaveTextContent("9:00 AM – 11:30 AM");
     expect(screen.getByTestId("evv-time")).toHaveTextContent("9:05 AM – 11:05 AM");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();   // nothing changed yet (B2)
     fireEvent.click(screen.getByRole("button", { name: "Use scheduled duration" }));
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     expect(screen.getByLabelText("Billing minutes")).toHaveValue("150");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Give the reason for this billing time.");
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Synthetic: arrived 9:05 for a 9:00 start; full visit delivered" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText(/Saved\. Approve billing when you are ready\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Changes saved\. Approve billing when you are ready\./)).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     const save = api.calls.filter((c) => c.method === "POST" && c.path === `/v1/visits/${VISIT}/billing-approval`).at(-1)!;
     expect(save.body).toMatchObject({ basis: "scheduled_duration", proposedMinutes: null, saveOnly: true, reason: expect.stringContaining("arrived 9:05") });
     fireEvent.click(screen.getByRole("button", { name: "Approve billing" }));
@@ -394,7 +415,7 @@ describe("AWS build: manager review and billing-review data", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(api.calls.some((c) => c.method === "POST" && c.path.endsWith("/review"))).toBe(true));
     expect(api.calls.find((c) => c.method === "POST" && c.path.endsWith("/review"))!.body).toMatchObject({ decision: "verified" });
-    expect(await within(card).findByTestId("document-saved")).toHaveTextContent(/^Saved\. Approved/);
+    expect(await within(card).findByTestId("document-saved")).toHaveTextContent(/^Changes saved\. Approved/);
     expect(screen.getByRole("button", { name: "Request document" })).toBeInTheDocument();
     expect(api.calls.some((c) => c.path.startsWith("/v1/documents/people"))).toBe(true);
   });
@@ -405,7 +426,7 @@ describe("AWS build: manager review and billing-review data", () => {
     fireEvent.click(await within(card).findByRole("button", { name: "Reject" }));
     fireEvent.change(within(card).getByLabelText(/Reason for rejecting/), { target: { value: "Photo is blurry; upload a clear one (synthetic)" } });
     fireEvent.click(within(card).getByRole("button", { name: "Save rejection" }));
-    expect(await within(card).findByTestId("document-saved")).toHaveTextContent(/^Saved\. Rejected/);
+    expect(await within(card).findByTestId("document-saved")).toHaveTextContent(/^Changes saved\. Rejected/);
     const posts = api.calls.filter((c) => c.method === "POST" && c.path.endsWith("/review"));
     expect(posts).toHaveLength(1);
     expect(posts[0]!.body).toEqual({ decision: "rejected", reason: "Photo is blurry; upload a clear one (synthetic)" });
@@ -428,11 +449,11 @@ describe("AWS build: manager review and billing-review data", () => {
     expect(api.calls.some((c) => c.method === "POST" && c.path.endsWith("/review"))).toBe(false);
   });
 
-  it("NEEDS ATTENTION opens the exceptions view; the Visits menu item returns to the visit list", async () => {
+  it("NEEDS ATTENTION opens the exceptions view; the Visits tab of Reports returns to the visit list", async () => {
     renderAws("/service-verification/reports?view=exceptions", "manager");
-    expect(await screen.findByRole("heading", { name: "Visits & EVV" })).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: /^Reports/ }));   // Visits is under Reports, closed while another group is current
-    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Visits" }));
+    expect(await screen.findByRole("heading", { name: "Visits" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: /^Reports/ }));
+    fireEvent.click(within(await screen.findByRole("navigation", { name: "Reports pages" })).getByRole("link", { name: "Visits" }));
     expect(await screen.findByRole("heading", { name: "Visit records" })).toBeInTheDocument();
   });
 
@@ -446,7 +467,7 @@ describe("AWS build: manager review and billing-review data", () => {
 
   it("a caregiver sees no billing or records navigation", async () => {
     renderAws("/service-verification", "caregiver");
-    await screen.findByRole("heading", { name: "Today's visits" });
+    await screen.findByRole("heading", { name: "My clients" });
     expect(screen.getByText("CAREGIVER VIEW")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Action needed/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Approvals" })).not.toBeInTheDocument();

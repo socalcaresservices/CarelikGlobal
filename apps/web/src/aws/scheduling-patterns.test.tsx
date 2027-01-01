@@ -167,6 +167,12 @@ describe("Scheduling page", () => {
     expect(api.calls.find((c) => c.path === `/v1/shifts/${CANCELLED}/makeup`)!.body).toMatchObject({ organizationId: ORG, startTime: "09:00", endTime: "10:00", caregiverRecordId: CG1 });
   });
 
+  it("one client's calendar shows finished shifts without a visit to History", async () => {
+    renderAt(`/schedule?client=${CLIENT}`);
+    expect(await screen.findByText(/Synthetic Caregiver One/)).toBeInTheDocument();
+    expect(screen.queryByTestId("history-hint")).not.toBeInTheDocument();
+  });
+
   it("shows each caregiver's week against their limit and saves a limit with a reason", async () => {
     const api = renderAt("/schedule");
     fireEvent.click(await screen.findByRole("button", { name: "Hours and limits" }));
@@ -177,7 +183,7 @@ describe("Scheduling page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("reason");
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Agency policy (synthetic)" } });
     fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
-    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
     expect(api.calls.find((c) => c.method === "POST" && c.path === "/v1/hour-limits")!.body).toEqual({
       organizationId: ORG, caregiverRecordId: null, maxDailyMinutes: 480, maxWeeklyMinutes: 2400, mode: "report", reason: "Agency policy (synthetic)" });
     expect(await screen.findByText((_, el) => el?.tagName === "LI" && /Everyone \(agency default\).*8 hr a day.*40 hr a week.*warns only/.test(el.textContent ?? ""))).toBeInTheDocument();
@@ -230,7 +236,7 @@ describe("Scheduling page", () => {
       const panel = await screen.findByTestId("pickup-requests");
       expect(panel).toHaveTextContent("Caregiver requests for open shifts (1)");
       expect(panel).toHaveTextContent("Nobody is assigned until you confirm");
-      expect(panel).toHaveTextContent("Synthetic Caregiver One (CG-1)");
+      expect(panel).toHaveTextContent("Synthetic Caregiver One"); expect(panel).not.toHaveTextContent("(CG-1)");
       expect(panel).toHaveTextContent("Nobody asking can be confirmed right now");   // the only request is blocked: nobody is preselected
       expect(within(panel).getByRole("note")).toHaveTextContent("Would be refused now: Over the daily hour limit.");
       fireEvent.click(within(panel).getByTestId("pickup-choice"));

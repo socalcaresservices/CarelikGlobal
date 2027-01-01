@@ -110,8 +110,8 @@ function mockSchedulingTables(
   authorizations: unknown[] = [{
     id: AUTHORIZATION_ID,
     service_id: SERVICE_ID,
-    period_start: "2026-01-01",
-    period_end: "2026-12-31",
+    period_start: "2000-01-01",
+    period_end: "2099-12-31",
     services: { code: "PCS", name: "Personal Care" }
   }]
 ) {
@@ -432,7 +432,7 @@ describe("SchedulePage", () => {
       fireEvent.change(screen.getByLabelText("Until"), { target: { value: "2026-09-04" } });
 
       await waitFor(() =>
-        expect(screen.getByText(/6 shifts will be created: Aug 24–Sep 4, Mon\/Wed\/Fri, 15:00–20:00/)).toBeInTheDocument()
+        expect(screen.getByText(/6 shifts will be created: 08\/24\/2026–09\/04\/2026, Mon\/Wed\/Fri, 15:00–20:00/)).toBeInTheDocument()
       );
 
       fireEvent.click(screen.getByRole("button", { name: "Schedule shifts" }));

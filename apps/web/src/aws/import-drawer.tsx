@@ -1,5 +1,6 @@
 // R11: import people or clients from a CSV or Excel (.xlsx) file. Check first (a dry run: nothing is created), then confirm. History and rollback appear where the importRollback switch is on. The file is read in the browser only to send it to the API;
 // the API parses, validates and creates in one transaction. No invitation is sent and no sign-in is created.
+import { reportDate } from "./report-format";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@carelik/ui";
@@ -9,6 +10,7 @@ import { ApiRequestError } from "../lib/aws-api";
 import { useAwsApi } from "./aws-workspace";
 import { Drawer } from "./ui/drawer";
 import { ImportHistory } from "./import-history";
+import { HelpLine } from "./ui/help-line";
 
 type Kind = "people" | "clients";
 type Preview = {
@@ -100,9 +102,9 @@ export function ImportButton({ kind, onDone }: { kind: Kind; onDone?: (text: str
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="inline-flex min-h-[44px] items-center font-semibold text-og-accent underline md:min-h-[32px]">{copy.button}</button>
-      <Drawer open={open} title={copy.title} onClose={close}>
+      <Drawer open={open} title={copy.title} help="Adds many records from a CSV or Excel file. The file is checked before anything is created." onClose={close}>
         <div className="space-y-3 text-sm text-slate-800">
-          <p>Choose a CSV or Excel (.xlsx) file (up to 2 MB and 2,000 rows; the first sheet is read). Checking the file is a dry run: nothing is created until you confirm.</p>
+          <HelpLine>Choose a CSV or Excel (.xlsx) file (up to 2 MB and 2,000 rows; the first sheet is read). Checking the file is a dry run: nothing is created until you confirm.</HelpLine>
           <p>{copy.columns}</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="secondary" onClick={downloadTemplate}>Download CSV template</Button>
@@ -118,7 +120,7 @@ export function ImportButton({ kind, onDone }: { kind: Kind; onDone?: (text: str
           {result && c ? (
             <div role="status" className="space-y-2 rounded-md border border-slate-200 bg-og-card p-3" data-testid="import-result">
               {result.mode === "already_imported" ? (
-                <p className="font-semibold">This exact file was already imported{result.importedAt ? ` on ${new Date(result.importedAt).toLocaleDateString()}` : ""}. Nothing was created.</p>
+                <p className="font-semibold">This exact file was already imported{result.importedAt ? ` on ${reportDate(result.importedAt)}` : ""}. Nothing was created.</p>
               ) : result.mode === "applied" ? (
                 <p className="font-semibold text-emerald-900">Imported {result.created}. {c.duplicate > 0 ? `${c.duplicate} already existed and were skipped. ` : ""}No invitations were sent.</p>
               ) : (

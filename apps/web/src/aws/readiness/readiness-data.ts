@@ -21,7 +21,9 @@ export interface ReadinessItem {
     /** App sign-in: true when approved before the first sign-in (0103). CPR/TB (0123): the admin override of the current document issue, when one is in force. */
     override?: boolean | ReadinessOverride;
     /** CPR/TB (0123): the exact document issue (status, document version, expiry) an administrator could override, its short label and the expiry date. */
-    issueStatus?: string; issueKey?: string | null; issueLabel?: string | null; validUntil?: string | null;
+    issueStatus?: string; issueKey?: string | null; issueLabel?: string | null; validUntil?: string | null; canExtend?: boolean;
+    /** CPR/TB (0180): the last day an extension in force covers; null when none is. */
+    extendedTo?: string | null;
   };
 }
 /** An administrator's override of ONE document issue for one caregiver (0123). The document keeps its status; this only records who lifted the scheduling block, when and why. */
@@ -61,7 +63,7 @@ export function useCaregiverReadiness(caregiverRecordId: string, enabled = true)
 export interface SigninOverride { caregiverRecordId: string; approvedAt: string; approvedByName: string | null; reason: string | null }
 
 /**
- * Who carries the badge "Approved by override — not signed in". The feature is released per environment: where the route (or the permission to see it) does not exist the answer is
+ * Who carries the badge "First sign-in waived — not signed in". The feature is released per environment: where the route (or the permission to see it) does not exist the answer is
  * simply "nobody", never an error on the page. A real failure is still an error for the caller to show.
  */
 export function useSigninOverrides(enabled = true) {
@@ -83,4 +85,4 @@ export function useSigninOverrides(enabled = true) {
   });
 }
 
-export const OVERRIDE_BADGE_TEXT = "Approved by override — not signed in";
+export const OVERRIDE_BADGE_TEXT = "First sign-in waived — not signed in";

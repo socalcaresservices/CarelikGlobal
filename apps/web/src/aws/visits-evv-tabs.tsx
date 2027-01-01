@@ -5,6 +5,7 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useHomeLabelsAvailable } from "./home-labels-data";
 
 import { type VisitsEvvTab } from "./visits-evv-model";
+import { HelpLine } from "./ui/help-line";
 const REPORTS = "/service-verification/reports";
 
 export function VisitsEvvTabs({ active, verificationOn, needsActionCount }: { active: VisitsEvvTab | null; verificationOn: boolean; needsActionCount?: number | null }) {
@@ -27,7 +28,7 @@ export function VisitsEvvTabs({ active, verificationOn, needsActionCount }: { ac
           <Link to={`${REPORTS}?view=visits`} className="underline">Visit list</Link> · <Link to="/verification?report=time_signature_register" className="underline">Time and signature register</Link> · <Link to="/verification?report=billing_review" className="underline">Payroll and billing review report</Link>
         </p>
       ) : null}
-      {active === "needs-action" ? <p className="text-xs text-slate-600">Starting a review only marks that someone is looking. A visit is corrected when times are recorded, no service is documented, or the exception is resolved.</p> : null}
+      {active === "needs-action" ? <HelpLine>Starting a review only marks that someone is looking. A visit is corrected when times are recorded, no service is documented, or the exception is resolved.</HelpLine> : null}
     </nav>
   );
 }

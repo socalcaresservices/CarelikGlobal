@@ -1,5 +1,5 @@
 // The Client Monthly Calendar report (/service-verification/reports?view=calendar): the Service selector beside Client and Month.
-// All services or one of the client's services; it filters the calendar entries, authorised hours, caregiver summary, service totals, print header and the CSV. SYNTHETIC data only.
+// All services or one of the client's services; it filters the calendar entries, authorized hours, caregiver summary, service totals, print header and the CSV. SYNTHETIC data only.
 import { MemoryRouter } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -63,7 +63,7 @@ const chooseClient = async () => {
   await waitFor(() => expect(within(select).getAllByRole("option").length).toBeGreaterThan(1));
   fireEvent.change(select, { target: { value: C1 } });
   await screen.findByRole("grid");
-  // The Service options come from the client's authorisations: wait until all three are offered before choosing one.
+  // The Service options come from the client's authorizations: wait until all three are offered before choosing one.
   await waitFor(() => expect(within(screen.getByTestId("calendar-service")).getAllByRole("option")).toHaveLength(4));
 };
 // Text on the page outside the Service dropdown's own options.
@@ -83,14 +83,14 @@ describe("Client Monthly Calendar: Service selector", () => {
     expect(service).toHaveValue("");
   });
 
-  it("All services shows every service; one service filters the calendar entries, authorised hours, caregiver summary and service totals; All restores them", async () => {
+  it("All services shows every service; one service filters the calendar entries, authorized hours, caregiver summary and service totals; All restores them", async () => {
     setup();
     await chooseClient();
     const grid = screen.getByRole("grid");
     expect(await within(grid).findByText("Personal Care")).toBeInTheDocument();
     expect(within(grid).getByText("Respite")).toBeInTheDocument();
-    const authorised = () => screen.getByTestId("authorised-hours");
-    expect(within(authorised()).getAllByRole("listitem")).toHaveLength(3);
+    const authorized = () => screen.getByTestId("authorized-hours");
+    expect(within(authorized()).getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByText(/Total worked this month: 3 hr/)).toBeInTheDocument();
     expect(screen.getAllByText("Alex Kim").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Blake Lee").length).toBeGreaterThan(0);
@@ -98,7 +98,7 @@ describe("Client Monthly Calendar: Service selector", () => {
     fireEvent.change(screen.getByTestId("calendar-service"), { target: { value: S_RS } });
     await waitFor(() => expect(within(screen.getByRole("grid")).queryByText("Personal Care")).toBeNull());
     expect(within(screen.getByRole("grid")).getByText("Respite")).toBeInTheDocument();
-    expect(within(authorised()).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Respite — Authorised: 40 h"]);
+    expect(within(authorized()).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Respite — Authorized: 40 h"]);
     expect(screen.getByText(/Total worked this month: 2 hr/)).toBeInTheDocument();
     expect(shown("Alex Kim")).toHaveLength(0);           // the caregiver who only did Personal Care leaves the caregiver summary
     expect(screen.getAllByText("Blake Lee").length).toBeGreaterThan(0);
@@ -111,11 +111,11 @@ describe("Client Monthly Calendar: Service selector", () => {
     expect(screen.getByText(/Total worked this month: 3 hr/)).toBeInTheDocument();
   });
 
-  it("a service with no visits selects an empty calendar that still shows its authorised hours (never another service's)", async () => {
+  it("a service with no visits selects an empty calendar that still shows its authorized hours (never another service's)", async () => {
     setup();
     await chooseClient();
     fireEvent.change(screen.getByTestId("calendar-service"), { target: { value: S_UNUSED } });
-    await waitFor(() => expect(within(screen.getByTestId("authorised-hours")).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Adult Day — Authorised: 10 h"]));
+    await waitFor(() => expect(within(screen.getByTestId("authorized-hours")).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Adult Day — Authorized: 10 h"]));
     const grid = screen.getByRole("grid");
     expect(within(grid).queryByText("Personal Care")).toBeNull();
     expect(within(grid).queryByText("Respite")).toBeNull();

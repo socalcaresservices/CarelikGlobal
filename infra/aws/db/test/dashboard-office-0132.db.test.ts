@@ -30,7 +30,7 @@ beforeAll(async () => {
   const assign = (client: string, office: string, primary: boolean) => admin("insert into ogevia.office_assignments (organization_id, client_id, office_id, is_primary, assigned_by) values ($1,$2,$3,$4,$5)", [w.orgA, client, office, primary, w.ownerA.userId]);
   await assign(cA, n1, true); await assign(cA, south, false); await assign(cB, south, true);
   await run(readFileSync(new URL("0132_dashboard_hours_by_office.sql", PENDING), "utf8"));
-  for (const f of pendingFiles) { if (f <= "0132_zzz") continue; await run(readFileSync(new URL(f, PENDING), "utf8")); }
+  for (const f of pendingFiles) { if (f <= "0132_zzz" || f.startsWith("0177")) continue;   /* 0177 changes the rule to the primary office; it has its own test (client-one-office-0177) */ await run(readFileSync(new URL(f, PENDING), "utf8")); }
 }, 240_000);
 afterAll(async () => db?.drop());
 

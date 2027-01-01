@@ -23,7 +23,6 @@ import { ClientTypeField } from "./clients-page";
 import { CaregiverSummary, ClientAlertsCard, ClientDocumentsCard, ClientHistoryCard, ClientQuickActions, DuplicateWarning, NextVisitsCard, ReadinessCard } from "./client-extras";
 import { useDuplicateClients } from "./client-data";
 import { formatDateOnly } from "@/lib/service-verification";
-import { Hint } from "./hint";
 import { linkClass } from "./ui-classes";
 import { CompactAlert } from "./ui/compact-alert";
 import { ClientCaregiverFinder } from "./client-caregiver-finder";
@@ -35,8 +34,12 @@ import { ServiceLocationCard } from "./service-location";
 import { FamilyAccessCard, FamilyAccessShortcut } from "./family-access-card";
 import { FamilyLinkSection } from "./family-link-section";
 import { useServiceLocation } from "./service-location-data";
+import { HelpLine } from "./ui/help-line";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 
-const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
+const DETAILS = "client-details-form", AUTH = "client-authorization-form";
+const same = <T extends object>(a: T, b: T) => (Object.keys(a) as Array<keyof T>).every((k) => a[k] === b[k]);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
 const fmtDate = (d: string | null) => formatDateOnly(d);
 const minutesAsHours = (m: number) => (m % 60 === 0 ? String(m / 60) : (m / 60).toFixed(2));
@@ -64,10 +67,15 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
   const nameChanged = form.first.trim().toLowerCase() !== (c.legalFirstName ?? "").trim().toLowerCase() || form.last.trim().toLowerCase() !== (c.legalLastName ?? "").trim().toLowerCase();
   const dupes = useDuplicateClients(nameChanged && editing ? form.first : "", nameChanged && editing ? form.last : "", c.clientId);
   const [state, setState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
+  const dirty = editing && !same(form, { ...initial, zip: savedZip.data ?? "" });
+  useUnsavedChanges(dirty, DETAILS);
   const key = useRef(newIdempotencyKey());
+  // The version the form was typed against (see the save): a background reload must not move it forward under the entries.
+  const seen = useRef<string | null>(null);
+  useEffect(() => { if (!editing) seen.current = null; }, [editing]);
   useEffect(() => setForm({ first: c.legalFirstName ?? "", last: c.legalLastName ?? "", city: c.city ?? "", zip: savedZip.data ?? "", type: c.clientTypeId ?? "", label: c.caregiverDisplayCode ?? "" }),
     [c.legalFirstName, c.legalLastName, c.city, c.clientTypeId, c.caregiverDisplayCode, savedZip.data]);
-  const set = (k: keyof typeof form) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); key.current = newIdempotencyKey(); setState((s) => ({ ...s, done: false })); };
+  const set = (k: keyof typeof form) => (v: string) => { seen.current ??= c.updatedAt ?? null; setForm((f) => ({ ...f, [k]: v })); key.current = newIdempotencyKey(); setState((s) => ({ ...s, done: false })); };
   async function save() {
     if (!form.first.trim() || !form.last.trim()) return setState({ busy: false, error: "Enter the client's first and last name.", done: false });
     if (nameChanged && (dupes.data ?? []).some((m) => m.match === "same_name") && !dupConfirmed) return setState({ busy: false, error: "A client with this name already exists. Confirm it is a different person, or change the name.", done: false });
@@ -78,6 +86,7 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
       await api.post(`/v1/clients/${encodeURIComponent(c.clientId)}/details`, {
         organizationId: activeOrganizationId, firstName: form.first.trim(), lastName: form.last.trim(),
         city: form.city.trim() || null, ...(rules ? { serviceZip: form.zip.trim() } : {}), clientTypeId: form.type || null, caregiverLabel: form.label.trim() || null,
+        ...(seen.current ?? c.updatedAt ? { expectedUpdatedAt: seen.current ?? c.updatedAt } : {}),
       }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
       await refresh();
@@ -85,20 +94,20 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
       setDupConfirmed(false);
       setState({ busy: false, error: null, done: true });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Not saved."), done: false });
+      setState({ busy: false, error: saveFailed(cause), done: false });
     }
   }
   if (!canManage) {
     return (
-      <SummarySection title="Details" summary={`${place ? "" : `City: ${c.city ?? "—"} · `}Type: ${c.clientTypeName ?? "—"} · Code: ${c.clientCode} · Caregivers see: ${c.caregiverDisplayCode ?? c.clientCode}`}>
-        <p className="text-sm text-slate-700">Name and contact changes are made by the office.</p>
+      <SummarySection title="Details" help="The client's office and service location." summary={`${place ? "" : `City: ${c.city ?? "—"} · `}Type: ${c.clientTypeName ?? "—"} · Code: ${c.clientCode} · Caregivers see: ${c.caregiverDisplayCode ?? c.clientCode}`}>
+        <HelpLine>Name and contact changes are made by the office.</HelpLine>
         {place ? null : <div className="mt-2"><ClientOfficeControl clientId={c.clientId} /></div>}
       </SummarySection>
     );
   }
   if (!editing) {
     return (
-      <SummarySection title="Details" id="details" testId="details-readonly" summary={[place ? null : c.city, c.clientTypeName].filter(Boolean).join(" · ") || (place ? "No type" : "No city or type")}>
+      <SummarySection title="Details" help="The client's name, contact and service address." id="details" testId="details-readonly" summary={[place ? null : c.city, c.clientTypeName].filter(Boolean).join(" · ") || (place ? "No type" : "No city or type")}>
         <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
           <div><dt className="text-xs text-slate-600">Name</dt><dd>{clientName(c) ?? "Not set"}</dd></div>
           {place ? null : <div><dt className="text-xs text-slate-600">City</dt><dd>{c.city ?? "—"}</dd></div>}
@@ -108,13 +117,13 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
         </dl>
         {place ? null : <div className="mt-2"><ClientOfficeControl clientId={c.clientId} /></div>}
         <button type="button" className={`mt-2 ${actionBtn}`} onClick={() => { setEditing(true); setState({ busy: false, error: null, done: false }); }}>Edit details</button>
-        {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Saved. The change is in the client&apos;s history.</p> : null}
+        {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Changes saved. The change is in the client&apos;s history.</p> : null}
       </SummarySection>
     );
   }
   return (
     <Card className="p-3" id="details">
-      <h2 className="text-base font-semibold text-slate-950">Edit details</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Edit details</h2><InfoTip label="About Edit details">Changes to the client&apos;s details, recorded in history.</InfoTip></div>
       <span data-testid="edit-impact"><InfoTip label="Help">Changes are recorded in the client&apos;s history. Changing the type can change which caregivers match a care request.</InfoTip></span>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-3 grid gap-3 sm:grid-cols-2">
         <div><label htmlFor="edit-first" className="block text-sm font-medium text-slate-700">First name</label><input id="edit-first" value={form.first} maxLength={80} autoComplete="off" onChange={(e) => set("first")(e.target.value)} className={inputClass} /></div>
@@ -125,7 +134,7 @@ function DetailsCard({ c, canManage }: { c: AdminClient; canManage: boolean }) {
         <div className="sm:col-span-2"><label htmlFor="edit-label" className="block text-sm font-medium text-slate-700">Label caregivers see instead of {c.clientCode} (optional)</label><input id="edit-label" value={form.label} maxLength={40} autoComplete="off" onChange={(e) => set("label")(e.target.value)} className={inputClass} /></div>
         {nameChanged ? <DuplicateWarning matches={dupes.data} confirmed={dupConfirmed} onConfirm={setDupConfirmed} /> : null}
         {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-        <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : "Save details"}</Button><Button type="button" variant="secondary" disabled={state.busy} onClick={() => { setEditing(false); setForm(initial); setDupConfirmed(false); setState({ busy: false, error: null, done: false }); }}>Cancel</Button></div>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save details"}</Button><Button type="button" variant="secondary" disabled={state.busy} onClick={() => confirmLeave(() => { setEditing(false); setForm({ ...initial, zip: savedZip.data ?? "" }); setDupConfirmed(false); setState({ busy: false, error: null, done: false }); }, DETAILS)}>Cancel</Button><UnsavedNote show={dirty && !state.busy} /></div>
       </form>
     </Card>
   );
@@ -141,6 +150,8 @@ function StatusCard({ c }: { c: AdminClient }) {
   const key = useRef(newIdempotencyKey());
   const [endWork, setEndWork] = useState(true);
   const closing = c.status === "active" && status !== "active";
+  const dirty = reason !== "";
+  useUnsavedChanges(dirty);
   // 0167: what ending this client's service touches, shown before anything is saved.
   const impact = useQuery({
     queryKey: ["client-closure-impact", activeOrganizationId, c.clientId],
@@ -159,13 +170,12 @@ function StatusCard({ c }: { c: AdminClient }) {
       await refresh();
       setState({ busy: false, error: null, done: true });
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "Status not changed."), done: false });
+      setState({ busy: false, error: saveFailed(cause), done: false });
     }
   }
   const options = (["active", "inactive", "discharged"] as const).filter((x) => x !== c.status);
   return (
-    <SummarySection title="Status" status={<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[c.status]}`}>{STATUS_LABEL[c.status]}</span>}>
-      <Hint details="Their records and history are kept." show>Inactive and discharged clients cannot be scheduled or visited.</Hint>
+    <SummarySection title="Status" help="The client's status and what it allows. Inactive and discharged clients cannot be scheduled or visited. Their records and history are kept." status={<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[c.status]}`}>{STATUS_LABEL[c.status]}</span>}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-3 space-y-3">
         <fieldset>
           <legend className="text-sm font-medium text-slate-700">Change to</legend>
@@ -185,17 +195,17 @@ function StatusCard({ c }: { c: AdminClient }) {
             </ul>
             {impact.data.draftVisits > 0 ? <p role="alert" className="font-medium text-red-800">A visit is in progress. End or close it first; the status cannot change until then.</p> : null}
             <label className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={endWork} onChange={(e) => { setEndWork(e.target.checked); key.current = newIdempotencyKey(); }} />End the future work now (cancel those shifts and release the hours, end the recurring schedules and assignments)</label>
-            <p>The profile, completed visits, signatures, billing and documents are kept. You can reactivate the client later.</p>
+            <HelpLine label="What is kept">The profile, completed visits, signatures, billing and documents are kept. You can reactivate the client later.</HelpLine>
           </div>
         ) : null}
         <div>
           <label htmlFor="status-reason" className="block text-sm font-medium text-slate-700">Reason</label>
           <input id="status-reason" value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} />
         </div>
-        <Button type="submit" variant="secondary" disabled={state.busy}>{state.busy ? "Saving…" : "Change status"}</Button>
+        <div className="flex flex-wrap items-center gap-2"><Button type="submit" variant="secondary" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Change status"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
       </form>
       {state.error ? <p role="alert" className="mt-2 text-sm text-red-700">{state.error}</p> : null}
-      {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Status changed.</p> : null}
+      {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">Changes saved. Status changed.</p> : null}
     </SummarySection>
   );
 }
@@ -247,6 +257,8 @@ function AddAuthorizationForm({ clientId, onDone }: { clientId: string; onDone: 
   const [rate, setRate] = useState("");
   const [t, setT] = useState<Terms>(emptyTerms);
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const dirty = service !== "" || rate !== "" || !same(t, emptyTerms);
+  useUnsavedChanges(dirty, AUTH);
   const key = useRef(newIdempotencyKey());
   const set = (k: keyof Terms) => (v: string) => { setT((x) => ({ ...x, [k]: v })); key.current = newIdempotencyKey(); };
   async function submit() {
@@ -264,7 +276,7 @@ function AddAuthorizationForm({ clientId, onDone }: { clientId: string; onDone: 
       setState({ busy: false, error: null });
       onDone();
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The authorization was not added.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   return (
@@ -284,7 +296,7 @@ function AddAuthorizationForm({ clientId, onDone }: { clientId: string; onDone: 
         </div>
       ) : null}
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      <div className="sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Adding…" : "Add authorization"}</Button></div>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Add authorization"}</Button><UnsavedNote show={dirty && !state.busy} /></div>
     </form>
   );
 }
@@ -296,11 +308,14 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) 
 function AmendForm({ current, onDone, renewal = false }: { current: AuthorizationVersion; onDone: (r: AmendResult) => void; renewal?: boolean }) {
   const api = useAwsApi();
   const refresh = useRefreshClient();
-  const [t, setT] = useState<Terms>({
+  const [t, setT] = useState<Terms>(() => ({
     payer: current.payer, number: current.authorizationNumber ?? "", hours: minutesAsHours(current.monthlyAuthorizedMinutes),
     start: renewal ? addDays(current.periodEnd, 1) : current.periodStart, end: renewal ? addDays(current.periodEnd, 365) : current.periodEnd, received: renewal ? "" : (current.receivedDate ?? ""), source: renewal ? "" : (current.sourceReference ?? ""),
-  });
+  }));
+  const [start] = useState(t);   // what the form opened with
   const [reason, setReason] = useState("");
+  const dirty = reason !== "" || !same(t, start);
+  useUnsavedChanges(dirty, AUTH);
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const key = useRef(newIdempotencyKey());
   const set = (k: keyof Terms) => (v: string) => { setT((x) => ({ ...x, [k]: v })); key.current = newIdempotencyKey(); };
@@ -316,17 +331,17 @@ function AmendForm({ current, onDone, renewal = false }: { current: Authorizatio
       setState({ busy: false, error: null });
       onDone(r);
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The amendment was not saved.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-3 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
-      {renewal ? <p data-testid="renewal-steps" className="text-sm text-slate-700 sm:col-span-2"><strong>Renewal.</strong> Step 1: enter the new terms (the dates start the day after this authorization ends). Step 2: after you save, review every reserved shift and visit it affects on Authorization changes. Nothing that was held or scheduled is restored or released automatically; a person decides each one.</p> : null}
-      <p className="text-sm text-slate-700 sm:col-span-2">Saves version {current.versionNumber + 1}; version {current.versionNumber} stays in the history. Visits already billed are not changed.</p>
+      {renewal ? <div data-testid="renewal-steps"><HelpLine><strong>Renewal.</strong> Enter the new terms (dates start the day after this one ends), save, then review affected shifts and visits on Authorization changes. Nothing that was held or scheduled is restored or released automatically; a person decides each one.</HelpLine></div> : null}
+      <HelpLine className="sm:col-span-2">Saves version {current.versionNumber + 1}; version {current.versionNumber} stays in the history. Visits already billed are not changed.</HelpLine>
       <TermsFields t={t} set={set} idPrefix={idp} />
       <div className="sm:col-span-2"><label htmlFor={`${idp}-reason`} className="block text-sm font-medium text-slate-700">Reason for the amendment</label><input id={`${idp}-reason`} value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); key.current = newIdempotencyKey(); }} className={inputClass} /></div>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-      <div className="sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Saving…" : `Save version ${current.versionNumber + 1}`}</Button></div>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2"><Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : `Save version ${current.versionNumber + 1}`}</Button><UnsavedNote show={dirty && !state.busy} /></div>
     </form>
   );
 }
@@ -343,21 +358,22 @@ function VoidAuthorization({ authorizationId, onClose }: { authorizationId: stri
   const { activeOrganizationId } = useOrganization();
   const [reason, setReason] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  useUnsavedChanges(reason !== "", AUTH);
   async function save() {
     setState({ busy: true, error: null });
     try {
       await api.post(`/v1/authorizations/${encodeURIComponent(authorizationId)}/void`, { organizationId: activeOrganizationId, reason: reason.trim() });
       await refresh();
       onClose();
-    } catch (cause) { setState({ busy: false, error: message(cause, "The authorization was not voided.") }); }
+    } catch (cause) { setState({ busy: false, error: saveFailed(cause) }); }
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-2 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" aria-label="Void authorization">
       <p>Void an authorization entered in error. All versions are kept and Records history can restore it.</p>
-      <p>Refused if visits were recorded under it or shifts still hold its hours: amend it instead.</p>
+      <HelpLine>Refused if visits were recorded under it or shifts still hold its hours: amend it instead.</HelpLine>
       <label htmlFor="void-reason" className="block font-medium">Reason</label>
       <input id="void-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className={inputClass} />
-      <div className="flex gap-2"><Button type="submit" variant="secondary" disabled={state.busy || reason.trim().length < 3}>{state.busy ? "Saving…" : "Void authorization"}</Button><Button type="button" variant="secondary" onClick={onClose}>Back</Button></div>
+      <div className="flex gap-2"><Button type="submit" variant="secondary" disabled={state.busy || reason.trim().length < 3}>{state.busy ? "Saving..." : "Void authorization"}</Button><Button type="button" variant="secondary" onClick={() => confirmLeave(onClose, AUTH)}>Back</Button><UnsavedNote show={reason !== "" && !state.busy} /></div>
       {state.error ? <p role="alert" className="text-red-700">{state.error}</p> : null}
     </form>
   );
@@ -437,7 +453,7 @@ function AuthorizationsCard({ clientId }: { clientId: string }) {
   const attention = none || worst !== null || rows.some((b) => b.expiringSoon);
   const left = (b: (typeof rows)[number]) => hoursLeftLine(leftOf(b)).text;
   return (
-    <SummarySection title="Authorizations" defaultOpen hideSummaryWhenOpen
+    <SummarySection title="Authorizations" help="Authorized, used and remaining hours for a chosen month." defaultOpen hideSummaryWhenOpen
       status={none ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">None</span> : worst ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${worst === "critical" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>{worst === "critical" ? "Critical" : "Near limit"}</span> : rows.length > 0 && attention ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">Ending soon</span> : undefined}
       summary={rows.length > 0 ? rows.map((b) => `${b.serviceName}: ${left(b)}`).join(" · ") : undefined}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -445,7 +461,7 @@ function AuthorizationsCard({ clientId }: { clientId: string }) {
           <label htmlFor="balance-month" className="text-sm font-medium text-slate-700">Hours for month</label>
           <input id="balance-month" type="month" value={month} onChange={(e) => setMonth(e.target.value || agencyMonth(tz))} className="rounded-lg border border-slate-200 px-2 py-1 text-sm md:min-h-8" />
         </div>
-        {canUpdate ? <Button type="button" variant="secondary" className="md:min-h-8 md:py-0" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>{adding ? "Close" : "Add authorization"}</Button> : null}
+        {canUpdate ? <Button type="button" variant="secondary" className="md:min-h-8 md:py-0" onClick={() => confirmLeave(() => setAdding((a) => !a), AUTH)} aria-expanded={adding}>{adding ? "Close" : "Add authorization"}</Button> : null}
       </div>
       {adding ? <AddAuthorizationForm clientId={clientId} onDone={() => setAdding(false)} /> : null}
       {balances.isError ? <p role="alert" className="mt-2 text-sm text-red-700">{(balances.error as Error).message}</p> : null}
@@ -504,6 +520,7 @@ export function ClientDetailPage() {
   const canManage = hasPermission("clients.manage") && hasPermission("clients.names.manage");
   return (
     <div className="max-w-6xl space-y-3">
+      <LeaveGuard page="this client" />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link to="/clients" className={linkClass}>← All clients</Link>
         <h1 className="text-xl font-bold text-slate-950">{clientName(c) ?? "Name not set"}</h1>

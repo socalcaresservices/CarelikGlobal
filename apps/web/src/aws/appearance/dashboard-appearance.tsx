@@ -4,6 +4,8 @@ import { ChartView } from "../ui/chart";
 import { CHART_KINDS, CHART_KIND_HELP, CHART_KIND_LABEL, resolveChart, type ChartKind } from "./appearance";
 import { useDashboardAppearance, type DashboardChartStyle, type DashboardPalette } from "./appearance-hooks";
 import { CHART_PALETTES, DEFAULT_CUSTOM, colorProblem, contrastOnWhite, type ChartPaletteKey } from "./chart-palettes";
+import { InfoTip } from "../ui/info-tip";
+import { HelpLine } from "../ui/help-line";
 
 const SAMPLE = [
   { label: "Personal care", value: 42, display: "42 h" },
@@ -43,8 +45,7 @@ export function DashboardAppearanceControls() {
   return (
     <section className="space-y-3 rounded-og border border-og-line bg-og-card p-3" aria-label="Dashboard charts" data-testid="chart-settings">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">Chart settings</h2>
-        <p className="text-xs text-og-sub">Personal: only you see these. The agency&apos;s default chart type is under Agency defaults.</p>
+        <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold">Chart settings</h2><InfoTip label="About Chart settings">Personal: only you see these. The agency&apos;s default is under Agency defaults. Each color needs at least 3:1 contrast on white. Warnings, statuses, text and buttons keep their own colors.</InfoTip></div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-3">
@@ -88,7 +89,6 @@ export function DashboardAppearanceControls() {
                   {problems[i] ? <span role="alert" className="text-xs text-red-700" data-testid="custom-problem">{problems[i]}</span> : <span className="text-xs text-og-sub">Contrast {contrastOnWhite(c).toFixed(1)}:1</span>}
                 </div>
               ))}
-              <p className="text-xs text-og-sub">Each color needs at least 3:1 contrast on a white page so charts stay visible. Warnings, statuses, text and buttons keep their own colors.</p>
             </fieldset>
           ) : null}
         </div>
@@ -98,7 +98,7 @@ export function DashboardAppearanceControls() {
             <p className="mb-2 text-xs font-semibold text-og-ink">Worked hours by service (sample figures)</p>
             <ChartView data={SAMPLE} kind={previewKind} colors={previewColors} />
           </div>
-          {kind === "line" ? <p className="text-xs text-og-sub" data-testid="preview-note">Line charts show change over time. Where a chart shows separate groups or parts of a whole, it is drawn as bars and says so.</p> : null}
+          {kind === "line" ? <div data-testid="preview-note"><HelpLine>Line charts show change over time. Where a chart shows separate groups or parts of a whole, it is drawn as bars and says so.</HelpLine></div> : null}
         </div>
       </div>
       {message ? <p role={message.tone === "error" ? "alert" : "status"} className={`text-sm ${message.tone === "error" ? "text-red-700" : "text-emerald-800"}`} data-testid="chart-save-message">{message.text}</p> : null}

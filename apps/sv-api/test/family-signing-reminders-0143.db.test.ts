@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, endedVisit, freshClient, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { approveForService, asActor, createTestDb, endedVisit, freshClient, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { runNotifySweep, type EmailMessage } from "../src/notify";
 import { createHandler } from "../src/handler";
 import { MemoryEvidenceStore } from "../src/evidence";
@@ -30,6 +30,7 @@ async function inviteSigner(client: string, email: string, relationship: string,
 
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true }); w = await seedWorld(db, 2100);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
   for (const f of readdirSync(new URL("../../../infra/aws/db/pending/migrations/", import.meta.url)).filter((x) => x.endsWith(".sql")).sort()) {
     const c = await db.admin.connect();
     try { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(`../../../infra/aws/db/pending/migrations/${f}`, import.meta.url), "utf8")); await c.query("reset role"); await c.query("commit"); }

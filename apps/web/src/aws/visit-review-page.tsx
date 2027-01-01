@@ -2,6 +2,7 @@
 // Opening this page changes nothing. A review decision is a separate, audited
 // record with a reason; it never creates a signature, never raises billable
 // minutes, and never approves billing (that stays a separate human step).
+import { RecordOffice } from "./record-office";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -216,7 +217,7 @@ export function VisitReviewPage() {
     <div className="space-y-3">
       <div>
         <Link to="/service-verification/reports" className="text-sm text-slate-600 underline">Visit records</Link>
-        <h1 className="mt-1 text-xl font-semibold text-slate-950">{v.clientName ?? v.clientCode}</h1>
+        <div className="flex items-center gap-1.5 mt-1"><h1 className="text-xl font-semibold text-slate-950">{v.clientName ?? v.clientCode}<RecordOffice clientId={v.clientId} /></h1><InfoTip label={`About ${v.clientName ?? v.clientCode}`}>One visit: its times, confirmation, review and billing state.</InfoTip></div>
         <p className="mt-1">
           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${inReview && !v.decision ? "bg-amber-50 text-amber-900 ring-1 ring-amber-200" : "bg-slate-100 text-slate-700"}`}>
             {v.billingState
@@ -247,7 +248,7 @@ export function VisitReviewPage() {
 
       {inReview ? (
         <Card className="space-y-3 p-3">
-          <h2 className="text-base font-semibold text-slate-950">Why this visit needs review</h2>
+          <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Why this visit needs review</h2></div>
           <ul className="list-disc space-y-1 pl-5 text-sm text-slate-800">
             {v.reviewReasons.map((r) => <li key={r}>{reasonText(r, v)}</li>)}
           </ul>

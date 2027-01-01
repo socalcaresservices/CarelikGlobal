@@ -40,11 +40,14 @@ export function composeEmail(row: { to_email: string; subject: string; body: str
   return { to: row.to_email, subject: row.subject, text, html, deliveryId: row.delivery_id };
 }
 
+/** Dates read 12/29/2026 in emails as in the app (OD-1229-02). */
+const usDates = (s: string) => s.replace(/(\d{4})-(\d{2})-(\d{2})/g, "$2/$3/$1");
+
 /** The daily coverage digest (0128): counts, client codes, dates and what to fix. No name, address, ZIP or contact. One link back to the Coverage Readiness page. */
 export function composeCoverageDigest(row: { to_email: string; delivery_id: string; report_date: string | Date; blocking_count: number; warning_count: number; shifts_affected: number; rows: Array<Record<string, any>>; agency_name?: string }, appOrigin: string): EmailMessage {
-  const date = typeof row.report_date === "string" ? row.report_date.slice(0, 10) : row.report_date.toISOString().slice(0, 10);
+  const date = usDates(typeof row.report_date === "string" ? row.report_date.slice(0, 10) : row.report_date.toISOString().slice(0, 10));
   const url = `${appOrigin}/coverage-readiness`;
-  const lines = (row.rows ?? []).slice(0, 25).map((r) => `${r.severity === "blocking" ? "FIX" : "Note"} · ${String(r.startsAt ?? "all shifts").replace("T", " ")} · ${r.clientCode ?? "agency"} · ${r.title}. ${r.fix}`);
+  const lines = (row.rows ?? []).slice(0, 25).map((r) => `${r.severity === "blocking" ? "FIX" : "Note"} · ${usDates(String(r.startsAt ?? "all shifts")).replace("T", " ")} · ${r.clientCode ?? "agency"} · ${r.title}. ${r.fix}`);
   const more = (row.rows ?? []).length > 25 ? `\n…and ${(row.rows ?? []).length - 25} more in the app.` : "";
   const subject = `Coverage Readiness: ${row.blocking_count} problem${row.blocking_count === 1 ? "" : "s"} stop open-shift alerts (${date})`;
   const text = `${row.agency_name ?? "Your agency"}: ${row.blocking_count} problem${row.blocking_count === 1 ? "" : "s"} will stop open-shift alerts reaching caregivers, and ${row.warning_count} other note${row.warning_count === 1 ? "" : "s"}, across ${row.shifts_affected} shift${row.shifts_affected === 1 ? "" : "s"}.\n\n${lines.join("\n")}${more}\n\nFix them here: ${url}\n\nThis report is sent because the agency owner turned the daily coverage report on.`;
@@ -60,7 +63,7 @@ export function composeFamilySigningEmail(row: { to_email: string; delivery_id: 
   const url = `${appOrigin}/portal`;
   const line = es ? (n === 1 ? "Una visita espera su revisión y firma." : `${n} visitas esperan su revisión y firma.`) : (n === 1 ? "A visit is waiting for your review and signature." : `${n} visits are waiting for your review and signature.`);
   const cta = es ? "Inicie sesión para revisar" : "Sign in to review";
-  const why = es ? "Recibe este mensaje porque su agencia lo autorizó a firmar visitas completadas." : "You receive this because your agency authorised you to sign completed visits.";
+  const why = es ? "Recibe este mensaje porque su agencia lo autorizó a firmar visitas completadas." : "You receive this because your agency authorized you to sign completed visits.";
   const text = `${line}\n\n${cta}: ${url}\n\n${why}`;
   const html = `<!doctype html><html lang="${es ? "es-US" : "en"}"><body style="font-family:Arial,Helvetica,sans-serif;color:#1d2a2e;line-height:1.5"><p style="font-size:18px;font-weight:700">${esc(subject)}</p><p>${esc(line)}</p><p><a href="${esc(url)}">${esc(cta)}</a></p><p style="font-size:12px;color:#556">${esc(why)}</p></body></html>`;
   return { to: row.to_email, subject, text, html, deliveryId: row.delivery_id };

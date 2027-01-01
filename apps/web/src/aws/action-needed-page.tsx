@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { OfficeChangeRequests } from "./change-requests";
 import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@carelik/ui";
@@ -9,9 +10,10 @@ import { useAwsApi } from "./aws-workspace";
 import { CATEGORY_LABEL, QUEUE_GROUPS, issueCaregiver, issueClient, issueCalendar, issueDestination, KIND_LABEL, QUEUE_LABEL, reasonPhrase, SEVERITY_TONE, type ActionIssue, type IssueList } from "./action-issues";
 import { classifyIssue, TIERS } from "./action-queue";
 import { useNow } from "./home-data";
+import { BackupReminderLine } from "./continuity-page";
+import { useBackupReminder } from "./continuity-pack";
 import { TONE } from "./attention";
 import { Disclosure } from "./ui/disclosure";
-import { ShortHelp } from "./help-text";
 import { AuditList } from "./ui/audit-list";
 import { PageHeader } from "./ui/page-header";
 import type { NotificationSettings } from "./notifications";
@@ -20,6 +22,8 @@ import { InfoTip } from "./ui/info-tip";
 import { ConcurrentCareActionSection } from "./concurrent-care-panel";
 import { OperationalExceptionsSection, OverrideSettingsSection } from "./operational-overrides-panel";
 import { useServiceDeliveryAvailable } from "./home-labels-data";
+import { HelpLine } from "./ui/help-line";
+import { RecordOffice } from "./record-office";
 
 const PAGE = 25;
 interface Filters { queue: string; category: string; severity: string; client: string; caregiver: string; service: string }
@@ -50,6 +54,7 @@ function IssueCard({ issue }: { issue: ActionIssue }) {
         <p className="min-w-0 flex-1 basis-[10rem] break-words text-sm font-semibold text-og-ink">
           {KIND_LABEL[issue.kind] ?? issue.kind}{who ? ` · ${who}` : ""}{phrase ? <span className="font-normal text-og-sub"> · {phrase}</span> : null}
           <span className="sr-only"> {issue.recommendedAction}</span>
+          <RecordOffice clientId={issue.clientId} code={issue.clientCode} />
         </p>
         <p className="basis-full text-xs text-og-sub md:basis-auto" data-testid="issue-deadline">
           {issue.deadline ? `${issue.severity === "critical" ? "Was due" : "Due"} ${formatNumericDate(issue.deadline)} ${formatClockTime(issue.deadline)}` : "No deadline"}
@@ -116,7 +121,7 @@ export function DeadlineSettings() {
   return (
     <Disclosure summary="Follow-up deadlines" >
       <div className="space-y-1.5" data-testid="deadline-settings">
-        <ShortHelp className="text-sm text-og-sub" details="These only decide when an item moves to the urgent view. A deadline never approves, signs or bills anything. A stricter payer or regulatory deadline is not set up here.">A deadline can be shorter than the default, never longer.</ShortHelp>
+        <HelpLine label="Deadline limits" details={"These only decide when an item moves to the urgent view. A deadline never approves, signs or bills anything. A stricter payer or regulatory deadline is not set up here."}>A deadline can be shorter than the default, never longer.</HelpLine>
         {canEdit ? (
           <>
             {field("Client confirmation", "c", s.confirmationOverdueHours, s.defaults.confirmationOverdueHours)}
@@ -127,7 +132,7 @@ export function DeadlineSettings() {
             </label>
             <Button type="button" className="min-h-11" loading={state.busy} disabled={state.busy} onClick={() => void save()}>Save the deadlines</Button>
             {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-            {state.done ? <p role="status" className="text-sm text-emerald-800">Saved. The lists below use the new deadlines.</p> : null}
+            {state.done ? <p role="status" className="text-sm text-emerald-800">Changes saved. The lists below use the new deadlines.</p> : null}
           </>
         ) : <p className="text-sm text-og-sub">Client confirmation {s.confirmationOverdueHours} h · administrator review {s.reviewOverdueHours} h · document review {s.documentReviewOverdueHours} h. Only the owner can change them.</p>}
         {s.history.length ? <ul className="text-xs text-og-sub">{s.history.map((h, n) => <li key={n}>{formatNumericDate(h.changedAt)} · {h.changedByName ?? "Someone"}: {h.reason}</li>)}</ul> : null}
@@ -165,7 +170,7 @@ export function NotificationSettingsCard() {
   return (
     <Disclosure summary="Notifications">
       <div className="space-y-1.5" data-testid="notification-settings">
-        <ShortHelp className="text-sm text-og-sub" details="In-app only. Critical items always notify the staff who can see them. Routine items stay listed here and never notify. No email, text or push message is sent.">Urgent items: {s.urgentInApp ? "notify" : "do not notify"}.</ShortHelp>
+        <HelpLine important details={"In-app only. Critical items always notify the staff who can see them. Routine items stay listed here and never notify. No email, text or push message is sent."}>Urgent items: {s.urgentInApp ? "notify" : "do not notify"}.</HelpLine>
         {canEdit ? (
           <>
             <label className="block text-sm font-medium text-og-ink">Why are you changing it? (kept on record)
@@ -173,7 +178,7 @@ export function NotificationSettingsCard() {
             </label>
             <Button type="button" className="min-h-11" loading={state.busy} disabled={state.busy} onClick={() => void save(!s.urgentInApp)}>{s.urgentInApp ? "Stop Urgent notifications" : "Turn Urgent notifications on"}</Button>
             {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
-            {state.done ? <p role="status" className="text-sm text-emerald-800">Saved.</p> : null}
+            {state.done ? <p role="status" className="text-sm text-emerald-800">Changes saved.</p> : null}
           </>
         ) : <p className="text-sm text-og-sub">Only the owner can change this.</p>}
       </div>
@@ -198,6 +203,7 @@ export function ActionNeededPage() {
   // `?tier=` is the Dashboard tier line (Urgent, Upcoming within 7 days, Historical backlog, Later). It uses the same classification as the Dashboard and Scheduling (action-queue.ts).
   const tierDef = TIERS.find((t) => t.key === search.get("tier")) ?? null;
   const nowMs = useNow();
+  const backupReminder = useBackupReminder();
   const params = { organizationId: activeOrganizationId, queue: f.queue || undefined, category: group ? undefined : f.category || undefined, severity: f.severity || undefined, clientId: f.client || undefined, caregiverRecordId: f.caregiver || undefined, serviceId: f.service || undefined, limit: group || tierDef ? "200" : String(PAGE * pages), offset: "0" };
   const q = useQuery({ queryKey: ["action-issues", params], enabled: !!activeOrganizationId, refetchInterval: 5 * 60_000, queryFn: async () => api.get<IssueList>("/v1/action-issues", params as Record<string, string | undefined>) });
   const all = useQuery({ queryKey: ["action-issues", "options", activeOrganizationId], enabled: !!activeOrganizationId, queryFn: async () => api.get<IssueList>("/v1/action-issues", { organizationId: activeOrganizationId, limit: "200" }) });
@@ -236,9 +242,11 @@ export function ActionNeededPage() {
   })();
   return (
     <div className="space-y-3">
-      <PageHeader title="Action needed" lead="Most urgent first. Each item links to its next step. Hover or focus a row for the full recommended action." action={data ? <span className="text-sm font-semibold text-og-ink" data-testid="issue-counts">{data.counts.actionNeeded} need action</span> : undefined} />
+      <PageHeader title="Action needed" action={data ? <span className="text-sm font-semibold text-og-ink" data-testid="issue-counts">{data.counts.actionNeeded} need action</span> : undefined} />
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">The list could not be loaded. Check your connection, then <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>Retry</button>.</p> : null}
+      {backupReminder ? <BackupReminderLine text={backupReminder} /> : null}
+      <OfficeChangeRequests />
       <nav aria-label="Action needed views" className="flex flex-wrap gap-1.5 text-sm" data-testid="tier-tabs">
         {[{ key: "", label: "All" }, ...TIERS.map((t) => ({ key: t.key, label: t.label }))].map((t) => {
           const active = (tierDef?.key ?? "") === t.key && !group;
@@ -247,12 +255,10 @@ export function ActionNeededPage() {
       </nav>
       {tierDef ? <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="tier-filter">
         <span className="rounded-full border border-og-ink bg-og-ink px-3 py-1 text-white">{tierDef.label}: {data ? data.issues.length : "…"}</span>
-        <span className="text-og-sub">{tierDef.hint}. The same classification as the Dashboard and Scheduling.</span>
         <Link className="font-semibold text-og-link underline" to="/action-needed">Show everything</Link>
       </p> : null}
       {group ? <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="group-filter">
         <span className="rounded-full border border-og-ink bg-og-ink px-3 py-1 text-white">{group.label}: {data ? data.issues.length : "…"}</span>
-        <span className="text-og-sub">Critical and Urgent items in this group, the same list as the Dashboard chip.</span>
         <Link className="font-semibold text-og-link underline" to="/action-needed">Show everything</Link>
       </p> : null}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-6" data-testid="issue-filters">
@@ -263,7 +269,7 @@ export function ActionNeededPage() {
         {sel("Caregiver", "caregiver", options.caregivers)}
         {sel("Service", "service", options.services)}
       </div>
-      {data && data.issues.length === 0 ? <p role="status" className="rounded-og border border-og-line bg-og-card px-3 py-2 text-sm text-og-sub">{!filtered ? "Nothing needs action right now." : "Nothing matches these filters. Clear a filter to see more."}</p> : null}
+      {data && data.issues.length === 0 ? <p role="status" className="rounded-og border border-og-line bg-og-card px-3 py-2 text-sm text-og-sub">{!filtered ? (backupReminder ? "Nothing else needs action right now." : "Nothing needs action right now.") : "Nothing matches these filters. Clear a filter to see more."}</p> : null}
       {data && data.issues.length > 0 ? (
         <>
           {groups.map((g) => {
@@ -297,9 +303,9 @@ export function ActionNeededPage() {
       <ConcurrentCareActionSection enabled={ccAvailable && hasPermission("concurrent_care.approve")} />
       <p className="text-sm text-og-sub"><Link className="font-semibold text-og-link underline" to="/settings/action-needed">Follow-up deadlines and notifications</Link> are in Settings.</p>
       <Disclosure summary="How this list is built">
-        <InfoTip label="Help">Each problem has one stable identity, so it is the same issue on Home, Scheduling and here; two problems on one visit stay two issues. Nothing here assigns anyone, approves a visit or sends a bill.</InfoTip>
-        <InfoTip label="Help">Critical: care is blocked now, or an uncovered shift has started. Urgent: inside the follow-up window or past a deadline. Routine: waiting inside its deadline; routine queues are never added to the action total.</InfoTip>
-        <InfoTip label="Help">Over the monthly authorization is Urgent, never Critical by itself: all worked time is kept and paid, the time over the limit is not billed, and it clears when hours are back within the authorization.</InfoTip>
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>One identity per problem</span><InfoTip label="Help">Each problem has one stable identity, so it is the same issue on Home, Scheduling and here; two problems on one visit stay two issues. Nothing here assigns anyone, approves a visit or sends a bill.</InfoTip></div>
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>Urgency levels</span><InfoTip label="Help">Critical: care is blocked now, or an uncovered shift has started. Urgent: inside the follow-up window or past a deadline. Routine: waiting inside its deadline; routine queues are never added to the action total.</InfoTip></div>
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-og-sub"><span>Over authorization</span><InfoTip label="Help">Over the monthly authorization is Urgent, never Critical by itself: all worked time is kept and paid, the time over the limit is not billed, and it clears when hours are back within the authorization.</InfoTip></div>
       </Disclosure>
     </div>
   );

@@ -70,7 +70,10 @@ describe("Authorization Worklist", () => {
     expect(within(screen.getByTestId("hours-summary")).getByText("Authorized (hours)").nextSibling).toHaveTextContent("30");        // 3 x 600 min
     expect(within(screen.getByRole("region", { name: "By office" })).getByText("Temecula")).toBeInTheDocument();
     expect(within(rows[0]!).getByText("No authorization")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "Authorization worklist" })).toBeInTheDocument();
+    // This person may open only the worklist under Clients, so the Clients line opens it (with more pages it would be one of the tabs).
+    const line = within(await screen.findByRole("navigation", { name: "Main" })).getByRole("link", { name: "Clients" });
+    expect(line).toHaveAttribute("href", "/authorizations/worklist");
+    expect(line).toHaveAttribute("aria-current", "page");
   });
   it("a status card filters on the server and the other filters are sent as chosen", async () => {
     const { requests } = renderPage();

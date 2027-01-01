@@ -1,6 +1,7 @@
 // Client schedule report: every shift for ONE client in a date range, with coverage, printable and exportable (CSV / Excel).
 // Read only. It uses the same shifts the Schedule page shows (GET /v1/shifts with the client and range); nothing here changes a shift.
 // "Family copy" shows caregiver FIRST names only and no codes, so the page can be printed or sent to a family.
+import { RecordOffice } from "./record-office";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
@@ -12,6 +13,7 @@ import { ExportMenu } from "./export-menu";
 import { nameWithCode } from "./name-label";
 import { dayLabel, hoursText, reportRows } from "./client-schedule-rows";
 import type { Shift } from "./schedule-page";
+import { InfoTip } from "./ui/info-tip";
 
 const MAX_DAYS = 92;
 const input = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
@@ -59,8 +61,7 @@ export function ClientScheduleReportPage() {
   return (
     <div className="space-y-4">
       <div className="print:hidden">
-        <h1 className="text-xl font-semibold text-slate-950">Client schedule</h1>
-        <p className="mt-1 text-sm text-slate-700">Every shift for one client in a date range, with who covers it. Print it or download it. Nothing here changes a shift.</p>
+        <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-slate-950">Client schedule</h1><InfoTip label="About Client schedule">Every shift for one client in a date range, with who covers it. Every shift for one client in a date range, with who covers it. Print it or download it. Nothing here changes a shift.</InfoTip></div>
         <div className="mt-3 grid gap-3 sm:grid-cols-4">
           <label className="block text-sm font-medium text-slate-700 sm:col-span-2">Client
             <select className={input} value={clientId} onChange={(e) => setClientId(e.target.value)}>
@@ -91,8 +92,9 @@ export function ClientScheduleReportPage() {
       {enabled && shifts.isSuccess && rows.length === 0 ? <p className="text-sm text-slate-700">No shifts for this client between these dates.</p> : null}
       {rows.length > 0 ? (
         <Card className="p-4">
-          <h2 className="text-lg font-semibold text-slate-950" data-testid="report-title">{title}: schedule{chosenService ? ` (${serviceChoices.find(([id]) => id === chosenService)?.[1]})` : ""}</h2>
+          <div className="flex items-center gap-1.5"><h2 className="text-lg font-semibold text-slate-950" data-testid="report-title">{title}: schedule{chosenService ? ` (${serviceChoices.find(([id]) => id === chosenService)?.[1]})` : ""}</h2></div>
           <p className="text-sm text-slate-700">{dayLabel(from)} to {dayLabel(to)}</p>
+          {family ? null : <RecordOffice clientId={clientId} />}
           <p className="mt-1 text-sm text-slate-900" data-testid="report-totals">{totals.shifts} shift{totals.shifts === 1 ? "" : "s"} · {hoursText(totals.hours)} hours · {totals.covered} covered · {totals.open} not covered yet</p>
           <div className="mt-3 overflow-x-auto">
             <table className="min-w-full text-left text-sm" aria-label="Client schedule">

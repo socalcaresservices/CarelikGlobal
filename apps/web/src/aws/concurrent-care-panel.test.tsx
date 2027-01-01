@@ -16,17 +16,22 @@ const base = (ov = overview(), extra: Record<string, () => Response> = {}) => ({
   "GET /v1/utilisation": () => json(200, { settings: null, rows: [] }), "GET /v1/service-concurrent-care": () => json(200, { services: [{ serviceId: SVC, allowsConcurrentCare: true }] }),
   "GET /v1/concurrent-care": () => json(200, ov), "GET /v1/concurrent-care/hours": () => json(200, { rows: [] }), ...extra });
 const PERMS = ["authorizations.read", "concurrent_care.approve"];
+/** The Services page shows the strip; the approvals screen opens from it (mockup S5). */
+const openApprovals = async () => fireEvent.click(await screen.findByRole("button", { name: "View approvals" }, { timeout: 15000 }));
 
 describe("Concurrent Care panel", () => {
   it("lists the management queue with the overdue urgent item; billing hours are shown", async () => {
     renderAws("/services", PERMS, base(), "manager");
+    await openApprovals();
     const q = await screen.findByTestId("cc-queue", {}, { timeout: 15000 });
     expect(q).toHaveTextContent("Urgent overlap waiting for a decision"); expect(q).toHaveTextContent("Overdue"); expect(q).toHaveTextContent("OG-TEST01");
   }, 40000);
   it("no reason is preselected; Emergency needs an explanation; billing defaults to Pending Billing Review; payer evidence appears only for concurrent billing and is disabled without billing permission", async () => {
     const { calls } = renderAws("/services", PERMS, base(overview(), { "POST /v1/concurrent-care/commands": () => json(200, { approvalId: "x" }) }), "manager");
+    await openApprovals();
     fireEvent.click(await screen.findByRole("tab", { name: "Approvals" }, { timeout: 15000 }));
     const form = await screen.findByTestId("cc-approval-form");
+    expect(within(form).getByRole("button", { name: "Approve overlapping care" })).toBeDisabled();   // nothing entered yet
     const reason = within(form).getByLabelText("Reason") as HTMLSelectElement;
     expect(reason.value).toBe("");
     expect(within(form).getByLabelText("Note (optional)")).toBeInTheDocument();
@@ -51,6 +56,7 @@ describe("Concurrent Care panel", () => {
   }, 60000);
   it("with billing permission the evidence fields appear for payer-authorized concurrent billing", async () => {
     renderAws("/services", [...PERMS, "billing.approve"], base(overview({ permissions: { approve: true, reasons: false, configure: false, billing: true, record_urgent: true } })), "manager");
+    await openApprovals();
     fireEvent.click(await screen.findByRole("tab", { name: "Approvals" }, { timeout: 15000 }));
     const form = await screen.findByTestId("cc-approval-form");
     fireEvent.click(within(form).getByLabelText(/Payer-authorized concurrent billing/));
@@ -59,13 +65,23 @@ describe("Concurrent Care panel", () => {
   }, 40000);
   it("reasons can be managed only with the reasons permission; review time only with configuration permission", async () => {
     renderAws("/services", PERMS, base(), "manager");
+    await openApprovals();
     fireEvent.click(await screen.findByRole("tab", { name: "Reasons and settings" }, { timeout: 15000 }));
     expect(screen.queryByTestId("cc-reasons")).toBeNull(); expect(screen.queryByTestId("cc-review-hours")).toBeNull();
     expect(screen.getByText(/reviewed within 24 hours/)).toBeInTheDocument();
     cleanup();
     renderAws("/services", [...PERMS, "services.manage", "concurrent_care.reasons"], base(overview({ permissions: { approve: true, reasons: true, configure: true, billing: false, record_urgent: true } })), "organization_owner");
+    await openApprovals();
     fireEvent.click(await screen.findByRole("tab", { name: "Reasons and settings" }, { timeout: 15000 }));
     expect(await screen.findByTestId("cc-reasons")).toBeInTheDocument(); expect(screen.getByTestId("cc-review-hours")).toBeInTheDocument();
+    // The review-time form follows the shared save pattern: off until something changes, then "Unsaved changes".
+    const hours = within(screen.getByTestId("cc-review-hours"));
+    expect(hours.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    fireEvent.change(hours.getByLabelText(/reviewed within/), { target: { value: "12" } });
+    expect(hours.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    expect(hours.getByText("Unsaved changes")).toBeInTheDocument();
+    fireEvent.change(hours.getByLabelText(/reviewed within/), { target: { value: "24" } });
+    expect(hours.getByRole("button", { name: "Save changes" })).toBeDisabled();
   }, 60000);
   it("an agency without the feature, or a person with no Concurrent Care permission, sees no panel", async () => {
     renderAws("/services", ["authorizations.read"], base(overview(), { "GET /v1/concurrent-care": () => json(403, { error: { code: "forbidden", message: "no" } }) }), "manager");

@@ -7,7 +7,7 @@ import { useAwsApi } from "./aws-workspace";
 import { ACCOUNT_STATUS_BADGE, ACCOUNT_STATUS_HELP, ACCOUNT_STATUS_LABEL, isAccountStatus, roleLabel } from "./account-status";
 import { WORK_STATUS_BADGE, WORK_STATUS_LABEL, type WorkStatus } from "./care-team-admin";
 import { SendSignInLink } from "./readiness/send-signin-link";
-import { HelpLine } from "./ui/help-line";
+import { InfoTip } from "./ui/info-tip";
 
 
 interface Account {
@@ -113,8 +113,7 @@ export function AccountsPage() {
   return (
     <div className="w-full space-y-3" data-testid="accounts-page">
       <div>
-        <h1 className="text-xl font-semibold text-slate-950">Accounts</h1>
-        <HelpLine details="You can enable a person again. Passwords are never shown here.">See who can sign in. Disabling stops sign-in; records, shifts and visit history are kept. People, their types and their roles are managed under Staff and Care Team.</HelpLine>
+        <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-slate-950">Accounts</h1><InfoTip label="About Accounts">See who can sign in. Disabling stops sign-in; records, shifts and visit history are kept. People, their types and roles are managed under Staff and Care Team. You can enable a person again. Passwords are never shown here.</InfoTip></div>
       </div>
       {accounts.data ? (
         <div className="grid grid-cols-2 gap-2 md:grid-cols-5" data-testid="account-stats">
@@ -176,7 +175,7 @@ export function AccountsPage() {
                   <p className="text-sm text-slate-700"><span className="text-xs text-slate-500 md:hidden">Role: </span>{roleLabel(a.role)}</p>
                   <div className="mt-1 md:mt-0">
                     <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${status ? ACCOUNT_STATUS_BADGE[status] : "bg-slate-100 text-slate-800"}`}>Sign-in: {status ? ACCOUNT_STATUS_LABEL[status] : a.accountStatus}</span>
-                    {status && ACCOUNT_STATUS_HELP[status] ? <p className="mt-0.5 text-xs text-slate-600">{ACCOUNT_STATUS_HELP[status]}</p> : null}
+                    {status && ACCOUNT_STATUS_HELP[status] ? <InfoTip label={`About ${ACCOUNT_STATUS_LABEL[status]}`} className="ml-1">{ACCOUNT_STATUS_HELP[status]}</InfoTip> : null}
                   </div>
                   <div className="mt-1 text-xs text-slate-700 md:mt-0">
                     {a.workStatus ? (

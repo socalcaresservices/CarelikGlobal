@@ -47,7 +47,7 @@ export async function createTestDb(options: MigrationOptions = {}): Promise<Test
   });
   const client = await admin.connect();
   try {
-    await migrate(client, () => {}, { includeLiveTest: process.env.OGEVIA_TEST_LIVE_BASELINE === "0102", ...options });
+    await migrate(client, () => {}, { includeLiveTest: process.env.OGEVIA_TEST_LIVE_BASELINE === "0102" || process.env.OGEVIA_TEST_WITH_LIVE === "1", ...options });
   } finally {
     client.release();
   }
@@ -661,6 +661,21 @@ export async function visitRow(db: TestDb, id: string) {
       id,
     ])
   ).rows[0] as Record<string, unknown>;
+}
+
+/**
+ * A real service approval (0042), recorded by the agency's Owner through the product function. With 0170 nobody can be newly assigned to a
+ * service they are not approved for. `caregiver` is the signed-in user or the caregiver record id. Does nothing if an approval is already in force.
+ */
+export async function approveForService(db: TestDb, w: World, caregiver: Actor | string, serviceId: string): Promise<void> {
+  const org = w.orgA;   // the seeded second agency has no Owner, so it cannot record approvals
+  const rec = (await db.admin.query<{ id: string; approved: boolean }>(
+    `select r.id, ogevia.service_approval_status($1, r.id, $3::uuid, now(), now()) = 'approved' as approved
+       from ogevia.caregiver_records r where r.organization_id = $1 and (r.linked_user_id::text = $2 or r.id::text = $2)`,
+    [org, typeof caregiver === "string" ? caregiver : caregiver.userId, serviceId])).rows[0];
+  if (!rec || rec.approved) return;
+  await asActor(db, w.ownerA.sub, (c) => c.query(
+    "select ogevia_api.approve_caregiver_service($1,$2,$3,current_date - 400,null,'Synthetic fixture approval')", [org, rec.id, serviceId]));
 }
 
 /**

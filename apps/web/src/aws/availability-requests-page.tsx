@@ -34,11 +34,11 @@ export function AvailabilityRequestsPage() {
   return (
     <div className="max-w-5xl space-y-3">
       <p><Link to="/care-team" className="text-sm underline">← Care Team</Link></p>
-      <h1 className="text-xl font-bold tracking-tight text-og-ink">Availability requests{att.data ? <span className="font-og-mono tabular-nums" data-testid="pending-count"> · {att.data.pending} pending</span> : null}</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Availability requests{att.data ? <span className="font-og-mono tabular-nums" data-testid="pending-count"> · {att.data.pending} pending</span> : null}</h1></div>
       {focus && pending.isSuccess && !stillPending ? (
         decided ? (
           <Card><p role="status" className="text-sm text-slate-900" data-testid="request-resolved">
-            The request from {decided.caregiverName} ({decided.caregiverCode}) is already <strong>{(REQUEST_STATUS_LABEL[decided.status] ?? decided.status).toLowerCase()}</strong>{decided.reviewedAt ? ` (${formatDateTime(decided.reviewedAt)})` : ""}.{decided.reviewNote ? ` Note: ${decided.reviewNote}` : ""} Nothing more is needed.
+            The request from {decided.caregiverName} is already <strong>{(REQUEST_STATUS_LABEL[decided.status] ?? decided.status).toLowerCase()}</strong>{decided.reviewedAt ? ` (${formatDateTime(decided.reviewedAt)})` : ""}.{decided.reviewNote ? ` Note: ${decided.reviewNote}` : ""} Nothing more is needed.
           </p></Card>
         ) : all.isLoading ? <p role="status" className="text-sm text-slate-600">Looking for that request…</p>
           : <Card><p role="status" className="text-sm text-slate-900" data-testid="request-resolved">That request is not in your agency, or is no longer available.</p></Card>

@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, signedVisit, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, satisfyHardRequirements, ageVisit, api, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, signedVisit, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const ROLLBACK = new URL("../pending/rollback/0155_chain_categories_and_rounding_reason.down.sql", import.meta.url);
@@ -25,9 +25,11 @@ const runSql = async (sql: string) => { const c = await db.admin.connect(); try 
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 2400);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
   today = await orgToday(db);
   svc = (await db.admin.query("insert into ogevia.services (organization_id, code, name) values ($1, 'RND', 'Rounding service (synthetic)') returning id", [w.orgA])).rows[0].id;
+  await approveForService(db, w, w.caregiverA2, svc);
 }, 240_000);
 afterAll(async () => db?.drop());
 
@@ -35,7 +37,10 @@ async function person(): Promise<Actor> {
   const sub = randomUUID();
   const userId = (await db.admin.query("insert into ogevia.app_users (cognito_sub, display_name) values ($1, 'Synthetic Pat Caregiver') returning id", [sub])).rows[0].id;
   await db.admin.query("insert into ogevia.organization_memberships (organization_id, user_id, role, status) values ($1,$2,'caregiver','active')", [w.orgA, userId]);
-  await db.admin.query("insert into ogevia.caregiver_records (organization_id, linked_user_id, caregiver_code, first_name, last_name) values ($1,$2,$3,'Synthetic','Pat')", [w.orgA, userId, "CG-" + sub.slice(0, 6)]);
+  const rec = (await db.admin.query("insert into ogevia.caregiver_records (organization_id, linked_user_id, caregiver_code, first_name, last_name) values ($1,$2,$3,'Synthetic','Pat') returning id", [w.orgA, userId, "CG-" + sub.slice(0, 6)])).rows[0].id as string;
+  await satisfyHardRequirements(db, w.orgA, rec, w.ownerA.userId);   // 0170: a new visit needs an approved background check
+  await approveForService(db, w, rec, w.serviceA);   // 0170: nobody is newly assigned to a service without an approval
+  await approveForService(db, w, rec, svc);
   return { userId, sub };
 }
 const chainRow = async (client: string) => (await q(w.managerA, "select * from ogevia_api.get_monthly_chain_report($1, $2::date, $3)", [w.orgA, `${today.slice(0, 7)}-01`, client]))[0];

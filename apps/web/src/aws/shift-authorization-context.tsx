@@ -1,5 +1,6 @@
 import { hoursLeftLine } from "@/lib/hours-accounting";
 import { useMonthlyBalances } from "./client-admin";
+import { monthWords } from "./recurring-format";
 
 /**
  * The shift's authorization context, kept visible while a shift is scheduled or a caregiver is assigned
@@ -12,7 +13,7 @@ export function ShiftAuthorizationContext({ clientId, serviceId, date }: { clien
   const balances = useMonthlyBalances(month && clientId ? clientId : undefined, month ?? "");
   if (!clientId || !serviceId || !month || !balances.data) return null;
   const rows = balances.data.filter((b) => b.serviceId === serviceId);
-  if (rows.length === 0) return <p data-testid="shift-authorization" className="text-sm text-amber-900">Authorization: no authorization covers this service in {month.slice(0, 7)}.</p>;
+  if (rows.length === 0) return <p data-testid="shift-authorization" className="text-sm text-amber-900">Authorization: no authorization covers this service in {monthWords(month)}.</p>;
   return (
     <ul data-testid="shift-authorization" aria-label="Authorization for this shift" className="space-y-0.5 text-sm text-slate-800">
       {rows.map((b) => {

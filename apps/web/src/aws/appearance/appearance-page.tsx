@@ -75,7 +75,7 @@ export function AppearancePage() {
   const q = useAppearanceState();
   return (
     <div className="mx-auto max-w-5xl space-y-3">
-      <h1 className="text-xl font-bold tracking-tight text-og-ink">Appearance</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Appearance</h1><InfoTip label="About Appearance">How the screens look: theme, detail level and charts. Nothing is removed from any page.</InfoTip></div>
       <DashboardAppearanceControls />
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">{actionError(q.error, "Appearance could not be loaded.")}</p> : null}
@@ -89,7 +89,7 @@ export function AppearancePage() {
             <ChoiceForm key={JSON.stringify(q.data.mine)} level="me" current={q.data.mine} defaultLabel="Agency default" />
           </Card>
           {q.data.canSetOrganizationDefaults ? (
-            <SummarySection title="Agency defaults" summary="What everyone sees until they choose their own.">
+            <SummarySection title="Agency defaults" help="The appearance everyone in the agency sees until they choose their own." summary="What everyone sees until they choose their own.">
               <ChoiceForm key={JSON.stringify(q.data.organization)} level="organization" current={q.data.organization} defaultLabel="Built-in" />
             </SummarySection>
           ) : null}

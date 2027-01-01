@@ -119,22 +119,24 @@ describe("continuity pack file", () => {
   });
 
   it("is stale after 24 hours or when never downloaded", () => {
-    expect(continuityState(null)).toEqual({ stale: true, text: "No continuity pack has been downloaded yet" });
+    expect(continuityState(null)).toEqual({ stale: true, text: "No backup has been downloaded yet" });
     expect(continuityState({ lastDownloadedAt: "x", lastDownloadedBy: "A", hoursSince: "30.5", downloadsLast7Days: 1, outageNumbersIssued: 25 }).stale).toBe(true);
-    expect(continuityState({ lastDownloadedAt: "x", lastDownloadedBy: "A", hoursSince: "2", downloadsLast7Days: 1, outageNumbersIssued: 25 })).toEqual({ stale: false, text: "Continuity pack last downloaded 2 hours ago by A" });
+    expect(continuityState({ lastDownloadedAt: "x", lastDownloadedBy: "A", hoursSince: "2", downloadsLast7Days: 1, outageNumbersIssued: 25 })).toEqual({ stale: false, text: "Backup last downloaded 2 hours ago by A" });
   });
 });
 
 describe("Continuity page", () => {
-  it("warns on the home screen when the pack is stale, downloads a new pack with an idempotency key and reports its as-of time", async () => {
+  it("puts one line on Action needed (not the Dashboard) when the pack is stale, downloads a new pack with an idempotency key and reports its as-of time", async () => {
     const created: string[] = [];
     vi.spyOn(URL, "createObjectURL").mockImplementation(() => { created.push("blob"); return "blob:synthetic"; });
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const api = renderAt("/", "manager");
-    expect(await screen.findByText(/Continuity pack last downloaded 30 hours ago by Synthetic Manager/)).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole("heading", { name: "Outage readiness" }).closest("section")!).getByRole("link", { name: "Continuity pack" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Download continuity pack" }));
+    const api = renderAt("/action-needed", "manager");
+    const line = await screen.findByTestId("backup-reminder");
+    expect(line).toHaveTextContent("Backup last downloaded 30 hours ago by Synthetic Manager.");
+    expect(screen.getAllByTestId("backup-reminder")).toHaveLength(1);
+    fireEvent.click(within(line).getByRole("link", { name: "Outage backup" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download backup" }));
     expect(await screen.findByText(/Downloaded: data as of .*; outage numbers OUT-000026 to OUT-000050\./)).toBeInTheDocument();
     expect(click).toHaveBeenCalledTimes(1);
     expect(created).toHaveLength(1);
@@ -143,10 +145,31 @@ describe("Continuity page", () => {
     expect(Object.keys(post.headers).map((h) => h.toLowerCase())).toContain("idempotency-key");
   });
 
+  it("says so on Action needed when no backup was ever downloaded", async () => {
+    renderAt("/action-needed", "manager", { lastDownloadedHoursAgo: null });
+    expect(await screen.findByTestId("backup-reminder")).toHaveTextContent("No backup has been downloaded yet.");
+  });
+
+  it("shows no line on Action needed when a backup is less than 24 hours old", async () => {
+    const api = renderAt("/action-needed", "manager", { lastDownloadedHoursAgo: 2 });
+    await waitFor(() => expect(api.calls.some((c) => c.path === "/v1/continuity/status")).toBe(true));
+    await screen.findByRole("heading", { name: "Action needed", level: 1 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId("backup-reminder")).toBeNull();
+  });
+
+  it("shows no banner on the Dashboard even when the backup is stale", async () => {
+    renderAt("/", "manager");
+    await screen.findByRole("heading", { name: "Dashboard", level: 1 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/Backup last downloaded|Outage readiness/)).toBeNull();
+    expect(screen.queryByTestId("backup-reminder")).toBeNull();
+  });
+
   it("is not offered to caregivers (they are sent to Verify Visit)", async () => {
-    renderAt("/continuity", "caregiver");
+    renderAt("/outage-backup", "caregiver");
     await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Verify Visit" })).toHaveAttribute("aria-current", "page"), { timeout: 15000 });
-    expect(screen.queryByRole("link", { name: "Continuity pack" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Outage backup" })).toBeNull();
   });
 });
 

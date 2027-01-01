@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RecordOffice } from "./record-office";
 import { nameWithCode } from "./name-label";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -12,6 +13,7 @@ import { outageNumber } from "./continuity-pack";
 import { formatDateOnly } from "@/lib/service-verification";
 import { Hint } from "./hint";
 import { CaregiverPicker } from "./caregiver-picker";
+import { InfoTip } from "./ui/info-tip";
 
 
 /**
@@ -113,7 +115,7 @@ function EntryForm({ onDone }: { onDone: (text: string) => void }) {
         <input id="ov-signer" value={f.signer} onChange={(e) => set("signer", e.target.value)} className={inputClass} /></div>
       <div><label htmlFor="ov-notes" className="block text-sm font-medium text-slate-700">Notes (optional)</label>
         <input id="ov-notes" value={f.notes} onChange={(e) => set("notes", e.target.value)} className={inputClass} /></div>
-      <Hint details="A Time Out earlier than the Time In means the next day. The visit is stored as written on the form, marked as entered by you, in administrator review with 0 billable minutes." className="sm:col-span-2">Enter times in the agency's local time. Review the paper form before any billing.</Hint>
+      <Hint label="Before you enter" details="A Time Out earlier than the Time In means the next day. The visit is stored as written on the form, marked as entered by you, in administrator review with 0 billable minutes." className="sm:col-span-2">Enter times in the agency's local time. Review the paper form before any billing.</Hint>
       {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
       <div className="sm:col-span-2"><Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={state.busy}>{state.busy ? "Entering…" : "Enter outage record"}</Button></div>
     </form>
@@ -167,11 +169,10 @@ export function OutageVisitsPage() {
   const entered = rows.filter((r) => r.state === "entered");
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Outage records</h1>
-      <p className="text-sm text-slate-700">Enter each paper outage record once, after Ogevia is back. <Link to="/continuity" className="underline">Continuity pack</Link></p>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Outage records</h1><InfoTip label="About Outage records">Paper outage records, and entering them after Ogevia is back. Enter each paper outage record once, after Ogevia is back. <Link to="/outage-backup" className="underline">Outage backup</Link></InfoTip></div>
       {done ? <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{done}</p> : null}
       <Card className="p-3">
-        <h2 className="text-base font-semibold">Reconciliation</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Reconciliation</h2><InfoTip label="About Reconciliation">Outage numbers issued, entered, not used and missing.</InfoTip></div>
         {recon.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
         {recon.isError ? <p role="alert" className="text-sm text-red-700">Reconciliation could not be loaded.</p> : null}
         {recon.data ? (
@@ -186,6 +187,7 @@ export function OutageVisitsPage() {
                     <span className="font-mono">{outageNumber(r.outageNumber)}</span> → visit {r.visitNumber} · {formatDateOnly(r.serviceDate)} · {r.workedMinutes} min · {r.caregiverName}
                     {r.authorizationStatus === "exceeds_authorization" ? <span className="ml-1 font-bold text-red-700">EXCEEDS AUTHORIZATION</span> : null}
                     <span className="ml-1 text-slate-500">({r.visitStatus === "administrator_review" ? "needs review" : r.visitStatus})</span>
+                    <RecordOffice code={r.clientCode} />
                   </li>
                 ))}
               </ul>
@@ -196,7 +198,7 @@ export function OutageVisitsPage() {
           </>
         ) : null}
       </Card>
-      <Card className="p-3"><h2 className="mb-2 text-base font-semibold">Enter a record</h2><EntryForm onDone={setDone} /></Card>
+      <Card className="p-3"><div className="flex items-center gap-1.5 mb-2"><h2 className="text-base font-semibold">Enter a record</h2></div><EntryForm onDone={setDone} /></Card>
       <details className="rounded-xl border border-slate-200 bg-og-card p-3">
         <summary className="min-h-[44px] md:min-h-[32px] cursor-pointer text-base font-semibold">Close a number that was not used</summary>
         <div className="mt-2"><NotUsedForm onDone={setDone} /></div>

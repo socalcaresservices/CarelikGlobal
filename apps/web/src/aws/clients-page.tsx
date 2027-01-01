@@ -1,4 +1,5 @@
 import { ImportButton } from "./import-drawer";
+import { useListPaging } from "./list-paging";
 import { useQueryClient } from "@tanstack/react-query";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
@@ -18,8 +19,10 @@ import { nameWithCode } from "./name-label";
 import { clientName, STATUS_BADGE, STATUS_LABEL, useClients, useClientTypes, type AdminClient, type ClientStatus } from "./client-admin";
 import { defaultView, filterClients, hasCurrentAuthorization, readViewPreference, sortClients, WIDE_SCREEN_QUERY, writeViewPreference, type AuthorizationFilter, type ClientSort, type ClientView } from "./client-view";
 import { actionBtn } from "./ui-classes";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
 import { NewRecordOffice, OfficeCountyFilters, OfficeNames } from "./office-assignments";
-import { assignOfficeAfterCreate, countyMatches, officeMatches, type OfficeRow, useOffices, usePeopleFacets } from "./offices-data";
+import { countyMatches, officeMatches, severalOffices, type OfficeRow, useNewClientOffice, useOffices, usePeopleFacets } from "./offices-data";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-base";
@@ -72,17 +75,22 @@ export function ClientTypeField({ value, onChange, id }: { value: string; onChan
   );
 }
 
-function AddClientForm({ onDone }: { onDone: (clientId: string, note?: string) => void }) {
+const ADD_CLIENT_FORM = "add-client-form";
+function AddClientForm({ onDone }: { onDone: (clientId: string) => void }) {
   const api = useAwsApi();
   const queryClient = useQueryClient();
   const { activeOrganizationId } = useOrganization();
   const [form, setForm] = useState({ first: "", last: "", city: "", zip: "", type: "", label: "" });
   const rules = useNotificationCenter().available;   // open-shift alerts are on: the service address needs a city AND a ZIP code
   const [draft, setDraft] = useState(false);
-  const [office, setOffice] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
+  const { office, required: officeRequired } = useNewClientOffice(picked);
   const [dupConfirmed, setDupConfirmed] = useState(false);
   const dupes = useDuplicateClients(form.first, form.last);
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [addedNotDraft, setAddedNotDraft] = useState<string | null>(null);   // the client was added but the draft step failed
+  const dirty = !addedNotDraft && (Object.values(form).some((v) => v !== "") || picked !== null || draft);
+  useUnsavedChanges(dirty, ADD_CLIENT_FORM);
   const key = useRef(newIdempotencyKey());
   const set = (k: keyof typeof form) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); key.current = newIdempotencyKey(); };
   async function submit() {
@@ -91,28 +99,30 @@ function AddClientForm({ onDone }: { onDone: (clientId: string, note?: string) =
     if (rules && !form.city.trim()) return setState({ busy: false, error: "Enter the city of the service address." });
     if (rules && !/^[0-9]{5}$/.test(form.zip.trim())) return setState({ busy: false, error: "Enter the 5-digit ZIP code of the service address." });
     if (form.label.trim() && (form.label.trim().length < 3 || form.label.trim().length > 40)) return setState({ busy: false, error: "The caregiver label must be 3 to 40 characters." });
+    if (officeRequired && !office) return setState({ busy: false, error: "Choose the client's office." });
     setState({ busy: true, error: null });
     try {
       const r = await api.post<{ client: { clientId: string; clientCode: string } }>("/v1/clients", {
         organizationId: activeOrganizationId, firstName: form.first.trim(), lastName: form.last.trim(),
-        city: form.city.trim() || null, ...(rules ? { serviceZip: form.zip.trim() } : {}), clientTypeId: form.type || null, caregiverLabel: form.label.trim() || null,
+        city: form.city.trim() || null, ...(rules ? { serviceZip: form.zip.trim() } : {}), clientTypeId: form.type || null, caregiverLabel: form.label.trim() || null, ...(office ? { officeId: office } : {}),
       }, { idempotencyKey: key.current });
       key.current = newIdempotencyKey();
-      if (draft) await api.post(`/v1/clients/${encodeURIComponent(r.client.clientId)}/stage`, { organizationId: activeOrganizationId, stage: "draft", note: null }, { idempotencyKey: newIdempotencyKey() });
-      const note = await assignOfficeAfterCreate(api, activeOrganizationId, "client", r.client.clientId, office);
+      let draftFailed: string | null = null;
+      if (draft) await api.post(`/v1/clients/${encodeURIComponent(r.client.clientId)}/stage`, { organizationId: activeOrganizationId, stage: "draft", note: null }, { idempotencyKey: newIdempotencyKey() }).catch((cause) => { draftFailed = cause instanceof Error && cause.message ? cause.message : "no answer from the server"; });
       await queryClient.invalidateQueries({ queryKey: ["aws-clients"] });
       await queryClient.invalidateQueries({ queryKey: ["aws-client-directory"] });
       await queryClient.invalidateQueries({ queryKey: ["people-facets"] });
+      if (draftFailed) { setAddedNotDraft(r.client.clientId); return setState({ busy: false, error: `Client added. Not saved as a draft: ${draftFailed}` }); }
       setState({ busy: false, error: null });
-      onDone(r.client.clientId, note ?? undefined);
+      onDone(r.client.clientId);
     } catch (cause) {
-      setState({ busy: false, error: message(cause, "The client was not added.") });
+      setState({ busy: false, error: saveFailed(cause) });
     }
   }
   return (
     <Card className="p-3">
-      <h2 className="text-base font-semibold text-slate-950">Add a client</h2>
-      <Hint details="Ogevia gives every client a random code. Caregivers see the code (or the label below), never the name." show>Caregivers see a code or label, never the name.</Hint>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Add a client</h2><InfoTip label="About Add a client">Creates a client profile. A draft cannot be scheduled until activated.</InfoTip></div>
+      <Hint details="Ogevia gives every client a random code. Caregivers see the code (or the label below), never the name.">Caregivers see a code or label, never the name.</Hint>
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="mt-3 grid gap-3 sm:grid-cols-2">
         <div><label htmlFor="new-first" className="block text-sm font-medium text-slate-700">First name</label><input id="new-first" value={form.first} maxLength={80} autoComplete="off" onChange={(e) => set("first")(e.target.value)} className={inputClass} /></div>
         <div><label htmlFor="new-last" className="block text-sm font-medium text-slate-700">Last name</label><input id="new-last" value={form.last} maxLength={80} autoComplete="off" onChange={(e) => set("last")(e.target.value)} className={inputClass} /></div>
@@ -120,11 +130,11 @@ function AddClientForm({ onDone }: { onDone: (clientId: string, note?: string) =
         {rules ? <div><label htmlFor="new-zip" className="block text-sm font-medium text-slate-700">ZIP code of the service address</label><input id="new-zip" value={form.zip} maxLength={5} inputMode="numeric" autoComplete="off" onChange={(e) => set("zip")(e.target.value.replace(/\D/g, ""))} className={inputClass} /></div> : null}
         <ClientTypeField id="new-type" value={form.type} onChange={set("type")} />
         <div className="sm:col-span-2"><label htmlFor="new-label" className="block text-sm font-medium text-slate-700">Label caregivers see instead of the code (optional)</label><input id="new-label" value={form.label} maxLength={40} autoComplete="off" onChange={(e) => set("label")(e.target.value)} className={inputClass} /></div>
-        <NewRecordOffice kind="client" value={office} onChange={setOffice} />
+        <NewRecordOffice kind="client" value={office} onChange={(v) => { setPicked(v); key.current = newIdempotencyKey(); }} />
         <DuplicateWarning matches={dupes.data} confirmed={dupConfirmed} onConfirm={setDupConfirmed} />
         <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-700 sm:col-span-2"><input type="checkbox" className="h-5 w-5" checked={draft} onChange={(e) => setDraft(e.target.checked)} />Save as a draft (it cannot be scheduled until you activate it)</label>
         {state.error ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{state.error}</p> : null}
-        <div className="sm:col-span-2"><Button type="submit" disabled={state.busy}>{state.busy ? "Adding…" : "Add client"}</Button></div>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">{addedNotDraft ? <Button type="button" onClick={() => onDone(addedNotDraft)}>Continue</Button> : <Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Add client"}</Button>}<UnsavedNote show={dirty && !state.busy} /></div>
       </form>
     </Card>
   );
@@ -150,7 +160,6 @@ export function ClientsPage() {
   const [sort, setSort] = useState<ClientSort>("name");
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
-  const [addedNote, setAddedNote] = useState<string | null>(null);
   // View: the signed-in person's saved choice, else List on a wide screen and Cards on a phone.
   const [view, setView] = useState<ClientView>(() => {
     const saved = readViewPreference(user?.id, safeStorage());
@@ -170,16 +179,18 @@ export function ClientsPage() {
   const [countyFilter, setCountyFilter] = useState("");
   const countiesInUse = useMemo(() => [...new Set(facets.clientCounty.values())].sort(), [facets.clientCounty]);
   const shown = useMemo(() => sortClients(filterClients(clients.data ?? [], { search, status, authorization }), sort).filter((c) => officeMatches(officeFilter, officeOf.get(c.clientId)) && countyMatches(countyFilter, facets.clientCounty.get(c.clientId))), [clients.data, search, status, authorization, sort, officeFilter, countyFilter, officeOf, facets.clientCounty]);
+  const cards = useListPaging(shown.length);
   if (!hasPermission("clients.names.read")) return <p className="text-sm text-slate-600">You do not have access to client records.</p>;
   const counts = (clients.data ?? []).reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.status]: (acc[c.status] ?? 0) + 1 }), {});
   return (
     <div className="w-full space-y-4">
+      <LeaveGuard page="this page" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-1.5"><h1 className="text-xl font-bold tracking-tight text-og-ink">Clients</h1><InfoTip label="About Clients" title="Clients">Manage client profiles and care information.</InfoTip></div>
-        {canManage ? <div className="flex flex-wrap items-center gap-3"><ImportButton kind="clients" /><Button type="button" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>{adding ? "Close" : "Add client"}</Button></div> : null}
+        {canManage ? <div className="flex flex-wrap items-center gap-3"><ImportButton kind="clients" /><Button type="button" onClick={() => confirmLeave(() => setAdding((a) => !a), ADD_CLIENT_FORM)} aria-expanded={adding}>{adding ? "Close" : "Add client"}</Button></div> : null}
       </div>
-      {adding ? <AddClientForm onDone={(id, note) => { setAdding(false); setAdded(id); setAddedNote(note ?? null); }} /> : null}
-      {added ? <p role="status" className="text-sm text-emerald-800">Client added. <Link className="underline" to={`/clients/${added}`}>Add authorized hours</Link>.{addedNote ? <span className="text-red-700"> {addedNote}</span> : null}</p> : null}
+      {adding ? <AddClientForm onDone={(id) => { setAdding(false); setAdded(id); }} /> : null}
+      {added ? <p role="status" className="text-sm text-emerald-800">Client added. <Link className="underline" to={`/clients/${added}`}>Add authorized hours</Link>.</p> : null}
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[220px] flex-1">
           <label htmlFor="client-search" className="block text-sm font-medium text-slate-700">Search</label>
@@ -220,11 +231,14 @@ export function ClientsPage() {
       {clients.isError ? <p role="alert" className="text-sm text-red-700">{(clients.error as Error).message}</p> : null}
       {clients.data && shown.length === 0 ? <p className="text-sm text-slate-600">No clients match.</p> : null}
       {view === "list" ? (
-        shown.length > 0 ? <ClientList clients={shown} offices={officesOn && facets.ready ? offices : null} officeOf={officeOf} countyOf={facets.clientCounty} /> : null
+        shown.length > 0 ? <ClientList clients={shown} offices={officesOn && facets.ready && severalOffices(offices) ? offices : null} officeOf={officeOf} countyOf={facets.clientCounty} /> : null
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Clients as cards">
-          {shown.map((c) => <ClientCard key={c.clientId} c={c} offices={officesOn && facets.ready ? offices : null} officeIds={officeOf.get(c.clientId)} county={facets.clientCounty.get(c.clientId)} />)}
-        </ul>
+        <>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Clients as cards">
+            {shown.slice(0, cards.limit).map((c) => <ClientCard key={c.clientId} c={c} offices={officesOn && facets.ready && severalOffices(offices) ? offices : null} officeIds={officeOf.get(c.clientId)} county={facets.clientCounty.get(c.clientId)} />)}
+          </ul>
+          {cards.more}
+        </>
       )}
     </div>
   );
@@ -254,6 +268,7 @@ function ClientList({ clients: input, offices, officeOf, countyOf }: { clients: 
     status: { get: (c) => STATUS_LABEL[c.status] },
     authorization: { get: (c) => c.currentAuthorizations, kind: "number" },
   });
+  const paging = useListPaging(clients.length);
   return (
     <div className="rounded-xl border border-slate-200 bg-og-card">
       <table className="w-full text-left text-sm" aria-label="Clients as a list">
@@ -269,7 +284,7 @@ function ClientList({ clients: input, offices, officeOf, countyOf }: { clients: 
           </tr>
         </thead>
         <tbody>
-          {clients.map((c, i) => (
+          {clients.slice(0, paging.limit).map((c, i) => (
             <tr key={c.clientId} className="border-b border-slate-100 last:border-0">
               <td className="w-10 px-3 py-1 text-right tabular-nums text-slate-600" data-testid="row-no">{i + 1}</td>
               <th scope="row" className="px-3 py-1 font-medium text-slate-950">
@@ -285,6 +300,7 @@ function ClientList({ clients: input, offices, officeOf, countyOf }: { clients: 
           ))}
         </tbody>
       </table>
+      {paging.more}
     </div>
   );
 }

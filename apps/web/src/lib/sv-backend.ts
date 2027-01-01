@@ -20,6 +20,8 @@ export interface AssignedClient {
   active_service_count: number;
   /** Service of that same shift (AWS 0017). Absent on backends without it. */
   next_scheduled_service_id?: string | null;
+  /** 0179: this caregiver needs no shift and no reason. */
+  schedule_free?: boolean;
   /** The shift itself (AWS 0149). Lets Start Service use the verified punch path. Absent before 0149 and on other backends. */
   next_scheduled_shift_id?: string | null;
   /** First name + last initial for a client this caregiver is assigned to or scheduled with (AWS 0091; computed on the server). Absent before 0091. */
@@ -364,7 +366,18 @@ export interface MissingScheduledVisit {
   clientName?: string | null; duplicateName?: boolean;
 }
 
+/** The caregiver's hours for one client, service and month, from the server's one calculation (0178). */
+export interface VisitHours {
+  phase: "before" | "after"; month: string; serviceName: string | null; serviceCode: string | null;
+  authorizedMinutes: number; usedMinutes: number; availableMinutes: number; canStart: boolean; endBy: string | null; remind: boolean;
+  /** An EOR Flexible caregiver: no shift and no reason needed (0179). */
+  scheduleFree?: boolean;
+}
+export type VisitHoursFor = { clientId: string; serviceId: string } | { visitId: string };
+
 export interface ServiceVerificationBackend {
+  /** Absent on the old backend; null when the server has no calculation yet. */
+  getVisitHours?(organizationId: string, of: VisitHoursFor): Promise<VisitHours | null>;
   listMissingScheduledVisits?(organizationId: string, filters: VisitReportFilters): Promise<MissingScheduledVisit[]>;
   listMissingVisitReasonLabels?(organizationId: string): Promise<{ label: string; visits: number }[]>;
   recordMissingScheduledVisit?(input: { organizationId: string; shiftId: string; timeIn: string; timeOut: string; reason: string; reasonLabel?: string; idempotencyKey: string }): Promise<string>;

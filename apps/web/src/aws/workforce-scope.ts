@@ -2,13 +2,15 @@
 // County: clients by service county; caregivers by ANY county they serve. Caregiver office: ANY office the caregiver is associated with (existing office assignments).
 // A caregiver with two offices appears under each, so office totals can overlap and must NOT be added; "All offices" counts each caregiver once.
 // An office association does not prove the caregiver is assigned to any client or shift. A caregiver's weekly workload is agency-wide, never per office.
+import { useHeaderOfficeOnly } from "./office-access-data";
 import { useSearchParams } from "react-router-dom";
 import { countyMatches, officeMatches, useOffices, usePeopleFacets } from "./offices-data";
 
 export function useWorkforceScope() {
   const [params, setParams] = useSearchParams();
   const county = params.get("county") ?? "";
-  const office = params.get("cgoffice") ?? "";
+  const headerOnly = useHeaderOfficeOnly();
+  const office = headerOnly ? "" : params.get("cgoffice") ?? "";
   const facets = usePeopleFacets(true);
   const { offices, available: officesOn } = useOffices(true);
   const set = (key: "county" | "cgoffice", v: string) => { const n = new URLSearchParams(params); if (v) n.set(key, v); else n.delete(key); setParams(n, { replace: true }); };
@@ -21,5 +23,5 @@ export function useWorkforceScope() {
   const clientIn = (id: string) => countyMatches(county, facets.clientCounty.get(id));
   const officeName = offices.find((o) => o.officeId === office)?.name;
   const scopeLine = [county ? (county === "none" ? "No county set" : `${county} County`) : "All counties", office ? (office === "none" ? "Caregivers with no office" : `Caregiver office: ${officeName ?? "selected"}`) : "All offices (each caregiver counted once)"].join(" · ");
-  return { county, office, setCounty: (v: string) => set("county", v), setOffice: (v: string) => set("cgoffice", v), facets, offices, officesOn, blocked, countyBlocked, officeBlocked, reason, caregiverIn, clientIn, scopeLine };
+  return { headerOnly, county, office, setCounty: (v: string) => set("county", v), setOffice: (v: string) => set("cgoffice", v), facets, offices, officesOn, blocked, countyBlocked, officeBlocked, reason, caregiverIn, clientIn, scopeLine };
 }

@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const DOWN = new URL("../pending/rollback/0131_series_date_decisions.down.sql", import.meta.url);
@@ -19,6 +19,8 @@ const recOf = async (a: Actor) => (await admin("select id from ogevia.caregiver_
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 2100);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
   today = await orgToday(db);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await run(readFileSync(new URL(f, PENDING), "utf8"));
   recA1 = await recOf(w.caregiverA1); recA2 = await recOf(w.caregiverA2);
@@ -125,7 +127,7 @@ describe("the one-shift availability override", () => {
     const d3 = await nextDay();
     await authorize(w.ownerA, recA1, d3, "21:00", "23:00");
     await admin("update ogevia.staff_documents set closed_at = now() where caregiver_record_id = $1 and closed_at is null", [recA1]);
-    await expectPgError(createShift(w.managerA, d3, "21:00", "23:00", recA1), "OGR30", /CPR missing\./);
+    await expectPgError(createShift(w.managerA, d3, "21:00", "23:00", recA1), "OGR30", /CPR not uploaded\./);
     await docsCurrent(recA1, w.caregiverA1);
     // enforced work-hour limit (2 hours a day, blocking): a 3 hour shift inside approved hours is refused, and an override cannot lift it
     await call(w.ownerA, "select ogevia_api.set_hour_limit($1,$2,120,null,'block','Synthetic stricter limit')", [w.orgA, recA1]);

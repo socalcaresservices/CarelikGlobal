@@ -1,3 +1,6 @@
+import { useUnsavedChanges } from "../unsaved-changes";
+import { nameInList, sharedNames } from "../name-label";
+import { UnsavedNote } from "../unsaved-changes-ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@carelik/ui";
@@ -7,6 +10,7 @@ import { formatDateOnly, formatDateTime } from "@/lib/service-verification";
 import { useAwsApi } from "../aws-workspace";
 import { SummarySection } from "../ui/summary-section";
 import { REQUEST_STATUS_BADGE, REQUEST_STATUS_LABEL, actionError, rangeLabel, weeklySummary, type HoursRange } from "./format";
+import { InfoTip } from "../ui/info-tip";
 
 interface Row {
   requestId: string;
@@ -58,6 +62,8 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
       api.post(`/v1/availability/requests/${encodeURIComponent(row.requestId)}/review`, { organizationId: activeOrganizationId, decision, note: note.trim() || null }, { idempotencyKey: key.current }),
     onSuccess: onDone,
   });
+  const dirty = note.trim() !== "" && !decide.isSuccess;
+  useUnsavedChanges(dirty);
   if (preview.isLoading) return <p className="mt-3 text-sm text-slate-500">Loading…</p>;
   if (preview.isError || !preview.data) return <p role="alert" className="mt-3 text-sm text-red-700">{actionError(preview.error, "The details could not be loaded.")}</p>;
   const p = preview.data;
@@ -66,11 +72,11 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
   return (
     <div className="mt-2 space-y-2 border-t border-slate-200 pt-2">
       <div className="grid gap-4 sm:grid-cols-2">
-        <section aria-label="Current hours"><h4 className="text-sm font-semibold text-slate-900">Current</h4><Hours kind={row.kind} windows={currentWindows} unavailable={currentUnavailable} /></section>
-        <section aria-label="Proposed hours"><h4 className="text-sm font-semibold text-slate-900">Proposed</h4><Hours kind={row.kind} windows={p.proposed} unavailable={row.kind === "date" && p.proposed.length === 0} /></section>
+        <section aria-label="Current hours"><div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Current</h4></div><Hours kind={row.kind} windows={currentWindows} unavailable={currentUnavailable} /></section>
+        <section aria-label="Proposed hours"><div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Proposed</h4></div><Hours kind={row.kind} windows={p.proposed} unavailable={row.kind === "date" && p.proposed.length === 0} /></section>
       </div>
       <section aria-label="Affected shifts">
-        <h4 className="text-sm font-semibold text-slate-900">Affected shifts</h4>
+        <div className="flex items-center gap-1.5"><h4 className="text-sm font-semibold text-slate-900">Affected shifts</h4><InfoTip label="About Affected shifts">Booked shifts outside the proposed hours. {APPROVAL_NOTE}</InfoTip></div>
         {p.affectedShifts.length === 0 ? <p className="text-sm text-slate-700">No booked shifts fall outside the proposed hours.</p> : (
           <>
             <p className="text-sm text-amber-950">{p.affectedShifts.length} booked shift{p.affectedShifts.length === 1 ? "" : "s"} would fall outside the proposed hours. They stay booked and are flagged for review.</p>
@@ -78,7 +84,6 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
           </>
         )}
       </section>
-      <p className="text-sm text-slate-700">{APPROVAL_NOTE}</p>
       {canDecide ? (
         <div className="space-y-2">
           <fieldset className="flex flex-wrap gap-x-5">
@@ -92,9 +97,12 @@ function ReviewPanel({ row, canDecide, onDone }: { row: Row; canDecide: boolean;
             </label>
           ) : null}
           {decide.isError ? <p role="alert" className="text-sm text-red-700">{actionError(decide.error, "The decision was not saved. Try again.")}</p> : null}
-          <Button type="button" variant={choice === "decline" ? "danger" : "primary"} disabled={decide.isPending || (choice === "decline" && note.trim().length < 3)} onClick={() => decide.mutate(choice)}>
-            {decide.isPending ? "Saving…" : choice === "decline" ? "Save: decline" : "Save: approve"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant={choice === "decline" ? "danger" : "primary"} disabled={decide.isPending || (choice === "decline" && note.trim().length < 3)} onClick={() => decide.mutate(choice)}>
+              {decide.isPending ? "Saving..." : choice === "decline" ? "Save: decline" : "Save: approve"}
+            </Button>
+            <UnsavedNote show={dirty && !decide.isPending} />
+          </div>
         </div>
       ) : <p className="text-sm text-slate-600">Only an administrator can approve or decline.</p>}
     </div>
@@ -118,8 +126,9 @@ export function AvailabilityReview({ caregiverRecordId, focusRequestId }: { care
   useEffect(() => { if (focused) focusRef.current?.scrollIntoView?.({ block: "center" }); }, [focused]);
   if (!hasPermission("availability.read")) return null;
   const rows = (q.data ?? []).filter((r) => !caregiverRecordId || r.caregiverRecordId === caregiverRecordId);
+  const shared = sharedNames(q.data ?? [], (r) => r.caregiverRecordId, (r) => r.caregiverName);
   return (
-    <SummarySection title="Availability requests" defaultOpen={rows.length > 0}
+    <SummarySection title="Availability requests" help="The caregiver's requests to change available hours." defaultOpen={rows.length > 0}
       status={q.data ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${rows.length > 0 ? "bg-amber-100 text-amber-950" : "bg-slate-100 text-slate-800"}`}>{rows.length > 0 ? `${rows.length} pending` : "None pending"}</span> : undefined}>
       {q.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">{actionError(q.error, "Requests could not be loaded. Reload the page.")}</p> : null}
@@ -129,7 +138,7 @@ export function AvailabilityReview({ caregiverRecordId, focusRequestId }: { care
           <li key={r.requestId} ref={r.requestId === focusRequestId ? focusRef : undefined} data-testid={r.requestId === focusRequestId ? "focused-request" : undefined}
             className={`rounded-md border px-2 py-1.5 ${r.requestId === focusRequestId ? "border-teal-700 ring-2 ring-teal-700" : "border-slate-200"}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium text-slate-900">{r.caregiverName} <span className="font-normal text-slate-500">({r.caregiverCode})</span></p>
+              <p className="text-sm font-medium text-slate-900">{nameInList(r.caregiverName, r.caregiverCode, shared)}</p>
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${REQUEST_STATUS_BADGE[r.status] ?? ""}`}>{REQUEST_STATUS_LABEL[r.status] ?? r.status}</span>
             </div>
             <p className="mt-1 text-sm text-slate-700">{r.kind === "weekly" ? "Weekly hours" : "Specific date"} · from {formatDateOnly(r.effectiveFrom)}{r.kind === "weekly" && r.effectiveUntil ? ` to ${formatDateOnly(r.effectiveUntil)}` : ""}</p>

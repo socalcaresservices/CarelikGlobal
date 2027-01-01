@@ -1,4 +1,6 @@
 import { HoursBreakdown } from "@/components/hours-breakdown";
+import { useHeaderOffice, useHeaderOfficeOnly } from "@/aws/office-access-data";
+import { monthWords } from "@/aws/recurring-format";
 import { MissingScheduledVisits } from "@/components/missing-scheduled-visits";
 import { ExceptionsSection } from "@/aws/verification-reports-page";
 import { VisitsEvvBar } from "@/aws/visits-evv-tabs";
@@ -60,7 +62,7 @@ import { CalendarAuthorizedHours, CalendarSummary } from "@/components/calendar-
 import { PageHeader } from "@/aws/ui/page-header";
 import { useDashboardAppearance } from "@/aws/appearance/appearance-hooks";
 import { caregiverColor } from "@/aws/caregiver-colors";
-import { officeMatches, useClientOffices, useOffices, usePeopleFacets } from "@/aws/offices-data";
+import { officeAddressLine, officeMatches, printOfficeIdFor, useClientOffices, useOffices, usePeopleFacets } from "@/aws/offices-data";
 import { InfoTip } from "@/aws/ui/info-tip";
 import { useEnvironmentMarker } from "@/aws/environment";
 import { AwsApiContext } from "@/aws/aws-workspace";
@@ -440,11 +442,15 @@ export function ServiceVerificationReportsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [correctedByFilter, setCorrectedByFilter] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
-  const [officeFilter, setOfficeFilter] = useState("");   // 0110: an office id, "none" = clients with no office
+  const [pageOffice, setOfficeFilter] = useState("");   // 0110: an office id, "none" = clients with no office
   const { offices: officeList, available: officesOn } = useOffices();
+  // Where office access exists the header Office box is the only office control; these records are narrowed by its choice.
+  const headerOnly = useHeaderOfficeOnly();
+  const headerOffice = useHeaderOffice();
+  const officeFilter = headerOnly ? headerOffice : pageOffice;
   const { byClientId: officeByClient, ready: officeMapReady } = useClientOffices(officesOn);
   // Caregiver Color (0111): when the chart is grouped by caregiver each slice/bar uses that caregiver's saved colour; a caregiver with none keeps the dashboard palette.
-  const caregiverColorByUser = usePeopleFacets(officesOn).caregiverColorByUser;
+  const { caregiverColorByUser, clientOffices: officeIdsByClient } = usePeopleFacets(officesOn);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [datePreset, setDatePreset] = useState<DatePreset>("all");
@@ -884,7 +890,7 @@ export function ServiceVerificationReportsPage() {
       }),
     enabled: !!activeOrganizationId && canRead && reportView === "calendar" && !!clientFilter && !!calendarMonthBounds,
   });
-  // Services of the chosen client: its authorisation rows for the month plus any service that has visits (so a service with hours but no visit, or a visit under an ended authorisation, is still offered).
+  // Services of the chosen client: its authorization rows for the month plus any service that has visits (so a service with hours but no visit, or a visit under an ended authorization, is still offered).
   const calendarServiceOptions = useMemo(() => {
     const m = new Map<string, string>();
     for (const r of monthlyServiceSummaryQuery.data ?? []) m.set(r.serviceId, r.serviceName);
@@ -1260,6 +1266,12 @@ export function ServiceVerificationReportsPage() {
   }
 
   const letterhead = letterheadQuery.data;
+  // A report for one client carries that client's office and its address (screen S4), and so does a report narrowed to one office.
+  // A report across offices, and an office with no address, uses the agency's.
+  // With no client or office chosen, rows that all belong to one office still carry that office's address.
+  const printOfficeId = printOfficeIdFor({ clientOffices: officeIdsByClient.get(clientFilter), hasClientFilter: !!clientFilter, officeFilter: officeFilter ?? "", rowOffices: officesOn && officeMapReady ? rows.map((r) => officeByClient.get(r.client_id)) : [] });
+  const printOffice = officeList.find((o) => o.officeId === printOfficeId);
+  const printOfficeAddress = printOffice ? officeAddressLine(printOffice) : "";
 
   // Running print header and page numbers: the browser repeats these on EVERY printed page (CSS page
   // margin boxes), so a page that is separated from the first one still names the agency, report,
@@ -1385,7 +1397,7 @@ export function ServiceVerificationReportsPage() {
     <section className="w-full space-y-3 pb-6 print:max-w-none print:space-y-2 print:pb-0">
       <div className="print:hidden">
         <PageHeader
-          title={reportView === "visits" ? "Visit records" : reportView === "exceptions" ? "Visits & EVV" : "Reports"}
+          title={reportView === "visits" ? "Visit records" : reportView === "exceptions" ? "Visits" : "Reports"}
           {...(reportView === "calendar" ? { lead: "The calendar always covers the chosen client's whole month." } : {})}
           action={
             <div className="flex flex-wrap items-center gap-2">
@@ -1525,7 +1537,7 @@ export function ServiceVerificationReportsPage() {
               className="min-h-[44px] md:min-h-[32px] w-full rounded-md border border-slate-300 bg-og-card px-2 py-1 text-sm font-semibold text-slate-950 [@media(pointer:coarse)]:min-h-[44px]"
             >
               <option value="visits">Visit records</option>
-              <option value="exceptions">Visits & EVV: needs action</option>
+              <option value="exceptions">Visits: needs action</option>
               <option value="overview">Visits overview</option>
               <option value="caregiver">Caregiver hours</option>
               <option value="calendar">Client monthly calendar</option>
@@ -1662,7 +1674,7 @@ export function ServiceVerificationReportsPage() {
               </select>
             </div>
             ) : null}
-            {filterApplies("location") && officesOn && officeMapReady && officeList.length > 0 ? (
+            {!headerOnly && filterApplies("location") && officesOn && officeMapReady && officeList.length > 0 ? (
             <div>
               <label htmlFor="report-office" className="block text-xs font-medium text-slate-600">
                 Office
@@ -2012,7 +2024,9 @@ export function ServiceVerificationReportsPage() {
             <p className={reportView === "calendar" ? "text-sm font-semibold" : "text-lg font-semibold"}>
               {letterhead?.legal_name ?? activeOrganization?.displayName}
             </p>
-            {letterhead?.address_street ? (
+            {printOfficeAddress ? (
+              <p className="text-sm" data-testid="print-office-address">{printOffice!.name} · {printOfficeAddress}</p>
+            ) : letterhead?.address_street ? (
               <p className="text-sm">
                 {letterhead.address_street}, {letterhead.address_city},{" "}
                 {letterhead.address_state} {letterhead.address_zip}
@@ -2138,7 +2152,7 @@ export function ServiceVerificationReportsPage() {
                   {" "}· {calendarMonthLabel}
                 </p>
                 {backend.listMonthlyServiceSummary ? (
-                  <div className="mt-1" data-testid="calendar-authorised-hours">
+                  <div className="mt-1" data-testid="calendar-authorized-hours">
                     <CalendarAuthorizedHours
                       rows={calendarServiceRows}
                       state={monthlyServiceSummaryQuery.isLoading ? "loading" : monthlyServiceSummaryQuery.isError ? "error" : "ready"}
@@ -2152,7 +2166,7 @@ export function ServiceVerificationReportsPage() {
               <div className="mt-2 overflow-x-auto print:mt-1 print:overflow-visible">
                 <div
                   role="grid"
-                  aria-label={`Service hours for ${selectedClientName ?? "selected client"} in ${reportMonth}`}
+                  aria-label={`Service hours for ${selectedClientName ?? "selected client"} in ${monthWords(reportMonth)}`}
                   className="min-w-[760px] print:min-w-0"
                 >
                   <div

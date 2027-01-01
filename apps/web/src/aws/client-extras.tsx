@@ -20,6 +20,7 @@ import { InfoTip } from "./ui/info-tip";
 import type { Shift } from "./schedule-page";
 import { TONE } from "./attention";
 import { StatusChip } from "./ui/status-chip";
+import { HelpLine } from "./ui/help-line";
 
 const msg = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const field = "mt-0.5 block w-full rounded-lg border border-slate-200 px-2.5 py-1 text-sm";
@@ -85,7 +86,7 @@ export function ReadinessCard({ clientId }: { clientId: string }) {
   const preparing = r.stage === "draft" || r.stage === "pending";
   const notReady = r.services.filter((x) => x.state !== "ready").length;
   return (
-    <SummarySection title="Readiness" testId="readiness-card" defaultOpen={!r.canSchedule || notReady > 0}
+    <SummarySection title="Readiness" help="Whether each service can be scheduled, and what is missing." testId="readiness-card" defaultOpen={!r.canSchedule || notReady > 0}
       status={<span data-testid="client-stage" className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800">{STAGE_LABEL[r.stage]}</span>}
       summary={!r.canSchedule ? `Cannot be scheduled${preparing ? " until it is activated" : ""}.` : notReady > 0 ? `${notReady} service${notReady === 1 ? "" : "s"} to fix` : "Ready for scheduling"}>
       {r.stageNote ? <p className="mt-1 text-sm text-slate-700">{r.stageNote}</p> : null}
@@ -143,7 +144,7 @@ export function ReadinessCard({ clientId }: { clientId: string }) {
           {preparing || draftOpen ? <label className="min-w-[200px] flex-1 text-xs font-medium text-slate-600">Note (optional)<input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} className={field} /></label> : null}
         </div>
       ) : null}
-      {preparing ? <p className="mt-1 text-xs text-slate-600">Activation needs every required document approved and no service on hold.</p> : null}
+      {preparing ? <HelpLine>Activation needs every required document approved and no service on hold.</HelpLine> : null}
       {state.error ? <p role="alert" className="mt-2 text-sm text-red-700">{state.error}</p> : null}
       {state.done ? <p role="status" className="mt-2 text-sm text-emerald-800">{state.done}</p> : null}
     </SummarySection>
@@ -220,7 +221,7 @@ function DocRow({ d, clientId, canManage }: { d: ClientDoc; clientId: string; ca
       </div>
       {d.versionNumber ? <p className="text-xs text-slate-600">Version {d.versionNumber} of {d.versionCount} · uploaded {d.uploadedAt ? formatNumericDate(d.uploadedAt) : ""}{d.uploadedByName ? ` by ${d.uploadedByName}` : ""}{d.reviewedByName ? ` · reviewed by ${d.reviewedByName}` : ""}</p> : null}
       {d.state === "rejected" && d.rejectionReason ? <p className="text-xs text-amber-900">Rejected: {d.rejectionReason}</p> : null}
-      {d.state === "pending_review" ? <p className="text-xs text-slate-600">Uploading is not approval. It stays pending until a reviewer decides.</p> : null}
+      {d.state === "pending_review" ? <HelpLine>Uploading is not approval. It stays pending until a reviewer decides.</HelpLine> : null}
       {mode === "upload" ? (
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           <label className="text-sm font-medium text-slate-700 sm:col-span-2">File (PDF, JPEG or PNG, up to 4 MB)<input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className={field} /></label>
@@ -278,7 +279,7 @@ function DocumentSetup({ onDone }: { onDone: () => void }) {
   }
   return (
     <div className="mt-2 space-y-3 rounded-lg bg-slate-50 p-3" data-testid="document-setup">
-      <p className="text-sm text-slate-700">Choose which documents each service requires.</p>
+      <HelpLine>Choose which documents each service requires.</HelpLine>
       <ul className="space-y-2">
         {(types.data ?? []).map((t) => (
           <li key={t.documentTypeId} className="text-sm">
@@ -318,7 +319,7 @@ export function ClientDocumentsCard({ clientId }: { clientId: string }) {
   const docs = q.data ?? [];
   const todo = docs.filter((d) => d.state !== "approved" && d.requiredFor.length > 0).length;
   return (
-    <SummarySection title="Documents" testId="client-documents" defaultOpen={todo > 0}
+    <SummarySection title="Documents" help="The documents this client needs and their review status." testId="client-documents" defaultOpen={todo > 0}
       status={q.data ? <StatusChip tone={todo > 0 ? "amber" : "neutral"}>{todo > 0 ? `${todo} to fix` : "All approved"}</StatusChip> : undefined}
       summary={q.data ? `${docs.length} document${docs.length === 1 ? "" : "s"}` : undefined}>
       {canManage ? <div className="mb-1 text-right"><button type="button" className={linkCls} aria-expanded={setup} onClick={() => setSetup((v) => !v)}>{setup ? "Close setup" : "Set up required documents"}</button></div> : null}
@@ -429,7 +430,7 @@ export function NextVisitsCard({ clientId }: { clientId: string }) {
   if (!allowed) return null;
   const upcoming = (q.data ?? []).filter((s) => Date.parse(s.endsAt) > Date.now() && s.coverageState !== ("cancelled" as string)).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).slice(0, 3);
   return (
-    <SummarySection title="Next visits" testId="next-visits" defaultOpen={q.data !== undefined && upcoming.length > 0 && upcoming.some((s) => s.coverageState === "needs_coverage")}
+    <SummarySection title="Next visits" help="The client's visits in the next 60 days." testId="next-visits" defaultOpen={q.data !== undefined && upcoming.length > 0 && upcoming.some((s) => s.coverageState === "needs_coverage")}
       summary={q.data ? (upcoming.length === 0 ? "None in the next 60 days" : `Next: ${formatNumericDate(upcoming[0]!.startsAt)} ${formatClockTime(upcoming[0]!.startsAt)}`) : undefined}>
       <div className="mb-1 text-right"><Link className={linkCls} to={`/schedule?client=${encodeURIComponent(clientId)}`}>Full schedule</Link></div>
       {q.isLoading ? <p className="text-sm text-slate-500">Loading…</p> : null}
@@ -470,7 +471,7 @@ export function ClientHistoryCard({ clientId }: { clientId: string }) {
             return { id: String(n), when: `${formatNumericDate(e.occurredAt)} ${formatClockTime(e.occurredAt)}`, who: e.actorName, summary: what, detail: e.reason ? <>{what} · Reason: {e.reason}</> : undefined };
           })} />
           {q.data && q.data.length === 0 ? <p className="text-sm text-slate-600">No history yet.</p> : null}
-          <p className="mt-1 text-xs text-slate-600">What changed and who changed it, never the values.</p>
+          <HelpLine>What changed and who changed it, never the values.</HelpLine>
         </div>
       ) : null}
     </Card>
@@ -495,7 +496,7 @@ export function CaregiverSummary({ clientId, children }: { clientId: string; chi
   for (const a of current) byCaregiver.set(a.caregiverRecordId ?? a.assignmentId, [...(byCaregiver.get(a.caregiverRecordId ?? a.assignmentId) ?? []), a]);
   const groups = [...byCaregiver.values()];
   return (
-    <SummarySection title="Caregivers" testId="caregiver-summary" defaultOpen={assignments.data !== undefined && current.length === 0}
+    <SummarySection title="Caregivers" help="Caregivers linked to this client." testId="caregiver-summary" defaultOpen={assignments.data !== undefined && current.length === 0}
       summary={assignments.data ? (current.length === 0 ? "None assigned" : `${groups.length} assigned`) : undefined}>
       <div className="mb-1 text-right"><button type="button" className={linkCls} aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide assignment details" : "Assignment details"}</button></div>
       {assignments.isError ? <p role="alert" className="text-sm text-red-700">The caregivers could not be loaded. Reload the page.</p> : null}

@@ -1,4 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { reportDate, reportTime } from "./report-format";
+import { RecordOffice } from "./record-office";
 import { useMemo, useState } from "react";
 import { orderChainRows } from "@carelik/auth/export-order";
 import { Button, Card } from "@carelik/ui";
@@ -11,6 +13,7 @@ import { useAwsApi } from "./aws-workspace";
 import { clientLabel } from "./name-label";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
+import { HelpLine } from "./ui/help-line";
 
 export interface ChainRow extends HoursFields {
   clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; serviceId: string; serviceCode: string; serviceName: string; authorizationLineageId: string; authorizationVersion: number | null;
@@ -52,7 +55,7 @@ function ExportHistory() {
       <summary className="inline-flex min-h-6 cursor-pointer items-center [@media(pointer:coarse)]:min-h-[44px] text-sm font-semibold text-slate-800">Export history ({q.data.length})</summary>
       <ul className="mt-1 space-y-1 text-sm text-slate-700">
         {q.data.slice(0, 20).map((e) => (
-          <li key={e.exportId}>{new Date(e.requestedAt).toLocaleString()} · {e.requestedByName ?? "Someone"} · {REPORT_LABEL[e.reportKey] ?? e.reportKey} · {e.rowCount === null ? "" : `${e.rowCount} row${e.rowCount === 1 ? "" : "s"} · `} {STATUS_TEXT[e.status] ?? e.status}</li>
+          <li key={e.exportId}>{reportDate(e.requestedAt)}, {reportTime(e.requestedAt)} · {e.requestedByName ?? "Someone"} · {REPORT_LABEL[e.reportKey] ?? e.reportKey} · {e.rowCount === null ? "" : `${e.rowCount} row${e.rowCount === 1 ? "" : "s"} · `} {STATUS_TEXT[e.status] ?? e.status}</li>
         ))}
       </ul>
     </details>
@@ -135,7 +138,7 @@ export function MonthlyChainReport({ month }: { month: string }) {
           ? <p role="status" className="text-sm font-semibold text-emerald-800" data-testid="chain-checks">All checks pass.</p>
           : <p role="alert" className="text-sm font-semibold text-red-700" data-testid="chain-checks">{failing.length} row{failing.length === 1 ? " does" : "s do"} not add up. The difference is shown on each row; do not rely on those totals.</p>
       ) : null}
-      {rows.length > 0 && sort.key ? <p className="text-xs text-slate-600 print:hidden" data-testid="chain-sorted-note">Sorted view. The exported file keeps the standard order.</p> : null}
+      {rows.length > 0 && sort.key ? <div data-testid="chain-sorted-note"><HelpLine>Sorted view. The exported file keeps the standard order.</HelpLine></div> : null}
       {rows.length > 0 ? (
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Full chain by client and service (scrolls sideways on small screens)">
           <table className="w-full min-w-[1100px] border-collapse text-sm">
@@ -169,7 +172,7 @@ export function MonthlyChainReport({ month }: { month: string }) {
               {rows.map((r, i) => (
                 <tr key={r.authorizationLineageId} className="border-b border-slate-100 last:border-0">
                   <td className="w-8 py-1 pr-2 text-right text-slate-600" data-testid="row-no">{i + 1}</td>
-                  <th scope="row" className="sticky left-0 z-10 min-w-[10rem] bg-white py-1 pr-2 text-left font-semibold">{clientLabel(r, true)} · {r.serviceName}</th>
+                  <th scope="row" className="sticky left-0 z-10 min-w-[10rem] bg-white py-1 pr-2 text-left font-semibold">{clientLabel(r, true)} · {r.serviceName}<RecordOffice clientId={r.clientId} /></th>
                   <td className="px-2 py-1 text-right">{m(r.authorizedMinutes)}</td>
                   <td className="px-2 py-1 text-right">{m(r.scheduledMinutes)}</td>
                   <td className="px-2 py-1 text-right">{m(r.heldReviewMinutes)}</td>

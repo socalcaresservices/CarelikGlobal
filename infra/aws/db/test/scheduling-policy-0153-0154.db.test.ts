@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
+import { approveForService, asActor, createTestDb, expectPgError, freshClient, orgToday, seedWorld, type Actor, type TestDb, type World } from "./harness.js";
 
 const PENDING = new URL("../pending/migrations/", import.meta.url);
 const ROLL = (n: string) => new URL(`../pending/rollback/${n}.down.sql`, import.meta.url);
@@ -22,6 +22,8 @@ const outcome = (p: Promise<unknown>) => p.then(() => "allowed", (e: any) => `re
 beforeAll(async () => {
   db = await createTestDb({ includeLiveTest: true });
   w = await seedWorld(db, 2000);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
+  await approveForService(db, w, w.caregiverA2, w.serviceA);
   for (const f of readdirSync(PENDING).filter((x) => x.endsWith(".sql")).sort()) await runSql(readFileSync(new URL(f, PENDING), "utf8"));
   today = await orgToday(db);
   recA1 = (await db.admin.query("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA1.userId])).rows[0].id;
@@ -121,6 +123,8 @@ describe("0153 Service checks need reviewed approvals", () => {
   it("is refused while a caregiver/service pair in use has no approval, names the count, and works once every pair is approved; Off is never blocked", async () => {
     const fx = await freshClient(db, w, w.caregiverA1, 100000, w.orgA, { before: 40, after: 60 });
     await mk(fx, day(34), "09:00", "10:00", recA1);                      // a pair now in use (created before enforcement is active, as for an existing agency)
+    // 0170 cannot create work without an approval, so the unapproved pair in use is one whose approval was revoked after the work was scheduled.
+    for (const x of await q(w.ownerA, "select * from ogevia_api.list_caregiver_service_approvals($1,$2)", [w.orgA, recA1])) await q(w.ownerA, "select ogevia_api.revoke_caregiver_service($1,$2,'Synthetic: revoked',$3::date,null)", [w.orgA, x.approval_id ?? x.id, today]);
     await db.admin.query("insert into ogevia.organization_readiness_settings (organization_id, enforcement_active_from) values ($1, now() - interval '1 day') on conflict (organization_id) do update set enforcement_active_from = excluded.enforcement_active_from", [w.orgA]);
     const pairs = await q(w.ownerA, "select * from ogevia_api.list_service_review_pairs($1)", [w.orgA]);
     expect(pairs.length).toBeGreaterThan(0);

@@ -1,3 +1,5 @@
+import { RecordOffice } from "./record-office";
+import { nameInList, sharedNames } from "./name-label";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Button } from "@carelik/ui";
@@ -6,11 +8,11 @@ import { formatDuration } from "@/lib/service-verification";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { useAgencyClock } from "./agency-clock";
-import { Hint } from "./hint";
 import { clientLabel } from "./name-label";
 import { refreshAfterShiftChange } from "./shift-refresh";
 import { schedulingRefusal } from "./scheduling-refusal";
 import { pacific } from "./pacific-time";
+import { InfoTip } from "./ui/info-tip";
 
 const message = schedulingRefusal;
 
@@ -71,8 +73,7 @@ export function PickupRequestsPanel({ onDone }: { onDone: (text: string) => void
   const ordered = [...groups.values()].map((g) => [...g].sort((a, b) => Date.parse(a.requestedAt) - Date.parse(b.requestedAt)));
   return (
     <section className="space-y-2" data-testid="pickup-requests" aria-labelledby="pickup-heading">
-      <h2 id="pickup-heading" className="text-base font-semibold text-slate-950">Caregiver requests for open shifts ({list.data.length})</h2>
-      <Hint details="Confirming checks the shift again: compliance, availability, other shifts, hour limits and the authorization. Only the office confirms." show>Nobody is assigned until you confirm.</Hint>
+      <div className="flex items-center gap-1.5"><h2 id="pickup-heading" className="text-base font-semibold text-slate-950">Caregiver requests for open shifts ({list.data.length})</h2><InfoTip label="About this section">Caregivers asking to take an open shift. Only the office confirms. Nobody is assigned until you confirm; confirming checks compliance, availability, other shifts, hour limits and authorization again.</InfoTip></div>
       <ul className="space-y-2">
         {ordered.map((g) => {
           const first = g[0]!; const defaultId = g.find(isEligible)?.requestId ?? null;
@@ -82,6 +83,7 @@ export function PickupRequestsPanel({ onDone }: { onDone: (text: string) => void
             <li key={first.shiftId} className="rounded-lg border border-slate-200 bg-og-card p-2 text-sm" data-testid="pickup-shift">
               <p className="font-semibold text-slate-950" data-testid="pickup-start">Shift starts {pacific(first.startsAt)}</p>
               <p className="font-semibold text-slate-950">{when(first.startsAt)}–{time(first.endsAt)} · {clientLabel(first, true)}{first.serviceName ? ` · ${first.serviceName}` : ""} · {formatDuration(first.minutes)}</p>
+              <RecordOffice code={first.clientCode} />
               <fieldset className="mt-1">
                 <legend className="sr-only">Choose who to confirm for this shift</legend>
                 <ul className="space-y-1">
@@ -90,7 +92,7 @@ export function PickupRequestsPanel({ onDone }: { onDone: (text: string) => void
                       <label className="flex min-h-11 items-start gap-2">
                         <input type="radio" name={`pick-${first.shiftId}`} className="mt-1" checked={chosenId === r.requestId} disabled={busy !== null} onChange={() => setChosen((c) => ({ ...c, [first.shiftId]: r.requestId }))} data-testid="pickup-choice" />
                         <span className="min-w-0">
-                          <span className="font-medium text-slate-950">{i + 1}. {r.caregiverName ?? r.caregiverCode} ({r.caregiverCode})</span>
+                          <span className="font-medium text-slate-950">{i + 1}. {nameInList(r.caregiverName, r.caregiverCode, sharedNames(g, (x) => x.caregiverRecordId, (x) => x.caregiverName))}</span>
                           <span className="block text-slate-700" data-testid="pickup-asked">Asked {pacific(r.requestedAt)}</span>
                           {r.requestId === defaultId ? <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900" data-testid="pickup-earliest">Earliest eligible request</span> : null}
                           {r.blockers.length > 0 ? <span role="note" className="block text-red-800">Would be refused now: {r.blockers.join(" ")}</span> : <span className="block text-emerald-800">No problem found right now.</span>}

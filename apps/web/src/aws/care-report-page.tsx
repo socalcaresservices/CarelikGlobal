@@ -4,10 +4,12 @@ import { Button, Card } from "@carelik/ui";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { REASON_LABEL, REVIEW_LABEL, useCareReportCommand, useMyCareReports } from "./operational-overrides-data";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 const field = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 const lab = "block text-sm font-medium text-slate-700";
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 
 /** For the caregiver: report care that was actually delivered when the normal visit screen cannot be used. The office reviews it. It is never billable by itself and never authorizes future care. */
 export function CareReportPage() {
@@ -29,8 +31,7 @@ export function CareReportPage() {
   }
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-slate-900">Record care I delivered</h1>
-      <p className="max-w-xl text-sm text-slate-700">Use this when you gave care but could not use the normal visit screen. Tell the office what happened. Your report is reviewed. It does not approve future care or billing.</p>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-slate-900">Record care I delivered</h1><InfoTip label="About Record care I delivered">Use this when you gave care but could not use the normal visit screen. Tell the office what happened. Your report is reviewed. It does not approve future care or billing.</InfoTip></div>
       <Card className="space-y-3 p-4">
         {open ? (
           <>
@@ -50,15 +51,15 @@ export function CareReportPage() {
             <label className={lab}>Service<select className={field} value={f.serviceId} onChange={(e) => set("serviceId", e.target.value)}><option value="">Choose</option>{(services.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
             <label className={lab}>What happened<select className={field} value={f.reasonCode} onChange={(e) => set("reasonCode", e.target.value)}>{Object.entries(REASON_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
             <label className={lab}>In a few words<input className={field} maxLength={1000} value={f.reason} onChange={(e) => set("reason", e.target.value)} /></label>
-            <p className="text-xs text-slate-600">Care is happening now? Leave the times empty: the server clock starts the report. Already finished? Enter when you started and ended; these times are marked as stated by you.</p>
+            <HelpLine>Care is happening now? Leave the times empty: the server clock starts the report. Already finished? Enter when you started and ended; these times are marked as stated by you.</HelpLine>
             <div className="grid grid-cols-2 gap-2"><label className={lab}>Started<input type="datetime-local" className={field} value={f.start} onChange={(e) => set("start", e.target.value)} /></label><label className={lab}>Ended<input type="datetime-local" className={field} value={f.end} onChange={(e) => set("end", e.target.value)} /></label></div>
             {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
             <Button type="submit" className="min-h-11" disabled={busy}>{f.start ? "Send report" : "Start report"}</Button>
           </form>
         )}
-        {saved ? <p role="status" className="text-sm text-green-800">Saved.</p> : null}
+        {saved ? <p role="status" className="text-sm text-green-800">Changes saved.</p> : null}
       </Card>
-      <h2 className="text-base font-semibold">My reports</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">My reports</h2></div>
       <ul className="space-y-1 text-sm">
         {(reports.data ?? []).map((r) => <li key={r.id} className="rounded-lg border border-slate-200 bg-white p-2">{when(r.started_at)}: {REASON_LABEL[r.reason_code] ?? r.reason_code}. {r.status === "reviewed" ? `Reviewed: ${REVIEW_LABEL[r.review_decision ?? ""] ?? ""}` : r.status === "open" ? "Open" : "Waiting for the office"}</li>)}
         {reports.data?.length === 0 ? <li className="text-slate-600">No reports yet.</li> : null}

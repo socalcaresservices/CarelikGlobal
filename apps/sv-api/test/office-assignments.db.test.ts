@@ -50,6 +50,44 @@ describe("office assignment routes", () => {
     expect(f.caregiverOffices.filter((x: any) => x.caregiverRecordId === cg).map((x: any) => [x.officeId, x.isPrimary])).toEqual([[south, true], [north, false]]);
     expect(f.clientOffices.filter((x: any) => x.clientId === w.clientA1).map((x: any) => [x.officeId, x.isPrimary])).toEqual([[north, true]]);
   });
+  it("B8: offices and counties saved from a stale screen are refused; a retry of a save that worked is not", async () => {
+    const post = (route: string, body: Record<string, unknown>) => call(route, w.managerA, { path: { caregiverRecordId: cg }, body: { organizationId: w.orgA, ...body } });
+    const offices = "POST /v1/caregivers/{caregiverRecordId}/offices", counties = "POST /v1/caregivers/{caregiverRecordId}/service-counties";
+    // stored now: South primary, North secondary
+    expect((await post(offices, { primaryOfficeId: south, secondaryOfficeIds: [], expectedOfficeIds: [south, north] })).body.status).toBe("set");
+    expect((await post(offices, { primaryOfficeId: south, secondaryOfficeIds: [], expectedOfficeIds: [south, north] })).status).toBe(200);
+    const stale = await post(offices, { primaryOfficeId: north, secondaryOfficeIds: [south], expectedOfficeIds: [south, north] });
+    expect(stale.status).toBe(409); expect(stale.body.error.message).toMatch(/Someone else changed/);
+    expect((await post(offices, { primaryOfficeId: south, secondaryOfficeIds: [north], expectedOfficeIds: [south] })).status).toBe(200);
+    expect((await post(counties, { counties: ["Riverside"], expectedCounties: [] })).status).toBe(200);
+    expect((await post(counties, { counties: ["Orange"], expectedCounties: [] })).status).toBe(409);
+    expect((await post(counties, { counties: [], expectedCounties: ["Riverside"] })).status).toBe(200);
+  });
+  it("B8: a client's offices saved from a stale screen are refused", async () => {
+    const post = (body: Record<string, unknown>) => call("POST /v1/clients/{clientId}/offices", w.managerA, { path: { clientId: w.clientA1 }, body: { organizationId: w.orgA, ...body } });
+    // stored now: North only
+    expect((await post({ primaryOfficeId: south, secondaryOfficeIds: [], expectedOfficeIds: [north] })).status).toBe(200);
+    const stale = await post({ primaryOfficeId: null, secondaryOfficeIds: [], expectedOfficeIds: [north] });
+    expect(stale.status).toBe(409); expect(stale.body.error.message).toMatch(/Someone else changed/);
+    expect((await post({ primaryOfficeId: north, secondaryOfficeIds: [], expectedOfficeIds: [south] })).status).toBe(200);
+  });
+  it("a client is never in two offices, even where 0177 is not applied; an older record with two may keep or drop them; a caregiver may have several", async () => {
+    const post = (body: Record<string, unknown>) => call("POST /v1/clients/{clientId}/offices", w.managerA, { path: { clientId: w.clientA1 }, body: { organizationId: w.orgA, ...body } });
+    const held = async () => ((await call("GET /v1/people-facets", w.managerA, { query: { organizationId: w.orgA } })).body.facets.clientOffices as any[]).filter((x) => x.clientId === w.clientA1).map((x) => x.officeId).sort();
+    // stored now: North only
+    const second = await post({ primaryOfficeId: north, secondaryOfficeIds: [south] });
+    expect(second.status).toBe(409); expect(second.body.error.message).toBe("A client has one office. Change the office instead of adding another.");
+    expect(await held()).toEqual([north]);
+    expect((await post({ primaryOfficeId: south, secondaryOfficeIds: [] })).status).toBe(200);   // changing the office is not adding one
+    expect(await held()).toEqual([south]);
+    // an older record that already has two
+    await db.admin.query("insert into ogevia.office_assignments (organization_id, client_id, office_id, is_primary, assigned_by) values ($1,$2,$3,false,$4)", [w.orgA, w.clientA1, north, w.ownerA.userId]);
+    expect((await post({ primaryOfficeId: north, secondaryOfficeIds: [south] })).status).toBe(200);   // a primary swap keeps what it has
+    expect((await post({ primaryOfficeId: north, secondaryOfficeIds: [] })).status).toBe(200);        // and it can be reduced to one
+    expect(await held()).toEqual([north]);
+    expect((await post({ primaryOfficeId: north, secondaryOfficeIds: [south] })).status).toBe(409);   // but never gains one again
+    expect((await call("POST /v1/caregivers/{caregiverRecordId}/offices", w.managerA, { path: { caregiverRecordId: cg }, body: { organizationId: w.orgA, primaryOfficeId: north, secondaryOfficeIds: [south] } })).status).toBe(200);
+  });
   it("service counties and caregiver colour save; a caregiver cannot read the facets; another agency's records and offices are refused (404/403)", async () => {
     expect((await call("POST /v1/clients/{clientId}/service-county", w.managerA, { path: { clientId: w.clientA1 }, body: { organizationId: w.orgA, county: "San Bernardino" } })).body.status).toBe("set");
     expect((await call("POST /v1/caregivers/{caregiverRecordId}/service-counties", w.managerA, { path: { caregiverRecordId: cg }, body: { organizationId: w.orgA, counties: ["Riverside", "San Diego"] } })).body.status).toBe("set");

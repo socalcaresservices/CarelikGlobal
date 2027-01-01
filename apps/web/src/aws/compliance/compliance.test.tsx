@@ -66,6 +66,7 @@ describe("Caregiver holds page (the Action needed destination)", () => {
     expect(within(article).getByText(/recurring/)).toBeInTheDocument();
     expect(within(article).getAllByRole("link", { name: "Open the schedule" })).toHaveLength(2);
     expect(within(article).getByRole("heading", { name: "Standing assignments (1)" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Help for this page" }));   // OD-1228-11: the panel fills when Help is opened
     expect(within(screen.getByTestId("page-help-panel")).getByText(/Nothing here was cancelled, moved or ended/)).toBeInTheDocument();
   }, TEST_TIMEOUT_MS);
 
@@ -81,6 +82,7 @@ describe("Caregiver holds page (the Action needed destination)", () => {
     expect(within(section).getByText(/CPR expires during this shift/)).toBeInTheDocument();
     expect(within(section).getByText(/CPR is expired for this shift/)).toBeInTheDocument();
     expect(within(section).getByText(/In progress \(visit open\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Help for this page" }));   // OD-1228-11: the panel fills when Help is opened
     expect(within(screen.getByTestId("page-help-panel")).getByText(/a visit in progress is never ended by the system/)).toBeInTheDocument();
   }, TEST_TIMEOUT_MS);
 

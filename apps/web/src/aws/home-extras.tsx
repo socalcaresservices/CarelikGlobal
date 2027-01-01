@@ -14,6 +14,7 @@ import { issueCalendar, issueClient, issueDestination, issueSubject, KIND_LABEL,
 import { TierLine } from "./queue-tier-line";
 import { StatusChip } from "./ui/status-chip";
 import { linkClass } from "./ui-classes";
+import { RecordOffice } from "./record-office";
 
 const LIMIT = 6;
 
@@ -37,7 +38,7 @@ export function TodaysVisits() {
   return (
     <section aria-labelledby="today-heading" className="space-y-1">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="today-heading" className="text-sm font-semibold text-og-ink">Today&apos;s visits</h2>
+        <div className="flex items-center gap-1.5"><h2 id="today-heading" className="text-sm font-semibold text-og-ink">Today&apos;s visits</h2></div>
         <Link className={linkClass} to="/schedule">View all</Link>
       </div>
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
@@ -56,6 +57,7 @@ export function TodaysVisits() {
                 <span className="min-w-0 flex-1 text-og-ink">
                   <span className="font-semibold">{s.clientName ?? s.clientCode}</span>
                   <span className="text-og-sub"> · {open ? "No caregiver" : (s.caregiverName ?? s.caregiverCode ?? "Caregiver assigned")}</span>
+                  <RecordOffice code={s.clientCode} />
                 </span>
                 {open ? <StatusChip tone={coverageTone(s.startsAt, now)}>{coverageTone(s.startsAt, now) === "red" ? "Critical" : "Urgent"}</StatusChip>
                   : blocked ? <StatusChip tone={blocked.tone} className="" >{blocked.label}</StatusChip>
@@ -160,7 +162,7 @@ export function TopIssues() {
   return (
     <section aria-labelledby="top-issues-heading" className="space-y-1" data-testid="top-issues">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="top-issues-heading" className="text-sm font-semibold text-og-ink">Needs action first (Urgent action) <span className="font-og-mono tabular-nums" data-testid="headline-count">· {shownTotal}{chip === "all" ? "" : more}</span></h2>
+        <div className="flex items-center gap-1.5"><h2 id="top-issues-heading" className="text-sm font-semibold text-og-ink">Needs action first (Urgent action) <span className="font-og-mono tabular-nums" data-testid="headline-count">· {shownTotal}{chip === "all" ? "" : more}</span></h2></div>
         <Link className={linkClass} to={chip === "all" ? "/action-needed" : chip === "availability" ? AVAILABILITY_REQUESTS_PATH : `/action-needed?group=${chip}`}>View all{shownTotal > shown.length ? ` (${shownTotal}${chip === "all" || chip === "availability" ? "" : more})` : ""}</Link>
       </div>
       <TierLine />

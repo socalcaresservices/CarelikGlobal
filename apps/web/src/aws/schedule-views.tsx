@@ -6,12 +6,14 @@ import { useOrganization } from "@/providers/organization-provider";
 import { useAttentionCounts, useAwsApi } from "./aws-workspace";
 import { useAgencyClock } from "./agency-clock";
 import { useHomeIssues } from "./home-data";
-import { ACTIVE_FILTERS, DISPLAY_LABEL, filterOptions, monthGrid, stateOfShift, type CalendarView, type ShiftFilters } from "./schedule-model";
+import { ACTIVE_FILTERS, DISPLAY_BADGE, DISPLAY_LABEL, filterOptions, monthGrid, stateOfShift, type CalendarView, type ShiftFilters } from "./schedule-model";
 import type { Shift } from "./schedule-page";
-import { ShortHelp } from "./help-text";
 import { useCaregivers } from "./care-team-admin";
 import { nameWithCode } from "./name-label";
 import { eligibleReplacements, type Candidate, type Matches } from "./replacement-model";
+import { HelpLine } from "./ui/help-line";
+import { formatDuration } from "./billing-format";
+import { ShiftColorMark } from "./schedule-color";
 
 export function ViewTabs({ view, onChange }: { view: CalendarView; onChange: (v: CalendarView) => void }) {
   return (
@@ -26,12 +28,45 @@ export function ViewTabs({ view, onChange }: { view: CalendarView; onChange: (v:
 }
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-/** One month: a button per day showing how many visits and how many need a caregiver. Choosing a day opens it. Days outside the month are empty. */
+/** One visit inside a client's month: time, service, caregiver, scheduled and worked time, and what happened. */
+function MonthVisit({ s }: { s: Shift }) {
+  const { time } = useAgencyClock();
+  const state = stateOfShift(s);
+  return (
+    <li data-testid="month-visit" className="space-y-0.5 rounded border border-slate-200 bg-white p-1 text-xs text-slate-800">
+      <p className="font-semibold text-slate-900"><ShiftColorMark shift={s} />{time(s.startsAt)}–{time(s.endsAt)}</p>
+      <p>{s.serviceName ?? "Service"}</p>
+      <p>{s.caregiverRecordId ? nameWithCode(s.caregiverName, s.caregiverCode, s.caregiverDuplicateName) : "No caregiver"}</p>
+      <p>Scheduled {formatDuration(s.reservedMinutes)}{s.visitWorkedMinutes != null ? <> · Worked {formatDuration(s.visitWorkedMinutes)}</> : null}</p>
+      <p><span className={`inline-block rounded-full px-1.5 py-0.5 ${DISPLAY_BADGE[state] ?? "bg-slate-200 text-slate-800"}`}>{DISPLAY_LABEL[state] ?? state}</span></p>
+    </li>
+  );
+}
+const byServiceThenTime = (a: Shift, b: Shift) => (a.serviceName ?? "").localeCompare(b.serviceName ?? "") || a.startsAt.localeCompare(b.startsAt);
+
+/**
+ * One month. With every client in view: a button per day showing how many visits and how many need a caregiver, so it stays readable
+ * however many caregivers there are. With one client in view: each day lists that client's visits (service, caregiver, scheduled and
+ * worked time, status), a record of the month's service. Choosing a day opens it. Days outside the month are empty.
+ */
 export function MonthGrid({ anchor, shifts, onPickDay }: { anchor: string; shifts: Shift[]; onPickDay: (d: string) => void }) {
   const byDay = new Map<string, Shift[]>();
   for (const s of shifts) byDay.set(s.localDate, [...(byDay.get(s.localDate) ?? []), s]);
+  const oneClient = shifts.length > 0 && shifts.every((s) => s.clientId === shifts[0]?.clientId);
+  const days = [...byDay.keys()].sort();
   return (
-    <div role="grid" aria-label="Month" data-testid="month-grid" className="overflow-hidden rounded-lg border border-slate-200 bg-og-card">
+    <>
+    {oneClient ? (
+      <ol data-testid="month-days" aria-label="Visits this month" className="space-y-2 md:hidden">
+        {days.map((d) => (
+          <li key={d} className="rounded-lg border border-slate-200 bg-og-card p-2">
+            <button type="button" onClick={() => onPickDay(d)} className="min-h-[44px] text-left text-sm font-semibold text-slate-900 underline">{d.slice(5, 7)}/{d.slice(8)}/{d.slice(0, 4)}</button>
+            <ul className="space-y-1">{[...(byDay.get(d) ?? [])].sort(byServiceThenTime).map((s) => <MonthVisit key={s.shiftId} s={s} />)}</ul>
+          </li>
+        ))}
+      </ol>
+    ) : null}
+    <div role="grid" aria-label="Month" data-testid="month-grid" className={`overflow-hidden rounded-lg border border-slate-200 bg-og-card${oneClient ? " hidden md:block" : ""}`}>
       <div role="row" className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-semibold text-slate-700">
         {WEEKDAYS.map((d) => <div key={d} role="columnheader" className="py-1">{d}</div>)}
       </div>
@@ -43,22 +78,23 @@ export function MonthGrid({ anchor, shifts, onPickDay }: { anchor: string; shift
             const open = list.filter((s) => stateOfShift(s) === "needs_coverage").length;
             const label = `${d}: ${list.length} visit${list.length === 1 ? "" : "s"}${open ? `, ${open} need${open === 1 ? "s" : ""} coverage` : ""}`;
             return (
-              <div role="gridcell" key={j} className="border-b border-r border-slate-100">
-                <button type="button" aria-label={label} onClick={() => onPickDay(d)} className="flex min-h-[56px] w-full flex-col items-start gap-0.5 p-1 text-left hover:bg-slate-50">
+              <div role="gridcell" key={j} className="min-w-0 border-b border-r border-slate-100">
+                <button type="button" aria-label={label} onClick={() => onPickDay(d)} className={`flex w-full flex-col items-start gap-0.5 p-1 text-left hover:bg-slate-50 ${oneClient ? "min-h-[28px]" : "min-h-[56px]"}`}>
                   <span className="text-xs font-semibold text-slate-900">{Number(d.slice(8))}</span>
-                  {list.length > 0 ? <span className="text-xs text-slate-700">{list.length}</span> : null}
-                  {open > 0 ? <span className="text-xs font-bold text-red-700"><span aria-hidden="true">● </span>{open}</span> : null}
+                  {!oneClient && list.length > 0 ? <span className="text-xs text-slate-700">{list.length}</span> : null}
+                  {!oneClient && open > 0 ? <span className="text-xs font-bold text-red-700"><span aria-hidden="true">● </span>{open}</span> : null}
                 </button>
+                {oneClient && list.length > 0 ? <ul className="space-y-1 px-1 pb-1">{[...list].sort(byServiceThenTime).map((s) => <MonthVisit key={s.shiftId} s={s} />)}</ul> : null}
               </div>
             );
           })}
         </div>
       ))}
     </div>
+    </>
   );
 }
 
-/** The scheduling overview: today, what is uncovered or urgent, one link to everything that needs action. Counts come from the same server list as Home. */
 export function SchedulingOverview() {
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
@@ -88,7 +124,7 @@ export function SchedulingOverview() {
 
 export function FilterBar({ shifts, filters, onChange, hidden = 0 }: { shifts: Shift[]; filters: ShiftFilters; onChange: (f: ShiftFilters) => void; hidden?: number }) {
   const [open, setOpen] = useState(false);
-  const active = [filters.caregiver, filters.client, filters.service, filters.state].filter(Boolean).length + (filters.show === "active" ? 0 : 1);
+  const active = [filters.caregiver, filters.client, filters.service, filters.state].filter(Boolean).length + (filters.show === (filters.client ? "all" : "active") ? 0 : 1);   // with one client chosen, showing everything is the starting point, not a filter
   const o = open ? filterOptions(shifts) : null;
   const sel = (label: string, key: "caregiver" | "client" | "service" | "state", opts: Array<[string, string]>, extra?: Array<[string, string]>) => (
     <label className="text-xs font-medium text-slate-600">{label}
@@ -144,7 +180,7 @@ export function ReplacementSuggestions({ shift, onChoose }: { shift: Shift; onCh
   return (
     <div className="space-y-1 rounded-lg border border-slate-200 bg-og-card p-2" data-testid="replacement-suggestions">
       <p className="text-sm font-semibold text-slate-900">Suggested</p>
-      {shown.length > 0 ? <ShortHelp className="text-xs text-slate-600" details={`Eligible caregivers only, in the order of the agency's matching rule (${q.data.ruleVersion}, ${q.data.ruleStatus}). ${more}`}>Best match first.</ShortHelp> : null}
+      {shown.length > 0 ? <HelpLine details={`Eligible caregivers only, in the order of the agency's matching rule (${q.data.ruleVersion}, ${q.data.ruleStatus}). ${more}`}>Best match first.</HelpLine> : null}
       {eligible.length === 0 ? <p className="text-sm text-slate-700" data-testid="no-eligible">No eligible caregiver was found for this time. The shift stays flagged until one is assigned.</p> : (
         <ul className="space-y-1">
           {shown.map((c: Candidate, n) => (

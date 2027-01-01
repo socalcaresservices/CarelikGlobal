@@ -1,12 +1,17 @@
+import { useUnsavedChanges } from "./unsaved-changes";
+import { UnsavedNote } from "./unsaved-changes-ui";
 import { useState } from "react";
 import { Button, Card } from "@carelik/ui";
 import { isSwitchedOff } from "./home-labels-data";
 import { ATTENTION_LABEL, BILLING_LABEL, STATUS_LABEL, useConcurrentCare, useConcurrentCareHours, useCcCommand, type CcApproval, type CcOverview } from "./concurrent-care-data";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
+const CC_FORM = "concurrent-care-form";
 const field = "mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
 const lab = "block text-xs font-medium text-slate-600";
 const err = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 const today = () => new Date().toISOString().slice(0, 10);
 const EVIDENCE: Array<[string, string]> = [["authorization_number", "Payer authorization number"], ["payer_letter", "Payer letter or approval"], ["portal_confirmation", "Payer portal confirmation"], ["other_documented", "Other documentation"]];
 
@@ -60,7 +65,10 @@ function ApprovalForm({ ov, urgent }: { ov: CcOverview; urgent: boolean }) {
   const [ev, setEv] = useState({ type: "", ref: "", text: "" });
   const [st, setSt] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   const reason = reasons.find((r) => r.id === f.reasonId);
-  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  const set = (k: keyof typeof f) => (v: string) => { setSt((x) => (x.done ? { ...x, done: false } : x)); setF((x) => ({ ...x, [k]: v })); };
+  // Entries that would be lost on leaving. The dates and the overlap limit start filled in, so they do not count.
+  const dirty = !st.done && [f.clientId, f.serviceId, f.reasonId, f.detail, f.what, f.why].some((v) => v.trim() !== "");
+  useUnsavedChanges(dirty, CC_FORM);
   async function submit() {
     if (!f.clientId || !f.serviceId || !reason) return setSt({ busy: false, error: "Choose the client, the service and a reason.", done: false });
     if (reason.requires_detail && f.detail.trim().length < 3) return setSt({ busy: false, error: "This reason needs an explanation.", done: false });
@@ -83,7 +91,7 @@ function ApprovalForm({ ov, urgent }: { ov: CcOverview; urgent: boolean }) {
         <div className="grid gap-2 sm:grid-cols-2">
           <label className={lab}>What happened<textarea className={field} rows={2} maxLength={500} value={f.what} onChange={(e) => set("what")(e.target.value)} /></label>
           <label className={lab}>Why advance approval was not practical<textarea className={field} rows={2} maxLength={500} value={f.why} onChange={(e) => set("why")(e.target.value)} /></label>
-          <p className="text-xs text-slate-600 sm:col-span-2">The overlap can go ahead today. Management is notified now and must review it within {ov.review_hours ?? 24} hours. Billing starts as Pending Billing Review; caregivers still record their actual time.</p>
+          <HelpLine className="sm:col-span-2">The overlap can go ahead today. Management is notified now and must review it within {ov.review_hours ?? 24} hours. Billing starts as Pending Billing Review; caregivers still record their actual time.</HelpLine>
         </div>
       ) : (
         <>
@@ -96,12 +104,15 @@ function ApprovalForm({ ov, urgent }: { ov: CcOverview; urgent: boolean }) {
           <BillingChoice value={bc} onChange={setBc} canPayer={ov.permissions.billing}>
             <PayerEvidence type={ev.type} setType={(v) => setEv((x) => ({ ...x, type: v }))} reference={ev.ref} setReference={(v) => setEv((x) => ({ ...x, ref: v }))} text={ev.text} setText={(v) => setEv((x) => ({ ...x, text: v }))} />
           </BillingChoice>
-          <p className="text-xs text-slate-600">Approving overlapping care does not make either caregiver's time billable and does not use extra payer-authorized hours.</p>
+          <HelpLine>Approving overlapping care does not make either caregiver's time billable and does not use extra payer-authorized hours.</HelpLine>
         </>
       )}
       {st.error ? <p role="alert" className="text-sm text-red-700">{st.error}</p> : null}
-      {st.done ? <p role="status" className="text-sm text-green-800">Saved.</p> : null}
-      <Button type="submit" disabled={st.busy}>{urgent ? "Record urgent overlap" : "Approve overlapping care"}</Button>
+      {st.done ? <p role="status" className="text-sm text-green-800">Changes saved.</p> : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={st.busy || !dirty}>{st.busy ? "Saving..." : urgent ? "Record urgent overlap" : "Approve overlapping care"}</Button>
+        <UnsavedNote show={dirty && !st.busy} />
+      </div>
     </form>
   );
 }
@@ -191,19 +202,23 @@ function ReasonsEditor({ ov }: { ov: CcOverview }) {
 
 function ReviewHours({ ov }: { ov: CcOverview }) {
   const run = useCcCommand();
-  const [hours, setHours] = useState(String(ov.review_hours ?? 24)); const [note, setNote] = useState("");
+  const saved = String(ov.review_hours ?? 24);
+  const [hours, setHours] = useState(saved); const [note, setNote] = useState("");
+  const dirty = hours !== saved || note.trim() !== "";
+  useUnsavedChanges(dirty, CC_FORM);
   const [st, setSt] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   async function save() {
     setSt({ busy: true, error: null, done: false });
-    try { await run({ action: "set_review_hours", hours: Number(hours), note: note.trim() || "Review time updated" }); setSt({ busy: false, error: null, done: true }); } catch (e) { setSt({ busy: false, error: err(e, "Not saved."), done: false }); }
+    try { await run({ action: "set_review_hours", hours: Number(hours), note: note.trim() || "Review time updated" }); setNote(""); setSt({ busy: false, error: null, done: true }); } catch (e) { setSt({ busy: false, error: err(e, "Not saved."), done: false }); }
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="flex flex-wrap items-end gap-2" data-testid="cc-review-hours">
       <label className={lab}>Urgent overlaps must be reviewed within (hours)<input type="number" min={1} max={168} className={field} value={hours} onChange={(e) => setHours(e.target.value)} /></label>
       <label className={lab}>Note<input className={field} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      <Button type="submit" variant="secondary" disabled={st.busy}>Save</Button>
-      {st.error ? <p role="alert" className="w-full text-sm text-red-700">{st.error}</p> : null}{st.done ? <p role="status" className="w-full text-sm text-green-800">Saved.</p> : null}
-      <p className="w-full text-xs text-slate-600">This is the agency's internal review time. It is separate from any incident-reporting deadline that applies to an event.</p>
+      <Button type="submit" variant="secondary" disabled={st.busy || !dirty}>{st.busy ? "Saving..." : "Save changes"}</Button>
+      <UnsavedNote show={dirty && !st.busy} />
+      {st.error ? <p role="alert" className="w-full text-sm text-red-700">{st.error}</p> : null}{st.done ? <p role="status" className="w-full text-sm text-green-800">Changes saved.</p> : null}
+      <HelpLine>This is the agency's internal review time. It is separate from any incident-reporting deadline that applies to an event.</HelpLine>
     </form>
   );
 }
@@ -239,8 +254,7 @@ export function ConcurrentCarePanel() {
   return (
     <Card className="space-y-3 p-3" data-testid="cc-panel">
       <div>
-        <h2 className="text-base font-semibold text-slate-950">Concurrent Care (two caregivers at once)</h2>
-        <p className="text-sm text-slate-600">The service setting above allows it. Each client and service also needs an approval from authorized management. An approval does not make either caregiver's time billable and does not use extra payer-authorized hours.</p>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">Concurrent Care (two caregivers at once)</h2><InfoTip label="About Concurrent Care (two caregivers at once)">Lets two caregivers work with one client at once. Each client and service also needs approval from authorized management, which does not make either caregiver's time billable or use extra payer-authorized hours.</InfoTip></div>
       </div>
       <div role="tablist" className="flex gap-3 border-b border-slate-200 text-sm">
         {([["queue", `Needs attention${attention.length ? ` (${attention.length})` : ""}`], ["approvals", "Approvals"], ["reasons", "Reasons and settings"]] as const).map(([k, l]) => (
@@ -249,25 +263,25 @@ export function ConcurrentCarePanel() {
       </div>
       {tab === "queue" ? (
         <div className="space-y-2" data-testid="cc-queue">
-          {!mayApprove ? <p className="text-sm text-slate-600">Only authorized management sees this queue.</p> : attention.length === 0 ? <p className="text-sm text-slate-600">Nothing is waiting.</p> : (
+          {!mayApprove ? <p className="text-sm text-slate-600">Only authorized management sees this queue.</p> : attention.length === 0 ? <HelpLine>Nothing is waiting.</HelpLine> : (
             <ul className="space-y-1 text-sm">{attention.map((a, i) => (
               <li key={`${a.approval_id ?? a.shift_id}-${i}`} className="flex flex-wrap gap-x-2"><strong>{ATTENTION_LABEL[a.item]}</strong><span>{nameOf(a.client_id, "client")} · {nameOf(a.service_id, "service")}</span>{a.due_at ? <span className="text-slate-600">due {when(a.due_at)}</span> : null}{a.overdue ? <span className="font-semibold text-red-700">Overdue</span> : null}</li>
             ))}</ul>
           )}
-          {ov.permissions.billing || mayApprove ? <><h3 className="pt-2 text-sm font-semibold">This month's hours</h3><HoursTable /></> : null}
+          {ov.permissions.billing || mayApprove ? <><div className="flex items-center gap-1.5"><h3 className="pt-2 text-sm font-semibold">This month's hours</h3></div><HoursTable /></> : null}
         </div>
       ) : null}
       {tab === "approvals" ? (
         <div className="space-y-4">
-          {mayApprove ? <section><h3 className="mb-1 text-sm font-semibold">New approval</h3><ApprovalForm ov={ov} urgent={false} /></section> : null}
-          {ov.permissions.record_urgent ? <section><h3 className="mb-1 text-sm font-semibold">Urgent safety overlap (approved afterwards)</h3><ApprovalForm ov={ov} urgent /></section> : null}
-          {ov.approvals ? <section><h3 className="mb-1 text-sm font-semibold">Approvals and history</h3>{approvals.length === 0 ? <p className="text-sm text-slate-600">No approvals yet.</p> : <ul className="space-y-2">{approvals.map((a) => <ApprovalRow key={a.id} a={a} ov={ov} />)}</ul>}</section> : null}
+          {mayApprove ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">New approval</h3><InfoTip label="About New approval">Records an approval before the overlap happens.</InfoTip></div><ApprovalForm ov={ov} urgent={false} /></section> : null}
+          {ov.permissions.record_urgent ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">Urgent safety overlap (approved afterwards)</h3><InfoTip label="About Urgent safety overlap (approved afterwards)">Records an overlap that had to start before approval.</InfoTip></div><ApprovalForm ov={ov} urgent /></section> : null}
+          {ov.approvals ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">Approvals and history</h3></div>{approvals.length === 0 ? <p className="text-sm text-slate-600">No approvals yet.</p> : <ul className="space-y-2">{approvals.map((a) => <ApprovalRow key={a.id} a={a} ov={ov} />)}</ul>}</section> : null}
         </div>
       ) : null}
       {tab === "reasons" ? (
         <div className="space-y-4">
-          {ov.review_hours !== null && ov.permissions.configure ? <section><h3 className="mb-1 text-sm font-semibold">Review time</h3><ReviewHours ov={ov} /></section> : ov.review_hours !== null ? <p className="text-sm text-slate-600">Urgent overlaps are reviewed within {ov.review_hours} hours.</p> : null}
-          {ov.reasons ? <section><h3 className="mb-1 text-sm font-semibold">Reasons</h3>{ov.permissions.reasons ? <ReasonsEditor ov={ov} /> : <ul className="list-disc pl-5 text-sm">{ov.reasons.filter((r) => r.active).map((r) => <li key={r.id}>{r.label}</li>)}</ul>}</section> : null}
+          {ov.review_hours !== null && ov.permissions.configure ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">Review time</h3><InfoTip label="About Review time">How long management has to review an urgent overlap.</InfoTip></div><ReviewHours ov={ov} /></section> : ov.review_hours !== null ? <HelpLine>Urgent overlaps are reviewed within {ov.review_hours} hours.</HelpLine> : null}
+          {ov.reasons ? <section><div className="flex items-center gap-1.5 mb-1"><h3 className="text-sm font-semibold">Reasons</h3></div>{ov.permissions.reasons ? <ReasonsEditor ov={ov} /> : <ul className="list-disc pl-5 text-sm">{ov.reasons.filter((r) => r.active).map((r) => <li key={r.id}>{r.label}</li>)}</ul>}</section> : null}
         </div>
       ) : null}
     </Card>
@@ -284,7 +298,7 @@ export function ConcurrentCareActionSection({ enabled }: { enabled: boolean }) {
   const overdue = items.filter((i) => i.overdue).length;
   return (
     <section aria-label="Concurrent care approvals" className="space-y-0.5" data-testid="cc-action-section">
-      <h2 className="text-sm font-semibold text-og-ink">Concurrent care approvals <span className="font-og-mono tabular-nums">{items.length}</span>{overdue ? <span className="ml-2 text-red-700">{overdue} overdue</span> : null}</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-og-ink">Concurrent care approvals <span className="font-og-mono tabular-nums">{items.length}</span>{overdue ? <span className="ml-2 text-red-700">{overdue} overdue</span> : null}</h2></div>
       <ul className="divide-y divide-og-line rounded-og border border-og-line bg-og-card">
         {items.map((a, i) => (
           <li key={`${a.approval_id ?? a.shift_id}-${i}`} className="flex flex-wrap items-center gap-x-3 px-2 py-1 text-sm">

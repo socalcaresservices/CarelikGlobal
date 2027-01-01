@@ -76,7 +76,7 @@ describe("formatWeekdaySummary", () => {
 describe("formatDateRangeSummary", () => {
   it("formats a range as first–last", () => {
     const dates = generateRecurringDates("2026-08-24", "2026-09-04", new Set([1, 3, 5]));
-    expect(formatDateRangeSummary(dates)).toBe("Aug 24–Sep 4");
+    expect(formatDateRangeSummary(dates)).toBe("08/24/2026–09/04/2026");
   });
 
   it("returns an empty string for no dates", () => {

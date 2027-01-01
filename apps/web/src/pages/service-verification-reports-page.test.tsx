@@ -368,7 +368,7 @@ describe("ServiceVerificationReportsPage", () => {
     } as never);
 
     renderPage();
-    await openReport(/^Visits & EVV: needs action$/);
+    await openReport(/^Visits: needs action$/);
 
     const card = (await screen.findByText("Incomplete visits (2)")).closest("div")!;
     const items = within(card).getAllByRole("listitem");
@@ -410,7 +410,7 @@ describe("ServiceVerificationReportsPage", () => {
     };
 
     renderPage();
-    await openReport(/^Visits & EVV: needs action$/);
+    await openReport(/^Visits: needs action$/);
     fireEvent.click(await screen.findByRole("button", { name: "Close visit" }));
 
     // Only the date is pre-filled (Time In's Pacific date); the time must be entered.
@@ -552,7 +552,7 @@ describe("ServiceVerificationReportsPage", () => {
     );
 
     renderPage();
-    await openReport(/^Visits & EVV: needs action$/);
+    await openReport(/^Visits: needs action$/);
     fireEvent.click(await screen.findByRole("button", { name: "Close visit" }));
     const wall = toPacificWallTime(ago(60));
     fireEvent.change(screen.getByLabelText("Time Out date"), { target: { value: wall.date } });
@@ -679,7 +679,7 @@ describe("ServiceVerificationReportsPage", () => {
     } as never);
 
     renderPage();
-    await openReport(/^Visits & EVV: needs action$/);
+    await openReport(/^Visits: needs action$/);
     expect(await screen.findByText("Missing Time Out")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Close visit" })).not.toBeInTheDocument();
   });
@@ -971,7 +971,7 @@ describe("ServiceVerificationReportsPage", () => {
     });
 
     const calendar = await screen.findByRole("grid", {
-      name: /Service hours for Jamie Smith in 2026-08/,
+      name: /Service hours for Jamie Smith in August 2026/,
     });
     expect(await within(calendar).findByText("Personal Care")).toBeInTheDocument();
     expect(within(calendar).getByText("1 hr 45 min")).toBeInTheDocument();
@@ -1014,7 +1014,7 @@ describe("ServiceVerificationReportsPage", () => {
 
     renderPage();
 
-    await openReport(/^Visits & EVV: needs action$/);
+    await openReport(/^Visits: needs action$/);
 
     await waitFor(() =>
       expect(screen.getByText("Exception visits")).toBeInTheDocument(),
@@ -1030,7 +1030,7 @@ describe("ServiceVerificationReportsPage", () => {
     expect(rows).toHaveLength(2);
     // One row per exception: Client | Caregiver | Service | Date | Scheduled time | Exception | Action, with a readable date and no raw timestamp.
     expect(within(exceptionCard).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Client", "Caregiver", "Service", "Date", "Scheduled time", "Exception", "Action"]);
-    expect(rows[0]!.textContent).toMatch(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
+    expect(rows[0]!.textContent).toMatch(/\d{2}\/\d{2}\/\d{4}/);
     expect(rows[0]!.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
     expect(rows[0]!).toHaveTextContent(visitRow.caregiver_name); expect(rows[0]!).toHaveTextContent(visitRow.service_name);
   });
@@ -1408,7 +1408,7 @@ describe("ServiceVerificationReportsPage", () => {
     renderPageWithLocation();
     await openReport(/^Client monthly calendar$/);
     expect(screen.getByTestId("location")).toHaveTextContent("/service-verification/reports?view=calendar");
-    await openReport(/^Visits & EVV: needs action$/);
+    await openReport(/^Visits: needs action$/);
     expect(screen.getByTestId("location")).toHaveTextContent("?view=exceptions");
     await openReport(/^Visit records$/);
     // This (Supabase-path) test backend opens on Visits overview, so the visit list is the explicit view here;

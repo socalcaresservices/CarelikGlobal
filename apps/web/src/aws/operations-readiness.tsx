@@ -1,6 +1,7 @@
 // Operations readiness (behind the `operationsReadiness` release switch): one page for the four things an agency has to watch to keep care covered and billable:
 // authorizations that are ending, documents that are expiring or waiting, shifts that nobody is covering, and caregiver compliance. It shows the SAME figures as the Dashboard, Documents,
 // Schedule and Compliance pages (one server call that composes their existing functions) and links to them; it changes nothing. A part the server could not give is named, never shown as zero.
+import { RecordOffice } from "./record-office";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useOrganization } from "@/providers/organization-provider";
@@ -10,6 +11,8 @@ import { PageHeader } from "./ui/page-header";
 import { SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
 import { formatClockTime, formatNumericDate } from "@/lib/service-verification";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 interface Expiring { clientId: string; clientCode: string; serviceName: string; endsOn: string; daysLeft: number; availableMinutes: number | string }
 interface Upcoming { shiftId: string; startsAt: string; endsAt: string; reason: "open" | "called_out" | "compliance_hold" | "documents_not_current"; clientCode: string | null; clientName?: string | null; serviceName: string | null }
@@ -48,7 +51,7 @@ export function OperationsReadinessPage() {
       {d ? <p className="text-xs text-og-sub" data-testid="ops-asof">As of {formatNumericDate(d.asOf)} {formatClockTime(d.asOf)}</p> : null}
 
       {d ? <section aria-label="Authorizations ending" className="space-y-1 rounded-og border border-og-line bg-og-card p-3">
-        <h2 className="font-semibold">Authorizations ending (next 30 days)</h2>
+        <div className="flex items-center gap-1.5"><h2 className="font-semibold">Authorizations ending (next 30 days)</h2><InfoTip label="About Authorizations ending (next 30 days)">Authorizations with available hours that end in the next 30 days.</InfoTip></div>
         {missing("expiring") ? <p role="alert" className="text-sm text-amber-900" data-testid="ops-missing-expiring">Not available to your role. It is not shown as none.</p>
           : d.expiring && d.expiring.length === 0 ? <p className="text-sm text-og-sub">No authorization with available hours ends in the next 30 days.</p>
           : <div className="overflow-x-auto"><table className="w-full text-left text-sm" aria-label="Authorizations ending">
@@ -58,7 +61,7 @@ export function OperationsReadinessPage() {
               </tr></thead>
               <tbody>{exp.rows.map((r, i) => (
                 <tr key={`${r.clientId}-${r.serviceName}-${i}`} className="border-t border-og-line">
-                  <td className="py-1 pr-3"><Link className="underline" to={`/service-verification/reports?${new URLSearchParams({ view: "reconciliation", client: r.clientId, month: r.endsOn.slice(0, 7) })}`}>{r.clientCode}</Link></td>
+                  <td className="py-1 pr-3"><Link className="underline" to={`/service-verification/reports?${new URLSearchParams({ view: "reconciliation", client: r.clientId, month: r.endsOn.slice(0, 7) })}`}>{r.clientCode}</Link><RecordOffice clientId={r.clientId} /></td>
                   <td className="py-1 pr-3">{r.serviceName}</td><td className="py-1 pr-3">{formatNumericDate(r.endsOn)}</td>
                   <td className={`py-1 pr-3 ${r.daysLeft <= 7 ? "font-semibold text-red-700" : ""}`}>{r.daysLeft}</td><td className="py-1">{hoursLabel(Number(r.availableMinutes))}</td>
                 </tr>))}</tbody>
@@ -66,7 +69,7 @@ export function OperationsReadinessPage() {
       </section> : null}
 
       {d ? <section aria-label="Documents" className="space-y-1 rounded-og border border-og-line bg-og-card p-3">
-        <h2 className="font-semibold">Documents</h2>
+        <div className="flex items-center gap-1.5"><h2 className="font-semibold">Documents</h2></div>
         {missing("overview") || !d.overview?.documents ? <p role="alert" className="text-sm text-amber-900" data-testid="ops-missing-documents">Not available to your role. It is not shown as none.</p> : (
           <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
             {([["Overdue", d.overview.documents.overdue], ["Due soon", d.overview.documents.dueSoon], ["Waiting for review", d.overview.documents.awaitingReview], ["Review overdue", d.overview.documents.reviewOverdue], ["Rejected", d.overview.documents.rejected]] as const).map(([label, n]) => (
@@ -77,7 +80,7 @@ export function OperationsReadinessPage() {
       </section> : null}
 
       {d ? <section aria-label="Open shifts" className="space-y-1 rounded-og border border-og-line bg-og-card p-3">
-        <h2 className="font-semibold">Open shifts (next {d.overview?.urgentWindowHours ?? 48} hours)</h2>
+        <div className="flex items-center gap-1.5"><h2 className="font-semibold">Open shifts (next {d.overview?.urgentWindowHours ?? 48} hours)</h2></div>
         {missing("overview") || !d.overview?.upcoming ? <p role="alert" className="text-sm text-amber-900" data-testid="ops-missing-shifts">Not available to your role. It is not shown as none.</p>
           : d.overview.upcoming.count === 0 ? <p className="text-sm text-og-sub">Every shift in this window has a caregiver who may work it.</p>
           : <div className="overflow-x-auto"><table className="w-full text-left text-sm" aria-label="Open shifts">
@@ -93,10 +96,10 @@ export function OperationsReadinessPage() {
       </section> : null}
 
       {d ? <section aria-label="Compliance alerts" className="space-y-1 rounded-og border border-og-line bg-og-card p-3">
-        <h2 className="font-semibold">Compliance alerts</h2>
+        <div className="flex items-center gap-1.5"><h2 className="font-semibold">Compliance alerts</h2></div>
         {missing("compliance") || !d.compliance ? <p role="alert" className="text-sm text-amber-900" data-testid="ops-missing-compliance">Not available to your role. It is not shown as none.</p> : (
           <>
-            <p className="text-sm text-og-sub">{d.compliance.enforcementActive ? "Compliance rules are being enforced." : "Compliance rules are report-only: nobody is blocked yet."}</p>
+            <HelpLine>{d.compliance.enforcementActive ? "Compliance rules are being enforced." : "Compliance rules are report-only: nobody is blocked yet."}</HelpLine>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
               {([["Caregivers on hold", d.compliance.openHolds], ["Would be held if enforced", d.compliance.wouldBeHeld], ["Past a deadline", d.compliance.pastDeadline], ["Hire date missing", d.compliance.hireDateMissing], ["Document problems", d.compliance.strictDocumentProblem]] as const).map(([label, n]) => (
                 <div key={label}><dt className="text-xs text-og-sub">{label}</dt><dd className={`font-og-mono tabular-nums ${n > 0 ? "font-semibold text-amber-900" : ""}`}>{n}</dd></div>

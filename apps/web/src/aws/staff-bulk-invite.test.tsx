@@ -60,7 +60,7 @@ describe("bulk sign-in links", () => {
 
   it("is not offered to someone who cannot manage staff", async () => {
     renderAws("/staff", ["staff.read", "visits.read", "clients.names.read"], base(), "manager");
-    await screen.findByRole("table", { name: "Staff" }, { timeout: 15000 });
+    await screen.findByRole("table", { name: "People" }, { timeout: 15000 });
     expect(screen.queryByRole("button", { name: /Send sign-in links/ })).toBeNull();
   }, 30000);
 });

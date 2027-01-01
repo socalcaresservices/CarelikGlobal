@@ -1,16 +1,30 @@
 import { InviteLanguageSelect } from "./invite-language";
+import { useListPaging } from "./list-paging";
+import { reportDate, reportTime } from "./report-format";
 import { inviteLanguageBody, type InviteLanguage } from "./invite-language-model";
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MobileSortControl, SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
 import { Button, Card } from "@carelik/ui";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
 import { ImportButton } from "./import-drawer";
+import { Drawer } from "./ui/drawer";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "./unsaved-changes";
+import { LeaveGuard, UnsavedNote } from "./unsaved-changes-ui";
+import { OfficeAccessSwitch, PersonOfficeAccess } from "./office-access";
+import { PersonDelegations } from "./person-delegations";
 import { PossibleDuplicates } from "./staff-duplicates";
 import { PageHeader } from "./ui/page-header";
+import { useCaregivers, type Caregiver } from "./care-team-admin";
+import { useOffices, usePeopleFacets } from "./offices-data";
+import { SendSignInLink } from "./readiness/send-signin-link";
+import * as ui from "./setup-ui";
+import { pillOff, pillOk, pillWarn, setupButton, setupCard, setupCardHead, setupCardTitle, setupLink, setupPrimary, setupTitle } from "./setup-ui";
+import { InfoTip } from "./ui/info-tip";
+import { HelpLine } from "./ui/help-line";
 
 // People > Staff, Settings > Staff Types, Settings > Roles & Permissions (migration 0086).
 // A staff TYPE is a label (job title). A system ROLE is what a person may do; only it grants access, and only an administrator changes it.
@@ -44,9 +58,6 @@ const ROLE_NAME: Record<string, string> = {
 const roleName = (role: string | null) => (role ? ROLE_NAME[role] ?? role : "No access");
 const ACCESS_LABEL: Record<StaffRow["accessStatus"], string> = { none: "No sign-in", invitation_pending: "Invited", active: "Active", disabled: "Disabled" };
 const STATUS_CHOICES = ["Active", "Invited", "Disabled", "No sign-in"] as const;
-const ACCESS_BADGE: Record<StaffRow["accessStatus"], string> = {
-  none: "bg-slate-100 text-slate-800", invitation_pending: "bg-amber-100 text-amber-900", active: "bg-emerald-100 text-emerald-900", disabled: "bg-slate-200 text-slate-800",
-};
 const ACTION_LABEL: Record<string, string> = {
   "staff.created": "Added", "staff.updated": "Profile updated", "staff.invited": "Invited", "staff.invitation_resent": "Invitation resent", "staff.role_changed": "Role changed",
   "staff.profile_added": "Profile added", "account.disabled": "Access disabled", "account.enabled": "Access enabled",
@@ -74,12 +85,61 @@ function useStaffTypes(enabled: boolean) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
-// People > Staff
+// Setup > People (mockup S1): one title, two tabs (People, Roles and access), filter chips and one row per person with one next step.
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
-type Panel = { kind: "add" } | { kind: "edit" | "invite" | "role" | "access" | "history" | "member"; row: StaffRow };
+type ActionKind = "manage" | "edit" | "invite" | "access" | "history";
+type Panel = { kind: "add" } | { kind: ActionKind; row: StaffRow };
 
 const ALL = "all";
 const filterClass = "min-h-[44px] md:min-h-[36px] rounded-md border border-slate-300 bg-og-card px-2 text-sm";
+
+/** Title, the two tabs, and the two page actions. Both tabs keep their own address. */
+function PeopleHeader({ tab, onDone, onAddStaff }: { tab: "people" | "roles"; onDone: (text: string) => Promise<void>; onAddStaff?: (() => void) | undefined }) {
+  const { hasPermission } = useOrganization();
+  const navigate = useNavigate();
+  const canManage = hasPermission("staff.manage");
+  const canAddCaregiver = hasPermission("caregivers.manage");
+  const [choosing, setChoosing] = useState(false);
+  const addStaff = onAddStaff ?? (() => navigate("/staff?add=1"));
+  const tabClass = (on: boolean) => `inline-flex min-h-[44px] items-center whitespace-nowrap border-b-2 px-3.5 text-sm font-semibold ${on ? "border-og-accent text-og-accent" : "border-transparent text-og-sub hover:text-og-ink"}`;
+  return (
+    <>
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-3">
+        <div className="mr-auto flex items-center gap-1.5"><h1 className={setupTitle}>People</h1></div>
+        {canManage ? (
+          <>
+            <span className={`contents [&>button]:inline-flex [&>button]:min-h-[44px] [&>button]:items-center [&>button]:rounded-lg [&>button]:border [&>button]:border-og-line [&>button]:bg-og-card [&>button]:px-3.5 [&>button]:text-sm [&>button]:font-semibold [&>button]:text-og-ink [&>button]:no-underline md:[&>button]:min-h-[38px]`}>
+              <ImportButton kind="people" onDone={onDone} />
+            </span>
+            <span className="relative">
+              <button type="button" className={setupPrimary} aria-expanded={canAddCaregiver ? choosing : undefined} onClick={() => (canAddCaregiver ? setChoosing((o) => !o) : addStaff())}>Add person</button>
+              {choosing ? (
+                <span className="absolute left-0 z-20 mt-1 flex min-w-[12rem] flex-col rounded-lg border border-og-line bg-og-card p-1 shadow-md md:left-auto md:right-0">
+                  <button type="button" className="min-h-[44px] rounded px-2 text-left text-sm font-medium text-og-ink hover:bg-og-page md:min-h-[36px]" onClick={() => { setChoosing(false); addStaff(); }}>Add office staff</button>
+                  <Link className="flex min-h-[44px] items-center rounded px-2 text-sm font-medium text-og-ink hover:bg-og-page md:min-h-[36px]" to="/care-team?add=1">Add caregiver</Link>
+                </span>
+              ) : null}
+            </span>
+          </>
+        ) : null}
+      </header>
+      <nav aria-label="People pages" className="flex gap-1 overflow-x-auto border-b border-og-line">
+        <Link to="/staff" aria-current={tab === "people" ? "page" : undefined} className={tabClass(tab === "people")}>People</Link>
+        <Link to="/settings/roles" aria-current={tab === "roles" ? "page" : undefined} className={tabClass(tab === "roles")}>Roles and access</Link>
+      </nav>
+    </>
+  );
+}
+
+type Chip = "all" | "step" | "staff" | "caregivers" | "off";
+/** The one next step of a row. "manage" is the answer when nothing is waiting. */
+type Step = "invite" | "resend" | "enable" | "manage";
+const STEP_LABEL: Record<Step, string> = { invite: "Invite", resend: "Resend link", enable: "Turn on", manage: "Manage" };
+const SIGN_IN: Record<StaffRow["accessStatus"], { label: string; pill: string }> = {
+  none: { label: "Not invited", pill: pillOff }, invitation_pending: { label: "Invited", pill: pillWarn }, active: { label: "Active", pill: pillOk }, disabled: { label: "Off", pill: pillOff },
+};
+/** Caregiver in this list: a caregiver record and no office role. Everyone else is office staff. */
+const isCaregiverOnly = (r: StaffRow) => r.caregiverRecordId !== null && (r.systemRole === null || r.systemRole === "caregiver");
 
 export function StaffPage() {
   const api = useAwsApi();
@@ -88,21 +148,28 @@ export function StaffPage() {
   const canRead = hasPermission("staff.read");
   const canManage = hasPermission("staff.manage");
   const canAccounts = hasPermission("accounts.manage");
+  const canCaregivers = hasPermission("caregivers.manage");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const person = params.get("person");
+  const [chip, setChip] = useState<Chip>("all");
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState(ALL);
   const [roleFilter, setRoleFilter] = useState(ALL);
   const [statusFilter, setStatusFilter] = useState(ALL);
   const [recordFilter, setRecordFilter] = useState(ALL);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const staff = useQuery({
     queryKey: staffKey(activeOrganizationId),
     queryFn: () => api.get<{ staff: StaffRow[] }>("/v1/staff", { organizationId: activeOrganizationId }),
     enabled: !!activeOrganizationId && canRead,
   });
   const types = useStaffTypes(canRead);
+  // Work status and offices come from the same reads the Caregivers screens use; when one is not available the cell shows a dash, never a guess.
+  const caregivers = useCaregivers();
+  const { offices, available: officesOn } = useOffices(!!activeOrganizationId && canRead);
+  const facets = usePeopleFacets(!!activeOrganizationId && canRead);
 
   const finish = async (text: string) => {
     setDone(text);
@@ -112,9 +179,46 @@ export function StaffPage() {
   };
   const all = staff.data?.staff ?? [];
   const activeTypes = (types.data?.staffTypes ?? []).filter((t) => t.isActive);
+  const caregiverOf = new Map((caregivers.data ?? []).map((c) => [c.caregiverRecordId, c] as const));
+
+  const officeText = (r: StaffRow) => {
+    if (r.systemRole === "organization_owner") return "All offices";
+    if (!officesOn || !facets.ready) return "—";
+    if (!r.caregiverRecordId) return "Not recorded";   // office assignments exist for caregivers and clients only
+    const ids = facets.caregiverOffices.get(r.caregiverRecordId) ?? [];
+    const active = offices.filter((o) => o.isActive);
+    if (active.length > 1 && active.every((o) => ids.includes(o.officeId))) return "All offices";
+    return ids.map((id) => offices.find((o) => o.officeId === id)?.name).filter(Boolean).join(", ") || "Not added yet";
+  };
+  const workText = (r: StaffRow) => {
+    if (r.status === "inactive") return "Inactive";
+    if (!r.caregiverRecordId) return "Office";
+    const c = caregiverOf.get(r.caregiverRecordId);
+    if (!c?.workStatus) return "—";
+    if (c.workStatus === "inactive") return "Inactive";
+    // "On hold" only replaces "Ready": someone still onboarding keeps their progress.
+    if (c.workStatus !== "not_ready") return c.onHold ? "On hold" : "Ready";
+    return c.readinessTotal ? `${c.readinessMet ?? 0} of ${c.readinessTotal} done` : "Not ready";
+  };
+  const stepOf = (r: StaffRow): Step => {
+    if (r.accessStatus === "disabled") return canAccounts && r.userId && !r.isSelf ? "enable" : "manage";
+    if (r.status !== "active" || (r.accessStatus !== "invitation_pending" && r.accessStatus !== "none")) return "manage";
+    const can = r.profileId ? canManage : !!r.caregiverRecordId && canCaregivers;
+    return can ? (r.accessStatus === "none" ? "invite" : "resend") : "manage";
+  };
+  const chips: { key: Chip; label: string; match: (r: StaffRow) => boolean }[] = [
+    { key: "all", label: "All", match: () => true },
+    { key: "step", label: "Needs a step", match: (r) => ["invite", "resend"].includes(stepOf(r)) },
+    { key: "staff", label: "Office staff", match: (r) => !isCaregiverOnly(r) },
+    { key: "caregivers", label: "Caregivers", match: isCaregiverOnly },
+    { key: "off", label: "Sign-in off", match: (r) => r.accessStatus === "disabled" },
+  ];
+
   const needle = search.trim().toLowerCase();
+  const chipMatch = chips.find((c) => c.key === chip)!.match;
   const matching = all.filter((r) =>
     (!person || r.userId === person)
+    && chipMatch(r)
     && (!needle || [r.displayName, r.staffTypeName, r.contactEmail, r.phone].some((v) => v?.toLowerCase().includes(needle)))
     && (typeFilter === ALL || (typeFilter === "none" ? r.staffTypeId === null : r.staffTypeId === typeFilter))
     && (roleFilter === ALL || (r.systemRole ?? "none") === roleFilter)
@@ -129,166 +233,287 @@ export function StaffPage() {
     email: { get: (r) => r.contactEmail },
     phone: { get: (r) => r.phone },
   });
+  const paging = useListPaging(rows.length);
   if (!canRead) return <NotAllowed />;
   const filtered = !!person || needle !== "" || typeFilter !== ALL || roleFilter !== ALL || statusFilter !== ALL || recordFilter !== ALL;
-  const clear = () => { if (person) setParams({}); setSearch(""); setTypeFilter(ALL); setRoleFilter(ALL); setStatusFilter(ALL); setRecordFilter(ALL); };
+  const clear = () => { if (person) setParams({}); setChip("all"); setSearch(""); setTypeFilter(ALL); setRoleFilter(ALL); setStatusFilter(ALL); setRecordFilter(ALL); };
   const rolesPresent = [...new Set(all.map((r) => r.systemRole ?? "none"))].sort((x, y) => roleName(x === "none" ? null : x).localeCompare(roleName(y === "none" ? null : y)));
+  const adding = panel?.kind === "add" || (canManage && params.get("add") === "1");
+  const closeAdd = () => { setPanel(null); if (params.get("add")) setParams({}); };
+  const heading = "[&_button]:normal-case [&_button]:tracking-normal [&_svg.opacity-40]:hidden [&_button]:min-h-0";
 
   return (
-    <div className="space-y-3">
-      <PageHeader
-        title="Staff"
-        lead="Everyone who works for the agency. A staff type is only a label; a person's role decides what they can do."
-        action={canManage ? <div className="flex flex-wrap items-center gap-3"><ImportButton kind="people" onDone={finish} />{hasPermission("caregivers.manage") ? <Link className="inline-flex min-h-11 items-center text-sm text-og-link underline" to="/care-team?add=1">Add caregiver</Link> : null}<Button type="button" onClick={() => { setPanel({ kind: "add" }); setDone(null); }}>Add office staff</Button></div> : undefined}
-      />
+    <div className="space-y-3.5">
+      <LeaveGuard page="this person" />
+      <PeopleHeader tab="people" onDone={finish} onAddStaff={() => { setPanel({ kind: "add" }); setDone(null); }} />
       {done ? <p role="status" className="rounded-md bg-emerald-50 px-3 py-1.5 text-sm text-emerald-900">{done}</p> : null}
-      {canManage && all.length > 0 ? <BulkInvite rows={all} onDone={finish} /> : null}
-      {canManage ? <PossibleDuplicates /> : null}
-      {panel?.kind === "add" ? <ProfileForm title="Add office staff" types={activeTypes} onDone={finish} onCancel={() => setPanel(null)} /> : null}
+      {adding ? <div className={`${setupCard} p-3.5`}><ProfileForm title="Add office staff" types={activeTypes} onDone={async (t) => { closeAdd(); await finish(t); }} onCancel={closeAdd} /></div> : null}
       {all.length > 0 ? (
-        <div role="search" aria-label="Find staff" className="flex flex-wrap items-end gap-2 border-b border-slate-200 pb-2">
-          <label className="min-w-[12rem] flex-1 text-xs font-medium text-slate-700">Search
-            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, email or phone" className={`${filterClass} mt-0.5 block w-full`} autoComplete="off" />
-          </label>
-          <label className="text-xs font-medium text-slate-700">Staff type
-            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={`${filterClass} mt-0.5 block`}>
-              <option value={ALL}>All types</option>
-              {(types.data?.staffTypes ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              {all.some((r) => r.staffTypeId === null) ? <option value="none">No type</option> : null}
-            </select>
-          </label>
-          <label className="text-xs font-medium text-slate-700">Role
-            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className={`${filterClass} mt-0.5 block`}>
-              <option value={ALL}>All roles</option>
-              {rolesPresent.map((r) => <option key={r} value={r}>{roleName(r === "none" ? null : r)}</option>)}
-            </select>
-          </label>
-          <label className="text-xs font-medium text-slate-700">Sign-in status
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${filterClass} mt-0.5 block`}>
-              <option value={ALL}>All sign-in statuses</option>
-              {STATUS_CHOICES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </label>
-          <label className="text-xs font-medium text-slate-700">Staff record status
-            <select value={recordFilter} onChange={(e) => setRecordFilter(e.target.value)} className={`${filterClass} mt-0.5 block`}>
-              <option value={ALL}>All records</option>
-              <option value="active">Active record</option>
-              <option value="inactive">Inactive record</option>
-            </select>
-          </label>
-          {filtered ? <Button type="button" variant="secondary" className="min-h-[44px] md:min-h-[36px]" onClick={clear}>Clear Filters</Button> : null}
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-3">
+          {chips.map((c) => (
+            <button key={c.key} type="button" aria-pressed={chip === c.key} onClick={() => setChip(c.key)}
+              className={`inline-flex min-h-[44px] items-center gap-1 rounded-full border px-3.5 text-[13px] font-semibold md:min-h-[34px] ${chip === c.key ? "border-transparent bg-og-accent text-og-on-accent" : "border-og-line bg-og-card text-og-ink hover:bg-og-page"}`}>
+              {c.label} <span className="tabular-nums">{all.filter(c.match).length}</span>
+            </button>
+          ))}
         </div>
       ) : null}
       {staff.isLoading ? <p className="text-sm text-slate-500" role="status">Loading…</p> : null}
       {staff.isError ? <p role="alert" className="text-sm text-red-700">{message(staff.error, "The staff list could not be loaded.")}</p> : null}
       {staff.data && all.length === 0 ? <p className="text-sm text-slate-600">No staff yet.</p> : null}
       {all.length > 0 && rows.length === 0 ? <p className="text-sm text-slate-600" role="status">No staff match. <button type="button" className="underline" onClick={clear}>Clear Filters</button></p> : null}
+      {filtered && rows.length > 0 ? <p className="text-xs text-slate-600" role="status">{rows.length} of {all.length}. <button type="button" className="underline" onClick={clear}>Show everyone</button></p> : null}
       {rows.length > 0 ? (
-        <div className="relative overflow-x-auto md:rounded-lg md:border md:border-slate-200 md:bg-og-card">
-          {filtered ? <p className="px-1 pb-1 text-xs text-slate-600 md:px-3 md:pt-1" role="status">{rows.length} of {all.length}</p> : null}
-          <MobileSortControl sort={sort} className="px-1 pb-2" options={[
-            { column: "name", label: "Name" }, { column: "type", label: "Staff type" }, { column: "role", label: "Role" }, { column: "signin", label: "Sign-in status" },
-            { column: "record", label: "Staff record" }, { column: "email", label: "Contact email" }, { column: "phone", label: "Phone" },
-          ]} />
-          <table className="block w-full text-left text-sm md:table" aria-label="Staff">
-            <thead className="hidden md:table-header-group">
-              <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-600">
-                <th scope="col" className="w-10 px-3 py-1.5 text-right font-semibold">No.</th>
-                <SortTh sort={sort} column="name" className="px-3 py-0.5">Name</SortTh>
-                <SortTh sort={sort} column="type" className="px-3 py-0.5">Staff Type</SortTh>
-                <SortTh sort={sort} column="role" className="px-3 py-0.5">Role</SortTh>
-                <SortTh sort={sort} column="signin" className="px-3 py-0.5">Sign-in status</SortTh><SortTh sort={sort} column="record" className="px-3 py-0.5">Staff record</SortTh>
-                <SortTh sort={sort} column="email" className="px-3 py-0.5">Contact email</SortTh>
-                <SortTh sort={sort} column="phone" className="px-3 py-0.5">Phone</SortTh>
-                <th scope="col" className="px-3 py-1.5 font-semibold"><span className="sr-only">Actions</span></th>
+        <div className={setupCard}>
+          <table className={ui.table} aria-label="People">
+            <thead className={ui.thead}>
+              <tr>
+                <SortTh sort={sort} column="name" className={`${ui.th} ${heading} w-[26%]`}>Name</SortTh>
+                <SortTh sort={sort} column="role" className={`${ui.th} ${heading} w-[15%]`}>Role</SortTh>
+                <th scope="col" className={`${ui.th} w-[20%]`}>Offices</th>
+                <SortTh sort={sort} column="signin" className={`${ui.th} ${heading} w-[13%]`}>Sign-in</SortTh>
+                <th scope="col" className={`${ui.th} w-[13%]`}>Work status</th>
+                <th scope="col" className={`${ui.th} w-[13%]`}>Next step</th>
               </tr>
             </thead>
-            <tbody className="block md:table-row-group">
-              {rows.map((r, i) => {
+            <tbody className={ui.tbody}>
+              {rows.slice(0, paging.limit).map((r) => {
                 const open = panel && panel.kind !== "add" && panel.row.staffKey === r.staffKey ? panel : null;
                 return (
-                  <RowWithPanel key={r.staffKey} index={i + 1} row={r} open={open} canManage={canManage} canAccounts={canAccounts} types={activeTypes} onOpen={(kind) => { setPanel({ kind, row: r }); setDone(null); }}
-                    onClose={() => setPanel(null)} onDone={finish} />
+                  <PersonRow key={r.staffKey} row={r} open={open} step={stepOf(r)} offices={officeText(r)} work={workText(r)} caregiver={r.caregiverRecordId ? caregiverOf.get(r.caregiverRecordId) : undefined}
+                    canManage={canManage} canAccounts={canAccounts} canCaregivers={canCaregivers} types={activeTypes}
+                    onOpen={(kind) => confirmLeave(() => { setPanel({ kind, row: r }); setDone(null); }, PERSON_FORM)} onClose={() => setPanel(null)} onDone={finish} />
                 );
               })}
             </tbody>
           </table>
+          {paging.more}
+        </div>
+      ) : null}
+      <OfficeAccessSwitch />
+      {canManage && all.length > 0 ? <BulkInvite rows={all} onDone={finish} /> : null}
+      {canManage ? <PossibleDuplicates /> : null}
+      {all.length > 0 ? (
+        <div>
+          <button type="button" className={`${setupLink} text-[13px]`} aria-expanded={toolsOpen || filtered} onClick={() => setToolsOpen((o) => !o)}>Search, sort and more</button>
+          <div className={toolsOpen || filtered ? "mt-2 space-y-2" : "hidden"}>
+            <div role="search" aria-label="Find staff" className="flex flex-wrap items-end gap-2">
+              <label className="min-w-[12rem] flex-1 text-xs font-medium text-slate-700">Search
+                <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, email or phone" className={`${filterClass} mt-0.5 block w-full`} autoComplete="off" />
+              </label>
+              <label className="text-xs font-medium text-slate-700">Staff type
+                <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={`${filterClass} mt-0.5 block`}>
+                  <option value={ALL}>All types</option>
+                  {(types.data?.staffTypes ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  {all.some((r) => r.staffTypeId === null) ? <option value="none">No type</option> : null}
+                </select>
+              </label>
+              <label className="text-xs font-medium text-slate-700">Role
+                <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className={`${filterClass} mt-0.5 block`}>
+                  <option value={ALL}>All roles</option>
+                  {rolesPresent.map((r) => <option key={r} value={r}>{roleName(r === "none" ? null : r)}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-medium text-slate-700">Sign-in status
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${filterClass} mt-0.5 block`}>
+                  <option value={ALL}>All sign-in statuses</option>
+                  {STATUS_CHOICES.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-medium text-slate-700">Staff record status
+                <select value={recordFilter} onChange={(e) => setRecordFilter(e.target.value)} className={`${filterClass} mt-0.5 block`}>
+                  <option value={ALL}>All records</option>
+                  <option value="active">Active record</option>
+                  <option value="inactive">Inactive record</option>
+                </select>
+              </label>
+              {filtered ? <Button type="button" variant="secondary" className="min-h-[44px] md:min-h-[36px]" onClick={clear}>Clear Filters</Button> : null}
+            </div>
+            <MobileSortControl sort={sort} className="max-w-md md:flex" options={[
+              { column: "name", label: "Name" }, { column: "type", label: "Staff type" }, { column: "role", label: "Role" }, { column: "signin", label: "Sign-in status" },
+              { column: "record", label: "Staff record" }, { column: "email", label: "Contact email" }, { column: "phone", label: "Phone" },
+            ]} />
+            <p className="flex flex-wrap gap-x-4 text-[13px]">
+              <Link className={setupLink} to="/settings/staff-types">Staff types</Link>
+              {canAccounts ? <Link className={setupLink} to="/accounts">Sign-in accounts</Link> : null}
+            </p>
+          </div>
         </div>
       ) : null}
     </div>
   );
 }
 
-type PanelKind = "edit" | "invite" | "role" | "access" | "history" | "member";
-// Cells are table cells from 768px up and labelled lines on a phone (the label comes from data-label).
-const cell = "block px-3 py-0.5 md:table-cell md:py-1 before:mr-2 before:text-xs before:text-slate-500 before:content-[attr(data-label)] md:before:hidden";
-
-function RowWithPanel({ index, row, open, canManage, canAccounts, types, onOpen, onClose, onDone }: {
-  index: number; row: StaffRow; open: Exclude<Panel, { kind: "add" }> | null; canManage: boolean; canAccounts: boolean; types: StaffType[];
-  onOpen: (kind: PanelKind) => void; onClose: () => void; onDone: (text: string) => Promise<void>;
+function PersonRow({ row, open, step, offices, work, caregiver, canManage, canAccounts, canCaregivers, types, onOpen, onClose, onDone }: {
+  row: StaffRow; open: Exclude<Panel, { kind: "add" }> | null; step: Step; offices: string; work: string; caregiver: Caregiver | undefined;
+  canManage: boolean; canAccounts: boolean; canCaregivers: boolean; types: StaffType[];
+  onOpen: (kind: ActionKind) => void; onClose: () => void; onDone: (text: string) => Promise<void>;
 }) {
-  const isProfile = row.profileId !== null, isMember = row.staffKey.startsWith("member:"), isCaregiver = row.caregiverRecordId !== null;
-  const changeableRole = !row.isSelf && row.userId !== null && row.systemRole !== null && (row.systemRole === "caregiver" || (ASSIGNABLE_ROLES as readonly string[]).includes(row.systemRole));
-  const hasAccount = row.accessStatus === "active" || row.accessStatus === "invitation_pending" || row.accessStatus === "disabled";
-  const btn = (label: string, kind: PanelKind, shown = label) => (
-    <Button type="button" variant="secondary" className="min-h-[44px] md:min-h-[36px] px-2 py-1 text-xs" aria-label={`${label}: ${row.displayName}`} onClick={() => onOpen(kind)}>{shown}</Button>
-  );
-  const more = [
-    canManage && isMember && types.length > 0 ? btn("Add profile", "member") : null,
-    canManage && changeableRole ? btn("Change role", "role") : null,
-    isProfile ? btn("History", "history") : null,
-  ].filter(Boolean);
+  const isProfile = row.profileId !== null;
+  const stepKind: ActionKind = step === "enable" ? "access" : step === "manage" ? "manage" : isProfile ? "invite" : "manage";   // a caregiver without a profile gets the sign-in link control in Manage
+  const nameClass = "font-semibold text-og-link underline underline-offset-[3px]";
   return (
     <>
-      <tr className="block border-b border-slate-100 py-1.5 last:border-0 md:table-row md:py-0 md:align-top">
-        <td className="hidden w-10 px-3 py-1 text-right tabular-nums text-slate-600 md:table-cell" data-testid="row-no">{index}</td>
-        <th scope="row" className="block px-3 py-0.5 font-medium text-slate-950 md:table-cell md:py-1">
-          {row.caregiverRecordId ? <Link className="text-og-link underline" to={`/care-team/${row.caregiverRecordId}`}>{row.displayName}</Link> : row.displayName}{row.isSelf ? <span className="ml-1 text-xs font-normal text-slate-600">· you</span> : null}
+      <tr className={ui.tr}>
+        <th scope="row" className={ui.rowHead}>
+          {row.caregiverRecordId
+            ? <Link className={nameClass} to={`/care-team/${row.caregiverRecordId}`}>{row.displayName}</Link>
+            : <button type="button" className={`${nameClass} text-left`} aria-expanded={!!open} onClick={() => (open ? onClose() : onOpen("manage"))}>{row.displayName}</button>}
+          {row.isSelf ? <span className="sr-only"> · you</span> : null}
+          {row.staffTypeName ? <span className="block text-[13px] font-medium text-og-sub">{row.staffTypeName}</span> : null}
         </th>
-        <td className={cell} data-label="Staff Type">{row.staffTypeName ?? <span className="text-slate-500">—</span>}</td>
-        <td className={cell} data-label="Role">{roleName(row.systemRole)}</td>
-        <td className={cell} data-label="Sign-in status"><span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${ACCESS_BADGE[row.accessStatus]}`}>{ACCESS_LABEL[row.accessStatus]}</span></td>
-        <td className={cell} data-label="Staff record">{row.status === "inactive" ? "Inactive record" : "Active record"}</td>
-        <td className={`${cell} break-all`} data-label="Contact email">{row.contactEmail ?? <span className="text-slate-500">—</span>}</td>
-        <td className={`${cell} whitespace-nowrap`} data-label="Phone">{row.phone ?? <span className="text-slate-500">—</span>}</td>
-        <td className="block px-3 py-1 md:table-cell">
-          <div className="flex flex-wrap items-center gap-1">
-            {canManage && isProfile ? btn("Edit", "edit") : null}
-            {canManage && isProfile && row.accessStatus === "none" && row.status === "active" ? btn("Invite", "invite") : null}
-            {canManage && isProfile && row.accessStatus === "invitation_pending" ? btn("Resend invite", "invite", "Invite again") : null}
-            {canAccounts && row.userId && !row.isSelf && hasAccount && !isCaregiver
-              ? btn(row.accessStatus === "disabled" ? "Enable access" : "Disable access", "access", row.accessStatus === "disabled" ? "Enable" : "Disable") : null}
-            {isCaregiver ? <Link className="inline-flex min-h-[44px] md:min-h-[36px] items-center text-xs font-medium text-og-link underline" to={`/care-team/${row.caregiverRecordId}`}>Open caregiver</Link> : null}
-            {more.length > 0 ? (
-              <details className="relative">
-                <summary className="inline-flex min-h-[44px] md:min-h-[36px] cursor-pointer list-none items-center rounded-md border border-slate-300 bg-og-card px-2 text-xs font-medium" aria-label={`More actions: ${row.displayName}`}>More</summary>
-                <div className="absolute right-0 z-20 mt-1 flex min-w-[9rem] flex-col gap-1 rounded-lg border border-og-line bg-og-card p-1.5 shadow-md">{more}</div>
-              </details>
-            ) : null}
-          </div>
+        <td className={ui.td} data-label="Role">{roleName(row.systemRole)}</td>
+        <td className={ui.td} data-label="Offices">{offices}</td>
+        <td className={ui.td} data-label="Sign-in"><span className={SIGN_IN[row.accessStatus].pill}>{SIGN_IN[row.accessStatus].label}</span></td>
+        <td className={ui.td} data-label="Work status">{work}</td>
+        <td className={ui.td} data-label="Next step">
+          <span><button type="button" className={setupLink} aria-label={`${STEP_LABEL[step]}: ${row.displayName}`} aria-expanded={!!open} onClick={() => (open && open.kind === stepKind ? onClose() : onOpen(stepKind))}>{STEP_LABEL[step]}</button></span>
         </td>
       </tr>
-      {open ? (
-        <tr className="block border-b border-slate-100 bg-og-page md:table-row">
-          <td colSpan={9} className="block px-3 py-2 md:table-cell">
-            {open.kind === "edit" ? <ProfileForm title="Edit staff" row={row} types={types} onDone={onDone} onCancel={onClose} /> : null}
-            {open.kind === "member" ? <MemberForm row={row} types={types} onDone={onDone} onCancel={onClose} /> : null}
-            {open.kind === "invite" ? <InviteForm row={row} onDone={onDone} onCancel={onClose} /> : null}
-            {open.kind === "role" ? <RoleForm row={row} onDone={onDone} onCancel={onClose} /> : null}
-            {open.kind === "access" ? <AccessForm row={row} onDone={onDone} onCancel={onClose} /> : null}
-            {open.kind === "history" ? <History row={row} onClose={onClose} /> : null}
-          </td>
-        </tr>
-      ) : null}
+      {/* One person, one panel (mockup S2): everything for this person opens beside the list, not inside it. */}
+      <Drawer open={!!open} title={row.displayName} onClose={() => confirmLeave(onClose, PERSON_FORM)}>
+        {open ? <div data-testid="person-panel">
+        {open.kind === "manage" ? <ManagePanel row={row} caregiver={caregiver} canManage={canManage} canAccounts={canAccounts} canCaregivers={canCaregivers} types={types} onOpen={onOpen} onClose={onClose} onDone={onDone} /> : null}
+        {open.kind === "edit" ? <ProfileForm title="Edit staff" row={row} types={types} onDone={onDone} onCancel={onClose} /> : null}
+        {open.kind === "invite" ? <InviteForm row={row} onDone={onDone} onCancel={onClose} /> : null}
+        {open.kind === "access" ? <AccessForm row={row} onDone={onDone} onCancel={onClose} /> : null}
+        {open.kind === "history" ? <History row={row} onClose={onClose} /> : null}
+        </div> : null}
+      </Drawer>
     </>
   );
 }
 
-function FormActions({ pending, label, onCancel, disabled }: { pending: boolean; label: string; onCancel: () => void; disabled?: boolean }) {
+const PERSON_FORM = "person-form";
+const panelBlock = "space-y-1.5";
+const panelLabel = "text-[13px] font-semibold text-og-ink";
+
+/**
+ * One person, one panel (mockup S2): role, job title, offices, sign-in, and one Cancel / Save changes for the role and the job title.
+ * A role change still needs its reason (the server records it); office access and sign-in keep their own rules and save where they are changed.
+ */
+function ManagePanel({ row, caregiver, canManage, canAccounts, canCaregivers, types, onOpen, onClose, onDone }: {
+  row: StaffRow; caregiver: Caregiver | undefined; canManage: boolean; canAccounts: boolean; canCaregivers: boolean; types: StaffType[];
+  onOpen: (kind: ActionKind) => void; onClose: () => void; onDone: (text: string) => Promise<void>;
+}) {
+  const api = useAwsApi();
+  const qc = useQueryClient();
+  const { activeOrganizationId } = useOrganization();
+  const isProfile = row.profileId !== null, isMember = row.staffKey.startsWith("member:");
+  const changeableRole = !row.isSelf && row.userId !== null && row.systemRole !== null && (row.systemRole === "caregiver" || (ASSIGNABLE_ROLES as readonly string[]).includes(row.systemRole));
+  const hasAccount = row.accessStatus === "active" || row.accessStatus === "invitation_pending" || row.accessStatus === "disabled";
+  const notSignedIn = row.accessStatus === "none" || row.accessStatus === "invitation_pending";
+  const roleEditable = canManage && changeableRole;
+  const titleEditable = canManage && types.length > 0 && (isProfile || isMember);
+  const [role, setRole] = useState(row.systemRole ?? "");
+  const [reason, setReason] = useState("");
+  const [title, setTitle] = useState(row.staffTypeId ?? "");
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  useEffect(() => { setRole(row.systemRole ?? ""); setTitle(row.staffTypeId ?? ""); }, [row.systemRole, row.staffTypeId]);
+  const roleChanged = roleEditable && role !== (row.systemRole ?? "");
+  const titleChanged = titleEditable && title !== (row.staffTypeId ?? "");
+  const dirty = roleChanged || titleChanged;
+  useUnsavedChanges(dirty, PERSON_FORM);
+  // The current title stays selectable even if it was deactivated since; new choices are the active titles only.
+  const titles = row.staffTypeId && !types.some((t) => t.id === row.staffTypeId) ? [{ id: row.staffTypeId, name: row.staffTypeName ?? "Current title" }, ...types] : types;
+  async function save() {
+    if (roleChanged && reason.trim().length < 3) return setState({ busy: false, error: "Give the reason for the role change (at least 3 characters)." });
+    setState({ busy: true, error: null });
+    let roleSaved = false;
+    try {
+      if (roleChanged) {
+        await api.post(`/v1/staff-roles/${row.userId}`, { organizationId: activeOrganizationId, role, reason: reason.trim() });
+        roleSaved = true;
+      }
+      if (titleChanged) {
+        await (isProfile
+          ? api.post(`/v1/staff/${row.profileId}`, { organizationId: activeOrganizationId, displayName: row.displayName, staffTypeId: title, contactEmail: row.contactEmail, phone: row.phone, status: row.status })
+          : api.post(`/v1/staff-members/${row.userId}/profile`, { organizationId: activeOrganizationId, staffTypeId: title }));
+      }
+      await onDone("Changes saved.");
+    } catch (cause) {
+      if (roleSaved) {   // part of it is saved: say which part, and show the saved role
+        setReason("");
+        await qc.invalidateQueries({ queryKey: staffKey(activeOrganizationId) });
+        setState({ busy: false, error: `The role is saved. The job title is not: ${saveFailed(cause)}` });
+      } else setState({ busy: false, error: saveFailed(cause) });
+    }
+  }
+  const btn = (label: string, kind: ActionKind, shown = label) => (
+    <button type="button" className={setupButton} aria-label={`${label}: ${row.displayName}`} onClick={() => confirmLeave(() => onOpen(kind), PERSON_FORM)}>{shown}</button>
+  );
+  const field = "block w-full min-h-[44px] rounded-lg border border-slate-300 bg-og-card px-2.5 text-sm md:min-h-[38px]";
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button type="submit" disabled={pending || disabled}>{pending ? "Saving…" : label}</Button>
-      <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
+    <section aria-label={`Manage ${row.displayName}`}>
+      <form aria-label={`Details of ${row.displayName}`} className="space-y-4 text-sm" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <div className={panelBlock}>
+          <div className="flex items-center gap-1.5"><label htmlFor="person-role" className={panelLabel}>Role</label><InfoTip label="About Role">Decides what they can see and do.</InfoTip></div>
+          {roleEditable ? (
+            <select id="person-role" value={role} disabled={state.busy} onChange={(e) => { setRole(e.target.value); setState({ busy: false, error: null }); }} className={field}>
+              {row.caregiverRecordId ? <option value="caregiver">Caregiver only</option> : null}{ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}
+            </select>
+          ) : <p id="person-role" className="font-medium text-og-ink">{roleName(row.systemRole)}</p>}
+          {roleChanged ? (
+            <label className="block text-[13px] font-medium text-og-ink">Reason for the role change
+              <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} disabled={state.busy} className={`${inputClass} text-sm`} />
+            </label>
+          ) : null}
+        </div>
+        <div className={panelBlock}>
+          <div className="flex items-center gap-1.5"><label htmlFor="person-title" className={panelLabel}>Job title</label><InfoTip label="About Job title">Label only. It gives no access.</InfoTip></div>
+          {titleEditable ? (
+            <select id="person-title" value={title} disabled={state.busy} onChange={(e) => { setTitle(e.target.value); setState({ busy: false, error: null }); }} className={field}>
+              {row.staffTypeId ? null : <option value="">Not added yet</option>}
+              {titles.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          ) : <p id="person-title" className="font-medium text-og-ink">{row.staffTypeName ?? "Not added yet"}</p>}
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-og-sub">
+            <span>Email: {row.contactEmail ?? "Not added yet"}</span>{" · "}
+            <span>Phone: {row.phone ?? "Not added yet"}</span>{" · "}
+            <span>{row.status === "inactive" ? "Inactive record" : "Active record"}</span>
+            {canManage && isProfile ? btn("Edit", "edit", "Edit name and contact") : null}
+          </p>
+        </div>
+        {row.userId ? <PersonOfficeAccess userId={row.userId} personName={row.displayName} /> : null}
+        <PersonDelegations systemRole={row.systemRole} />
+        <div className={`${panelBlock} border-t border-og-line pt-3`}>
+          <p className="flex items-center justify-between gap-2"><span className={panelLabel}>Sign-in</span><span className={SIGN_IN[row.accessStatus].pill}>{SIGN_IN[row.accessStatus].label}</span></p>
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage && isProfile && row.accessStatus === "none" && row.status === "active" ? btn("Invite", "invite") : null}
+            {canManage && isProfile && row.accessStatus === "invitation_pending" ? btn("Resend invite", "invite", "Invite again") : null}
+            {canAccounts && row.userId && !row.isSelf && hasAccount
+              ? btn(row.accessStatus === "disabled" ? "Enable access" : "Disable access", "access", row.accessStatus === "disabled" ? "Turn on sign-in" : "Turn off sign-in") : null}
+          </div>
+          {!isProfile && row.caregiverRecordId && notSignedIn
+            ? <SendSignInLink caregiverRecordId={row.caregiverRecordId} hasContact={caregiver?.hasContact ?? !!row.contactEmail} canManage={canCaregivers} lastSentAt={caregiver?.invitationLastSentAt ?? null} /> : null}
+        </div>
+        {isProfile || row.caregiverRecordId ? (
+          <div className="flex flex-wrap items-center gap-3 border-t border-og-line pt-3">
+            {isProfile ? btn("History", "history") : null}
+            {row.caregiverRecordId ? <Link className={setupLink} to={`/care-team/${row.caregiverRecordId}`}>Open caregiver</Link> : null}
+          </div>
+        ) : null}
+        {state.error ? <p role="alert" className="text-sm text-red-700">{state.error}</p> : null}
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-og-line pt-3">
+          <UnsavedNote show={dirty && !state.busy} className="mr-auto" />
+          <Button type="button" variant="secondary" disabled={state.busy} onClick={() => confirmLeave(onClose, PERSON_FORM)}>{roleEditable || titleEditable ? "Cancel" : "Close"}</Button>
+          {roleEditable || titleEditable ? <Button type="submit" disabled={state.busy || !dirty}>{state.busy ? "Saving..." : "Save changes"}</Button> : null}
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/** The shared save pattern (B2 to B7): "Unsaved changes" once something differs, one click while saving, and a warning before entries are dropped. */
+function FormActions({ pending, label, onCancel, disabled, dirty }: { pending: boolean; label: string; onCancel: () => void; disabled?: boolean; dirty: boolean | "action" }) {
+  const action = dirty === "action";   // a one-step action with nothing typed (resend, add profile): always ready, nothing to lose
+  dirty = dirty === true;
+  useUnsavedChanges(dirty, PERSON_FORM);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="submit" disabled={pending || disabled || !(dirty || action)}>{pending ? "Saving…" : label}</Button>
+      <Button type="button" variant="secondary" disabled={pending} onClick={() => confirmLeave(onCancel, PERSON_FORM)}>Cancel</Button>
+      <UnsavedNote show={dirty && !pending} />
     </div>
   );
 }
@@ -297,7 +522,8 @@ function ProfileForm({ title, row, types, onDone, onCancel }: { title: string; r
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
   const [name, setName] = useState(row?.displayName ?? "");
-  const [typeId, setTypeId] = useState(row?.staffTypeId ?? types[0]?.id ?? "");
+  const [chosenType, setTypeId] = useState(row?.staffTypeId ?? "");
+  const typeId = chosenType || (types[0]?.id ?? "");   // the types may still be loading when the form opens from a link
   const [email, setEmail] = useState(row?.contactEmail ?? "");
   const [phone, setPhone] = useState(row?.phone ?? "");
   const [status, setStatus] = useState<"active" | "inactive">(row?.status ?? "active");
@@ -308,12 +534,12 @@ function ProfileForm({ title, row, types, onDone, onCancel }: { title: string; r
       const body = { organizationId: activeOrganizationId, displayName: name.trim(), staffTypeId: typeId, contactEmail: email.trim() || null, phone: phone.trim() || null };
       return row?.profileId ? api.post(`/v1/staff/${row.profileId}`, { ...body, status }) : api.post("/v1/staff", body);
     },
-    onSuccess: () => onDone(row ? "Staff updated." : "Staff added."),
+    onSuccess: () => onDone(row ? "Changes saved." : "Staff added."),
   });
   const submit = (e: FormEvent) => { e.preventDefault(); save.mutate(); };
   return (
     <form onSubmit={submit} className="space-y-2" aria-label={title}>
-      <h2 className="text-base font-semibold text-slate-950">{title}</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{title}</h2><InfoTip label={`About ${title}`}>Details for the selected person.</InfoTip></div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-sm font-medium text-slate-800">Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required className={inputClass} autoComplete="off" /></label>
         <label className="block text-sm font-medium text-slate-800">Staff type
@@ -330,28 +556,9 @@ function ProfileForm({ title, row, types, onDone, onCancel }: { title: string; r
           <p className="text-sm text-amber-900 sm:col-span-2">Setting this person inactive also stops their access to this organization. Making them active again does not give the access back; use Accounts &gt; Enable.</p>
         ) : null}
       </div>
-      {save.isError ? <p role="alert" className="text-sm text-red-700">{message(save.error, "The change could not be saved.")}</p> : null}
-      <FormActions pending={save.isPending} label={row ? "Save" : "Add office staff"} onCancel={onCancel} disabled={!name.trim() || !typeId} />
-    </form>
-  );
-}
-
-function MemberForm({ row, types, onDone, onCancel }: { row: StaffRow; types: StaffType[]; onDone: (t: string) => Promise<void>; onCancel: () => void }) {
-  const api = useAwsApi();
-  const { activeOrganizationId } = useOrganization();
-  const [typeId, setTypeId] = useState(types[0]?.id ?? "");
-  const save = useMutation({
-    mutationFn: () => api.post(`/v1/staff-members/${row.userId}/profile`, { organizationId: activeOrganizationId, staffTypeId: typeId }),
-    onSuccess: () => onDone("Profile added."),
-  });
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label="Add profile">
-      <h2 className="text-base font-semibold text-slate-950">Add profile for {row.displayName}</h2>
-      <label className="block text-sm font-medium text-slate-800">Staff type
-        <select value={typeId} onChange={(e) => setTypeId(e.target.value)} className={inputClass}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-      </label>
-      {save.isError ? <p role="alert" className="text-sm text-red-700">{message(save.error, "The profile could not be added.")}</p> : null}
-      <FormActions pending={save.isPending} label="Add profile" onCancel={onCancel} disabled={!typeId} />
+      {save.isError ? <p role="alert" className="text-sm text-red-700">{saveFailed(save.error)}</p> : null}
+      <FormActions pending={save.isPending} label={row ? "Save changes" : "Add office staff"} onCancel={onCancel} disabled={!name.trim() || !typeId}
+        dirty={name !== (row?.displayName ?? "") || chosenType !== (row?.staffTypeId ?? "") || email !== (row?.contactEmail ?? "") || phone !== (row?.phone ?? "") || status !== (row?.status ?? "active")} />
     </form>
   );
 }
@@ -371,7 +578,7 @@ function InviteForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); send.mutate(); }} className="space-y-2" aria-label={resend ? "Resend invitation" : "Invite to sign in"}>
-      <h2 className="text-base font-semibold text-slate-950">{resend ? `Resend the invitation to ${row.displayName}` : `Invite ${row.displayName}`}</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{resend ? `Resend the invitation to ${row.displayName}` : `Invite ${row.displayName}`}</h2><InfoTip label={`About ${resend ? `Resend the invitation to ${row.displayName}` : `Invite ${row.displayName}`}`}>Sends this person an email to sign in.</InfoTip></div>
       {resend ? null : (
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="block text-sm font-medium text-slate-800">Sign-in email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} required className={inputClass} autoComplete="off" /></label>
@@ -382,7 +589,7 @@ function InviteForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
         </div>
       )}
       {send.isError ? <p role="alert" className="text-sm text-red-700">{message(send.error, "The invitation could not be sent.")}</p> : null}
-      <FormActions pending={send.isPending} label={resend ? "Resend invitation" : "Send invitation"} onCancel={onCancel} disabled={!resend && !email.trim()} />
+      <FormActions pending={send.isPending} label={resend ? "Resend invitation" : "Send invitation"} onCancel={onCancel} disabled={!resend && !email.trim()} dirty={resend ? "action" : email !== "" || role !== "staff" || lang !== ""} />
     </form>
   );
 }
@@ -432,7 +639,7 @@ function BulkInvite({ rows, onDone }: { rows: StaffRow[]; onDone: (text: string)
       </button>
       {open ? (
         <div className="mt-1 space-y-2">
-          <p className="text-sm text-slate-700">Adding or importing staff never sends an invitation. Choose the people who should receive a sign-in link now.{noEmail ? ` ${noEmail} ${noEmail === 1 ? "person has" : "people have"} no email on file and cannot be invited from here.` : ""}</p>
+          <HelpLine>Adding or importing staff never sends an invitation. Choose the people who should receive a sign-in link now.{noEmail ? ` ${noEmail} ${noEmail === 1 ? "person has" : "people have"} no email on file and cannot be invited from here.` : ""}</HelpLine>
           {eligible.length > 0 ? (
             <fieldset className="space-y-1" disabled={running}>
               <legend className="sr-only">People to invite</legend>
@@ -469,31 +676,6 @@ function BulkInvite({ rows, onDone }: { rows: StaffRow[]; onDone: (text: string)
   );
 }
 
-function RoleForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: string) => Promise<void>; onCancel: () => void }) {
-  const api = useAwsApi();
-  const { activeOrganizationId } = useOrganization();
-  const [role, setRole] = useState(row.systemRole ?? "staff");
-  const [reason, setReason] = useState("");
-  const save = useMutation({
-    mutationFn: () => api.post(`/v1/staff-roles/${row.userId}`, { organizationId: activeOrganizationId, role, reason: reason.trim() }),
-    onSuccess: () => onDone("Role changed."),
-  });
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label="Change role">
-      <h2 className="text-base font-semibold text-slate-950">Change the role of {row.displayName}</h2>
-      {row.caregiverRecordId ? <p>Office roles keep caregiver access under the same sign-in.</p> : null}
-      <label className="block text-sm font-medium text-slate-800">Role
-        <select value={role} onChange={(e) => setRole(e.target.value)} className={inputClass}>{row.caregiverRecordId ? <option value="caregiver">Caregiver only</option> : null}{ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}</select>
-      </label>
-      <label className="block text-sm font-medium text-slate-800">Reason
-        <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} className={inputClass} />
-      </label>
-      {save.isError ? <p role="alert" className="text-sm text-red-700">{message(save.error, "The role could not be changed.")}</p> : null}
-      <FormActions pending={save.isPending} label="Change role" onCancel={onCancel} disabled={role === row.systemRole || reason.trim().length < 3} />
-    </form>
-  );
-}
-
 function AccessForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: string) => Promise<void>; onCancel: () => void }) {
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
@@ -501,16 +683,16 @@ function AccessForm({ row, onDone, onCancel }: { row: StaffRow; onDone: (t: stri
   const [reason, setReason] = useState("");
   const save = useMutation({
     mutationFn: () => api.post(`/v1/accounts/${row.userId}/${enabling ? "enable" : "disable"}`, { organizationId: activeOrganizationId, reason: reason.trim() }),
-    onSuccess: () => onDone(enabling ? "Access enabled." : "Access disabled. The person can no longer sign in."),
+    onSuccess: () => onDone(enabling ? "Changes saved. Sign-in is on." : "Changes saved. The person can no longer sign in."),
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-2" aria-label={enabling ? "Enable access" : "Disable access"}>
-      <h2 className="text-base font-semibold text-slate-950">{enabling ? "Enable" : "Disable"} access for {row.displayName}</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{enabling ? "Enable" : "Disable"} access for {row.displayName}</h2></div>
       <label className="block text-sm font-medium text-slate-800">Reason
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} className={inputClass} />
       </label>
-      {save.isError ? <p role="alert" className="text-sm text-red-700">{message(save.error, "The change could not be made.")}</p> : null}
-      <FormActions pending={save.isPending} label={enabling ? "Enable access" : "Disable access"} onCancel={onCancel} disabled={reason.trim().length < 3} />
+      {save.isError ? <p role="alert" className="text-sm text-red-700">{saveFailed(save.error)}</p> : null}
+      <FormActions pending={save.isPending} label={enabling ? "Enable access" : "Disable access"} onCancel={onCancel} disabled={reason.trim().length < 3} dirty={reason !== ""} />
     </form>
   );
 }
@@ -526,7 +708,7 @@ function History({ row, onClose }: { row: StaffRow; onClose: () => void }) {
   return (
     <section aria-label={`History of ${row.displayName}`} className="space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-slate-950">History of {row.displayName}</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">History of {row.displayName}</h2></div>
         <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
       </div>
       {events.isLoading ? <p className="text-sm text-slate-500" role="status">Loading…</p> : null}
@@ -535,7 +717,7 @@ function History({ row, onClose }: { row: StaffRow; onClose: () => void }) {
       <ul className="max-h-60 space-y-1 overflow-y-auto text-sm" tabIndex={0} aria-label="Staff history">
         {(events.data?.events ?? []).map((e, i) => (
           <li key={`${e.occurredAt}-${i}`} className="flex flex-wrap gap-x-2 border-b border-slate-100 pb-1">
-            <span className="tabular-nums text-slate-600">{new Date(e.occurredAt).toLocaleString()}</span>
+            <span className="tabular-nums text-slate-600">{reportDate(e.occurredAt)}, {reportTime(e.occurredAt)}</span>
             <span className="font-medium text-slate-900">{ACTION_LABEL[e.action] ?? e.action}</span>
             <span className="text-slate-700">by {e.actorName}</span>
             {e.reason ? <span className="text-slate-600">· {e.reason}</span> : null}
@@ -624,18 +806,20 @@ export function StaffTypesPage() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
-// Settings > Roles & Permissions (read only: the permissions of each role are set in the database and enforced there)
+// Setup > People > Roles and access (mockup S3; read only: the permissions of each role are set in the database and enforced there)
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
-/** What each role is for, in a few words. A role with no permissions says so (taken from the data, not from this list). */
-const ROLE_DESCRIPTION: Record<string, string> = {
-  organization_owner: "Full system administration",
-  organization_admin: "Manages care requests and coverage",
-  manager: "Clients, caregivers, scheduling, visits and billing approval",
-  scheduler: "Schedules shifts and assignments",
-  coordinator: "Manages care requests and coverage",
-  staff: "No permissions granted",
-  read_only: "No permissions granted",
-  caregiver: "Field staff: own availability and documents",
+/**
+ * The summary of each role, in plain words. It states what the server does today, which differs from the mockup in two places: the Administrator holds only a few
+ * permissions, and office access is not limited on the server, so no office role is shown as limited to some offices. Only the Owner makes scheduling overrides.
+ */
+const SIX_ROLES = ["organization_owner", "organization_admin", "manager", "scheduler", "coordinator", "caregiver"];
+const ROLE_SUMMARY: Record<string, { does: string; sees: string }> = {
+  organization_owner: { does: "Everything, including settings, sign-ins and billing rates", sees: "Every office" },
+  organization_admin: { does: "Care requests, coverage, two-caregiver approvals and CPR/TB date extensions", sees: "Every office" },
+  manager: { does: "Clients, caregivers, scheduling, visits and billing approval", sees: "Every office" },
+  scheduler: { does: "Schedules shifts and sees authorizations", sees: "Every office" },
+  coordinator: { does: "Care requests and coverage", sees: "Every office" },
+  caregiver: { does: "Own schedule, availability and documents", sees: "Own shifts" },
 };
 /** The area a permission belongs to (the part of its key before the dot), in plain words. Only used to group the rows. */
 const AREA: Record<string, string> = {
@@ -647,8 +831,11 @@ const areaOf = (key: string) => AREA[key.split(".")[0] ?? ""] ?? "Other";
 
 export function RolesPermissionsPage() {
   const api = useAwsApi();
+  const qc = useQueryClient();
   const { activeOrganizationId, hasPermission } = useOrganization();
   const canRead = hasPermission("staff.read");
+  const [showAll, setShowAll] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const roles = useQuery({
     queryKey: ["aws-role-permissions", activeOrganizationId],
     queryFn: () => api.get<{ roles: RoleRow[] }>("/v1/role-permissions", { organizationId: activeOrganizationId }),
@@ -656,68 +843,85 @@ export function RolesPermissionsPage() {
   });
   if (!canRead) return <NotAllowed />;
   const list = roles.data?.roles ?? [];
+  // The six roles; Staff and Read-only appear only while somebody still holds them, so nobody is hidden.
+  const summary = list.filter((r) => SIX_ROLES.includes(r.role) || Number(r.memberCount) > 0).sort((x, y) => Number(x.role === "caregiver") - Number(y.role === "caregiver"));
   // Every permission any role has, grouped by area and sorted by its description; a role has it or it does not.
   const known = new Map<string, string>();
   for (const r of list) for (const p of r.permissions) known.set(p.key, p.description);
   const rows = [...known.entries()].map(([key, description]) => ({ key, description, area: areaOf(key) })).sort((x, y) => x.area.localeCompare(y.area) || x.description.localeCompare(y.description));
+  const finish = async (text: string) => { setDone(text); await qc.invalidateQueries({ queryKey: staffKey(activeOrganizationId) }); };
   return (
-    <div className="space-y-3">
-      <PageHeader title="Roles & Permissions" lead="Controls system access by role." />
+    <div className="space-y-3.5">
+      <PeopleHeader tab="roles" onDone={finish} />
+      {done ? <p role="status" className="rounded-md bg-emerald-50 px-3 py-1.5 text-sm text-emerald-900">{done}</p> : null}
       {roles.isLoading ? <p className="text-sm text-slate-500" role="status">Loading…</p> : null}
       {roles.isError ? <p role="alert" className="text-sm text-red-700">{message(roles.error, "The roles could not be loaded.")}</p> : null}
       {list.length > 0 ? (
         <>
-          <div className="relative overflow-x-auto rounded-lg border border-slate-200 bg-og-card">
-            <table className="w-full text-left text-sm" aria-label="Roles">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-600">
-                  <th scope="col" className="px-3 py-1.5 font-semibold">Role</th>
-                  <th scope="col" className="px-3 py-1.5 font-semibold">Description</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-semibold">Users Assigned</th>
+          <section className={setupCard}>
+            <div className={setupCardHead}>
+              <div className="flex items-center gap-1.5"><h2 className={setupCardTitle}>{summary.length === SIX_ROLES.length ? "Six roles" : "Roles"}</h2><InfoTip label={`About ${summary.length === SIX_ROLES.length ? "Six roles" : "Roles"}`}>What each access role may do. Nobody can override the background check. Hours an Owner override schedules past an authorization are not billable. A job title never gives access.</InfoTip></div>
+              <button type="button" className={setupLink} aria-expanded={showAll} onClick={() => setShowAll((o) => !o)}>{showAll ? "Hide every permission" : "See every permission"}</button>
+            </div>
+            <table className={ui.table} aria-label="Roles">
+              <thead className={ui.thead}>
+                <tr>
+                  <th scope="col" className={`${ui.th} w-[14%]`}>Role</th>
+                  <th scope="col" className={`${ui.th} w-[40%]`}>Can do</th>
+                  <th scope="col" className={`${ui.th} w-[22%]`}>Sees</th>
+                  <th scope="col" className={`${ui.th} w-[15%]`}>Can override a block</th>
+                  <th scope="col" className={`${ui.th} w-[9%]`}>People</th>
                 </tr>
               </thead>
-              <tbody>
-                {list.map((r) => (
-                  <tr key={r.role} className="border-b border-slate-100 last:border-0">
-                    <th scope="row" className="whitespace-nowrap px-3 py-1 font-medium text-slate-950">{roleName(r.role)}</th>
-                    <td className="px-3 py-1">{r.permissions.length === 0 ? "No permissions granted" : ROLE_DESCRIPTION[r.role] ?? ""}</td>
-                    <td className="px-3 py-1 text-right tabular-nums">{Number(r.memberCount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="relative overflow-x-auto rounded-lg border border-slate-200 bg-og-card">
-            <p className="px-3 pt-1.5 text-xs text-slate-600"><span aria-hidden="true">✓</span> Granted · <span aria-hidden="true">–</span> Not granted</p>
-            <table className="w-full text-left text-sm" aria-label="Permissions by role">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-600">
-                  <th scope="col" className="sticky left-0 bg-og-card px-3 py-1.5 font-semibold">Permission</th>
-                  {list.map((r) => <th key={r.role} scope="col" className="px-2 py-1.5 text-center font-semibold">{roleName(r.role)}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((p, i) => (
-                  <Fragment key={p.key}>
-                    {i === 0 || rows[i - 1]!.area !== p.area ? (
-                      <tr className="bg-og-page"><th scope="colgroup" colSpan={list.length + 1} className="sticky left-0 px-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-700">{p.area}</th></tr>
-                    ) : null}
-                    <tr className="border-b border-slate-100 last:border-0">
-                      <th scope="row" className="sticky left-0 min-w-[14rem] bg-og-card px-3 py-1 text-left font-normal text-slate-900">{p.description}</th>
-                      {list.map((r) => {
-                        const granted = r.permissions.some((x) => x.key === p.key);
-                        return (
-                          <td key={r.role} className={`px-2 py-1 text-center ${granted ? "font-bold text-emerald-800" : "text-slate-400"}`}>
-                            <span aria-hidden="true">{granted ? "✓" : "–"}</span><span className="sr-only">{granted ? "Granted" : "Not granted"}</span>
-                          </td>
-                        );
-                      })}
+              <tbody className={ui.tbody}>
+                {summary.map((r) => {
+                  const info = r.permissions.length === 0 ? undefined : ROLE_SUMMARY[r.role];
+                  return (
+                    <tr key={r.role} className={ui.tr}>
+                      <th scope="row" className={ui.rowHead}>{roleName(r.role)}</th>
+                      <td className={ui.td} data-label="Can do">{info?.does ?? (r.permissions.length === 0 ? "No permissions granted" : "—")}</td>
+                      <td className={ui.td} data-label="Sees">{info?.sees ?? "—"}</td>
+                      <td className={ui.td} data-label="Can override a block">{r.role === "organization_owner" ? "Yes" : "No"}</td>
+                      <td className={`${ui.td} tabular-nums`} data-label="People">{Number(r.memberCount)}</td>
                     </tr>
-                  </Fragment>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
-          </div>
+          </section>
+          {showAll ? (
+            <div className={`${setupCard} relative overflow-x-auto`}>
+              <p className="px-3 pt-1.5 text-xs text-slate-600"><span aria-hidden="true">✓</span> Granted · <span aria-hidden="true">–</span> Not granted</p>
+              <table className="w-full text-left text-sm" aria-label="Permissions by role">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-600">
+                    <th scope="col" className="sticky left-0 bg-og-card px-3 py-1.5 font-semibold">Permission</th>
+                    {list.map((r) => <th key={r.role} scope="col" className="px-2 py-1.5 text-center font-semibold">{roleName(r.role)}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((p, i) => (
+                    <Fragment key={p.key}>
+                      {i === 0 || rows[i - 1]!.area !== p.area ? (
+                        <tr className="bg-og-page"><th scope="colgroup" colSpan={list.length + 1} className="sticky left-0 px-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-700">{p.area}</th></tr>
+                      ) : null}
+                      <tr className="border-b border-slate-100 last:border-0">
+                        <th scope="row" className="sticky left-0 min-w-[14rem] bg-og-card px-3 py-1 text-left font-normal text-slate-900">{p.description}</th>
+                        {list.map((r) => {
+                          const granted = r.permissions.some((x) => x.key === p.key);
+                          return (
+                            <td key={r.role} className={`px-2 py-1 text-center ${granted ? "font-bold text-emerald-800" : "text-slate-400"}`}>
+                              <span aria-hidden="true">{granted ? "✓" : "–"}</span><span className="sr-only">{granted ? "Granted" : "Not granted"}</span>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+    </div>
+          ) : null}
         </>
       ) : null}
     </div>

@@ -23,6 +23,8 @@ export interface Caregiver {
   openVisits: number;
   /** Server flag: another caregiver in this agency has the same name. */
   duplicateName?: boolean;
+  /** When the record was last changed; sent back on save so a newer change is never overwritten. */
+  updatedAt?: string | null;
   /** Invitation (0025); null when never invited through Ogevia. */
   invitationEmail?: string | null;
   invitedAt?: string | null;
@@ -39,6 +41,8 @@ export interface Caregiver {
   onboardingTotal?: number;
   /** 0086: the calculated status and readiness, identical on every screen (ogevia.caregiver_work_status / caregiver_readiness). */
   workStatus: WorkStatus;
+  /** 0170: the scheduling rules refuse new shifts right now. Absent when the server cannot say. */
+  onHold?: boolean;
   readinessMet?: number;
   readinessTotal?: number;
   waitingOn?: string[];

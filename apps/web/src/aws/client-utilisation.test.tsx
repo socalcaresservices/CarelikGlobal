@@ -20,7 +20,7 @@ describe("model", () => {
     expect(c!.services.map((x) => [x.serviceName, x.over])).toEqual([["Personal care", 0], ["Respite", 300]]);
     expect(c!.services[1]!.approved).toBeNull();
   });
-  it("approved is null (not 0) when the role cannot see it; service filter limits rows; no authorised time gives null utilisation and matches no band", () => {
+  it("approved is null (not 0) when the role cannot see it; service filter limits rows; no authorized time gives null utilisation and matches no band", () => {
     expect(clientRows([r({ humanApprovedMinutes: null })], "all")[0]!.approved).toBeNull();
     expect(clientRows([r({}), r({ serviceId: "s2", clientId: "c2" })], "s2").map((x) => x.clientId)).toEqual(["c2"]);
     const [z] = clientRows([r({ authorizedMinutes: 0, confirmedMinutes: 0 })], "all");

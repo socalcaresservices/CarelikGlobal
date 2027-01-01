@@ -1,3 +1,4 @@
+import { useMatchingLocation } from "./queries";
 import { SummarySection } from "../ui/summary-section";
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,6 +8,9 @@ import { useAwsApi } from "../aws-workspace";
 import { actionError } from "./format";
 import { useGuardedMutate } from "./use-guarded";
 import { InfoTip } from "../ui/info-tip";
+import { linkButton } from "../profile-ui";
+import { UnsavedNote } from "../unsaved-changes-ui";
+import { confirmLeave, saveFailed, useUnsavedChanges } from "../unsaved-changes";
 
 type Tag = { tagId: string; label: string };
 type Experience = { reviewed: boolean; reviewedAt: string | null; tags: { tagId: string; label: string; status: string }[] };
@@ -60,19 +64,18 @@ export function CaregiverExperience({ caregiverRecordId }: { caregiverRecordId: 
   const [saved, setSaved] = useState(false);
   const q = useQuery({ queryKey: ["caregiver-experience", activeOrganizationId, caregiverRecordId], queryFn: async () => (await api.get<{ experience: Experience }>(`/v1/caregivers/${caregiverRecordId}/experience`, { organizationId: activeOrganizationId })).experience, enabled: !!activeOrganizationId });
   const reviewed = q.data?.reviewed;
-  const summaryText = q.data ? (q.data.tags.length ? q.data.tags.map((t) => t.label).join(", ") : "Not provided") : undefined;
-  return <SummarySection title="Experience" testId="caregiver-experience"
-    status={q.data ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${reviewed ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{reviewed ? "Reviewed" : "Needs review"}</span> : undefined}
-    summary={summaryText}><div className="space-y-2">
+  return <div data-testid="caregiver-experience" className="space-y-2">
+    <div className="flex flex-wrap items-center gap-1.5"><h3 className="text-[13px] font-bold text-og-accent">Experience and skills</h3><InfoTip label="About Experience and skills">Experience the agency has confirmed, used in matching.</InfoTip>
+      {q.data && !reviewed && q.data.tags.length ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Needs review</span> : null}</div>
     {q.isLoading ? <p role="status">Loading…</p> : null}
     {q.isError || tags.isError ? <p role="alert">{actionError(q.error ?? tags.error, "Experience could not be loaded.")}</p> : null}
     {q.data ? <>
-      {q.data.tags.length ? <ul className="text-sm">{q.data.tags.map((t) => <li key={t.tagId}>{t.label} · {t.status === "reported" ? "Caregiver-reported" : t.status === "confirmed" ? "Confirmed" : "Not confirmed"}</li>)}</ul> : <p className="text-sm text-slate-600">Not provided</p>}
-      {hasPermission("matching.manage") && tags.data ? <><Button type="button" variant="secondary" aria-expanded={editing} onClick={() => { setEditing((v) => !v); setSaved(false); }}>{editing ? "Close review" : "Review experience"}</Button>
+      {q.data.tags.length ? <ul className="text-sm font-semibold">{q.data.tags.map((t) => <li key={t.tagId}>{t.label} · {t.status === "reported" ? "Caregiver-reported" : t.status === "confirmed" ? "Confirmed" : "Not confirmed"}</li>)}</ul> : <p className="text-sm font-semibold">Not provided yet</p>}
+      {hasPermission("matching.manage") && tags.data ? <><button type="button" className={linkButton} aria-expanded={editing} aria-label={editing ? "Close review" : "Review experience"} onClick={() => { setEditing((v) => !v); setSaved(false); }}>{editing ? "Close" : "Edit"}</button>
         {editing ? <><ExperienceForm caregiverRecordId={caregiverRecordId} tags={tags.data} current={q.data} onDone={() => { setEditing(false); setSaved(true); void qc.invalidateQueries({ queryKey: ["caregiver-experience"] }); void qc.invalidateQueries({ queryKey: ["care-matches"] }); }} /><NewTag /></> : null}</> : null}
     </> : null}
     {saved ? <p role="status" className="text-sm">Experience review saved.</p> : null}
-  </div></SummarySection>;
+  </div>;
 }
 
 function RequirementsForm({ clientId, tags, current, onDone }: { clientId: string; tags: Tag[]; current: Requirement[]; onDone: () => void }) {
@@ -99,7 +102,7 @@ export function ClientExperience({ clientId }: { clientId: string }) {
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   const q = useQuery({ queryKey: ["client-experience", activeOrganizationId, clientId], queryFn: async () => (await api.get<{ requirements: Requirement[] }>(`/v1/clients/${clientId}/experience-requirements`, { organizationId: activeOrganizationId })).requirements, enabled: !!activeOrganizationId });
-  return <SummarySection title="Experience preferences" summary={q.data ? (q.data.length ? `${q.data.length} requirement${q.data.length === 1 ? "" : "s"}` : "Not provided") : undefined}><div className="space-y-2">
+  return <SummarySection title="Experience preferences" help="Client requirements and preferences used in matching." summary={q.data ? (q.data.length ? `${q.data.length} requirement${q.data.length === 1 ? "" : "s"}` : "Not provided") : undefined}><div className="space-y-2">
     {q.isLoading ? <p role="status">Loading…</p> : null}
     {q.isError || tags.isError ? <p role="alert">{actionError(q.error ?? tags.error, "Preferences could not be loaded.")}</p> : null}
     {q.data ? <>{q.data.length ? <ul className="text-sm">{q.data.map((r) => <li key={r.tagId}>{r.label} · {r.mandatory ? "Mandatory" : "Optional"}</li>)}</ul> : <p className="text-sm">Not provided</p>}
@@ -126,12 +129,15 @@ function LocationForm({ path, current, currentCity, onDone }: { path: string; cu
   const displayedCity = cityEdited || zip === current ? city : suggestion.data?.city ?? "";
   const save = useMutation({ mutationFn: () => api.post(path, { organizationId: activeOrganizationId, zip, city: displayedCity.trim() || null }), onSuccess: onDone });
   const send = useGuardedMutate(save);
-  return <form className="grid items-end gap-2 sm:grid-cols-[7rem_1fr_auto]" aria-label="Location input" onSubmit={(e) => { e.preventDefault(); if (/^\d{5}$/.test(zip) && !suggestion.isFetching) send(); }}>
+  const dirty = zip !== (current ?? "") || displayedCity.trim() !== (currentCity ?? "");
+  useUnsavedChanges(dirty, "location");
+  return <form className="grid items-end gap-2 sm:grid-cols-[7rem_1fr_auto]" aria-label="Location input" onSubmit={(e) => { e.preventDefault(); if (dirty && /^\d{5}$/.test(zip) && !suggestion.isFetching) send(); }}>
     <label className="block text-sm">ZIP code<input inputMode="numeric" autoComplete="off" pattern="[0-9]{5}" maxLength={5} value={zip} onChange={(e) => { setZip(e.target.value); setCityEdited(false); setCity(e.target.value === current ? currentCity ?? "" : ""); }} className={inputClass} /></label>
     <label className="block text-sm">City (optional)<input list={cityListId} value={displayedCity} maxLength={100} onChange={(e) => { setCityEdited(true); setCity(e.target.value); }} className={inputClass} /><datalist id={cityListId}>{suggestion.data?.candidates?.map((candidate) => <option key={candidate} value={candidate} />)}</datalist></label>
-    <Button type="submit" disabled={save.isPending || suggestion.isFetching || !/^\d{5}$/.test(zip)}>Save location</Button>
-    <p className="text-xs text-slate-600 sm:col-span-3">{suggestion.isFetching ? "Looking up the city…" : suggestion.isError ? "City lookup is unavailable. Enter the city manually." : "Select a suggested city or enter it manually."}</p>
-    {save.isError ? <p role="alert">{actionError(save.error, "Location could not be saved.")}</p> : null}
+    <Button type="submit" disabled={save.isPending || suggestion.isFetching || !dirty || !/^\d{5}$/.test(zip)}>Save location</Button>
+    <UnsavedNote show={dirty && !save.isPending && !save.isError} className="sm:col-span-3" />
+    {suggestion.isFetching || suggestion.isError ? <p className="text-xs text-slate-600 sm:col-span-3">{suggestion.isFetching ? "Looking up the city…" : "City lookup is unavailable. Enter the city manually."}</p> : <InfoTip label="About the city" className="sm:col-span-3">Select a suggested city or enter it manually.</InfoTip>}
+    {save.isError ? <p role="alert">{saveFailed(save.error)}</p> : null}
 
   </form>;
 }
@@ -143,14 +149,14 @@ export function MatchingLocation({ caregiverRecordId, clientId }: { caregiverRec
   const path = caregiverRecordId ? `/v1/caregivers/${caregiverRecordId}/zip` : `/v1/clients/${clientId}/zip`;
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
-  const q = useQuery({ queryKey: ["matching-location", activeOrganizationId, path], queryFn: async () => (await api.get<{ location: { zip: string | null; city?: string | null } }>(path, { organizationId: activeOrganizationId })).location, enabled: !!activeOrganizationId });
+  const q = useMatchingLocation(path);
   const status = useQuery({ queryKey: ["location-data", activeOrganizationId], queryFn: async () => (await api.get<{ status: { distanceDataLoaded: boolean } }>("/v1/location-data", { organizationId: activeOrganizationId })).status, enabled: !!activeOrganizationId });
-  return <SummarySection title="Location" summary={q.data ? `ZIP: ${q.data.zip ?? "Not provided"}${q.data.city ? ` · ${q.data.city}` : ""}` : undefined}><div className="space-y-2">
+  return <SummarySection title="Location" help="Where the caregiver is based and will travel." summary={q.data ? `ZIP: ${q.data.zip ?? "Not provided"}${q.data.city ? ` · ${q.data.city}` : ""}` : undefined}><div className="space-y-2">
     {q.isLoading ? <p role="status">Loading…</p> : null}
     {q.isError || status.isError ? <p role="alert">{actionError(q.error ?? status.error, "Location could not be loaded.")}</p> : null}
-    {q.data ? <><Button type="button" variant="secondary" aria-expanded={editing} onClick={() => { setEditing((v) => !v); setSaved(false); }}>{editing ? "Close location" : "Edit location"}</Button>
+    {q.data ? <><Button type="button" variant="secondary" aria-expanded={editing} onClick={() => confirmLeave(() => { setEditing((v) => !v); setSaved(false); }, "location")}>{editing ? "Close location" : "Edit location"}</Button>
       {editing ? <LocationForm path={path} current={q.data.zip} currentCity={q.data.city ?? null} onDone={() => { setEditing(false); setSaved(true); void qc.invalidateQueries({ queryKey: ["matching-location"] }); void qc.invalidateQueries({ queryKey: ["location-data"] }); void qc.invalidateQueries({ queryKey: ["care-matches"] }); }} /> : null}</> : null}
-    <p className="text-xs text-slate-600">{status.data ? status.data.distanceDataLoaded ? "Approx. distance uses ZIP centres and is not a travel limit." : "Approx. distance unavailable. No distance dataset is loaded; a ZIP alone does not provide distance." : "Distance data has not been verified."}</p>
+    {status.data?.distanceDataLoaded ? <InfoTip label="About distance">Approx. distance uses ZIP centres and is not a travel limit.</InfoTip> : <p className="text-xs text-slate-600">{status.data ? "Approx. distance unavailable. No distance dataset is loaded; a ZIP alone does not provide distance." : "Distance data has not been verified."}</p>}
     {saved ? <p role="status">Location saved.</p> : null}
   </div></SummarySection>;
 }

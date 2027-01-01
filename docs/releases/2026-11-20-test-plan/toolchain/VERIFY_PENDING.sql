@@ -335,6 +335,143 @@ select 'records history archived-by ' || :'expect',
             else position('archivedBy' in coalesce(pg_get_functiondef(to_regprocedure('ogevia_api.list_records_history(uuid,text,date,date,uuid,uuid)')), '')) > 0 end, ''
  where :'mig' = '0169'
 union all
+select 'CPR/TB and background blocks ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.caregiver_document_receipts') is null and to_regproc('ogevia_api.mark_cpr_tb_received') is null and to_regproc('ogevia.caregiver_shift_blocks') is null
+            else to_regclass('ogevia.caregiver_document_receipts') is not null and to_regproc('ogevia_api.mark_cpr_tb_received') is not null and to_regproc('ogevia.caregiver_shift_blocks') is not null end, ''
+ where :'mig' = '0170'
+union all
+select 'office access ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.office_access_settings') is null and to_regclass('ogevia.office_access_grants') is null and to_regproc('ogevia_api.set_office_access') is null
+            else to_regclass('ogevia.office_access_settings') is not null and to_regclass('ogevia.office_access_grants') is not null and to_regproc('ogevia_api.set_office_access') is not null end, ''
+ where :'mig' = '0171'
+union all
+select 'office profile ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.caregiver_travel_preferences') is null and to_regclass('ogevia.service_office_offerings') is null and to_regproc('ogevia_api.get_office_profile') is null
+            else to_regclass('ogevia.caregiver_travel_preferences') is not null and to_regclass('ogevia.service_office_offerings') is not null and to_regproc('ogevia_api.get_office_profile') is not null end, ''
+ where :'mig' = '0172'
+union all
+select 'one-shift exception ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia_api.record_shift_exception') is null and to_regproc('ogevia.one_shift_exception_covers') is null and to_regclass('ogevia.operational_override_one_shift_ix') is null
+            else to_regproc('ogevia_api.record_shift_exception') is not null and to_regproc('ogevia.one_shift_exception_covers') is not null and to_regclass('ogevia.operational_override_one_shift_ix') is not null end, ''
+ where :'mig' = '0173'
+union all
+select 'override rules ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia.never_overridable') is null and to_regproc('ogevia.shift_override_active') is null
+            else to_regproc('ogevia.never_overridable') is not null and to_regproc('ogevia.shift_override_active') is not null end, ''
+ where :'mig' = '0174'
+union all
+select 'office gaps ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia.office_eligibility_issue') is null and to_regproc('ogevia_api.office_target_gate') is null and not exists (select 1 from pg_trigger where tgname = 'shifts_office_eligibility' and tgrelid = to_regclass('ogevia.shifts'))
+            else to_regproc('ogevia.office_eligibility_issue') is not null and to_regproc('ogevia_api.office_target_gate') is not null and exists (select 1 from pg_trigger where tgname = 'shifts_office_eligibility' and tgrelid = to_regclass('ogevia.shifts')) end, ''
+ where :'mig' = '0175'
+union all
+select 'override in the shift save ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia_api.save_shift_with_override') is null and to_regproc('ogevia_api.shift_override_available') is null and not exists (select 1 from pg_trigger where tgname = 'shifts_0_end_approvals' and tgrelid = to_regclass('ogevia.shifts'))
+            else to_regproc('ogevia_api.save_shift_with_override') is not null and to_regproc('ogevia_api.shift_override_available') is not null and exists (select 1 from pg_trigger where tgname = 'shifts_0_end_approvals' and tgrelid = to_regclass('ogevia.shifts')) end, ''
+ where :'mig' = '0176'
+union all
+select 'client has one office ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia.client_one_office_guard') is null and to_regproc('ogevia.client_keeps_office_guard') is null and not exists (select 1 from pg_trigger where tgname = 'client_only_office_default' and tgrelid = to_regclass('ogevia.clients'))
+            else to_regproc('ogevia.client_one_office_guard') is not null and to_regproc('ogevia.client_keeps_office_guard') is not null and exists (select 1 from pg_trigger where tgname = 'client_only_office_default' and tgrelid = to_regclass('ogevia.clients')) end, ''
+ where :'mig' = '0177'
+union all
+select 'caregiver visit hours ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia_api.get_visit_hours') is null and to_regproc('ogevia.visit_start_hours_guard') is null and to_regproc('ogevia.visit_over_limit_flag') is null
+                 and not exists (select 1 from pg_trigger where tgname in ('visit_start_hours', 'visit_over_limit') and tgrelid = to_regclass('ogevia.service_visits'))
+                 and not exists (select 1 from pg_constraint where conname = 'visit_exceptions_kind_check' and position('over_limit' in pg_get_constraintdef(oid)) > 0)
+            else to_regproc('ogevia_api.get_visit_hours') is not null and to_regproc('ogevia.visit_start_hours_guard') is not null and to_regproc('ogevia.visit_over_limit_flag') is not null
+                 and (select count(*) from pg_trigger where tgname in ('visit_start_hours', 'visit_over_limit') and tgrelid = to_regclass('ogevia.service_visits') and tgenabled <> 'D') = 2
+                 and exists (select 1 from pg_constraint where conname = 'visit_exceptions_kind_check' and position('over_limit' in pg_get_constraintdef(oid)) > 0)
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.get_visit_hours')::oid, 'execute'), false) end, ''
+ where :'mig' = '0178'
+union all
+select 'schedule-free EOR visits ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia.is_schedule_free') is null and to_regproc('ogevia_api.is_schedule_free') is null and to_regproc('ogevia.visit_skips_review') is null
+                 and not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('ogevia', 'ogevia_api')
+                                  and p.proname in ('start_service_visit', 'confirm_service_visit', 'visit_review_reasons') and (position('is_schedule_free' in p.prosrc) > 0 or position('visit_skips_review' in p.prosrc) > 0))
+            else to_regproc('ogevia.is_schedule_free') is not null and to_regproc('ogevia_api.is_schedule_free') is not null and to_regproc('ogevia.visit_skips_review') is not null
+                 and (select count(distinct p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('ogevia', 'ogevia_api')
+                        and p.proname in ('start_service_visit', 'confirm_service_visit', 'visit_review_reasons') and (position('is_schedule_free' in p.prosrc) > 0 or position('visit_skips_review' in p.prosrc) > 0)) = 3
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.is_schedule_free')::oid, 'execute'), false) end, ''
+ where :'mig' = '0179'
+union all
+select 'CPR/TB extension allows work ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.caregiver_cpr_tb_extension_stops') is null and to_regproc('ogevia.cpr_tb_extended_to') is null and to_regproc('ogevia_api.stop_cpr_tb_extension') is null
+                 and not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'ogevia'
+                                  and p.proname in ('readiness_checks_before_0173', 'compliance_blockers', 'compliance_grace_for', 'caregiver_readiness')
+                                  and (position('cpr_tb_extended_to' in p.prosrc) > 0 or position('cpr_tb_extension_stops' in p.prosrc) > 0))
+            else to_regclass('ogevia.caregiver_cpr_tb_extension_stops') is not null and to_regproc('ogevia.cpr_tb_extended_to') is not null and to_regproc('ogevia_api.stop_cpr_tb_extension') is not null
+                 and (select count(distinct p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'ogevia'
+                        and p.proname in ('readiness_checks_before_0173', 'compliance_blockers', 'compliance_grace_for', 'caregiver_readiness')
+                        and (position('cpr_tb_extended_to' in p.prosrc) > 0 or position('cpr_tb_extension_stops' in p.prosrc) > 0)) = 4
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.stop_cpr_tb_extension')::oid, 'execute'), false) end, ''
+ where :'mig' = '0180'
+union all
+select 'Caregiver reinstatement ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.caregiver_reinstatements') is null and to_regproc('ogevia_api.record_caregiver_reinstatement') is null
+                 and to_regproc('ogevia_api.get_caregiver_reinstatement') is null and to_regproc('ogevia.caregiver_reinstatement_guard') is null
+                 and not exists (select 1 from pg_trigger t where t.tgrelid = 'ogevia.caregiver_records'::regclass and t.tgname = 'caregiver_reinstatement_guard')
+                 and not exists (select 1 from information_schema.columns c where c.table_schema = 'ogevia' and c.table_name = 'document_types' and c.column_name = 'reinstatement_form')
+            else to_regclass('ogevia.caregiver_reinstatements') is not null
+                 and exists (select 1 from pg_trigger t where t.tgrelid = 'ogevia.caregiver_records'::regclass and t.tgname = 'caregiver_reinstatement_guard' and t.tgenabled = 'O')
+                 and exists (select 1 from information_schema.columns c where c.table_schema = 'ogevia' and c.table_name = 'document_types' and c.column_name = 'reinstatement_form')
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.record_caregiver_reinstatement')::oid, 'execute'), false)
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.get_caregiver_reinstatement')::oid, 'execute'), false) end, ''
+ where :'mig' = '0181'
+union all
+select 'Caregiver own hire type ' || :'expect',
+       case when :'expect' = 'absent' then to_regprocedure('ogevia_api.my_hire_type(uuid)') is null
+            else coalesce(has_function_privilege('ogevia_app', to_regprocedure('ogevia_api.my_hire_type(uuid)')::oid, 'execute'), false)
+                 and not coalesce(has_function_privilege('public', to_regprocedure('ogevia_api.my_hire_type(uuid)')::oid, 'execute'), true) end, ''
+ where :'mig' = '0182'
+union all
+select 'Assignment change requests ' || :'expect',
+       case when :'expect' = 'absent' then to_regclass('ogevia.assignment_change_requests') is null and to_regproc('ogevia_api.submit_assignment_change_request') is null
+                 and to_regproc('ogevia_api.list_assignment_change_requests') is null and to_regproc('ogevia_api.decide_assignment_change_request') is null
+                 and to_regproc('ogevia_api.reply_assignment_change_request') is null
+            else to_regclass('ogevia.assignment_change_requests') is not null
+                 and (select c.relrowsecurity from pg_class c where c.oid = to_regclass('ogevia.assignment_change_requests'))
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.submit_assignment_change_request')::oid, 'execute'), false)
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.reply_assignment_change_request')::oid, 'execute'), false)
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.list_assignment_change_requests')::oid, 'execute'), false)
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.decide_assignment_change_request')::oid, 'execute'), false) end, ''
+ where :'mig' = '0183'
+union all
+select 'Status words (readiness wording) ' || :'expect',
+       case when :'expect' = 'absent' then position(' not uploaded.' in pg_get_functiondef('ogevia.readiness_message(text,text)'::regprocedure)) = 0
+            else position(' not uploaded.' in pg_get_functiondef('ogevia.readiness_message(text,text)'::regprocedure)) > 0
+                 and position('Background check not cleared.' in pg_get_functiondef('ogevia.readiness_message(text,text)'::regprocedure)) > 0 end, ''
+ where :'mig' = '0184'
+union all
+select 'Cover alert eligibility (availability and office) ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia.cover_alert_gate') is null
+            else to_regproc('ogevia.cover_alert_gate') is not null
+                 and coalesce(position('cover_alert_gate(' in pg_get_functiondef(to_regprocedure('ogevia.cover_notify(uuid,uuid,uuid,uuid,boolean)'))) > 0, false)
+                 and coalesce(position('cover_alert_gate(' in pg_get_functiondef(to_regprocedure('ogevia.coverage_check(uuid,uuid)'))) > 0, false)
+                 and coalesce(position('office_eligibility_issue' in pg_get_functiondef(to_regprocedure('ogevia.cover_in_audience(uuid,ogevia.shifts,uuid)'))) > 0, false) end, ''
+ where :'mig' = '0185'
+union all
+select 'Shift swap (one function, app may run it) ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia_api.swap_shift_caregivers') is null
+            else to_regproc('ogevia_api.swap_shift_caregivers') is not null
+                 and coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia_api.swap_shift_caregivers')::oid, 'execute'), false) end, ''
+ where :'mig' = '0186'
+union all
+select 'Preview counts a shared caregiver (two helpers, app may not run them) ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia.caregiver_busy') is null and to_regproc('ogevia.hour_limit_detail_in_scope') is null
+            else to_regproc('ogevia.caregiver_busy') is not null and to_regproc('ogevia.caregiver_minutes_between') is not null
+                 and to_regproc('ogevia.hour_limit_detail_in_scope') is not null and to_regproc('ogevia.caregiver_hour_load_in_scope') is not null
+                 and not coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia.caregiver_busy')::oid, 'execute'), true) end, ''
+ where :'mig' = '0187'
+union all
+select 'Office scope worked out once (kept answer, app may not run the helpers) ' || :'expect',
+       case when :'expect' = 'absent' then to_regproc('ogevia.scope_remember') is null and to_regproc('ogevia.scope_clients_live') is null
+            else to_regproc('ogevia.scope_remember') is not null and to_regproc('ogevia.scope_offices_live') is not null and to_regproc('ogevia.scope_open_orgs_live') is not null
+                 and to_regproc('ogevia.scope_clients_live') is not null and to_regproc('ogevia.scope_caregivers_live') is not null
+                 and not coalesce(has_function_privilege('ogevia_app', to_regproc('ogevia.scope_remember')::oid, 'execute'), true)
+                 and coalesce(position('scope_remember' in pg_get_functiondef(to_regproc('ogevia_api.office_begin_read')::oid)) > 0, false) end, ''
+ where :'mig' = '0188'
+union all
 select 'ledger row ' || :'mig' || ' ' || :'expect',
        case when :'expect' = 'absent' then not exists (select 1 from ogevia_meta.schema_migrations where version = :'mig')
             else (select count(*) from ogevia_meta.schema_migrations where version = :'mig') = 1 end, '';

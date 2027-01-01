@@ -75,7 +75,7 @@ describe("applyScope", () => {
 describe("scope text and address", () => {
   it("names the range and every filter; round-trips through the address; the office param does not collide with the Dashboard's ?office=", () => {
     const s = sc({ range: "custom", from: "2026-09", to: "2026-11", county: "Orange", office: "o1", status: "active", programme: UNASSIGNED });
-    expect(scopeText(s, ["2026-09", "2026-10", "2026-11"], { office: "North" })).toBe("2026-09 to 2026-11 (3 months) · Orange County · Client primary office: North · All services · Active clients · Payer: Not recorded");
+    expect(scopeText(s, ["2026-09", "2026-10", "2026-11"], { office: "North" })).toBe("September 2026 to November 2026 (3 months) · Orange County · Client primary office: North · All services · Active clients · Payer: Not recorded");
     const p = scopeToParams(new URLSearchParams("tab=utilisation&office=zz"), s);
     expect(p.get("office")).toBe("zz");
     expect(p.get("primaryOffice")).toBe("o1");
@@ -104,7 +104,7 @@ describe("Utilisation tab", () => {
   }, 60000);
   it("a failed month: totals Unavailable and the table says so", async () => {
     renderAws("/?tab=utilisation&range=custom&from=2026-11&to=2026-12", ["visits.read"], { ...quiet, "GET /v1/reports/monthly-chain": ({ url }) => (url.href.includes("2026-11") ? json(500, { error: { code: "x", message: "boom" } }) : json(200, { rows: chain("2026-12") })) });
-    expect(await screen.findByTestId("client-util-failed", {}, { timeout: 20000 })).toHaveTextContent("2026-11");
+    expect(await screen.findByTestId("client-util-failed", {}, { timeout: 20000 })).toHaveTextContent("could not be loaded for November 2026.");
     expect((await screen.findAllByText("Unavailable", {}, { timeout: 20000 })).length).toBeGreaterThan(0);
   }, 60000);
   it("Currently available (this month) and Historical unused (completed months) are separate; neither is the sum", async () => {

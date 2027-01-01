@@ -13,6 +13,7 @@ import { CareRequestsPage } from "./care-requests-page";
 import { FamilyPortalPreview } from "./family-app";
 import { ClientCell } from "./report-cells";
 import { relationshipLabel } from "./family-portal";
+import { InfoTip } from "./ui/info-tip";
 
 export interface ParentRow { representativeId: string; entitlementId: string; clientId: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; displayName: string | null; loginEmail: string; status: string; canViewHours: boolean; canSign: boolean; relationship: string | null; relationshipOther: string | null; invitedAt: string; lastSentAt: string | null; sendCount: number; firstSignedInAt: string | null; lastSeenAt: string | null }
 export interface ResponseRow { lateConfirmationId: string; visitId: string; visitNumber: string | null; serviceDate: string; clientCode: string; clientName?: string | null; duplicateName?: boolean; outcome: "confirmed" | "disputed"; method: string | null; signerName: string; signerRelationship: string | null; disputeReason: string | null; respondedAt: string; hasSignatureImage: boolean }
@@ -48,7 +49,7 @@ export function ParentPortalPage() {
   }
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Parent Portal</h1>
+      <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold">Parent Portal</h1></div>
       <div role="tablist" aria-label="Parent Portal" className="flex flex-wrap gap-1.5">
         {TABS.map(([k, name]) => (
           <button key={k} type="button" role="tab" id={`pp-tab-${k}`} aria-selected={tab === k} aria-controls="pp-panel" onClick={() => go({ tab: k })}
@@ -87,7 +88,7 @@ function ParentsTab({ onPreview }: { onPreview: (p: ParentRow) => void }) {
   return (
     <>
       <Card className="p-3">
-        <h2 className="text-base font-semibold">Parents with access</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Parents with access</h2></div>
         {q.data.length === 0 ? <p className="mt-2 text-sm text-slate-700">Nobody has been invited yet. Choose a client below to invite a parent.</p> : (
           <div className="mt-2 overflow-x-auto">
             <table className="w-full text-left text-sm" aria-label="Parents with access">
@@ -115,7 +116,7 @@ function ParentsTab({ onPreview }: { onPreview: (p: ParentRow) => void }) {
         {err ? <p role="alert" className="mt-2 text-sm text-red-700">{err instanceof Error ? err.message : "That did not work. Please try again."}</p> : null}
       </Card>
       <Card className="p-3">
-        <h2 className="text-base font-semibold">Invite or change access for a client</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Invite or change access for a client</h2></div>
         <label className="mt-2 block text-sm font-medium">Client
           <select value={clientId} onChange={(e) => setClientId(e.target.value)} className={`mt-1 block w-full ${field}`}>
             <option value="">Choose a client…</option>
@@ -134,9 +135,9 @@ function SignaturesTab() {
   const q = useQuery({ queryKey: ["family-office-responses", activeOrganizationId], retry: false, enabled: !!activeOrganizationId, queryFn: async () => (await api.get<{ responses: ResponseRow[] }>("/v1/family-office/responses", { organizationId: activeOrganizationId })).responses });
   return (
     <>
-      <Card className="p-3"><h2 className="text-base font-semibold">Waiting for a signature, and signed visits</h2><div className="mt-2"><FamilySigningPanel /></div></Card>
+      <Card className="p-3"><div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Waiting for a signature, and signed visits</h2></div><div className="mt-2"><FamilySigningPanel /></div></Card>
       <Card className="p-3">
-        <h2 className="text-base font-semibold">Signed documents</h2>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Signed documents</h2></div>
         {q.isPending ? <p role="status" className="mt-2 text-sm text-slate-600">Loading…</p> : q.isError ? <div className="mt-2"><Unavailable what="The signed documents list" /></div>
           : <ResponseList rows={q.data.filter((r) => r.outcome === "confirmed")} empty="No parent has signed a visit yet." />}
       </Card>
@@ -180,8 +181,7 @@ function RequestsTab() {
   return (
     <>
       <Card className="p-3">
-        <h2 className="text-base font-semibold">Problems reported by parents</h2>
-        <p className="mt-1 text-sm text-slate-600">A parent who disagrees with a visit reports it here instead of signing. Open the visit record to review it.</p>
+        <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Problems reported by parents</h2><InfoTip label="About Problems reported by parents">Visits a parent reported instead of signing. A parent who disagrees with a visit reports it here instead of signing. Open the visit record to review it.</InfoTip></div>
         {q.isPending ? <p role="status" className="mt-2 text-sm text-slate-600">Loading…</p> : q.isError ? <div className="mt-2"><Unavailable what="Reported problems" /></div>
           : <ResponseList rows={q.data.filter((r) => r.outcome === "disputed")} empty="No problems have been reported." />}
       </Card>
@@ -198,8 +198,7 @@ function ActivityTab() {
   if (q.isError) return <Unavailable what="Activity" />;
   return (
     <Card className="p-3">
-      <h2 className="text-base font-semibold">Access and activity</h2>
-      <p className="mt-1 text-sm text-slate-600">Newest first. Last sign-in for each parent is on the Parents tab.</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">Access and activity</h2><InfoTip label="About Access and activity">Parent sign-ins and activity. Newest first. Last sign-in for each parent is on the Parents tab.</InfoTip></div>
       {q.data.length === 0 ? <p className="mt-2 text-sm text-slate-700">Nothing recorded yet.</p> : (
         <ul className="mt-2 divide-y divide-slate-100">
           {q.data.map((a, i) => <li key={`${a.occurredAt}-${i}`} className="py-2 text-sm"><span className="font-medium">{label(a)}</span>{a.representativeName ? ` · ${a.representativeName}` : ""}{a.clientName ? ` · ${a.clientName}` : ""}<span className="block text-xs text-slate-600">{stamp(a.occurredAt)}</span></li>)}

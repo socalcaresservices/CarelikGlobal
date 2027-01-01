@@ -7,6 +7,7 @@ import { Button, Card } from "@carelik/ui";
 import { newIdempotencyKey } from "@/lib/sv-backend";
 import { useOrganization } from "@/providers/organization-provider";
 import { useAwsApi } from "./aws-workspace";
+import { HelpLine } from "./ui/help-line";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 const inputClass = "mt-1 block w-full rounded-lg border border-og-line bg-og-card px-3 py-2 text-base";
@@ -40,12 +41,12 @@ export function MySmsPanel() {
       await api.post("/v1/my-sms", { organizationId: activeOrganizationId, consent, ...(consent ? { phone, consentVersion: "v1" } : {}) }, { idempotencyKey: newIdempotencyKey() });
       await queryClient.invalidateQueries({ queryKey: ["my-sms"] });
       setPhone(""); setAgree(false);
-      setNote({ ok: true, text: consent ? "Saved. You will get open-shift texts at this number." : "You will not get texts." });
+      setNote({ ok: true, text: consent ? "Changes saved. You will get open-shift texts at this number." : "You will not get texts." });
     } catch (cause) { setNote({ ok: false, text: message(cause, "Could not save. Nothing changed.") }); }
   }
   return (
     <Card>
-      <h2 className="text-base font-semibold text-og-ink">Text messages about open shifts</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Text messages about open shifts</h2></div>
       {s.status === "opted_in" ? (
         <div className="mt-2 space-y-2" data-testid="my-sms-on">
           <p className="text-sm">Texts go to the number ending <strong>{s.phoneLast4}</strong>. Reply STOP to any text to stop them.</p>
@@ -84,7 +85,7 @@ export function OfficeSmsPanel() {
     try {
       await api.post("/v1/sms-settings", { organizationId: activeOrganizationId, ...s, senderId: s.senderId ?? "" }, { idempotencyKey: newIdempotencyKey() });
       await queryClient.invalidateQueries({ queryKey: ["sms-settings"] }); setDraft(null);
-      setNote({ ok: true, text: "Saved." });
+      setNote({ ok: true, text: "Changes saved." });
     } catch (cause) { setNote({ ok: false, text: message(cause, "Could not save. Nothing changed.") }); }
   }
   async function addOnCall() {
@@ -104,7 +105,7 @@ export function OfficeSmsPanel() {
   );
   return (
     <Card>
-      <h2 className="text-base font-semibold text-og-ink">Text messages (test sender)</h2>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-og-ink">Text messages (test sender)</h2></div>
       <p className="text-sm text-og-sub" data-testid="sms-mock-note">Nothing is sent to a phone yet: this agency uses the test sender, which only records what would be sent. A live sender needs setup and approval first.</p>
       <div className="mt-2 grid gap-2 md:grid-cols-2">
         {flag("enabled", "Turn on automatic texts for this agency")}
@@ -121,10 +122,10 @@ export function OfficeSmsPanel() {
       <fieldset className="mt-2"><legend className="text-sm font-medium">Which texts</legend>
         {flag("recruitOn", "Open-shift offers")}{flag("receiptOn", "Call-out receipts")}{flag("cancelOn", "Cancellation notices")}{flag("confirmOn", "Confirmation to the person chosen")}{flag("officeOn", "Call-out and escalation alerts to on-call numbers")}
       </fieldset>
-      <p className="mt-1 text-xs text-og-sub">Quiet hours hold texts to caregivers until they end, except receipts and shifts starting within 12 hours. Texts sent in the last 24 hours: {s.sentToday}.</p>
+      <HelpLine label="Quiet hours">Quiet hours hold texts to caregivers until they end, except receipts and shifts starting within 12 hours. Texts sent in the last 24 hours: {s.sentToday}.</HelpLine>
       {isOwner ? <div className="mt-2 flex items-center gap-3"><Button type="button" className="min-h-11" disabled={!draft} onClick={() => void save()} data-testid="sms-save">Save text settings</Button></div> : <p className="mt-1 text-xs text-og-sub">Only the agency owner can change these.</p>}
       {note ? <p role={note.ok ? "status" : "alert"} className={`mt-1 text-sm ${note.ok ? "text-og-sub" : "text-red-700"}`}>{note.text}</p> : null}
-      <h3 className="mt-3 text-sm font-semibold">On-call numbers (call-out and escalation alerts)</h3>
+      <div className="flex items-center gap-1.5 mt-3"><h3 className="text-sm font-semibold">On-call numbers (call-out and escalation alerts)</h3></div>
       <ul className="mt-1 text-sm" data-testid="sms-oncall">
         {(oncall.data ?? []).map((c) => (<li key={c.id} className="flex items-center justify-between gap-2 py-1"><span>{c.label} · ends {c.phoneLast4}{c.officeName ? ` · ${c.officeName}` : " · every office"}</span>{isOwner ? <button type="button" className="min-h-11 px-2 text-sm underline" onClick={() => void removeOnCall(c.id)}>Remove</button> : null}</li>))}
         {oncall.data && oncall.data.length === 0 ? <li className="text-og-sub">No on-call numbers yet. Only the owner's in-app alerts will go out.</li> : null}
@@ -136,7 +137,7 @@ export function OfficeSmsPanel() {
           <Button type="button" variant="secondary" className="min-h-11" disabled={!nc.label.trim() || nc.phone.trim().length < 7} onClick={() => void addOnCall()} data-testid="oncall-add">Add on-call number</Button>
         </div>
       ) : null}
-      <h3 className="mt-3 text-sm font-semibold">Recent texts</h3>
+      <div className="flex items-center gap-1.5 mt-3"><h3 className="text-sm font-semibold">Recent texts</h3></div>
       {history.data && history.data.length === 0 ? <p className="text-sm text-og-sub" data-testid="sms-history-empty">Nothing has been queued yet.</p> : null}
       <ul className="divide-y divide-og-line text-sm" data-testid="sms-history">
         {(history.data ?? []).slice(0, 20).map((m) => (<li key={m.id} className="py-1">{PURPOSE[m.purpose] ?? m.purpose} · {m.recipientKind === "oncall" ? "on-call" : "caregiver"} ending {m.phoneLast4} · <span data-testid="sms-status">{STATUS[m.status] ?? m.status}</span></li>))}

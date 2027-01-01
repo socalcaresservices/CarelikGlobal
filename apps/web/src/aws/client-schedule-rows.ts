@@ -4,7 +4,7 @@ import { nameWithCode } from "./name-label";
 import { DISPLAY_LABEL, stateOfShift } from "./schedule-model";
 import type { Shift } from "./schedule-page";
 
-export const dayLabel = (localDate: string) => new Date(`${localDate}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+export const dayLabel = (localDate: string) => new Date(`${localDate}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric" });
 const hoursOf = (s: Pick<Shift, "startsAt" | "endsAt">) => Math.max(0, (new Date(s.endsAt).getTime() - new Date(s.startsAt).getTime()) / 3_600_000);
 export const hoursText = (h: number) => (Math.round(h * 100) / 100).toString();
 const firstName = (name: string | null) => (name ?? "").trim().split(/\s+/)[0] ?? "";

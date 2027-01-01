@@ -1,7 +1,7 @@
 // Signing-link email through the real handler with a fake sender. SYNTHETIC data only; nothing is sent anywhere.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestDb, freshClient, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { approveForService, createTestDb, freshClient, seedWorld, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createHandler } from "../src/handler";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { MemoryIdentityAdmin } from "../src/identity";
@@ -17,6 +17,7 @@ let withEmail: ReturnType<typeof createHandler>, withoutEmail: ReturnType<typeof
 beforeAll(async () => {
   vi.stubEnv("OGEVIA_QR_ENCRYPTION_KEY", "e".repeat(64));
   db = await createTestDb({ includeLiveTest: true }); w = await seedWorld(db, 1400);
+  await approveForService(db, w, w.caregiverA1, w.serviceA);
   const dir = new URL("../../../infra/aws/db/pending/migrations/", import.meta.url);
   const c = await db.admin.connect();
   try { for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) { await c.query("begin"); await c.query("set local role ogevia_owner"); await c.query(readFileSync(new URL(f, dir), "utf8")); await c.query("reset role"); await c.query("commit"); } } finally { c.release(); }

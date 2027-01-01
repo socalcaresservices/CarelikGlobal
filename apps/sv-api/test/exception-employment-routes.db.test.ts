@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestDb, freshClient, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
+import { createTestDb, freshClient, satisfyHardRequirements, seedWorld, type Actor, type TestDb, type World } from "../../../infra/aws/db/test/harness";
 import { createHandler } from "../src/handler";
 import { MemoryEvidenceStore } from "../src/evidence";
 import { MemoryIdentityAdmin } from "../src/identity";
@@ -52,6 +52,17 @@ describe("exception management and employment over HTTP", () => {
     expect(other.body.result).toEqual({ closed: 0, skipped: rest.length });   // another agency's manager reaches nothing of agency A
   });
 
+  it("B8: an employment status change made from the older status is refused", async () => {
+    const rec = (await db.admin.query("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA2.userId])).rows[0].id as string;
+    const path = { caregiverRecordId: rec };
+    const today = new Date().toISOString().slice(0, 10);
+    const save = (employmentStatus: string) => call("POST /v1/caregivers/{caregiverRecordId}/employment-status", w.ownerA, { path,
+      body: { organizationId: w.orgA, employmentStatus, reason: "Synthetic change", lastDayWorked: today, effectiveDate: today, expectedStatus: "active", expectedPending: null } });
+    const one = await save("on_leave");
+    expect(one.status, JSON.stringify(one.body)).toBe(200);
+    expect((await save("inactive")).status).toBe(409);
+  });
+
   it("employment status: the Owner records a termination, the list and detail show it, a caregiver cannot, another agency cannot, and the shape is validated", async () => {
     const rec = (await db.admin.query("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA2.userId])).rows[0].id;
     const path = { caregiverRecordId: rec };
@@ -67,6 +78,37 @@ describe("exception management and employment over HTTP", () => {
     expect(list.body.employment.some((e: any) => e.caregiverRecordId === rec && e.employmentStatus === "terminated")).toBe(true);
     expect((await call("GET /v1/caregiver-employment", w.caregiverA1, { query: { organizationId: w.orgA } })).status).toBeGreaterThanOrEqual(403);
     expect((await call("GET /v1/caregiver-employment", w.managerB, { query: { organizationId: w.orgB } })).body.employment.some((e: any) => e.caregiverRecordId === rec)).toBe(false);
+  });
+
+  it("0181 reinstatement over HTTP: a terminated caregiver waits for the signed return-to-work form; the detail says what is needed; with the form the same call reactivates", async () => {
+    const rec = (await db.admin.query("select id from ogevia.caregiver_records where linked_user_id = $1", [w.caregiverA3.userId])).rows[0].id as string;
+    const path = { caregiverRecordId: rec };
+    await satisfyHardRequirements(db, w.orgA, rec, w.ownerA.userId);                                                    // nothing else is waiting: only the form stands in the way
+    const day = (await db.admin.query("select (now() at time zone o.timezone)::date::text d from ogevia.organizations o where o.id = $1", [w.orgA])).rows[0].d as string;
+    const post = (a: Actor, body: object) => call("POST /v1/caregivers/{caregiverRecordId}/employment-status", a, { path, body: { organizationId: w.orgA, ...body } });
+    expect((await post(w.ownerA, { employmentStatus: "terminated", reason: "Synthetic: end of contract", lastDayWorked: day, effectiveDate: day })).status).toBe(200);
+    const detail = async (a: Actor = w.ownerA, org = w.orgA) => call("GET /v1/caregivers/{caregiverRecordId}/employment-status", a, { path, query: { organizationId: org } });
+    const d = (await detail()).body.employment.reinstatement;
+    expect(d).toMatchObject({ kind: "return_to_work", daysSince: 0, formName: "Return to work form", formState: "missing", documentId: null });
+    expect((await detail(w.managerB, w.orgB)).status).toBe(404);
+    const refused = await post(w.ownerA, { employmentStatus: "active", reason: "Synthetic: rehired" });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toBe("Upload the signed return-to-work form before reactivating this caregiver");
+    const direct = await call("POST /v1/caregivers/{caregiverRecordId}/approve", w.ownerA, { path, body: { organizationId: w.orgA } });
+    expect(direct.status).toBe(409);                                                                                    // the other way out of inactive obeys the same rule
+    expect(direct.body.error.message).toMatch(/^This caregiver resigned or was terminated\. Use Reactivate \/ rehire under Employment status/);
+    const requested = await call("POST /v1/documents/requests", w.ownerA, { body: { organizationId: w.orgA, caregiverRecordId: rec, documentTypeId: d.documentTypeId } });
+    expect(requested.status, JSON.stringify(requested.body)).toBeLessThan(300);
+    const doc = (await detail()).body.employment.reinstatement.documentId as string;
+    expect(doc).toMatch(/^[0-9a-f-]{36}$/);
+    await db.admin.query(`insert into ogevia.document_versions (organization_id, document_id, version_number, object_key, content_type, byte_size, sha256, uploaded_by)
+      values ($1,$2,1,$3,'application/pdf',1234,$4,$5)`, [w.orgA, doc, `${w.orgA}/documents/${doc}/${randomUUID()}`, "b".repeat(64), w.ownerA.userId]);
+    expect((await detail()).body.employment.reinstatement.formState).toBe("uploaded");
+    const back = await post(w.ownerA, { employmentStatus: "active", reason: "Synthetic: rehired" });
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect(back.body.result).toMatchObject({ applied: true, employmentStatus: "active" });
+    expect((await detail()).body.employment).toMatchObject({ employmentStatus: "active", reinstatement: null });
+    expect((await db.admin.query("select kind from ogevia.caregiver_reinstatements where caregiver_record_id = $1", [rec])).rows).toEqual([{ kind: "return_to_work" }]);
   });
 
   it("0167 data management over HTTP: bulk cancel and archive, restore, history, client closure; a caregiver and another agency are refused; bad shapes are 400", async () => {
@@ -101,5 +143,16 @@ describe("exception management and employment over HTTP", () => {
       expect((await call("POST /v1/authorizations/{authorizationId}/void", w.ownerA, { path: { authorizationId: auth }, body: body({ reason: "Synthetic: entered in error" }) })).status).toBe(200);
       expect((await call("POST /v1/authorizations/{authorizationId}/restore", w.ownerA, { path: { authorizationId: auth }, body: body({ reason: "Synthetic: it was right" }) })).status).toBe(200);
     }
+  });
+
+  it("0182: the sign-in profile tells a caregiver their own hire type, and nobody else's", async () => {
+    const mine = async (a: Actor) => (await call("GET /v1/me", a)).body.memberships.find((m: any) => m.organizationId === (a === w.caregiverB1 ? w.orgB : w.orgA));
+    const set = (a: Actor, v: string | null) => db.admin.query("update ogevia.caregiver_records set hire_type = $2 where linked_user_id = $1", [a.userId, v]);
+    await set(w.caregiverA1, "eor"); await set(w.caregiverB1, "direct_hire");
+    expect((await mine(w.caregiverA1)).hireType).toBe("eor");
+    expect((await mine(w.caregiverB1)).hireType).toBe("direct_hire");                       // each caregiver gets their own, never another person's or another agency's
+    await set(w.caregiverA1, null);
+    expect((await mine(w.caregiverA1)).hireType).toBeNull();                                // not set: the screen keeps My clients
+    expect("hireType" in (await mine(w.ownerA))).toBe(false);                               // office roles are not given one
   });
 });

@@ -24,7 +24,7 @@ export const ACCOUNT_STATUS_BADGE: Record<AccountStatus, string> = {
 };
 
 const ROLE_LABEL: Record<string, string> = {
-  organization_owner: "Administrator", organization_admin: "Administrator", manager: "Manager", scheduler: "Scheduler",
+  organization_owner: "Owner", organization_admin: "Administrator", manager: "Manager", scheduler: "Scheduler",
   coordinator: "Coordinator", staff: "Staff", caregiver: "Caregiver", read_only: "Read only",
 };
 export const roleLabel = (role: string) => ROLE_LABEL[role] ?? role;

@@ -1,4 +1,4 @@
-// Automated reconciliation across Dashboard, Client utilisation, Reports, Authorisations and Scheduling. SYNTHETIC data only.
+// Automated reconciliation across Dashboard, Client utilisation, Reports, Authorizations and Scheduling. SYNTHETIC data only.
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { json, renderAws } from "./test-support";
@@ -22,7 +22,7 @@ describe("buildChecks", () => {
     expect(get(cs, "dash-billable")).toMatchObject({ status: "differs", diff: -600 });
     expect(summarise(cs).differing).toBe(1);
   });
-  it("the Authorisations worklist is compared when available; a difference names the likely cause", () => {
+  it("the Authorizations worklist is compared when available; a difference names the likely cause", () => {
     const wl = [{ authorizedMinutes: 6000 }, { authorizedMinutes: 5000 }] as never;
     const c = get(buildChecks(base({ worklist: wl })), "worklist-auth");
     expect(c).toMatchObject({ status: "differs", diff: -1000 });

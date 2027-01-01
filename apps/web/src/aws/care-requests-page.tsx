@@ -1,3 +1,4 @@
+import { RecordOffice } from "./record-office";
 import { LongShiftNotice } from "./long-shift-notice";
 import { LONG_SHIFT_MINUTES } from "./shift-length";
 import { useState } from "react";
@@ -7,7 +8,6 @@ import type { AwsApiClient } from "@/lib/aws-api";
 import { useOrganization } from "@/providers/organization-provider";
 import { formatDateTime } from "@/lib/service-verification";
 import { MatchingPanel } from "./readiness/matching-panel";
-import { Hint } from "./hint";
 import { clientLabel } from "./name-label";
 import { ApiRequestError } from "@/lib/aws-api";
 import { SortButton, SortTh } from "./ui/sort-th";
@@ -168,7 +168,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
     <section className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-1.5 text-xl font-semibold text-slate-950">Care requests <InfoTip label="Who is alerted">Owner, Administrator, Manager and Scheduler users are alerted automatically about new and cancelled requests. Family links are on each client&apos;s profile.</InfoTip></h1>
+          <div className="flex items-center gap-1.5"><h1 className="text-xl font-semibold text-slate-950">Care requests</h1><InfoTip label="Who is alerted">Owner, Administrator, Manager and Scheduler users are alerted automatically about new and cancelled requests. Family links are on each client&apos;s profile.</InfoTip></div>
           {requests.data ? <p className="mt-1 text-sm text-slate-700">{open.length === 0 ? "No requests need action." : `${open.length} request${open.length === 1 ? "" : "s"} need${open.length === 1 ? "s" : ""} action${shortNotice > 0 ? `, ${shortNotice} short notice` : ""}.`}</p> : null}
         </div>
         {alertCount > 0 ? <button type="button" aria-expanded={alertsOpen} aria-controls="care-alerts" onClick={() => setAlertsOpen((v) => !v)} className="min-h-[44px] rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900 underline-offset-2 hover:underline md:min-h-[32px]">{alertCount} new alert{alertCount === 1 ? "" : "s"}</button> : null}
@@ -177,7 +177,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
       {alertsOpen && alertCount > 0 ? (
         <div id="care-alerts" className="rounded-og border border-amber-200 bg-amber-50 p-3" aria-label="New alerts">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-950">New alerts</h2>
+            <div className="flex items-center gap-1.5"><h2 className="text-sm font-semibold text-slate-950">New alerts</h2><InfoTip label="About New alerts">New or cancelled care requests you have not cleared.</InfoTip></div>
             <span className="flex flex-wrap gap-2">
               {staleAlerts.length > 0 ? <Button size="sm" variant="secondary" loading={markRead.isPending} onClick={() => markRead.mutate(staleAlerts.map((a) => a.notificationId))}>{`Clear ${staleAlerts.length} for closed requests`}</Button> : null}
               <Button size="sm" variant="secondary" loading={markRead.isPending} onClick={() => markRead.mutate(null)}>Mark all read</Button>
@@ -227,7 +227,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
             {queue.map((r) => (
               <tr key={r.requestId} className="border-t border-slate-100 align-top">
                 <th scope="row" className="py-1.5 pr-2 text-left font-normal">
-                  <span className="block font-semibold text-slate-950">{clientLabel(r)} · {r.serviceName}</span>
+                  <span className="block font-semibold text-slate-950">{clientLabel(r)} · {r.serviceName}<RecordOffice code={r.clientCode} /></span>
                   <span className="block text-slate-700">{when(r.startsAt)} · {duration(r.requestedMinutes)}{r.shortNotice ? <span className="ml-1 font-semibold text-amber-900">short notice</span> : null}</span>
                   {r.officeReviewFlag ? <span className="block font-semibold text-red-800" data-testid="office-review-flag">Office review: {r.officeReviewFlag}</span> : null}
                 </th>
@@ -250,8 +250,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
       {decideError ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{decideError}</p> : null}
       {selected && rejecting === selected.requestId && canManage && canDecide(selected) ? (
         <Card>
-          <h2 className="font-semibold text-slate-950">Reject this request</h2>
-          <p className="mt-1 text-sm text-slate-700">The request closes and the family sees your reason exactly as you write it. Keep it kind and plain, and leave out private details.</p>
+          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">Reject this request</h2><InfoTip label="About Reject this request">Closes the request. The family sees your reason. The request closes and the family sees your reason exactly as you write it. Keep it kind and plain, and leave out private details.</InfoTip></div>
           <label className="mt-2 block text-sm font-medium text-slate-800">Reason (shown to the family)
             <textarea className="mt-1 block min-h-20 w-full rounded-lg border border-slate-300 p-2 text-base" value={rejectReason} maxLength={300} onChange={(e) => setRejectReason(e.target.value)} />
           </label>
@@ -263,8 +262,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
       ) : null}
       {selected && closing === selected.requestId && canManage && canClose(selected) ? (
         <Card>
-          <h2 className="font-semibold text-slate-950">Close this request</h2>
-          <p className="mt-1 text-sm text-slate-700">Use this when nobody can cover the request. It closes and any offers still waiting are cancelled. Nobody is assigned and no authorized time changes. The family sees the request as Closed and <span className="font-semibold">does not see your reason</span>; it stays in the office record.</p>
+          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">Close this request</h2><InfoTip label="About Close this request">Use this when nobody can cover the request. It closes and waiting offers are cancelled. Nobody is assigned and no authorized time changes. The family sees it as Closed and does not see your reason; it stays in the office record.</InfoTip></div>
           <label className="mt-2 block text-sm font-medium text-slate-800">Reason (office only)
             <textarea className="mt-1 block min-h-20 w-full rounded-lg border border-slate-300 p-2 text-base" value={closeReason} maxLength={300} onChange={(e) => setCloseReason(e.target.value)} />
           </label>
@@ -276,7 +274,7 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
       ) : null}
       {selected && isResolved(selected.status) ? (
         <Card>
-          <h2 className="font-semibold text-slate-950">{clientLabel(selected)} · {selected.serviceName}</h2>
+          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">{clientLabel(selected)} · {selected.serviceName}</h2></div>
           <p className="mt-1 text-sm text-slate-700">This request is <span className="font-semibold">{selected.status.replaceAll("_", " ")}</span>{selected.assignedCaregiverName ? ` (${selected.assignedCaregiverName})` : ""}. Nothing to match or assign.</p>
           {selected.decision === "rejected" && selected.decisionReason ? <p className="mt-1 text-sm text-slate-800" data-testid="rejected-reason">Rejected. Reason shown to the family: {selected.decisionReason}</p> : null}
           {selected.decision === "closed" && selected.decisionReason ? <p className="mt-1 text-sm text-slate-800" data-testid="closed-reason">Closed by the office. Reason (not shown to the family): {selected.decisionReason}</p> : null}
@@ -285,14 +283,13 @@ export function CareRequestsPage({ api }: { api: AwsApiClient }) {
       ) : null}
       {selected && !isResolved(selected.status) ? <div className="grid gap-3 lg:grid-cols-2">
         <Card>
-          <h2 className="font-semibold text-slate-950">Matches</h2>
-          <Hint details="Checks: approved hours, documents, conflicts, and services where required.">Caregivers are checked first, then ranked. A score never makes a blocked caregiver assignable.</Hint>
+          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">Matches</h2><InfoTip label="About Matches">Caregivers are checked first (approved hours, documents, conflicts, and services where required), then ranked. A score never makes a blocked caregiver assignable.</InfoTip></div>
           <div className="mt-3"><MatchingPanel requestId={selected.requestId} onOffer={(id) => sendOffer.mutate(id)} offering={sendOffer.isPending} /></div>
           {sendOffer.isError ? <p role="alert" className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="offer-error">The offer was not sent. {failureText(sendOffer.error)}</p> : null}
           {offerLink ? <div className="mt-3 rounded-lg bg-slate-50 p-3"><InfoTip label="Help">Secure fallback link. Caregivers with Ogevia access also see the opportunity in-app.</InfoTip><div className="mt-2 flex gap-2"><input readOnly value={offerLink} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1 text-xs" /><Button size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(offerLink)}>Copy</Button></div></div> : null}
         </Card>
         <Card>
-          <h2 className="font-semibold text-slate-950">Responses</h2>
+          <div className="flex items-center gap-1.5"><h2 className="font-semibold text-slate-950">Responses</h2></div>
           {selected && selected.requestedMinutes > LONG_SHIFT_MINUTES ? <div className="mt-2"><LongShiftNotice minutes={selected.requestedMinutes} confirmed={longOk} onChange={setLongOk} /></div> : null}
           <div className="mt-3 space-y-2">{(offers.data?.offers ?? []).map((o) => <div key={o.offerId} className="flex items-center justify-between rounded-lg border border-slate-100 p-3"><div><p className="text-sm font-medium">{o.caregiverName}</p><p className="text-xs text-slate-500">{o.status.replaceAll("_"," ")}</p></div>{o.status==="available" ? <Button size="sm" loading={assign.isPending} disabled={!!selected && selected.requestedMinutes > LONG_SHIFT_MINUTES && !longOk} onClick={() => assign.mutate(o.offerId)}>Assign</Button> : null}</div>)}</div>
           {assign.isError ? <p role="alert" className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-800" data-testid="assign-error">Nobody was assigned. {failureText(assign.error)}</p> : null}

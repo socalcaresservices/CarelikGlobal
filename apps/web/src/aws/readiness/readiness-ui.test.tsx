@@ -55,17 +55,21 @@ describe("administrator matching inputs", () => {
 
   it("loads the saved ZIP but never implies it provides distance", async () => {
     const { calls } = renderAt(`/care-team/${CG}`, { role: "organization_owner" });
-    expect(await screen.findByText("ZIP: 92592")).toBeInTheDocument();
-    expect(screen.getByText(/Approx\. distance unavailable/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Edit location" }));
+    await waitFor(() => expect(screen.getByTestId("row-location")).toHaveTextContent("92592"));   // the saved value, before any editor opens
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    expect(screen.queryByLabelText("ZIP code")).not.toBeInTheDocument();   // text until Change (mockup C2)
+    fireEvent.click(await screen.findByRole("button", { name: "Change home location" }));
+    expect(await screen.findByText(/Approx\. distance unavailable/)).toBeInTheDocument();
     expect(screen.getByLabelText("ZIP code")).toHaveValue("92592");
     fireEvent.change(screen.getByLabelText("ZIP code"), { target: { value: "12" } });
-    expect(screen.getByRole("button", { name: "Save location" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a 5-digit ZIP code.");
+    expect(posts(calls, `/v1/caregivers/${CG}/zip`)).toEqual([]);
     fireEvent.change(screen.getByLabelText("ZIP code"), { target: { value: "92595" } });
-    const save = screen.getByRole("button", { name: "Save location" });
+    const save = screen.getByRole("button", { name: /Save changes|Try again/ });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
-    expect(await screen.findByText("Location saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Changes saved")).toBeInTheDocument();
     expect(posts(calls, `/v1/caregivers/${CG}/zip`)[0]?.body).toMatchObject({ zip: "92595", city: "Wildomar" });
   });
 
@@ -172,7 +176,7 @@ describe("administrator: reviewing availability", () => {
     expect(within(proposed).getByText("10:00 AM – 12:00 PM")).toBeInTheDocument();
     expect(screen.getByText(/Reason: Second job/)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Affected shifts" })).toHaveTextContent("1 booked shift would fall outside the proposed hours. They stay booked and are flagged for review.");
-    expect(screen.getByText("Approving availability does not assign work or change booked shifts.")).toBeInTheDocument();
+    expect(screen.getByText(/Approving availability does not assign work or change booked shifts\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Decline" }));
     const decline = screen.getByRole("button", { name: "Save: decline" });
     expect(decline).toBeDisabled(); // a note is required
@@ -235,7 +239,8 @@ describe("Approved services and Documents", () => {
 
   it("only an administrator approves or revokes; a revocation needs a reason and reports what was flagged", async () => {
     const { calls } = renderAt(`/care-team/${CG}?tab=readiness`, { role: "organization_owner", approvals });
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Manage Personal care" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
     const form = await screen.findByRole("form", { name: "Revoke approval" });
     expect(within(form).getByRole("button", { name: "Revoke approval" })).toBeDisabled();
     fireEvent.change(within(form).getByLabelText("Reason for revoking"), { target: { value: "Competency concern" } });
@@ -248,6 +253,22 @@ describe("Approved services and Documents", () => {
     expect(await screen.findByText("Personal care")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve a service" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
+    // an unapproved (here revoked) service never reads a bare "No restriction": it states whether the server actually blocks
+    const revoked = screen.getByTestId("service-s2");
+    expect(revoked).not.toHaveTextContent("No restriction");
+    await waitFor(() => expect(revoked).toHaveTextContent(/Not blocked: |Blocks shifts/));
+  });
+
+  const off = { label: "Service checks", state: "Off", enabled: false, offHeadline: "Service checks: Off", offMessage: "x", action: "Review services" };
+  it("a missing approval reads 'Blocks shifts' when the server always blocks it, even with the switches off", async () => {
+    renderAt(`/care-team/${CG}?tab=readiness`, { role: "manager", approvals, readiness: { serviceChecks: { ...off, alwaysBlocksAssignment: true } } });
+    await waitFor(async () => expect(await screen.findByTestId("service-s2")).toHaveTextContent("Blocks shifts"));
+    expect(screen.getByTestId("service-s2")).not.toHaveTextContent("Not blocked");
+  });
+
+  it("on a server without 0170 it still says it is not blocked while service checks are off", async () => {
+    renderAt(`/care-team/${CG}?tab=readiness`, { role: "manager", approvals, readiness: { serviceChecks: off } });
+    await waitFor(async () => expect(await screen.findByTestId("service-s2")).toHaveTextContent("Not blocked: service checks are off"));
   });
 });
 
@@ -277,7 +298,7 @@ describe("Review services (the move to approved services)", () => {
 
   it("a manager can review the list but cannot select", async () => {
     renderAt("/care-team/services-review", { role: "manager", reviewPairs: pairs });
-    expect(await screen.findByText("Synthetic Alpha (CG-0001) · Personal care")).toBeInTheDocument();
+    expect(await screen.findByText("Synthetic Alpha · Personal care")).toBeInTheDocument();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 });
@@ -460,7 +481,8 @@ describe("Assignment checks on the schedule", () => {
     expect(within(panel).queryByText(/Assignment allowed/)).toBeNull();
     expect(within(panel).queryByText("Not blocking yet.")).toBeNull();
     expect(within(panel).queryByText(/Caregiver checks passed/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled();
+    // The form learns the answer from the panel one render later, so the button is awaited rather than read at once.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Schedule shift" })).toBeDisabled());
   });
 
   it("report-only with missing CPR says it does NOT meet the CPR/TB requirement and is never 'Ready to assign'", async () => {
@@ -492,6 +514,7 @@ describe("Assignment checks on the schedule", () => {
     const form = await screen.findByRole("group", { name: "Override availability" });
     expect(within(form).getByText(/One-time override of the availability check/)).toBeInTheDocument();
     expect(within(form).getByText(/this one shift/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Help for this page" }));   // OD-1228-11: the panel fills when Help is opened
     expect(within(screen.getByTestId("page-help-panel")).getByText(/does not change the caregiver's recorded availability/)).toBeInTheDocument();
     const go = within(form).getByRole("button", { name: "Override availability" });
     expect(go).toBeDisabled();
@@ -546,6 +569,7 @@ describe("review follow-ups: report-only wording and My experience", () => {
   it("caregiver profile: My experience reports tags as a note until the agency confirms; no location data is read", async () => {
     const { calls } = renderAt("/profile", { role: "caregiver" });
     const card = await screen.findByRole("region", { name: "My experience" });
+    fireEvent.click(screen.getByRole("button", { name: "Help for this page" }));   // OD-1228-11: the panel fills when Help is opened
     expect(within(screen.getByTestId("page-help-panel")).getByText(/An administrator confirms it; until then it is only a note\./)).toBeInTheDocument();
     fireEvent.click(await within(card).findByRole("checkbox", { name: /ABA experience/ }));
     fireEvent.click(within(card).getByRole("button", { name: "Save my experience" }));

@@ -22,7 +22,7 @@ export function stepAnchor(view: CalendarView, anchor: string, direction: 1 | -1
 
 /**
  * The totals line above a month: what was scheduled, what the visits recorded as worked, and how many shifts are unfilled or cancelled. These are operational hours, not billable hours
- * and not authorisation balances; "Worked" is only the time the visit records show for shifts in the list, never a delivered or billing-approved total.
+ * and not authorization balances; "Worked" is only the time the visit records show for shifts in the list, never a delivered or billing-approved total.
  */
 export interface MonthTotals { shifts: number; scheduledMinutes: number; workedMinutes: number; unfilled: number; cancelled: number }
 export function monthTotals(shifts: ReadonlyArray<Pick<Shift, "startsAt" | "endsAt" | "coverageState" | "scheduledMinutes" | "visitWorkedMinutes"> & { displayState?: string | null }>): MonthTotals {

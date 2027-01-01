@@ -12,6 +12,7 @@ import { refreshAfterShiftChange } from "./shift-refresh";
 
 import { useSeriesDecisions, type DecisionDate } from "./series-decisions-data";
 import { useCaregiverLabelByCode, useClientLabelByCode } from "./person-labels";
+import { InfoTip } from "./ui/info-tip";
 type Choice = "unassigned" | "override" | "skip";
 const CHOICES: Array<[Choice, string]> = [["unassigned", "Save it unassigned (find coverage later)"], ["override", "Assign with an administrator override"], ["skip", "Skip this date"]];
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -48,8 +49,7 @@ export function SeriesDecisions({ canManage }: { canManage: boolean }) {
   }
   return (
     <section aria-label="Dates that need a decision" data-testid="series-decisions" className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-      <h2 className="text-base font-semibold">{open.length} repeating {open.length === 1 ? "date needs" : "dates need"} a decision</h2>
-      <p>The caregiver is outside approved availability on {open.length === 1 ? "this date" : "these dates"}. Nothing is assigned until you choose for each one. Overlaps, client authorization, required credentials and work-hour limits are never overridden.</p>
+      <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold">{open.length} repeating {open.length === 1 ? "date needs" : "dates need"} a decision</h2><InfoTip label="About this section">The caregiver is outside approved availability on {open.length === 1 ? "this date" : "these dates"}. Nothing is assigned until you choose. Overlaps, client authorization, required credentials and work-hour limits are never overridden.</InfoTip></div>
       {[...bySeries].map(([seriesId, dates]) => {
         const complete = dates.every((d) => { const p = picks[keyOf(d)]; return !!p && (p !== "override" || (reasons[keyOf(d)] ?? "").trim().length >= 3); });
         return (
@@ -57,7 +57,6 @@ export function SeriesDecisions({ canManage }: { canManage: boolean }) {
             {dates.map((d) => (
               <fieldset key={keyOf(d)} className="rounded-lg border border-amber-200 bg-white p-2">
                 <legend className="px-1 font-semibold text-slate-950">{formatWeekdayDate(day(d.localDate))} · {clientLabel(d.clientCode)}{d.caregiverCode ? ` · ${caregiverLabel(d.caregiverCode)}` : ""}</legend>
-                <p className="text-xs text-slate-700">Outside approved hours for this date.</p>
                 {CHOICES.map(([value, label]) => {
                   const disabled = value === "override" && !canOverride;
                   return (
@@ -68,10 +67,10 @@ export function SeriesDecisions({ canManage }: { canManage: boolean }) {
                   );
                 })}
                 {picks[keyOf(d)] === "override" ? (
-                  <label className="block text-xs font-medium text-slate-800">Reason for the override (required)
-                    <textarea rows={2} maxLength={500} className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1 text-sm" value={reasons[keyOf(d)] ?? ""} onChange={(e) => setReasons((r) => ({ ...r, [keyOf(d)]: e.target.value }))} />
-                    <span className="block text-xs font-normal text-slate-600">One-time approval for this caregiver, this client and this one date. It is recorded with your name and the time.</span>
-                  </label>
+                  <div>
+                    <div className="flex items-center gap-1.5"><label htmlFor={`override-reason-${keyOf(d)}`} className="block text-xs font-medium text-slate-800">Reason for the override (required)</label><InfoTip label="About the override">One-time approval for this caregiver, this client and this one date. It is recorded with your name and the time.</InfoTip></div>
+                    <textarea id={`override-reason-${keyOf(d)}`} rows={2} maxLength={500} className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1 text-sm" value={reasons[keyOf(d)] ?? ""} onChange={(e) => setReasons((r) => ({ ...r, [keyOf(d)]: e.target.value }))} />
+                  </div>
                 ) : null}
               </fieldset>
             ))}

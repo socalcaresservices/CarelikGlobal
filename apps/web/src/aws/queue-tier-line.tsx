@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { InfoTip } from "./ui/info-tip";
 import { TIERS } from "./action-queue";
 import { useQueueTiers } from "./action-queue-data";
 
@@ -14,7 +15,7 @@ export function TierLine({ scope = "All open items, any date" }: { scope?: strin
         <span key={t.key}>{i > 0 ? " · " : ""}<Link className="underline" to={`/action-needed?tier=${t.key}`} title={t.hint}>{t.label}</Link>{" "}
           <strong className="font-og-mono tabular-nums text-og-ink" data-testid={`tier-${t.key}`}>{partial ? "at least " : ""}{counts[t.key]}</strong></span>
       ))}
-      <span> (the backlog is never hidden or deleted; every row opens its record)</span>
+      {" "}<InfoTip label="About these counts">(the backlog is never hidden or deleted; every row opens its record)</InfoTip>
     </p>
   );
 }

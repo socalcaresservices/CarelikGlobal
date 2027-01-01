@@ -12,6 +12,7 @@ import { CompactAlert } from "./ui/compact-alert";
 import { clientLabel } from "./name-label";
 import { SortButton, SortTh } from "./ui/sort-th";
 import { useSortedRows } from "./ui/table-sort";
+import { RecordOffice } from "./record-office";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
@@ -146,8 +147,7 @@ export function AuthorizationImpactsPage() {
   }
   return (
     <div className="space-y-4">
-      <PageHeader title="Authorization changes" lead="Shifts and visits affected by a lowered or shortened authorization, to review. The amendment changed, released and re-billed nothing." />
-      <p className="text-sm text-og-sub">To add or amend an authorization, open the client and use Authorizations (Add authorization, Amend, Renew). <Link className="underline" to="/clients">Go to Clients</Link></p>
+      <PageHeader title="Authorization changes" lead={<>Shifts and visits affected by a lowered or shortened authorization, to review. The amendment changed, released and re-billed nothing. To add or amend an authorization, open the client and use Authorizations (Add authorization, Amend, Renew). <Link className="underline" to="/clients">Go to Clients</Link></>} />
       <label className="flex min-h-6 items-center gap-2 text-sm text-og-ink [@media(pointer:coarse)]:min-h-[44px]"><input type="checkbox" className="h-5 w-5" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show items already acknowledged</label>
       {q.isLoading ? <p className="text-sm text-og-sub">Loading…</p> : null}
       {q.isError ? <p role="alert" className="text-sm text-red-700">{message(q.error, "Could not load.")}</p> : null}
@@ -179,7 +179,8 @@ function ImpactGroups({ groups, narrow, itemRows }: { groups: ImpactGroup[]; nar
           <li key={g.key} data-testid="amendment-group">
             <Card className="space-y-2 p-3 text-sm">
               <div>
-                <h2 className="text-base font-semibold text-slate-950">{clientLabel(g.first, true)} · {g.first.serviceName} · version {g.first.newVersionNumber} ({formatDuration(g.first.newMonthlyMinutes)} a month)</h2>
+                <div className="flex items-center gap-1.5"><h2 className="text-base font-semibold text-slate-950">{clientLabel(g.first, true)} · {g.first.serviceName} · version {g.first.newVersionNumber} ({formatDuration(g.first.newMonthlyMinutes)} a month)</h2></div>
+                <RecordOffice code={g.first.clientCode} />
                 <p className="text-xs text-slate-600">Amended by {g.first.amendedByName ?? "an administrator"} on {formatDateOnly(g.first.createdAt.slice(0, 10))}. {g.items.length} {g.items.length === 1 ? "item" : "items"} affected.</p>
               </div>
               <ImpactItems group={g} narrow={narrow} itemRows={itemRows} />

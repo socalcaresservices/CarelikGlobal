@@ -9,7 +9,7 @@ import type { AwsApiClient } from "@/lib/aws-api";
 let allowed = true;
 vi.mock("@/providers/organization-provider", () => ({ useOrganization: () => ({ activeOrganizationId: "aaaaaaaa-0000-4000-8000-000000000001", hasPermission: (k: string) => allowed && k === "care_requests.manage" }) }));
 let api: AwsApiClient;
-vi.mock("./aws-workspace", () => ({ useAwsApi: () => api }));
+vi.mock("./aws-workspace", async () => ({ AwsApiContext: (await import("react")).createContext(null), useAwsApi: () => api }));   // the client cell reads the context for the office name; none here
 vi.mock("./family-access-card", () => ({ FamilyAccessCard: ({ clientId }: { clientId: string }) => <p>access card {clientId}</p> }));
 vi.mock("./family-signing-panel", () => ({ FamilySigningPanel: () => <p>signing panel</p> }));
 vi.mock("./care-requests-page", () => ({ CareRequestsPage: () => <p>shift requests page</p> }));
