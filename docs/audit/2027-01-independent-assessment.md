@@ -16,7 +16,7 @@ Four facts drive that conclusion:
 
 **Recommendation: Option B, strategic optimization, about 16 to 18 weeks (four months)** (section 11). Freeze new features. Spend the time on four things in order: release safety, simplification, scale guards, and the minimum needed to onboard a second agency of the same profile as SoCal Care Services (California, Pacific time, regional-center style authorizations).
 
-**One item I could not assess:** the 16 outstanding items. No list of 16 is in the repository or in this conversation (section 6).
+**Outstanding work:** the list of 16 was not available, so I rebuilt it from the records and checked it against the code. It comes to 12 items (section 6).
 
 ## 2. Scope, method and limits
 
@@ -527,9 +527,62 @@ Priority: **Now** (must do now), **Before sale** (before commercialization), **A
 - **The caregiver's four-tab phone experience and the four-step visit flow.**
 - **Infrastructure cost shape:** no disproportionate spend for the current size.
 
-## 6. The 16 outstanding items
+## 6. What is outstanding
 
-**Not assessed.** No list of 16 items is in this conversation, the requirements tracker, the January release records or the decisions handoff. I did not substitute a list of my own, because rebuilding one from the tracker would risk restating items you have already approved. Paste the list and I will verify each item against the code as built, incomplete, unreleased, untested or unknown.
+The Owner's list of 16 was not available, and on 2027-01-01 the Owner asked for the outstanding work to be checked from the records. This list was built from the January release record, the decisions handoff, the cleanup records and the requirements tracker, then checked against the code. Anything the Owner has approved, accepted or closed is excluded. It comes to **12 items, not 16**.
+
+### Built, not live in Production
+
+| # | Item | What holds it | Evidence |
+|---|---|---|---|
+| 1 | Shift swap (trade caregivers across several shifts in one action) | Migration 0186 is applied nowhere; its switch is off; never tested by the Owner | `infra/aws/db/pending/migrations/0186_shift_swap.sql`; release record |
+| 2 | Office limits (staff see only their own offices) | Released but off; the Owner reads the gain and loss list, then turns it on. See finding S2 before turning it on | `apps/web/src/aws/office-access.tsx:76`; release record |
+
+### In Production, never confirmed by the Owner
+
+| # | Item | Check needed |
+|---|---|---|
+| 3 | Short-visit billing review, schedule cancel and archive, Records history restore (live since 12/26) | One pass through each |
+
+### Decided by the Owner, not built
+
+| # | Item | Evidence |
+|---|---|---|
+| 4 | Long lists at 300 or more caregivers: the server still sends every record (same issue as finding A1) | `GET /v1/caregivers` has no limit; `care-team-page.tsx:252` |
+| 5 | Tell a caregiver when their pickup request is declined (today it disappears) | Office action only at `pickup-requests.tsx:44`; no caregiver-side code found |
+
+### Waiting on the Owner
+
+| # | Item | Note |
+|---|---|---|
+| 6 | Set the work-hour policy to "Block" in Production | Without it the 8 and 40 hour visit-start limit does nothing. The Production setting is not visible from the repository |
+| 7 | Extend the existing CPR and TB records | Owner: "I will extend them on the 1st" |
+| 8 | AWS business associate agreement and a security review on record | None found in the records |
+| 9 | Qualified bilingual review of the Spanish signing and consent wording | No record closes or waives it |
+
+### Requested, not started
+
+| # | Item | Note |
+|---|---|---|
+| 10 | Family access ends with the client, per client (decided 2027-01-01) | Already blocked in code while the client is not active; not yet ended for good on termination. Finding S1 |
+| 11 | Records history shows who cancelled a shift | No "cancelled by" field in migrations 0169 to 0188 |
+| 12 | List of Business Compliance records that may belong to other ventures | Needs a read-only query on live data; never run |
+
+### Records that are out of date (not outstanding)
+
+These still read as open in a tracker although a later record settles them. They should be corrected so they stop appearing in status lists:
+
+- `OGEVIA-CLEANUP.md` rows B8, D6, G5, G11, G10, I1, I2, I8, E2, G9, G1, and its totals line.
+- The handoff block in `STAGE_STATUS_AND_ACCEPTANCE_PROTOCOL.md` ("nothing deployed").
+- The handoff note that the Owner "still has to confirm the E3 list of blocks".
+- In the requirements tracker: the January cleanup row marked in progress, and the R1 to R69 block that still reads "not deployed" although Production holds migrations through 0188 and was accepted on 01/01.
+- The 12/23 register's "Production no-go".
+
+### Could not be classified
+
+- **December dashboard and report leftovers** (tracker rows C2.5, C5.4, C5.5, C3.5, C3.6, R38, R1c, R12): no later record closes them one by one. Recommendation: close them in bulk, since the consolidation in findings U2, U3 and U10 replaces most of those screens.
+- **Gaps the builders noted that nobody requested:** assignment dates and service cannot be edited; Reassign does not move booked shifts; the Action needed count omits caregiver change requests; Accounts > Enable restores app access for an inactive caregiver.
+- **Housekeeping:** 40 known failing tests in the "live-layer" database run; the 01/01 website rollback folder name was not captured.
 
 ## 7. Visual usability
 
@@ -710,7 +763,7 @@ Total: about 36 working weeks of effort if done one after another. Run as two ov
 6. Add the automated browser journeys (R3).
 7. Consolidate: one Action needed queue, one reports hub, one label glossary, the client and caregiver pages (U2 to U6).
 8. Billing: bulk approval, billed marker, payroll hours export (U7).
-9. Scale and isolation: list limits, start-up request, firewall, separate TEST instance, expiring family link, read audit (A1, A2, S4, S6, S1, S5).
+9. Scale and isolation: list limits, start-up request, firewall, separate TEST instance, family link ending on termination, read audit (A1, A2, S4, S6, S1, S5).
 10. Commercial minimum: provisioning script, import of authorizations and schedules, agency export, alarms and support link, honest public page (C1 to C4), then the single release script and legacy deletion (R4, A4).
 
 ### Timeline and effort
@@ -776,6 +829,6 @@ Ogevia is ready when all of these are true and evidenced on TEST:
 
 ## 13. Open items that need the Owner
 
-1. **The 16 outstanding items** (section 6).
+1. **Section 6:** confirm the 12 outstanding items are the ones you had in mind, and bulk-close the December leftovers.
 2. **S1, decided 2027-01-01:** family links end with the client, per client. Already in code; one TEST check needed. Open point: whether a terminated client's old link should stay dead if the client is reactivated (recommended).
 3. **S3:** are the 9 clients and 12 caregivers in the old Supabase project real people or test entries, and may it be paused once `www.ogevia.com` has a replacement page?
