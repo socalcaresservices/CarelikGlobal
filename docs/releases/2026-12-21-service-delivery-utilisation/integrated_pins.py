@@ -32,6 +32,15 @@ def routes():
     return sorted(f"{m} {p} {f or '-'}" for m, p, f in re.findall(r'\{ method: apigw\.HttpMethod\.(\w+), path: "([^"]+)"(?:, feature: "(\w+)")?', src))
 
 
+def service_delivery_on():
+    """(outside Production, in Production). Production has it live (January 2027 release, docs/releases/2027-01-production); every other environment must stay off."""
+    cfg = (REPO / "infra/aws/lib/config.ts").read_text()
+    m = re.search(r"^const PRD: OgeviaEnvironmentConfig = \{.*?^\};", cfg, re.S | re.M)
+    block = m.group(0) if m else ""
+    on = re.compile(r"serviceDelivery\s*:\s*true")
+    return bool(on.search(cfg.replace(block, "") if block else cfg)), bool(on.search(block))
+
+
 def compute(app_commit):
     pend = REPO / "infra/aws/db/pending"; mig = REPO / "infra/aws/db/migrations"
     ups = sorted((pend / "migrations").glob("*.sql")); downs = {p.name.split("_")[0]: p for p in (pend / "rollback").glob("*.down.sql")}
@@ -49,8 +58,8 @@ def compute(app_commit):
         "releasedMigrations": {"count": len(list(mig.glob("*.sql"))), "setSha256": hashlib.sha256("".join(sorted(f"{sha(p)}  {p.name}\n" for p in mig.glob("*.sql"))).encode()).hexdigest()},
         "pendingMigrations": {"count": len(pending), "first": min(pending), "last": max(pending), "withoutRollback": sorted(v for v, x in pending.items() if x["downSha256"] is None), "files": pending},
         "apiRoutes": {"total": len(rt), "setSha256": hashlib.sha256("\n".join(rt).encode()).hexdigest(), "perFeature": dict(sorted(per.items()))},
-        # the release switch the owner required: separate from homeLabels (ON in TEST), default OFF, exactly thirteen routes, never enabled by any environment config in this commit
-        "releaseSwitches": {"serviceDelivery": {"routes": per.get("serviceDelivery", 0), "enabledInAnEnvironmentConfig": bool(re.search(r"serviceDelivery\s*:\s*true", (REPO / "infra/aws/lib/config.ts").read_text())),
+        # the release switch the owner required: separate from homeLabels (ON in TEST), exactly seventeen routes, recorded ON for Production only
+        "releaseSwitches": {"serviceDelivery": {"routes": per.get("serviceDelivery", 0), "enabledOutsideProduction": service_delivery_on()[0], "enabledInProduction": service_delivery_on()[1],
                                                   "alsoMarkedHomeLabels": 0, "deployTarget": "off (OGEVIA_TARGET=off with TEST_R2_N8_SWITCH.sh; gate stage8u)"}},
         "expectedLedger": {"before": "0144 (0139-0144 recorded, nothing at 0145 or above)", "after": "0154 (0145-0154 recorded; 0145-0149 NEED 0139-0144)"},
         "toolSha256": {str(t.relative_to(REPO)): sha(t) for t in TOOLS},
@@ -66,7 +75,7 @@ def check(path):
         d = git("diff", "--name-only", c, "HEAD", "--", *APP_PATHS, *APP_EXCLUDES).stdout.split()
         if d: bad.append(f"application files changed since {c[:12]}: {', '.join(d[:5])}")
     now = compute(c)
-    if now["releaseSwitches"]["serviceDelivery"]["enabledInAnEnvironmentConfig"]: bad.append("serviceDelivery is switched ON in an environment config: this release must deploy with it OFF")
+    if now["releaseSwitches"]["serviceDelivery"]["enabledOutsideProduction"]: bad.append("serviceDelivery is switched ON outside Production: only Production, where it is already live, may record it")
     if now["releaseSwitches"]["serviceDelivery"]["routes"] != 17: bad.append("serviceDelivery must mark exactly seventeen routes")
     for k in pins:
         if k != "applicationCommit" and now.get(k) != pins[k]: bad.append(f"{k} differs from the pins")

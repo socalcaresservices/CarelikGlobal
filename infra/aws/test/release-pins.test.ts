@@ -114,7 +114,7 @@ describe.skipIf(!present)("release_pins.py", () => {
 const relDir = fileURLToPath(new URL("../../../docs/releases/2026-12-21-service-delivery-utilisation/", import.meta.url));
 const SUPERSEDED_291 = "PROPOSED_INTEGRATED_PINS_291b3748.json";          // application commit 291b3748: what runs in production and TEST (0160), before the consolidated Service Delivery build
 const SUPERSEDED_C3 = "PROPOSED_INTEGRATED_PINS_c3fbe901.json";          // application commit c3fbe901 / e84d439f: what runs in production (0161-0164), before 0165/0166
-const INTEGRATED = "PROPOSED_INTEGRATED_PINS_95049fec.json";          // application commit ffb9a06e (was 9df1f295): migrations 0170-0180 plus the January caregiver, Setup and Offices screens
+const INTEGRATED = "PROPOSED_INTEGRATED_PINS_337971a1.json";          // application commit 337971a1: 95049fec plus the recorded Production settings (audit R1) and the web fixes of audit item 4
 const SUPERSEDED_5E = "PROPOSED_INTEGRATED_PINS_5e5885ff.json";          // application commit 5e5885ff: before the screens and copy of 0167
 const SUPERSEDED_5A = "PROPOSED_INTEGRATED_PINS_5a4a5b8f.json";          // application commit 5a4a5b8f: before 0167          // application commit c3fbe901: 291b3748 plus migration 0161 (Concurrent Care approvals), 13 Service Delivery routes, management access mode, redesigned screens
 const SUPERSEDED_ACD = "PROPOSED_INTEGRATED_PINS_acd02d61.json";          // application commit acd02d61: what TEST runs after 0159 Close request (web fb451567), before 0160
@@ -136,14 +136,14 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     const r = runInt("check", "--pins", join(relDir, INTEGRATED));
     expect(r.status, r.stdout + r.stderr).toBe(0); expect(r.stdout).toContain("PINS OK");
     const p = good();
-    expect(p.applicationCommit.startsWith("95049fec")).toBe(true);
+    expect(p.applicationCommit.startsWith("337971a1")).toBe(true);
     expect(p.pendingMigrations).toMatchObject({ count: 85, first: "0103", last: "0188", withoutRollback: [] });   // 0155 is pinned by hash but is NOT part of the ledger the TEST apply tooling checks (0154) until it is separately approved and applied
     for (const v of ["0145", "0146", "0147", "0148", "0149", "0150", "0151", "0152", "0153", "0154", "0155", "0156", "0157", "0158", "0159", "0160"]) {
       expect(p.pendingMigrations.files[v].upSha256).toMatch(/^[0-9a-f]{64}$/); expect(p.pendingMigrations.files[v].downSha256).toMatch(/^[0-9a-f]{64}$/);
     }
     expect(p.apiRoutes.total).toBe(438);   // 434 + three assignment change request routes (0183, behind assignmentRequests) + the shift swap route (0186, behind shiftSwap) expect(p.apiRoutes.setSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(p.apiRoutes.perFeature).toMatchObject({ homeLabels: 30, serviceDelivery: 17 });   // the seventeen routes are NOT under homeLabels (ON in TEST)
-    expect(p.releaseSwitches.serviceDelivery).toMatchObject({ routes: 17, enabledInAnEnvironmentConfig: false, alsoMarkedHomeLabels: 0 });
+    expect(p.releaseSwitches.serviceDelivery).toMatchObject({ routes: 17, enabledOutsideProduction: false, enabledInProduction: true, alsoMarkedHomeLabels: 0 });
     expect(p.expectedLedger.before).toMatch(/^0144/); expect(p.expectedLedger.after).toMatch(/^015[456]/);
     expect(Object.keys(p.toolSha256)).toEqual(expect.arrayContaining([expect.stringMatching(/TEST_PENDING_LEDGER\.sh$/), expect.stringMatching(/VERIFY_PENDING\.sql$/), expect.stringMatching(/TEST_SNAPSHOT\.sh$/), expect.stringMatching(/PRECHECK_SCHEDULING_0152_0154\.sql$/)]));
   });
@@ -167,7 +167,7 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     } finally { rmSync(d, { recursive: true, force: true }); }
   });
 
-  it("the earlier 42a9d72a pin is superseded: it no longer matches (the application changed), and the new switch is OFF in every environment config", () => {
+  it("the earlier 42a9d72a pin is superseded: it no longer matches (the application changed), and the new switch is OFF in every environment config except Production", () => {
     const r = runInt("check", "--pins", join(relDir, SUPERSEDED)); expect(r.status).toBe(1); expect(r.stdout).toMatch(/toolSha256 differs|application files changed since/);
     const r2 = runInt("check", "--pins", join(relDir, SUPERSEDED_F9)); expect(r2.status).toBe(1); expect(r2.stdout).toMatch(/pendingMigrations differs|toolSha256 differs|application files changed since/);   // the pin of the build deployed to TEST today no longer describes this checkout: 0156 and the web changes are new
     const r10 = runInt("check", "--pins", join(relDir, SUPERSEDED_291)); expect(r10.status).toBe(1); expect(r10.stdout).toMatch(/application files changed since|pendingMigrations differs|toolSha256 differs/);
@@ -179,12 +179,14 @@ describe.skipIf(!integratedPresent)("integrated_pins.py (release candidate 0145-
     const r4 = runInt("check", "--pins", join(relDir, SUPERSEDED_64)); expect(r4.status).toBe(1); expect(r4.stdout).toMatch(/application files changed since/);   // the pin of the build now on TEST is no longer the checkout
     const r3 = runInt("check", "--pins", join(relDir, SUPERSEDED_28)); expect(r3.status).toBe(1); expect(r3.stdout).toMatch(/application files changed since/);   // the pin of the build now on TEST no longer describes this checkout: the menu fix is new
     const cfg = readFileSync(join(fileURLToPath(new URL("../../../infra/aws/lib/", import.meta.url)), "config.ts"), "utf8");
-    expect(cfg).not.toMatch(/serviceDelivery\s*:\s*true/);
+    const production = /^const PRD: OgeviaEnvironmentConfig = \{.*?^\};/ms.exec(cfg)![0];
+    expect(production).toMatch(/serviceDelivery\s*:\s*true/);   // live there since the January 2027 release
+    expect(cfg.replace(production, "")).not.toMatch(/serviceDelivery\s*:\s*true/);
   });
-  it("refuses a pin whose switch facts were altered, and a checkout where serviceDelivery is ON", () => {
+  it("refuses a pin whose switch facts were altered, and a checkout where serviceDelivery differs", () => {
     const d = mkdtempSync(join(tmpdir(), "pins-sw-"));
     try {
-      for (const edit of [(p: any) => { p.releaseSwitches.serviceDelivery.enabledInAnEnvironmentConfig = true; }, (p: any) => { p.releaseSwitches.serviceDelivery.routes = 9; }, (p: any) => { p.apiRoutes.perFeature.homeLabels = 39; }]) {
+      for (const edit of [(p: any) => { p.releaseSwitches.serviceDelivery.enabledOutsideProduction = true; }, (p: any) => { p.releaseSwitches.serviceDelivery.enabledInProduction = false; }, (p: any) => { p.releaseSwitches.serviceDelivery.routes = 9; }, (p: any) => { p.apiRoutes.perFeature.homeLabels = 39; }]) {
         const copy = good(); edit(copy); const f = join(d, "p.json"); writeFileSync(f, JSON.stringify(copy));
         const r = runInt("check", "--pins", f); expect(r.status, r.stdout).toBe(1); expect(r.stdout).toMatch(/differs from the pins/);
       }
