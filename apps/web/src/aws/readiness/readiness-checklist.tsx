@@ -80,7 +80,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
     if (a === "verify" && (canManage || canCompliance)) actions.push(<button key="v" type="button" className={btn} aria-expanded={panel === "verify"} onClick={() => toggle("verify")}>{canCompliance ? "Verify" : "Update status"}</button>);
     if (item.state === "met") actions.push(<button key="w" type="button" className={btn} aria-expanded={panel === "view"} onClick={() => toggle("view")}>View</button>);
   }
-  if (isDoc && item.state === "met" && hasPermission("documents.read")) actions.push(<Link key="w" to="/documents" className={btn}>View</Link>);
+  if (isDoc && item.state === "met" && hasPermission("documents.read")) actions.push(<Link key="w" to={`/care-team/${caregiverRecordId}?tab=documents`} className={btn}>View</Link>);
   if (item.requirement === "training" && canManage) {
     actions.push(a === "reopen"
       ? <button key="t" type="button" className={btn} aria-expanded={panel === "training"} onClick={() => toggle("training")}>Reopen</button>
@@ -98,7 +98,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   const setupGap = (item.requirement === "cpr" || item.requirement === "tb") && /not set up/i.test(item.detail ?? "");
   // R7: an agency setup gap is fixed once, in the header ("Set up CPR and TB"), not per row. Uploading cannot fix it, so no Upload or Extend here.
   if (!setupGap && (item.requirement === "cpr" || item.requirement === "tb") && item.state !== "met") {
-    actions.push(<Link key="u" to="/documents" className={btn}>Upload</Link>);
+    actions.push(<Link key="u" to={`/care-team/${caregiverRecordId}?tab=documents`} className={btn}>Upload</Link>);
     // Before 0170, Extend only moved the grace period of a missing or waiting document. With 0170 it also covers an expired or rejected one.
     const extendable = ["missing", "awaiting_review", ...(newRules ? ["rejected", "expired", "expires_during"] : [])];
     if (newRules && item.extra.issueStatus !== "awaiting_review" && waiver !== "received") actions.push(<button key="r" type="button" className={btn} disabled={state.busy} onClick={() => void run(() => api.post(`${base}/cpr-tb/received`, { organizationId: activeOrganizationId, requirement: item.requirement }, { idempotencyKey: key.current }), "Marked received. Upload is still needed.", "Not marked received.")}>Mark received</button>);
@@ -115,7 +115,7 @@ function Row({ item, caregiverRecordId, canManage, canCompliance, canExtend = fa
   const ovr = item.extra.override && typeof item.extra.override === "object" ? item.extra.override : null;
   if (issue && ovr) actions.unshift(<button key="details" type="button" className={btn} aria-expanded={panel === "details"} onClick={() => toggle("details")}>Details</button>);
   // Approving a document happens where the document is reviewed; it is not the date extension.
-  if (isDoc && waiver === "awaiting_review" && hasPermission("documents.manage")) actions.unshift(<Link key="review" to="/documents" className={btn}>Review document</Link>);
+  if (isDoc && waiver === "awaiting_review" && hasPermission("documents.manage")) actions.unshift(<Link key="review" to={`/care-team/${caregiverRecordId}?tab=documents`} className={btn}>Review document</Link>);
   const chip = chipFor(item);
   const received = waiver === "received" ? receipt : undefined;
   const name = isDoc ? (item.requirement === "cpr" ? "CPR" : "TB") : item.label;

@@ -181,6 +181,18 @@ describe("Documents and Assignments", () => {
     expect(within(cpr).getByRole("link", { name: "Open documents" })).toHaveAttribute("href", "/documents");
   });
 
+  it("Documents uploads a required record that was never requested, on the same tab: one Save creates the record and stores the file", async () => {
+    const { calls } = at("documents", { ...base(),
+      "GET /v1/document-readiness": () => json(200, { readiness: { requirements: [{ requirement: "cpr", status: "missing", validUntil: null }, { requirement: "tb", status: "missing", validUntil: null }] } }),
+      "GET /v1/document-requirements": () => json(200, { setup: { requirements: [{ requirement: "cpr", documentTypeId: "type-cpr" }, { requirement: "tb", documentTypeId: "type-tb" }] } }),
+      "GET /v1/document-types": () => json(200, { types: [{ documentTypeId: "type-cpr", name: "CPR card", requiresExpiry: false }, { documentTypeId: "type-tb", name: "TB test", requiresExpiry: false }] }),
+    }, [...ADMIN, "documents.manage"]);
+    const cpr = await screen.findByTestId("doc-cpr");
+    fireEvent.click(await within(cpr).findByRole("button", { name: "Upload" }));
+    expect(within(cpr).getByLabelText(/CPR card/)).toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/v1/documents/requests")).toBe(false);
+  });
+
   it("the Schedule colour is one optional row under Scheduling preferences, not on Overview", async () => {
     at("assignments", { ...base(), "GET /v1/offices": () => json(200, { offices: [] }), "GET /v1/people-facets": () => json(200, { facets: { clientOffices: [], caregiverOffices: [], clientCounties: [], caregiverCounties: [], caregiverColors: [] } }) });
     const row = await screen.findByTestId("row-schedule-color");

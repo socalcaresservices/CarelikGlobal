@@ -421,7 +421,7 @@ describe("Approve for work and CPR/TB extensions (0086)", () => {
   });
   it("an upload waiting for review links to the document review, separately from the extension and the Owner exception", async () => {
     const row = await cprRowWith({ blocksShifts: true, extra: { waiver: "awaiting_review", issueStatus: "awaiting_review" } });
-    expect(within(row).getByRole("link", { name: "Review document" })).toHaveAttribute("href", "/documents");
+    expect(within(row).getByRole("link", { name: "Review document" })).toHaveAttribute("href", "/care-team/abababab-0000-4000-8000-000000000009?tab=documents");
     expect(within(row).getByRole("button", { name: "Extend" })).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: /^Approve/ })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Mark received" })).not.toBeInTheDocument();
