@@ -102,7 +102,12 @@ function CancelRequestForm({ doc, onDone, onClose }: { doc: StaffDocument; onDon
 }
 
 /** Upload form: the file is stored and recorded by the server before success is shown. */
-export function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (savedMessage: string) => void }) {
+export function UploadForm({ doc, onDone, ensureDocumentId }: {
+  doc: Pick<StaffDocument, "documentTypeName" | "requiresExpiry"> & { documentId: string | null };
+  onDone: (savedMessage: string) => void;
+  /** Where no record exists yet (the caregiver's own profile): creates it at Save, so one step uploads and nothing is left behind if the form is closed. */
+  ensureDocumentId?: () => Promise<string>;
+}) {
   const { t, cg } = useCgT();
   const api = useAwsApi();
   const { activeOrganizationId } = useOrganization();
@@ -123,8 +128,9 @@ export function UploadForm({ doc, onDone }: { doc: StaffDocument; onDone: (saved
     setState({ busy: true, error: null });
     try {
       const prepared = await prepareDocumentFile(file);
+      const documentId = doc.documentId ?? (await ensureDocumentId!());
       await api.post(
-        `/v1/documents/${encodeURIComponent(doc.documentId)}/versions`,
+        `/v1/documents/${encodeURIComponent(documentId)}/versions`,
         { organizationId: activeOrganizationId, contentType: prepared.contentType, fileBase64: prepared.base64, issuedOn: issuedOn || null, expiresOn: expiresOn || null },
         { idempotencyKey: key.current },
       );
@@ -221,6 +227,31 @@ function useReviewDecision(doc: StaffDocument, onSaved: (savedMessage: string) =
   return { reason, setReason, rejecting, setRejecting, busy: state.busy, error: state.error, approve: () => decide("verified"), reject: () => decide("rejected") };
 }
 
+/** Approve or reject on the profile, through the same server call and rules as the Documents page. */
+export function RowReview({ doc, onSaved }: { doc: StaffDocument; onSaved: (message: string) => void }) {
+  const review = useReviewDecision(doc, onSaved);
+  return (
+    <>
+      {review.rejecting ? (
+        <form onSubmit={(e) => { e.preventDefault(); void review.reject(); }} className="flex flex-wrap items-end gap-2">
+          <label className="text-sm font-medium">
+            Reason for rejecting (required)
+            <input value={review.reason} maxLength={1000} onChange={(e) => review.setReason(e.target.value)} className="mt-0.5 block min-h-11 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm md:min-h-0" />
+          </label>
+          <button type="submit" disabled={review.busy} className={actionBtn}>{review.busy ? "Saving…" : "Save rejection"}</button>
+          <button type="button" className={actionBtn} onClick={() => { review.setRejecting(false); review.setReason(""); }}>Keep</button>
+        </form>
+      ) : (
+        <>
+          <button type="button" disabled={review.busy} onClick={() => void review.approve()} className={actionBtnPrimary}>{review.busy ? "Saving…" : "Approve"}</button>
+          <button type="button" disabled={review.busy} onClick={() => review.setRejecting(true)} className={actionBtn}>Reject</button>
+        </>
+      )}
+      {review.error ? <p role="alert" className="basis-full text-sm text-red-700">{review.error}</p> : null}
+    </>
+  );
+}
+
 function DocumentRows({ d, canManage, canUpload, canReviewOwn, canReview, refresh }: { d: StaffDocument; canManage: boolean; canUpload: boolean; canReviewOwn: boolean; canReview: boolean; refresh: () => void }) {
   const { t, cg } = useCgT();
   const [mode, setMode] = useState<"upload" | "cancel" | null>(null);
@@ -240,7 +271,7 @@ function DocumentRows({ d, canManage, canUpload, canReviewOwn, canReview, refres
         <th scope="row" className="block py-0.5 pr-2 text-left font-normal md:table-cell">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <p className="font-semibold text-og-ink">{d.documentTypeName}</p>
-            {canManage ? <p className="text-sm text-og-sub">{d.personName}</p> : null}
+            {canManage ? <p className="text-sm"><Link to={`/care-team/${d.caregiverRecordId}?tab=documents`} className={linkClass}>{d.personName}</Link></p> : null}
             <details className="group min-w-0 text-xs">
               <summary className="inline-flex min-h-6 cursor-pointer list-none items-center font-semibold text-og-link underline [@media(pointer:coarse)]:min-h-11 [&::-webkit-details-marker]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-og-accent">{t("cg.shell.docs.details")}</summary>
             <dl className="mt-1 space-y-0.5 text-xs text-og-sub">
@@ -444,7 +475,6 @@ function TypesForm({ types, onDone }: { types: DocumentType[]; onDone: () => voi
     }
   }
   const active = types.filter((t) => t.isActive);
-  const retired = types.filter((t) => !t.isActive);
   return (
     <div className="space-y-3">
       <ul className="flex flex-wrap gap-2" aria-label="Document types">
@@ -456,7 +486,6 @@ function TypesForm({ types, onDone }: { types: DocumentType[]; onDone: () => voi
         ))}
         {active.length === 0 ? <li className="text-sm text-slate-500">No document types yet.</li> : null}
       </ul>
-      {retired.length > 0 ? <p className="text-xs text-og-sub">Retired (cannot be requested): {retired.map((t) => t.name).join(", ")}</p> : null}
       {retiring ? (
         <form onSubmit={(e) => { e.preventDefault(); void retire(); }} className="flex flex-wrap items-end gap-2 rounded-md bg-slate-50 p-2" aria-label={`Retire ${retiring.name}`}>
           <p className="basis-full text-sm text-og-ink">Retire <strong>{retiring.name}</strong>? It can no longer be requested. Cancel its open requests first. The type used for CPR or TB cannot be retired.</p>
@@ -530,7 +559,7 @@ export function DocumentsPage() {
     void queryClient.invalidateQueries({ queryKey: ["aws-document-alerts"] });
     void queryClient.invalidateQueries({ queryKey: ["attention-overview"] });
     // The same document is also summarised on the caregiver profile, the Care Team Required documents block and the readiness and compliance views: refresh them with the list so no screen keeps showing the old state for the 30 s cache time.
-    for (const key of ["document-readiness", "caregiver-readiness", "caregiver-compliance", "compliance-holds"]) void queryClient.invalidateQueries({ queryKey: [key] });
+    for (const key of ["document-readiness", "caregiver-readiness", "caregiver-compliance", "compliance-holds", "aws-caregivers", "aws-attention"]) void queryClient.invalidateQueries({ queryKey: [key] });
   };
 
   const list = docs.data ?? [];

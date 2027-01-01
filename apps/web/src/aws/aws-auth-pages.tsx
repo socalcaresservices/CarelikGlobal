@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "@carelik/auth";
+import { isAuthError, useAuth } from "@carelik/auth";
 import { Button, Card } from "@carelik/ui";
 import { EnvironmentBanner } from "./environment-marker";
 import { LanguageSwitch } from "@/i18n";
@@ -73,9 +73,12 @@ export function AwsLoginPage() {
   );
 }
 
+/** Set while one automatic restart of sign-in is under way, so a browser that cannot keep the request never loops. */
+const RETRY_KEY = "ogevia.auth.retried";
+
 /** /auth/callback: completes the code exchange exactly once, then returns to the saved in-app path. */
 export function AuthCallbackPage() {
-  const { completeSignIn } = useAuth();
+  const { completeSignIn, signIn } = useAuth();
   const { t, language } = useI18n();
   const navigate = useNavigate();
   const started = useRef(false);
@@ -88,8 +91,21 @@ export function AuthCallbackPage() {
     // Remove code/state from the address bar and history immediately.
     window.history.replaceState(null, "", window.location.pathname);
     completeSignIn(url)
-      .then((returnTo) => navigate(returnTo, { replace: true }))
-      .catch((cause: unknown) => setFailure(localizedFailure(cause, t("cg.auth.completeFail"), t, language)));
+      .then((returnTo) => {
+        window.sessionStorage.removeItem(RETRY_KEY);
+        navigate(returnTo, { replace: true });
+      })
+      .catch((cause: unknown) => {
+        // The sign-in request is gone (page left open too long, opened in another tab, or reloaded). Start a fresh one once:
+        // the sign-in service still knows the person, so they come straight back. The returned code is never used.
+        if (isAuthError(cause) && cause.code === "transaction_expired" && !window.sessionStorage.getItem(RETRY_KEY)) {
+          window.sessionStorage.setItem(RETRY_KEY, "1");
+          void signIn("/", { lang: language }).catch(() => setFailure(localizedFailure(cause, t("cg.auth.completeFail"), t, language)));
+          return;
+        }
+        window.sessionStorage.removeItem(RETRY_KEY);
+        setFailure(localizedFailure(cause, t("cg.auth.completeFail"), t, language));
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once: the code is single-use
   }, [completeSignIn, navigate]);
 

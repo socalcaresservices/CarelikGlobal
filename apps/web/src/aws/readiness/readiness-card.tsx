@@ -23,7 +23,7 @@ export interface ReadinessStatus {
   futureWork: { scheduledShifts: number; shiftsNeedingDocuments: number; shiftsNeedingServiceApproval: number; shiftsOutsideApprovedHours: number; standingAssignmentsNeedingDocuments: number; standingAssignmentsNeedingServiceApproval: number };
   affectedShiftsCount: number;
 }
-interface DocType { documentTypeId: string; name: string }
+interface DocType { documentTypeId: string; name: string; isActive?: boolean }
 interface SetupRow { requirement: "cpr" | "tb"; documentTypeId: string | null; documentTypeName: string | null; validityBasis: string | null; validityDays: number | null; complete: boolean; gap: string | null }
 
 const inputClass = "mt-0.5 block w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm";
@@ -57,7 +57,7 @@ function RequiredDocumentsSetup() {
       const picked: Record<string, string> = {};
       for (const r of rows) {
         const name = r.requirement.toUpperCase();
-        const existing = (types.data ?? []).find((t) => t.name.trim().toLowerCase() === name.toLowerCase());
+        const existing = (types.data ?? []).find((t) => t.isActive !== false && t.name.trim().toLowerCase() === name.toLowerCase());
         picked[r.requirement] = existing?.documentTypeId ?? (await api.post<{ documentTypeId: string }>("/v1/document-types", { organizationId: activeOrganizationId, name, requiresExpiry: false }, { idempotencyKey: newIdempotencyKey() })).documentTypeId;
       }
       await qc.invalidateQueries({ queryKey: ["aws-document-types"] });
@@ -102,7 +102,7 @@ function RequiredDocumentsSetup() {
             <label className="block text-xs font-medium text-slate-800">Document type
               <select value={v.typeId} onChange={(e) => patch(r, { typeId: e.target.value })} className={inputClass}>
                 <option value="">Not set</option>
-                {(types.data ?? []).map((t) => <option key={t.documentTypeId} value={t.documentTypeId}>{t.name}</option>)}
+                {(types.data ?? []).filter((t) => t.isActive !== false).map((t) => <option key={t.documentTypeId} value={t.documentTypeId}>{t.name}</option>)}
               </select>
             </label>
             <label className="block text-xs font-medium text-slate-800">Valid until
