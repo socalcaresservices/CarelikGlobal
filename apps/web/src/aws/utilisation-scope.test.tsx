@@ -1,10 +1,15 @@
 // One scope for every Utilisation figure: range months, filters, Unassigned buckets, and cards = table = export. SYNTHETIC data only.
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, renderAws } from "./test-support";
 import { clientRows } from "./client-utilisation-model";
 import { kpiTotals } from "./dashboard-kpi-model";
 import { DEFAULT_SCOPE, MULTIPLE, UNASSIGNED, applyScope, programKey, rangeMonths, scopeFromParams, scopeText, scopeToParams, type Scope, type ScopeContext, type TaggedRow } from "./utilisation-scope";
+
+// The Utilisation tab takes "this month" from the real date in the agency's time zone, and the fixtures below treat 2026-12 as the current month.
+// Pin only the clock's Date to mid-December 2026 (noon in Los Angeles), so the suite does not change with the calendar (it failed from 2027-01-01).
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-12-15T20:00:00Z"));
 
 afterEach(() => cleanup());
 const r = (o: Partial<TaggedRow>): TaggedRow => ({ month: "2026-12", clientId: "c1", clientCode: "K1", clientName: "Client One", serviceId: "s1", serviceCode: "PC", serviceName: "Personal care", authorizationLineageId: "a1", authorizationVersion: 1, periodStart: "2026-12-01", periodEnd: "2026-12-31", authorizedMinutes: 6000, workedMinutes: 3200, confirmedMinutes: 3000, billableMinutes: 3000, humanApprovedMinutes: 0, reservedMinutes: 600, remainingMinutes: 2400, ...o } as TaggedRow);
