@@ -491,7 +491,7 @@ web)
   printf '%s\n%s\n' "$BUCKET" "$DIST" > "$CAP/web-targets.txt"
   (cd "$WORK" && tar -czf web-before.tgz capture/web-before capture/web-targets.txt) && A s3 cp "$WORK/web-before.tgz" "$PREFIX/web-before.tgz" --only-show-errors
   echo "PRIVATE WEB BACKUP SAVED: $PREFIX/web-before.tgz"
-  typed "PUBLISH-PRODUCTION-WEB" "PRODUCTION CHANGE (owner GO $OGEVIA_DEPLOY_APPROVAL): build the website from $OGEVIA_RELEASE_COMMIT and upload it to the production site bucket, then invalidate CloudFront. Web files only; every switch stays OFF so no new screen is reachable until its switch is on."
+  typed "PUBLISH-PRODUCTION-WEB" "PRODUCTION CHANGE (owner GO $OGEVIA_DEPLOY_APPROVAL): build the website from $OGEVIA_RELEASE_COMMIT and upload it to the production site bucket, then invalidate CloudFront. Web files only. A screen is reachable only when its API routes are live in production; this step turns no route on or off."
   VITE_APP_VERSION="$OGEVIA_RELEASE_COMMIT" OGEVIA_DEPLOY_APPROVAL=owner-production-web-go bash "$REPO/infra/aws/scripts/deploy-production.sh" web
   API="$(A cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue' --output text)"; WEB="$(A cloudformation describe-stacks --stack-name Ogevia-prd-WebHosting --query 'Stacks[0].Outputs[?OutputKey==`WebOrigin`].OutputValue' --output text)"
   [[ "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "${API%/}/v1/me")" == 401 ]] || stop "anonymous API check failed"

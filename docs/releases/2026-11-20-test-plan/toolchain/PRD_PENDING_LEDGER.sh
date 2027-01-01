@@ -124,7 +124,21 @@ cleanup() {
   rm -rf "$WORK"; exit "$rc"
 }
 trap cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
-typed() { local got; printf 'Type exactly  %s  to continue: ' "$1" > /dev/tty; read -r got < /dev/tty; [[ "$got" == "$1" ]] || stop "confirmation not given"; }
+# The prompt. Two things learned on the January release night (01/01/2027):
+# 1. When this tool's output is piped (a wrapper keeps a log with tee), a prompt written straight to the terminal overtook the lines printed before it, and the Owner
+#    mistyped three words. So when stdout is a pipe the prompt goes down the same pipe, in order; otherwise it goes to the terminal as before.
+# 2. ONE word for a reviewed batch (Owner's request): OGEVIA_BATCH_CONFIRMED=PRODUCTION-APPLY-<first>-TO-<last> stands in for the per-migration word, for APPLY only and
+#    only for a migration inside that range. It is set by a wrapper after the Owner TYPES that word once. Nothing else changes: each migration still runs in its own
+#    transaction, is verified after, and the run stops at the first one that fails. Rollback and read-only modes always ask per migration.
+typed() {
+  local got
+  if [[ "$MODE" == apply && -n "${OGEVIA_BATCH_CONFIRMED:-}" ]]; then
+    [[ "$OGEVIA_BATCH_CONFIRMED" =~ ^PRODUCTION-APPLY-([0-9]{4})-TO-([0-9]{4})$ && ! "$MIG" < "${BASH_REMATCH[1]}" && ! "$MIG" > "${BASH_REMATCH[2]}" ]] || stop "the batch word $OGEVIA_BATCH_CONFIRMED does not cover $MIG"
+    echo "confirmed by the batch word $OGEVIA_BATCH_CONFIRMED (typed once by the Owner): $1"; return 0
+  fi
+  if [[ -p /dev/stdout ]]; then printf 'Type exactly  %s  to continue: ' "$1"; else printf 'Type exactly  %s  to continue: ' "$1" > /dev/tty; fi
+  read -r got < /dev/tty; [[ "$got" == "$1" ]] || stop "confirmation not given"
+}
 case "$MODE" in apply|rollback) [[ -n "${OGEVIA_DEPLOY_APPROVAL:-}" ]] || stop "no owner GO reference (set OGEVIA_DEPLOY_APPROVAL)";; esac
 SNAPINFO=''
 if [[ "$MODE" == apply ]]; then

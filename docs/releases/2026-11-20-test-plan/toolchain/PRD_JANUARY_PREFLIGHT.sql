@@ -14,7 +14,7 @@
 begin read only;
 select 'ledger (rows/last)' as check, count(*)::text || '/' || max(version) as value from ogevia_meta.schema_migrations
 union all select 'January migrations already recorded', count(*)::text from ogevia_meta.schema_migrations where version >= '0170';
-select 'TABLE NOT OWNED BY ogevia_owner (expect no rows)' as finding, n.nspname || '.' || c.relname as object, c.relowner::regrole::text as owner
+select 'TABLE NOT OWNED BY ogevia_owner (expect only the two the tool hands over)' as finding, n.nspname || '.' || c.relname as object, c.relowner::regrole::text as owner
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
  where c.relkind = 'r' and c.relowner <> 'ogevia_owner'::regrole and n.nspname || '.' || c.relname in (
     'ogevia.action_issue_state', 'ogevia.assignment_readiness_flags', 'ogevia.audit_events', 'ogevia.authorization_amendment_impacts', 'ogevia.authorization_reservations',
