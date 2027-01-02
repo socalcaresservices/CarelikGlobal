@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Ogevia PRODUCTION restore test for ogevia_prd  (Phase 7 gate A3 / check E3).
-# STATUS: PREPARED FOR REVIEW. NOT RUN. YELLOW action (CLAUDE.md s.13): it
+# STATUS: run and passed 2027-01-02 UTC (docs/releases/2027-01-02-prd-restore-test/RECORD.md).
+# YELLOW action (CLAUDE.md s.13): it
 # creates, then deletes, one temporary RDS instance. Run it only after the owner
 # approves, from AWS CloudShell (us-west-2, AdministratorAccess).
 #

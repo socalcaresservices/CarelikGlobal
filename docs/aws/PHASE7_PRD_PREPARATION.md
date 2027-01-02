@@ -1,5 +1,7 @@
 # Phase 7 fixes and read-only check, prepared for the production deploy
 
+> **Update 2027-01-02:** the production restore test required below has run and passed (`docs/releases/2027-01-02-prd-restore-test/RECORD.md`). Statements below that it has not run are out of date.
+
 Status: **A1 and A2 EXECUTED on the test slice on 2026-10-08 (owner-run in CloudShell, results in section 8). Nothing has been deployed to production.** Prepared 2026-10-08. Every item that changes AWS is a YELLOW action (CLAUDE.md section 13): it runs only after the owner approves it, from an operator shell with AWS admin access. No AWS access was available when this was written, so every AWS value is from the repo or from the 2026-10-03 live run recorded in `PHASE7_SECURITY_REVIEW.md` (owner-reported).
 
 ## Approvals recorded (owner, 2026-10-08)

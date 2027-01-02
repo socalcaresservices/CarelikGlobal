@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# DO NOT RUN: written before go-live to change the production sign-in setup, and not reviewed against production as it is today.
+# For the restore test, run prd-restore-test.sh directly.
 # =============================================================================
 # Ogevia post-deploy steps, after `deploy-production.sh all` has succeeded.
 # STATUS: PREPARED FOR REVIEW. NOT RUN. YELLOW actions (CLAUDE.md s.13): mode

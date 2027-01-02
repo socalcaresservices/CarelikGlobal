@@ -1,6 +1,6 @@
 # Production restore test for `ogevia_prd` (gate A3, check E3)
 
-Status: **PREPARED FOR REVIEW. NOT RUN. Nothing in AWS was changed to write it.** Script: `infra/aws/slice/prd-restore-test.sh`. YELLOW action (CLAUDE.md s.13): it creates, then deletes, one temporary RDS instance, and needs the owner's approval reference.
+Status: **RUN AND PASSED 2027-01-02 UTC** (record: `docs/releases/2027-01-02-prd-restore-test/RECORD.md`). Each new run still needs the owner's approval. Script: `infra/aws/slice/prd-restore-test.sh`. YELLOW action (CLAUDE.md s.13): it creates, then deletes, one temporary RDS instance, and needs the owner's approval reference.
 
 Gate (owner, 2026-10-08): **no real client data goes into `ogevia_prd` until this test has passed and its record is saved.**
 
@@ -68,8 +68,8 @@ About 10 cents for a run of roughly an hour: db.t4g.micro compute at about $0.01
 
 ## How it was checked
 
-`bash -n` passes. It was rehearsed against a simulated AWS (stand-in `aws`, `psql` and Session Manager) covering: the full pass; a count mismatch, a missing database on the copy, a public copy and a failed application login (each keeps the copy, restores the admin host's groups and exits 1); expired credentials while waiting (pause, then `resume` completes without creating a second copy); and the refusals (no approval reference, `ogevia_prd` missing on the source, last migration too recent, an existing restore copy, saved state from an earlier run). **It has not run against real AWS.**
+`bash -n` passes. It was rehearsed against a simulated AWS (stand-in `aws`, `psql` and Session Manager) covering: the full pass; a count mismatch, a missing database on the copy, a public copy and a failed application login (each keeps the copy, restores the admin host's groups and exits 1); expired credentials while waiting (pause, then `resume` completes without creating a second copy); and the refusals (no approval reference, `ogevia_prd` missing on the source, last migration too recent, an existing restore copy, saved state from an earlier run). It first ran against real AWS on 2027-01-02 UTC and passed.
 
 Rechecked after the January 2027 release: the script was run with stand-in AWS commands against a local PostgreSQL 16 database loaded with the production migration set from `main` (186 migrations, latest 0188) and synthetic data. It passed; it stopped when 0150 or 0188 was missing from the ledger, and failed (keeping the copy) when no organization was counted. The version before this change stops on that ledger at step 4. The other failure cases listed above were not rerun.
 
-Before a run, compare the expected ledger with the latest release record. A later release still passes; holding back another migration number does not (add it to `HELD_VERSIONS`). The first real run is the real test of the script, so run it with the owner watching.
+Before a run, compare the expected ledger with the latest release record. A later release still passes; holding back another migration number does not (add it to `HELD_VERSIONS`).

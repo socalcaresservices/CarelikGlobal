@@ -1,5 +1,7 @@
 # Post-deploy script (`infra/aws/slice/post-deploy.sh`)
 
+> **DO NOT RUN: written before go-live to change the production sign-in setup, and not reviewed against production as it is today.** For the restore test, run `prd-restore-test.sh` directly.
+
 Status: **PREPARED FOR REVIEW. NOT RUN. No AWS change was made to write it.** Run it in AWS CloudShell, after `deploy-production.sh all` has succeeded. It covers two steps of `GO_LIVE_RUNBOOK.md`: the Cognito client change (step 3) and the production restore test (step 4a). It needs `jq` and the AWS CLI only.
 
 ## Modes
