@@ -15,3 +15,10 @@ Comparison (engineering): `infra/aws/scripts/production-template-drift.py <live.
 before a deploy is allowed (`docs/releases/2026-11-15-cdk-branch-alignment/PLAN.md`, Stage 3).
 
 Recorded, not yet confirmed against the account: the SES sender identity (`admin@` address identity or the domain identity) and the logical ids of the six repair routes.
+
+## Result, 2027-01-02 (capture run by the Owner, compared with `main` at `ecde99b5`)
+- Live routes 435, recorded 435: none extra, none missing. Resource counts match in all six stacks.
+- Four repair routes had different logical ids (business documents GET and POST, missing visits GET and POST). The code now uses the live ids for production; TEST templates are unchanged.
+- **Still open:** production's `IdentityAdmin` function runs the source as of `130e1a1d` (2026-11-01); its asset key matches a build of that commit. A deploy would update it.
+- **Still differs:** deployment-status tags, two Cognito callback/logout URL pairs the code would add, and one unused WebHosting export the code no longer produces.
+- This compares CloudFormation templates, not every live resource setting. It is not approval to deploy.

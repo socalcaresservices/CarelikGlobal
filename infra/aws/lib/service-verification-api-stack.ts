@@ -1079,11 +1079,13 @@ export class ServiceVerificationApiStack extends Stack {
         integration,
         ...(route.public ? {} : { authorizer }),
       });
+      // Each stack keeps the logical ids its live copy already has. Production's repair routes are all named *0102; TEST's are not.
       const retainedId: Record<string, string> = {
-        "GET /v1/business-documents": "BusinessDocumentsGet0095",
-        "POST /v1/business-documents": "BusinessDocumentsPost0095",
+        "GET /v1/business-documents": baseline ? "BusinessDocumentsGet0102" : "BusinessDocumentsGet0095",
+        "POST /v1/business-documents": baseline ? "BusinessDocumentsPost0102" : "BusinessDocumentsPost0095",
         "POST /v1/checkin": "QrCheckinPost0102",
         "POST /v1/clients/{clientId}/qr-card": "ClientQrCardPost0102",
+        ...(baseline ? { "GET /v1/reports/missing-visits": "MissingVisitsGet0102", "POST /v1/shifts/{shiftId}/missing-visit": "MissingVisitPost0102" } : {}),
       };
       const logicalId = retainedId[`${route.method} ${route.path}`];
       if (route.feature === "liveTestRepairs" && logicalId) {
