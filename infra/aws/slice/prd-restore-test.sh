@@ -13,8 +13,9 @@
 #      (available, private, encrypted, deletion protection on, backups >= 7 days);
 #   2. through the admin host (app security group attached only while needed,
 #      always restored): confirms ogevia_prd exists on the source, its migration
-#      ledger is contiguous from 0001 and has at least 38 migrations, and the last
-#      migration is old enough to be inside the restore window;
+#      ledger has at least the expected migrations (186, latest 0188) with no gap
+#      other than 0108 and 0186 (held from production), and the last migration is
+#      old enough to be inside the restore window;
 #   3. restores the latest restorable time of ogevia-prod-postgres to a NEW
 #      instance ogevia-restore-drill-<UTC minute>: db.t4g.micro, single-AZ, private,
 #      same subnet group, same security groups, same KMS key, tagged
@@ -44,7 +45,11 @@ APP_SECRET_NAME=ogevia/prd/database/app
 APP_SG=sg-064ffce3bcbe8eb3b
 ADMIN_TAG=ogevia-db-admin-temp
 ADMIN_BASE_SGS=sg-00e01e2ca80442c1f          # verified by the owner on 2026-10-08
-MIN_MIGRATIONS=${OGEVIA_EXPECT_MIN_MIGRATIONS:-38}
+# Production ledger as recorded after the January release (docs/releases/2027-01-production/RELEASE_RECORD.md):
+# 186 rows, last 0188. These are minimums, so a later release still passes.
+MIN_MIGRATIONS=${OGEVIA_EXPECT_MIN_MIGRATIONS:-186}
+MIN_LAST=${OGEVIA_EXPECT_LAST_MIGRATION:-0188}
+HELD_VERSIONS="0108 0186"                     # numbers allowed to be absent from the production ledger
 MIN_LEDGER_AGE_S=900                          # last migration must predate the restore point
 P_DRILL=15433; P_SRC=15434
 WAIT_MAX_S=$((90 * 60)); POLL_S=${OGEVIA_POLL_SECONDS:-30}
@@ -191,9 +196,14 @@ master_login() {
 q() { PGPORT="$1" PGDATABASE="$2" psql -X -At -q -v ON_ERROR_STOP=1 -c "$3" 2>&1 | tail -n 1; } # q <port> <db> <sql>
 
 LEDGER_OK_SQL="select coalesce(string_agg(version, ',' order by version), '') from ogevia_meta.schema_migrations"
-ledger_contiguous() { # ledger_contiguous <comma list>; prints the count when OK
-  local n; n=$(tr ',' '\n' <<<"$1" | grep -c .)
-  [[ "$n" -ge "$MIN_MIGRATIONS" && "$1" == "$(seq -f '%04g' 1 "$n" | paste -sd,)" ]] && echo "$n"
+ledger_ok() { # ledger_ok <comma list of versions, ascending>; prints "<count> migrations, latest <version>" when OK
+  local n last v
+  n=$(tr ',' '\n' <<<"$1" | grep -c .); last=${1##*,}
+  [[ "$n" -ge "$MIN_MIGRATIONS" && "$last" =~ ^[0-9]{4}$ ]] && (( 10#$last >= 10#$MIN_LAST )) || return 1
+  for v in $(seq -f '%04g' 1 $((10#$last))); do
+    [[ ",$1," == *",$v,"* || " $HELD_VERSIONS " == *" $v "* ]] || return 1
+  done
+  echo "$n migrations, latest $last"
 }
 
 step "4 Production database on the source (read-only, through the admin host)"
@@ -205,10 +215,10 @@ if [[ "$MODE" == run ]]; then
   HAS=$(q $P_SRC postgres "select count(*) from pg_database where datname = '$DB_NAME'")
   [[ "$HAS" == 1 ]] || stop "database $DB_NAME does not exist on $SRC_ID (got: $HAS). Run the production database step first"
   VERS=$(q $P_SRC "$DB_NAME" "$LEDGER_OK_SQL")
-  N=$(ledger_contiguous "$VERS") || stop "the $DB_NAME ledger is not contiguous from 0001 with at least $MIN_MIGRATIONS migrations (got: $VERS)"
+  N=$(ledger_ok "$VERS") || stop "the $DB_NAME ledger is not what is expected: at least $MIN_MIGRATIONS migrations, latest $MIN_LAST or later, no gap except $HELD_VERSIONS (got: $VERS)"
   AGE=$(q $P_SRC "$DB_NAME" "select floor(extract(epoch from now() - max(applied_at))) from ogevia_meta.schema_migrations")
   [[ "$AGE" =~ ^[0-9]+$ && "$AGE" -ge "$MIN_LEDGER_AGE_S" ]] || stop "the last migration is only ${AGE}s old (need $MIN_LEDGER_AGE_S s): the restore point could predate $DB_NAME. Wait and run again"
-  chk PASS "source $DB_NAME" "exists, ledger 0001-$(tail -c 5 <<<"$VERS") ($N migrations), last migration ${AGE}s old"
+  chk PASS "source $DB_NAME" "exists, $N, last applied ${AGE}s ago"
   close_tunnels; restore_sgs
 
   step "5 Create the temporary copy"
@@ -278,10 +288,14 @@ if [[ -n "$RESTORE_POINT" ]]; then
   master_login
   TP="${RESTORE_POINT/ /T}+00"
   LEDGER_SQL="select coalesce(string_agg(version || ':' || left(checksum, 12), ',' order by version), '') from ogevia_meta.schema_migrations where applied_at <= '$TP'"
-  COUNTS_SQL="select 'tables=' || (select count(*) from information_schema.tables where table_schema in ('ogevia','ogevia_meta','ogevia_api'))
+  # Counted as the table owner, so row-level security cannot turn both sides into a matching zero.
+  COUNTS_SQL="set role ogevia_owner; select 'tables=' || (select count(*) from information_schema.tables where table_schema in ('ogevia','ogevia_meta','ogevia_api'))
     || ' routines=' || (select count(*) from information_schema.routines where routine_schema in ('ogevia','ogevia_meta','ogevia_api'))
     || ' organizations=' || (select count(*) from ogevia.organizations where created_at <= '$TP')
     || ' clients=' || (select count(*) from ogevia.clients where created_at <= '$TP')
+    || ' caregivers=' || (select count(*) from ogevia.caregiver_records where created_at <= '$TP')
+    || ' authorizations=' || (select count(*) from ogevia.client_authorizations where created_at <= '$TP')
+    || ' shifts=' || (select count(*) from ogevia.shifts where created_at <= '$TP')
     || ' visits=' || (select count(*) from ogevia.service_visits where created_at <= '$TP')
     || ' corrections=' || (select count(*) from ogevia.visit_corrections where created_at <= '$TP')
     || ' audit_events=' || (select count(*) from ogevia.audit_events where occurred_at <= '$TP')"
@@ -298,11 +312,11 @@ if [[ -n "$RESTORE_POINT" ]]; then
   else
     chk PASS "restored database" "$DB_NAME is present on the restored copy"
     L_D=$(q $P_DRILL "$DB_NAME" "$LEDGER_SQL"); L_S=$(q $P_SRC "$DB_NAME" "$LEDGER_SQL")
-    NV=$(ledger_contiguous "$(tr ',' '\n' <<<"$L_S" | cut -d: -f1 | paste -sd,)") || NV=""
-    if [[ -n "$NV" && "$L_D" == "$L_S" ]]; then chk PASS "migration ledger" "$NV migrations (versions and checksums) identical to the source, contiguous from 0001"
-    else chk FAIL "migration ledger" "restored and source differ, or the source ledger is not contiguous with >= $MIN_MIGRATIONS (restored ${#L_D} chars, source ${#L_S} chars)"; fi
+    NV=$(ledger_ok "$(tr ',' '\n' <<<"$L_S" | cut -d: -f1 | paste -sd,)") || NV=""
+    if [[ -n "$NV" && "$L_D" == "$L_S" ]]; then chk PASS "migration ledger" "$NV: versions and checksums identical to the source"
+    else chk FAIL "migration ledger" "restored and source differ, or the source ledger is not what is expected (restored ${#L_D} chars, source ${#L_S} chars)"; fi
     C_D=$(q $P_DRILL "$DB_NAME" "$COUNTS_SQL"); C_S=$(q $P_SRC "$DB_NAME" "$COUNTS_SQL")
-    if [[ "$C_D" == tables=* && "$C_D" == "$C_S" ]]; then chk PASS "counts to the restore point" "identical: $C_D"
+    if [[ "$C_D" == tables=* && "$C_D" == "$C_S" && "$C_D" != *" organizations=0 "* ]]; then chk PASS "counts to the restore point" "identical: $C_D"
     else chk FAIL "counts to the restore point" "restored: $C_D | source: $C_S"; fi
     A_D=$(q $P_DRILL "$DB_NAME" "$ACCESS_SQL"); A_S=$(q $P_SRC "$DB_NAME" "$ACCESS_SQL")
     [[ "$A_D" == ok && "$A_S" == ok ]] && chk PASS "production access model" "restored and source both ok (PUBLIC cannot connect; $APP_LOGIN unprivileged)" \
