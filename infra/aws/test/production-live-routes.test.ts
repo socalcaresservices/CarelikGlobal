@@ -21,6 +21,15 @@ describe("production built from the repository", () => {
     expect(routeKeys.filter((k) => !live.includes(k))).toEqual([]);
     expect(live.filter((k) => !routeKeys.includes(k))).toEqual([]);
   });
+  it("names the repair routes as the live stack does, so a deploy updates them in place instead of creating duplicates", () => {
+    // Read from the live Ogevia-prd-ServiceVerificationApi template on 2027-01-02. A different logical id makes CloudFormation create a second route with the same key.
+    const liveIds = {
+      BusinessDocumentsGet0102: "GET /v1/business-documents", BusinessDocumentsPost0102: "POST /v1/business-documents",
+      MissingVisitsGet0102: "GET /v1/reports/missing-visits", MissingVisitPost0102: "POST /v1/shifts/{shiftId}/missing-visit",
+      QrCheckinPost0102: "POST /v1/checkin", ClientQrCardPost0102: "POST /v1/clients/{clientId}/qr-card",
+    };
+    for (const [id, key] of Object.entries(liveIds)) expect(prd.Resources[id]?.Properties.RouteKey, id).toBe(key);
+  });
   it("leaves out the held and never-released routes", () => {
     for (const k of ["POST /v1/shift-swaps", "GET /v1/office-branding", "POST /v1/offices/{officeId}/branding"]) expect(routeKeys).not.toContain(k);
   });
