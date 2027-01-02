@@ -270,3 +270,9 @@ Item 10, Session 2's reading (inferred, not confirmed by the Owner or the old le
 - To undo in Netlify: project `carelikglobal`, Deploys, the deploy of 10/14/2026, Publish deploy.
 - The old site's three payment functions no longer answer on `www`. The current app does not use them.
 - The Owner stated there is no real client data in the old Supabase database and the subject is closed. The "Ogevia Candidate Hiring Demo" project is left alone (the deploy-preview settings in `netlify.toml` still point to it). The Owner may delete the paused "Carelik" project; nothing here needs it.
+
+**Owner, direct to Session 2, 01/01/2027 to 01/02/2027 UTC:**
+- "i see it the button": the "Cancel or archive old shifts" button is visible to the Owner on Production (`app.ogevia.com/schedule`). It and the Documents page wording reached TEST and Production with another session's web publish of commit `9883ff95` on 01/01/2027; Session 2 read both in the live files.
+- "i dont have anymore to cancekl": the Owner has no old shifts left to cancel.
+- "accept the release-night totals as the evidence": I1 is closed on the identical before and after totals from the release night.
+Open in the tracker after this: D6 (built and live; the Owner has not reported looking at the page), the office rows that cannot be shown working while office limits are off (E2, G1, G5, G9), and I7 (paging deferred by the Owner).
